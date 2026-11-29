@@ -1,0 +1,161 @@
+"""REPORT §4bn's instrument: how it cuts the list into pages, which picks it keeps, and how it reads.
+
+Reads only committed files and made-up rows: the rendered reviews are private and are not in CI (lesson
+n_119528a07fa5). The list it cuts is rendered here by okl's own renderer, so the fixture has the shape
+the run meets (lesson qz_fixtures).
+"""
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def _load(name: str):
+    sys.path.insert(0, str(REPO / "evals"))
+    spec = importlib.util.spec_from_file_location(name, REPO / "evals" / f"{name}.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+pp = _load("pick_pages")
+
+from okl import core  # noqa: E402
+
+
+def _section(lessons: int, governing: int) -> str:
+    """The lessons part of `okl check --change` as okl renders it, for `lessons` made-up lessons."""
+    ids = [f"seed:pack:k{i:02d}" if i % 3 == 0 else f"n_{i:02d}" for i in range(lessons)]
+    text = core.render_review({"repo": "r", "files": ["a.py"], "base": "main", "merge_base": "abc1234",
+                               "lessons": [{"id": i, "title": f"title of {i}", "fix": "do the thing"} for i in sorted(ids)],
+                               "governing": sorted(ids)[:governing]})
+    return text[text.index("### "):]
+
+
+def test_every_line_of_the_list_lands_on_exactly_one_page_in_its_order():
+    """The pages together are the list: no lesson twice, none dropped, none moved."""
+    for lessons, governing in ((23, 3), (40, 0), (7, 7), (3, 1)):
+        section = _section(lessons, governing)
+        cut = pp.pages(section)
+        assert len(cut) == pp.PAGES
+        assert [i for page in cut for i in pp.ids_in(page)] == pp.ids_in(section)
+        sizes = [len(pp.ids_in(page)) for page in cut]
+        assert max(sizes) - min(sizes) <= 1 and sum(sizes) == lessons
+
+
+def test_a_page_keeps_each_lines_heading_and_says_how_many_of_them_it_holds():
+    """A line keeps the heading it stood under, and the heading's count is the page's share of the whole."""
+    section = _section(23, 8)      # 6, 6, 6, 5: the eight governing lessons end on page two
+    first, second, third, _ = pp.pages(section)
+    assert first.splitlines()[0] == "### Lessons that govern a file this change touched (6 of 8 on this page): read each"
+    assert second.splitlines()[0] == "### Lessons that govern a file this change touched (2 of 8 on this page): read each"
+    assert "### Every other lesson in scope (4 of 15 on this page), one line each" in second.splitlines()
+    assert third.splitlines()[0] == "### Every other lesson in scope (6 of 15 on this page), one line each"
+    assert all(line in section.splitlines() for page in (first, second, third) for line in page.splitlines()
+               if line.startswith("- ["))
+
+
+def test_a_pick_is_kept_only_when_it_names_a_lesson_the_call_was_shown():
+    """An id from another page, a made-up id and a repeat are dropped; a pick past the limit is cut."""
+    shown = ["n_01", "n_02", "seed:pack:k03", "seed:other:k03x", "n_05", "n_06", "n_07"]
+    assert pp.kept(["n_02", "n_99", "n_02", "`k03`", "[n_01]"], shown, 5) == ["n_02", "seed:pack:k03", "n_01"]
+    assert pp.kept(["n_01", "n_02", "n_05", "n_06", "n_07"], shown, 3) == ["n_01", "n_02", "n_05"]
+    assert pp.kept([], shown, 5) == []
+    assert pp.kept(None, shown, 5) is None          # no pick at all is not an empty pick
+
+
+def test_a_shortened_id_that_fits_two_lessons_is_not_guessed():
+    """`seed:pack:key` echoed back as `key` counts only when one lesson ends with it."""
+    assert pp.resolve("k03", ["seed:a:k03", "seed:b:k03"]) is None
+    assert pp.resolve("k03", ["seed:a:k03", "n_k03"]) == "seed:a:k03"
+    assert pp.resolve("", ["seed:a:k03"]) is None
+
+
+def test_the_last_pick_reads_what_the_pages_picked_in_the_lists_order():
+    """The candidates are the pages' picks in the list's order, and a page with no answer adds nothing."""
+    section = _section(12, 2)
+    ids = pp.ids_in(section)
+    got = pp.candidates(section, [[ids[2], ids[0]], None, [ids[7]], []])
+    assert got == [ids[0], ids[2], ids[7]]
+    assert pp.ids_in(pp.lines_of(section, got)) == got
+
+
+def test_the_prompts_differ_only_where_the_design_says(monkeypatch):
+    """A page call gets the same change and step as the whole-list call, and its own page of the list."""
+    section = _section(23, 3)
+    monkeypatch.setattr(pp.lf, "lessons_section", lambda task: section)
+    monkeypatch.setattr(pp.lf, "diff", lambda task: "+ the change")
+    whole = pp.prompt({"variant": "whole", "effort": "medium"}, {})
+    high = pp.prompt({"variant": "whole-high", "effort": "high"}, {})
+    page = pp.prompt({"variant": "page3", "effort": "medium", "page": 3}, {})
+    final = pp.prompt({"variant": "final", "effort": "medium"}, {}, pp.ids_in(section)[:12])
+    assert whole == high                                      # the effort arm changes the effort and nothing else
+    assert pp.ids_in(whole) == pp.ids_in(section)
+    assert pp.ids_in(page) == pp.ids_in(pp.pages(section)[2])
+    assert pp.ids_in(final) == pp.ids_in(section)[:12]
+    for text in (whole, page, final):
+        assert "+ the change" in text and core.REVIEW_STEPS[0] in text
+    assert "at most 5" in page and "page 3 of 4" in page and "exactly 10" in final and "exactly 10" in whole
+
+
+def test_the_reading_is_the_one_the_section_fixed():
+    """Supported needs the interval above zero and the gain at the bar; contradicted needs the bar ruled out."""
+    assert pp.reading(0.16, 0.02, 0.30) == "supported"
+    assert pp.reading(0.15, 0.001, 0.30) == "supported"
+    assert pp.reading(0.12, 0.02, 0.25) == "inconclusive"     # a gain, under the bar
+    assert pp.reading(0.16, 0.0, 0.30) == "inconclusive"      # the interval touches zero
+    assert pp.reading(0.02, -0.07, 0.14) == "contradicted"
+    assert pp.reading(0.02, -0.07, 0.15) == "inconclusive"
+    assert pp.reading(None, None, None) == "no reading"
+
+
+def test_a_missing_call_counts_against_the_claim():
+    """A task whose last pick is missing is a miss for the pages; one whose control is missing is a reach."""
+    right = {"t1": "a", "t2": "b", "t3": "c"}
+    rows = [{"id": "t1", "variant": "final", "picked": ["a", "x"]}, {"id": "t2", "variant": "final", "picked": ["x"]},
+            {"id": "t1", "variant": "whole", "picked": ["x"]}]
+    ids = list(right)
+    assert pp.reach(rows, "final", ids, right, 0.0) == {"t1": 1.0, "t2": 0.0, "t3": 0.0}
+    assert pp.reach(rows, "whole", ids, right, 1.0) == {"t1": 0.0, "t2": 1.0, "t3": 1.0}
+    assert pp.reach(rows, "whole", ids, right, None) == {"t1": 0.0}
+    got = pp.contrast(pp.reach(rows, "final", ids, right, 0.0), pp.reach(rows, "whole", ids, right, 1.0), "seed")
+    assert (got["tasks"], got["gained"], got["lost"]) == (3, 1, 2)
+
+
+def test_the_plan_is_301_calls_in_a_fixed_order(monkeypatch):
+    """43 tasks: the whole list twice, four pages and a last pick each; the same order on every run."""
+    monkeypatch.setattr(pp.lf, "tasks", lambda: [{"id": f"t{i:02d}", "lesson": "x"} for i in range(1, 44)])
+    first = pp.first_calls()
+    assert len(first) == 43 * 6 and pp.planned() == 301
+    assert first == pp.first_calls()
+    assert {c["effort"] for c in first if c["variant"] != "whole-high"} == {"medium"}
+    assert {c["effort"] for c in first if c["variant"] == "whole-high"} == {"high"}
+
+
+def test_a_call_keeps_only_picks_from_what_it_was_shown_and_says_whether_the_right_lesson_was_there(monkeypatch, tmp_path):
+    """A page call that names a lesson from another page does not get it; the row says what the call saw."""
+    section = _section(23, 3)
+    ids = pp.ids_in(section)
+    on_two, elsewhere = pp.ids_in(pp.pages(section)[1]), pp.ids_in(pp.pages(section)[3])
+    asked = {}
+
+    def ask(argv, text, *, model, effort, timeout, cwd):
+        asked.update(effort=effort, cwd=cwd, argv=argv)
+        reply = "thinking\n" + json.dumps({"picked": [elsewhere[0], on_two[1]]})
+        return {"result": reply, "models": ["m"], "cost_usd": 0.5}
+
+    monkeypatch.setattr(pp.lf, "lessons_section", lambda task: section)
+    monkeypatch.setattr(pp.lf, "diff", lambda task: "+ the change")
+    monkeypatch.setattr(pp.sb, "ask", ask)
+    monkeypatch.setattr(pp.run_guard, "commit", lambda: "abc1234")
+    row = pp.one({"id": "t1", "variant": "page2", "effort": "medium", "page": 2}, {"id": "t1", "lesson": on_two[1]}, tmp_path)
+    assert row["picked"] == [on_two[1]] and row["shown"] == len(on_two) and row["right_shown"] is True
+    assert (row["okl_commit"], row["usd"], asked["effort"], asked["cwd"]) == ("abc1234", 0.5, "medium", tmp_path)
+    assert "sonnet" in asked["argv"] and "{model}" not in asked["argv"]
+    high = pp.one({"id": "t1", "variant": "whole-high", "effort": "high"}, {"id": "t1", "lesson": ids[0]}, tmp_path)
+    assert asked["effort"] == "high" and high["picked"] == [elsewhere[0], on_two[1]] and high["shown"] == 23
+    last = pp.one({"id": "t1", "variant": "final", "effort": "medium"}, {"id": "t1", "lesson": ids[0]}, tmp_path, [on_two[1], ids[0]])
+    assert last["picked"] == [on_two[1]] and last["right_shown"] is True and last["shown"] == 2
