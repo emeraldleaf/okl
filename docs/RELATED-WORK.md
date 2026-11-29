@@ -9,6 +9,8 @@ in [evals/results/](../evals/results/).
 
 Read on 2026-10-21. A wider reading on 2026-11-10, about 150 papers across every layer of okl from
 recording to evaluation, is [Research on each layer of okl](research/okl-layers-2026-11-10.md).
+A reading on 2026-11-29 added three papers on several tasks sharing one prompt; they have their own
+section at the end of this page.
 
 ## Seven results from 2026
 
@@ -55,3 +57,40 @@ Three pieces of work follow directly from the rows above and are tracked as issu
 - **Verified against unverified curation** (#253). Run the released ReasoningBank code on the
   harness beside an okl arm that admits a proposed lesson only when its check passes, with
   the Counterfactual Fabrication Lab's featureless pool as the control.
+
+## Several tasks in one prompt: three results (read 2026-11-29)
+
+The seven above are about memory and rule enforcement. These three bear on a result of okl's own. A
+lesson that passed its task's grader 0.6 of the time when it stood alone passed 0.12 to 0.2 of the
+time in a list of ten ([evals/REPORT.md](../evals/REPORT.md) §4ax). In §4ay the figures were 0.72
+alone, 0.08 in the list, and 0.72 again when the same ten were asked about one at a time, each in a
+fresh session. Both are pilots on five tasks, on Sonnet. The three papers came from a post about the
+first one, which the maintainer passed on, and from that paper's own reference list, so this is a
+reading and not a search.
+
+| Paper | Who | What it shows | Where okl stands |
+| --- | --- | --- | --- |
+| **On the Fragility of Tasks under Composition**: Implicit Budgeting in Language Models. [arXiv 2610.27190](https://arxiv.org/abs/2610.27190), v1 19 Oct 2026 (pp. 1–11 and Appendix A.1.4 read) | TU Munich, MIT CSAIL | Eight reasoning models, seven open-weight and Claude Opus 5 at medium effort. Each was given only tasks it had solved alone three times out of three, 3, 6, 10 or 20 to a prompt, every answer graded on its own. Accuracy fell on six of the eight datasets; the two whose tasks need little reasoning showed no loss. The thinking spent on each task shrank by about the same share whatever the task, roughly k to the power m with a median m of −0.54, so the tasks that need long reasoning alone are the ones that failed. Which tasks fail is stable within a model (correlation 0.81 across prompt sizes) and mostly different between models (0.24). On those solved tasks Claude Opus 5 lost about 7 percentage points at ten to a prompt on GPQA-Diamond; thinking per task was measured on the open-weight models only. Giving each task a group size by its measured fragility, small for the fragile ones, saved 43% of output tokens on average at no loss in accuracy, a figure that leaves out AIME, where nearly every task stayed alone. On the whole of GPQA-Diamond, Opus 5 saved 24% at 0.4 points lost, against 0.9 points lost in random groups of six. In most models the tasks at the end of a prompt got less thinking and lost more. Its stated limit: independent tasks drawn from one dataset. Code: chenpanli/fragility. | The same direction as §4ax and §4ay, and as the review after writing, which gives each lesson a fresh call; the paper's own advice for agents is to hand reasoning-heavy steps to subagents that start from a fresh context. It does not explain the size of okl's result: a frontier model here lost about 7 percentage points at ten to a prompt, and okl's list lost 64 on Sonnet, with ten lessons set against one change and nine of them not applying, a case the paper does not test. It is a reason to say which model a review figure was measured on: okl's are Sonnet's, and `ci/lesson-review.sh` runs whatever model `REVIEW_CMD` names. |
+| **Large Language Models Can Follow Instructions, But Not Many at Once**: Phase Transitions in Compositional Constraint Satisfaction. [arXiv 2608.12426](https://arxiv.org/abs/2608.12426), v1 12 Aug 2026 (pp. 1–3, 5 and 8–9 read) | Mariya I. Vasileva | 15 models, 36 kinds of constraint, each scored by a deterministic verifier with no model as judge, at 1 to 12 constraints at once. The average pass rate of a constraint decays as 72.0% × 0.922 to the power k−1; meeting all of them at once falls under 50% at seven constraints for the strongest model and at three or fewer for 12 of the 15. Failures are nearly independent of each other (mean φ of +0.067), from which the paper concludes that no choice or arrangement of constraints can help; the order was shuffled, and a constraint's place barely moved its pass rate (mean ρ of 0.029 in size). Kinds differ: yes-or-no decisions were immune, and constraints that must be tracked through the whole output degraded fastest. On three models each, planning before writing moved nothing, and a self-correction pass and the best of five tries each bought one to two constraints. | A reason the briefing stays short, and, as okl reads it, a limit on what reordering a list can do. It is also a reason for the order okl works in: a rule a check enforces has left the list, and the paper's one lever is each rule's own pass rate (rung 2 of [VERIFICATION.md](VERIFICATION.md), and the `proof:` line of `okl metric`). Its tasks are writing to format constraints, not code. |
+| **When Instructions Multiply**: Measuring and Estimating LLM Capabilities of Multiple Instructions Following. [arXiv 2509.21051](https://arxiv.org/abs/2509.21051), v1 25 Sep 2025; the first paper's reference list gives it as Findings of EMNLP 2025 (pp. 1, 5–7 and 16 read) | The University of Tokyo, Kyoto University, University of the Ryukyus | Ten models, up to ten instructions on text and up to six style rules on code. Following all of them at once falls as instructions are added, while the code keeps passing its tests. On text the share of single instructions followed stayed nearly level (Claude 3.5 Sonnet 0.95 at one, 0.93 at ten); the clear loss on a single rule is on code, where a line-length rule that Gemini 1.5 Pro met 99% of the time and Claude 3.5 97% alone was met 20% and 2% of the time among six. Each reasoning model beat its non-reasoning counterpart, and o3-mini did best at high reasoning effort: following all ten at once 0.53 at low effort, 0.64 at medium and 0.78 at high, against 0.97, 0.98 and 1.00 at one instruction. | Already cited for the briefing's limit in [the capture research](research/2026-11-10-capture-format.md). What it adds here: reasoning effort bought most where many items share a prompt, which in okl's review is the pick. Wherever okl recorded an effort for the review's calls it was medium (§4bj, §4bl). |
+
+**Where the three agree, and where they stop.** All three find that meeting several demands in one
+prompt gets harder as demands are added, even when each is easy alone. On what happens to a single
+item they are less uniform: the first and second measure a loss per item, and the third finds it
+plainly on code and barely on text. On arrangement they differ. The second concludes that no choice
+or order of items helps, and found planning first moved nothing. The first found one arrangement
+that does help, which is grouping by measured fragility, and found that items late in a prompt lose
+more. Sharing a prompt does not always cost: the first paper found no loss on two datasets whose
+tasks need little reasoning, and cites earlier work that reports gains from batching in some
+settings. None of the three tests okl's case, a list of advice read against a code change where most
+of the list does not apply.
+
+Two experiments follow, tracked as issues and not run:
+
+- **A pick made in pages** (#529). The review's first step is the one place okl still hands a
+  model every lesson in scope in one call, and it is where the review loses most (§4bk). Whether
+  several calls over a page of the list each find the right lesson more often than one call over
+  all of it is not measured. The same issue carries the pick at high reasoning effort.
+- **Lessons that hold up in company sharing a check** (#530). One fresh call per lesson is
+  what works and what costs. Grouping lessons by how well each was measured to survive it is the
+  first paper's method; okl has no such measurement of its own lessons yet.
