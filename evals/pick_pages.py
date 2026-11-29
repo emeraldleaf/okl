@@ -325,6 +325,47 @@ def contrast(a: dict[str, float], b: dict[str, float], seed: str) -> dict[str, A
             "gained": sum(d > 0 for d in diffs), "lost": sum(d < 0 for d in diffs), "reading": reading(gain, low, high)}
 
 
+def earlier_ten() -> dict[str, bool]:
+    """Per task, whether §4bl's pick of ten held the right lesson: the same prompt in an earlier sitting."""
+    rows = json.loads((REPO / "evals" / "results" / EARLIER).read_text())["rows"]
+    return {r["id"]: bool(r["reached"]) for r in rows
+            if r["kind"] == "pick" and r["variant"] == "n10" and r.get("reached") is not None}
+
+
+def beside(rows: list[dict[str, Any]], ids: list[str], right: dict[str, str], earlier: dict[str, bool]) -> dict[str, Any]:
+    """Figures read after the result and not part of the reading (REPORT §4bn, "not pre-registered"): how
+    each page did, how much the pages picked, and whether the same tasks are missed from run to run."""
+    by = {(r["id"], r["variant"]): r for r in rows}
+    hit = {v: {i: right[i] in (by[(i, v)]["picked"] or []) for i in ids if (i, v) in by} for v in ("whole", "whole-high", "final")}
+    kept_by_page: dict[str, list[int]] = {}
+    for i in ids:
+        for p in range(1, PAGES + 1):
+            row = by.get((i, f"page{p}"))
+            if row and row["right_shown"]:
+                got = kept_by_page.setdefault(str(p), [0, 0])
+                got[0] += right[i] in (row["picked"] or [])
+                got[1] += 1
+    per_page = [len(r["picked"] or []) for r in rows if r["variant"].startswith("page")]
+    common = [i for i in ids if i in earlier and all(i in hit[v] for v in hit)]
+    runs = {i: int(earlier[i]) + int(hit["whole"][i]) + int(hit["whole-high"][i]) for i in common}
+    never_whole = [i for i in common if runs[i] == 0]
+    return {
+        "right_lesson_kept_by_its_page": {p: {"kept": k, "of": n} for p, (k, n) in sorted(kept_by_page.items())},
+        "picks_a_page": {"calls": len(per_page), "mean": round(mean(per_page), 2) if per_page else None,
+                         "picked_five": sum(n == PER_PAGE for n in per_page), "picked_none": sum(n == 0 for n in per_page)},
+        "ids_written_and_not_kept": sum(len(r["raw"] or []) - len(r["picked"] or []) for r in rows if not r.get("no_call")),
+        "tasks_that_differ": {"high_and_medium": sum(hit["whole"][i] != hit["whole-high"][i] for i in common),
+                              "pages_and_whole": sum(hit["whole"][i] != hit["final"][i] for i in common)},
+        # Three whole-list picks of ten: §4bl's sitting, and this one's at medium and at high effort.
+        "whole_list_picks": {"from": EARLIER, "tasks": len(common),
+                             "right_lesson_in_all_three": sum(n == 3 for n in runs.values()),
+                             "in_one_or_two": sum(n in (1, 2) for n in runs.values()),
+                             "in_none": len(never_whole),
+                             "of_those_in_none_found_by_the_pages": sum(hit["final"][i] for i in never_whole),
+                             "found_by_no_arm": [i for i in never_whole if not hit["final"][i]]},
+    }
+
+
 def score(write: bool) -> int:
     """Reach per arm, the two contrasts with their readings, and where the pages lost the right lesson."""
     guard = run_guard.start()
@@ -374,6 +415,7 @@ def score(write: bool) -> int:
         "reach_exact_ids": {v: round(mean(float(bool(r["exact"])) for r in rows if r["variant"] == v), 3)
                             for v in ("whole", "whole-high") if any(r["variant"] == v for r in rows)},
         "contrasts": contrasts, "contrasts_answered_only": answered_only, "stages": stages,
+        "beside_the_reading": beside(rows, ids, right, earlier_ten()),
         "usd_per_call": {k: round(mean(v), 4) for k, v in spent.items() if v},
         "usd_per_task": {"whole": round(mean(spent["whole"]), 4) if spent["whole"] else None,
                          "pages": round((sum(spent["page"]) + sum(spent["final"])) / max(1, stages["tasks"]), 4)},

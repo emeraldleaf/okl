@@ -159,3 +159,25 @@ def test_a_call_keeps_only_picks_from_what_it_was_shown_and_says_whether_the_rig
     assert asked["effort"] == "high" and high["picked"] == [elsewhere[0], on_two[1]] and high["shown"] == 23
     last = pp.one({"id": "t1", "variant": "final", "effort": "medium"}, {"id": "t1", "lesson": ids[0]}, tmp_path, [on_two[1], ids[0]])
     assert last["picked"] == [on_two[1]] and last["right_shown"] is True and last["shown"] == 2
+
+
+def test_the_figures_beside_the_reading_count_what_they_say():
+    """Per page, how often the right lesson was kept; and across three whole-list picks, how many tasks
+    were found every time, sometimes, and never, with what the pages added to the never."""
+    right = {"t1": "a", "t2": "b", "t3": "c", "t4": "d"}
+    def row(i, variant, picked, shown=False, raw=None):
+        return {"id": i, "variant": variant, "picked": picked, "right_shown": shown, "raw": raw if raw is not None else picked}
+    rows = []
+    for i, whole, high, final in (("t1", ["a"], ["a"], ["a"]), ("t2", [], ["b"], []), ("t3", [], [], ["c"]), ("t4", [], [], [])):
+        rows += [row(i, "whole", whole), row(i, "whole-high", high), row(i, "final", final)]
+    rows += [row("t1", "page1", ["a", "x", "y", "z", "w"], shown=True), row("t2", "page1", [], shown=True),
+             row("t3", "page2", ["c"], shown=True, raw=["c", "made-up"]), row("t4", "page2", ["q"], shown=True),
+             row("t4", "page1", ["r"], shown=False)]
+    got = pp.beside(rows, list(right), right, {"t1": True, "t2": False, "t3": False, "t4": False})
+    assert got["right_lesson_kept_by_its_page"] == {"1": {"kept": 1, "of": 2}, "2": {"kept": 1, "of": 2}}
+    assert got["picks_a_page"] == {"calls": 5, "mean": 1.6, "picked_five": 1, "picked_none": 1}
+    assert got["ids_written_and_not_kept"] == 1
+    assert got["tasks_that_differ"] == {"high_and_medium": 1, "pages_and_whole": 1}
+    whole = got["whole_list_picks"]
+    assert (whole["right_lesson_in_all_three"], whole["in_one_or_two"], whole["in_none"]) == (1, 1, 2)
+    assert (whole["of_those_in_none_found_by_the_pages"], whole["found_by_no_arm"]) == (1, ["t4"])
