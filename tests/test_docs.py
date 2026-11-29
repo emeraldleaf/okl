@@ -1215,8 +1215,6 @@ OPEN_QUESTIONS = {
         "on-edit-as-a-reach-channel",
     ("README.md", "found the break 0.429 of the time against 0.279 ([REPORT §4bl](evals/REPORT.md)), not yet measured in sessions"):
         "path-question-in-review-sessions",
-    ("docs/RELATED-WORK.md", "more often than one call over all of it is not measured"):
-        "pick-in-pages",
 }
 # The phrase, used for something that is not a question waiting on an answer, with why.
 NOT_OPEN = {

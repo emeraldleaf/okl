@@ -7692,6 +7692,57 @@ control is also reported under §4bl's rule, the id exactly as written.
 **Budget.** 301 calls on Sonnet. §4bl's 344 were about $43 API-priced; a page call reads the change again, so
 the pages cost more per task than one pick, and that cost is reported.
 
+**Result (2026-11-29): the pages are inconclusive, and high effort is contradicted.** All 301 planned rows were
+written at 9bda518, in one sitting, with no call unanswered: 298 calls, and three tasks whose pages picked ten or
+fewer and needed no last call (receipt `pick-pages-20261129-2036.json`). Every call was answered by
+claude-sonnet-5-5. About $33 API-priced. Settles open question `pick-in-pages`: it is measured, and the
+measurement does not decide it.
+
+| arm | tasks whose right lesson was in the ten | API-priced cost a task |
+|---|---|---|
+| whole list, effort medium (the control) | 25 of 43 (0.581) | $0.09 |
+| whole list, effort high | 25 of 43 (0.581) | $0.13 |
+| pages, then a last pick | 29 of 43 (0.674) | $0.54 |
+
+As stated:
+- **Pages minus whole: 0.093, interval −0.07 to 0.256. Inconclusive.** The pages found the right lesson on 7
+  tasks where the whole list did not, and lost it on 3. The interval holds zero and holds the bar.
+- **High effort minus medium: 0.0, interval −0.14 to 0.14. Contradicted,** by 0.01: the upper end is just under
+  the bar of 0.15. High effort found the right lesson on 4 tasks where medium did not, and lost it on 4.
+
+No call was missing, so the worst case and the answered-only contrasts are the same figures. The control reads
+0.581 under either id rule, against §4bl's 0.628 in another sitting. One id a model wrote was not kept.
+
+**What follows, as fixed above.** Nothing in okl changes. The effort arm of #529 closes, and the pick stays at
+the effort it has. The paged pick waits for a larger set of tasks (#413) before any session test.
+
+**Beside the reading.** The scoring gained these figures after the result (d3a733d), from the same rows, and a
+second receipt holds them (`pick-pages-20261129-2038.json`); its contrasts and readings are the first's.
+- *Where the pages lost it.* The right lesson's own page kept it in 29 of the 43 tasks: 13 of 18 on page one, 16
+  of 24 on page two, and 0 of 1 on page four. The last pick was handed it 29 times and kept it 29 times. So every
+  loss was at a page, in a call that read 39 to 85 lessons and could keep five.
+- *How much the pages picked.* A page picked 3.66 lessons on average: five in 68 of the 172 page calls, and none
+  in 12. The last pick read 7 to 19 candidates (median 15).
+- *Cost.* The pages cost six times the control a task.
+
+**What it suggests, not pre-registered.** I read these after the result, so they are leads and no more.
+1. A quarter of the list in a call did not make the pick reliable. With 39 to 85 lessons in front of it and
+   five places to give, a page call still left the right lesson out 14 times in 43. The whole-list call left
+   it out 18 times. On this one run, the length of the list does not look like most of what makes a pick
+   miss.
+2. Which tasks a pick misses is mostly the same from run to run. Across three whole-list picks of ten (§4bl's,
+   and this section's at medium and at high), the right lesson was in all three on 21 tasks, in none on 12,
+   and in one or two on 10. The pages found 4 of those 12. Eight tasks were found by none of the four: t19,
+   t20, t24, t31, t35, t37, t38 and t47.
+3. The second look cost nothing in reach. Picking ten from about fifteen kept every right lesson it was given,
+   which is what the papers would predict for a short list.
+4. Two runs of the same prompt differ on about as many tasks as the arms do. High against medium moved 8 tasks,
+   4 each way, and the pages against the whole list moved 10. This section ran each arm once, so it cannot
+   separate an arm's effect from that noise except through the interval above.
+
+**Threats, beyond those stated.** The control came out 0.047 under §4bl's, on the same prompt in another sitting,
+which is the size of two tasks. The page stage and the last pick each ran once.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
