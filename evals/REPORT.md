@@ -6169,6 +6169,15 @@ What it means, not pre-registered:
 5. Every arm still had the right lesson among its ten. Choosing the ten from what the code does is
    the remaining step before this could ship (§4at's model pick found 40% of broken lessons in ten).
 
+*Note, 2026-11-29, a threat added after reading, not a result:* every figure in §4ax, §4ay and §4bg is
+Sonnet's. Li et al. (arXiv 2610.27190, §3.2) composed tasks a model had solved alone into one prompt
+and found that which of them then fail is stable within a model (correlation 0.81 across prompt
+sizes) and mostly different between models (0.24). So which lessons a list loses, and how many, may
+differ under another model, and `ci/lesson-review.sh` runs whatever model `REVIEW_CMD` names. The
+paper's prompts hold independent questions from one dataset, not ten lessons set against one
+change, so it gives a reason to measure again after a change of model and no figure for okl
+(`docs/RELATED-WORK.md`, "Several tasks in one prompt").
+
 ## 4az. PRE-REGISTERED, A PILOT: the review after writing, end to end, with the agent choosing the lessons (2026-11-11)
 
 Written before any counted session. §4ay found that ten lessons asked about one at a time caught as

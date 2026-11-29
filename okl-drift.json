@@ -48,9 +48,9 @@
       "title": "okl's docs are agent-neutral; Claude Code-only parts are labelled as such",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1795658734374,
-      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit 8da66dc9de83 @ 2026-11-26T02:05Z",
-      "verified_commit": "8da66dc9de836e1053921f868e0b7696f1b79f9c"
+      "verified_at": 1795980427668,
+      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit 5f454f42106e @ 2026-11-29T19:27Z",
+      "verified_commit": "5f454f42106eac25ebb4e32811f16662ea5891c1"
     },
     {
       "id": "n_07faa4565128",
@@ -68,9 +68,9 @@
       "title": "A test that imports an undeclared package passes only where that package happens to be installed",
       "scope": "org",
       "files": "tests/,pyproject.toml,.github/workflows/ci.yml",
-      "verified_at": 1795662197828,
-      "verified_by": "`python3 ci/check-test-imports.py` exit 0, matched 'NO UNDECLARED IMPORT' on commit 7219107d8d39 @ 2026-11-26T03:03Z",
-      "verified_commit": "7219107d8d3922fdd50b9791ff697eaee7d3d93b"
+      "verified_at": 1795980428802,
+      "verified_by": "`python3 ci/check-test-imports.py` exit 0, matched 'NO UNDECLARED IMPORT' on commit 5f454f42106e @ 2026-11-29T19:27Z",
+      "verified_commit": "5f454f42106eac25ebb4e32811f16662ea5891c1"
     },
     {
       "id": "n_9ba48d85ed19",
@@ -108,9 +108,9 @@
       "title": "Entered a crowded category deliberately: differentiate on verification-of-memory, compose with memory infra, never compete on recall",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1795658734660,
-      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit 8da66dc9de83 @ 2026-11-26T02:05Z",
-      "verified_commit": "8da66dc9de836e1053921f868e0b7696f1b79f9c"
+      "verified_at": 1795980428002,
+      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit 5f454f42106e @ 2026-11-29T19:27Z",
+      "verified_commit": "5f454f42106eac25ebb4e32811f16662ea5891c1"
     },
     {
       "id": "n_ead8e0a2b43d",
