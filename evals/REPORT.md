@@ -7743,6 +7743,12 @@ second receipt holds them (`pick-pages-20261129-2038.json`); its contrasts and r
 **Threats, beyond those stated.** The control came out 0.047 under §4bl's, on the same prompt in another sitting,
 which is the size of two tasks. The page stage and the last pick each ran once.
 
+*Amendment, 2026-11-29, after the result:* a review of the branch (CodeRabbit's CLI) found that the script did
+not itself hold the rule above that an unanswered call is run again once. It left that to how often `run` was
+started, and a `--close` step could make a task's last pick before a page's second try. No call in this run was
+unanswered, so neither path ran and the result is untouched. The script now counts each call's tries, makes a
+last pick only when every page is answered or out of tries, and has no `--close`; tests hold all three.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every

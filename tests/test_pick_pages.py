@@ -181,3 +181,72 @@ def test_the_figures_beside_the_reading_count_what_they_say():
     whole = got["whole_list_picks"]
     assert (whole["right_lesson_in_all_three"], whole["in_one_or_two"], whole["in_none"]) == (1, 1, 2)
     assert (whole["of_those_in_none_found_by_the_pages"], whole["found_by_no_arm"]) == (1, ["t4"])
+
+
+def _a_run(monkeypatch, tmp_path, answers):
+    """One made-up task whose calls answer as `answers(variant)` says: a list of ids, or None for no pick."""
+    section = _section(40, 2)
+    ids = pp.ids_in(section)
+    asked = []
+
+    def ask(argv, text, *, model, effort, timeout, cwd):
+        variant = next(v for v, body in bodies.items() if body == text)
+        asked.append(variant)
+        got = answers(variant, ids)
+        return {"result": "no json here" if got is None else json.dumps({"picked": got}), "models": ["m"], "cost_usd": 0.0}
+
+    task = {"id": "t1", "lesson": ids[0]}
+    monkeypatch.setattr(pp, "OUT", tmp_path / "rows.jsonl")
+    monkeypatch.setattr(pp.g, "built_as_recorded", lambda: [])
+    monkeypatch.setattr(pp.lf, "tasks", lambda: [task])
+    monkeypatch.setattr(pp.lf, "lessons_section", lambda t: section)
+    monkeypatch.setattr(pp.lf, "diff", lambda t: "+ the change")
+    monkeypatch.setattr(pp.sb, "ask", ask)
+    monkeypatch.setattr(pp.run_guard, "commit", lambda: "abc1234")
+    monkeypatch.setattr(pp, "WORKERS", 1)
+    bodies = {c["variant"]: pp.prompt(c, task) for c in pp.first_calls() if c["variant"] != "whole-high"}
+    bodies["whole"] = pp.prompt({"variant": "whole", "effort": "medium"}, task)     # whole-high sends the same text
+    return ids, asked, bodies
+
+
+def test_an_unanswered_page_gets_one_more_try_and_then_counts_as_no_pick(monkeypatch, tmp_path):
+    """A page with no pick it can read is run once more, and no more; only then is the last pick made, from
+    the other pages, and a later run changes nothing."""
+    def answers(variant, ids):
+        return None if variant == "page2" else ids[:4] if variant.startswith("page") else ids[:10]
+    ids, asked, _ = _a_run(monkeypatch, tmp_path, answers)
+    assert pp.run(None) == 0
+    assert asked.count("page2") == 1 and not any(r["variant"] == "final" for r in pp.read_rows())
+    assert pp.tries_used() == {("t1", "page2"): 1}
+    assert pp.run(None) == 0
+    assert asked.count("page2") == 2 and pp.tries_used() == {("t1", "page2"): 2}
+    final = [r for r in pp.read_rows() if r["variant"] == "final"]
+    assert len(final) == 1 and final[0]["no_call"] and final[0]["picked"] == ids[:4]     # page one's four; ten or fewer
+    before = (tmp_path / "rows.jsonl").read_text()
+    assert pp.run(None) == 0
+    assert asked.count("page2") == 2 and (tmp_path / "rows.jsonl").read_text() == before
+
+
+def test_a_page_that_answers_on_its_second_try_is_in_the_last_pick(monkeypatch, tmp_path):
+    """The last pick waits for the retry: it is made once, with the late page's picks among its candidates."""
+    seen = []
+
+    def answers(variant, ids):
+        seen.append(variant)
+        if variant == "page3":
+            return None if seen.count("page3") == 1 else [pp.ids_in(pp.pages(_section(40, 2))[2])[0]]
+        return ids[:2] if variant == "page1" else [] if variant.startswith("page") else ids[:10]
+    ids, asked, _ = _a_run(monkeypatch, tmp_path, answers)
+    assert pp.run(None) == 0 and not any(r["variant"] == "final" for r in pp.read_rows())
+    assert pp.run(None) == 0
+    final = [r for r in pp.read_rows() if r["variant"] == "final"]
+    late = pp.ids_in(pp.pages(_section(40, 2))[2])[0]
+    assert len(final) == 1 and final[0]["picked"] == [*ids[:2], late]
+
+
+def test_three_unanswered_calls_in_a_row_stop_the_run_and_use_no_try(monkeypatch, tmp_path):
+    """A usage limit looks like three calls in a row with no answer: the run stops, and none of them is
+    held against its call."""
+    ids, asked, _ = _a_run(monkeypatch, tmp_path, lambda variant, ids: None)
+    assert pp.run(None) == 2
+    assert pp.tries_used() == {} and pp.read_rows() == [] and not (tmp_path / "rows.jsonl").exists()

@@ -15,7 +15,7 @@ Reach is the outcome: the task's right lesson is among the ten. It decides wheth
 worth running, and none of its figures says what a review session would do.
 
     python3 evals/pick_pages.py power [--receipt]     # before any call: what 43 tasks can detect
-    python3 evals/pick_pages.py run [--limit N] [--close]
+    python3 evals/pick_pages.py run [--limit N]      # again to give each unanswered call its one more try
     python3 evals/pick_pages.py score [--receipt]
 """
 from __future__ import annotations
@@ -27,6 +27,7 @@ import random
 import re
 import sys
 import tempfile
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from pathlib import Path
@@ -47,6 +48,7 @@ OUT = REPO / "evals" / "bench" / "private" / "realwork" / "pick-pages.jsonl"
 PAGES, PER_PAGE, FINAL_N = 4, 5, 10
 MODEL, EFFORT, HIGH = "sonnet", "medium", "high"
 WORKERS, TIMEOUT, STOP_AFTER_EMPTY, SEED = 3, 900, 3, 4529
+TRIES = 2     # a call with no pick it can read is run again once (REPORT §4bn), and no more
 # The reading, fixed before any call (REPORT §4bn): the smallest gain worth acting on, the interval each
 # of the two contrasts is read on so that the pair holds 95%, and how much of each arm must be complete.
 BAR, LEVEL, MIN_SHARE = 0.15, 0.975, 0.9
@@ -178,9 +180,18 @@ def planned() -> int:
     return len(first_calls()) + len(lf.tasks())
 
 
+def _lines() -> list[dict[str, Any]]:
+    return [json.loads(line) for line in OUT.read_text().splitlines()] if OUT.exists() else []
+
+
 def read_rows() -> list[dict[str, Any]]:
     """Every answered call so far."""
-    return [json.loads(line) for line in OUT.read_text().splitlines()] if OUT.exists() else []
+    return [r for r in _lines() if not r.get("unanswered")]
+
+
+def tries_used() -> Counter[tuple[str, str]]:
+    """How many times each call came back with no pick it could read."""
+    return Counter((r["id"], r["variant"]) for r in _lines() if r.get("unanswered"))
 
 
 def page_picks(task_id: str, rows: list[dict[str, Any]]) -> list[list[str] | None]:
@@ -230,8 +241,12 @@ def skipped_final(task: dict[str, Any], cands: list[str]) -> dict[str, Any]:
 
 
 def _batch(todo: list[tuple[dict[str, Any], list[str] | None]], by_id: dict[str, dict[str, Any]], room: Path) -> bool:
-    """Run `todo` three at a time, appending each answered row; False when three in a row gave no answer."""
-    empty = 0
+    """Run `todo` three at a time, appending each answered row; False when three in a row gave no answer.
+
+    A call with no pick it can read is written as a try used, so that it gets one more and no more: the
+    first version left that to how often `run` was started (CodeRabbit on #529). Three in a row look like
+    a usage limit and not like three bad replies, so those are not written and use no try."""
+    empty, unanswered = 0, []
     with ThreadPoolExecutor(WORKERS) as pool:
         futures = {pool.submit(one, c, by_id[c["id"]], room, cands): c for c, cands in todo}
         for n, f in enumerate(as_completed(futures), 1):
@@ -240,7 +255,13 @@ def _batch(todo: list[tuple[dict[str, Any], list[str] | None]], by_id: dict[str,
             empty = 0 if usable else empty + 1
             if usable:
                 with OUT.open("a") as out:
+                    for lost in unanswered:
+                        out.write(json.dumps(lost) + "\n")
                     out.write(json.dumps(row) + "\n")
+                unanswered = []
+            else:
+                unanswered.append({k: row.get(k) for k in ("id", "variant", "effort", "page", "okl_commit", "error")}
+                                  | {"unanswered": True})
             print(f"  [{n}/{len(todo)}] {row['id']} {row['variant']}: {len(row['picked'] or [])} kept"
                   f"{' ERROR ' + str(row['error'])[:80] if row['error'] else ''}", flush=True)
             if empty >= STOP_AFTER_EMPTY:
@@ -248,12 +269,16 @@ def _batch(todo: list[tuple[dict[str, Any], list[str] | None]], by_id: dict[str,
                 for other in futures:
                     other.cancel()
                 return False
+    with OUT.open("a") as out:
+        for lost in unanswered:
+            out.write(json.dumps(lost) + "\n")
     return True
 
 
-def run(limit: int | None, close: bool) -> int:
-    """Every first call not yet answered, then the last pick of each task whose pages all answered. With
-    `close`, a task still missing a page gets its last pick too, the missing page counted as no pick."""
+def run(limit: int | None) -> int:
+    """Every first call not yet answered that has a try left, then the last pick of each task whose pages
+    are settled: answered, or out of tries and counted as no pick. A page out of tries is never run again,
+    so a last pick is made once, from picks that can no longer change."""
     wrong = g.built_as_recorded()
     if wrong:
         print(f"the reviews are not the ones the manifest records: {wrong[:3]}", file=sys.stderr)
@@ -265,20 +290,22 @@ def run(limit: int | None, close: bool) -> int:
             print(f"{t['id']}: the pages do not hold the list", file=sys.stderr)
             return 2
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    done = {(r["id"], r["variant"]) for r in read_rows()}
-    todo = [(c, None) for c in first_calls() if (c["id"], c["variant"]) not in done][:limit]
+    done, used = {(r["id"], r["variant"]) for r in read_rows()}, tries_used()
+    todo = [(c, None) for c in first_calls()
+            if (c["id"], c["variant"]) not in done and used[(c["id"], c["variant"])] < TRIES][:limit]
     print(f"{len(todo)} first calls to run, of {len(first_calls())}", flush=True)
     with tempfile.TemporaryDirectory(prefix="okl-4bn-") as room:
         if todo and not _batch(todo, by_id, Path(room)):
             return 2
         if limit is not None:
             return 0
-        rows = read_rows()
+        rows, used = read_rows(), tries_used()
         done = {(r["id"], r["variant"]) for r in rows}
         last = []
         for t in by_id.values():
             picks = page_picks(t["id"], rows)
-            if (t["id"], "final") in done or (not close and any(p is None for p in picks)):
+            open_pages = [p for p, got in enumerate(picks, 1) if got is None and used[(t["id"], f"page{p}")] < TRIES]
+            if (t["id"], "final") in done or open_pages or used[(t["id"], "final")] >= TRIES:
                 continue
             cands = candidates(lf.lessons_section(t), picks)
             if len(cands) <= FINAL_N:
@@ -483,12 +510,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("step", choices=["power", "run", "score"])
     ap.add_argument("--limit", type=int)
-    ap.add_argument("--close", action="store_true")
     ap.add_argument("--receipt", action="store_true")
     a = ap.parse_args()
     if a.step == "power":
         return power(a.receipt)
-    return run(a.limit, a.close) if a.step == "run" else score(a.receipt)
+    return run(a.limit) if a.step == "run" else score(a.receipt)
 
 
 if __name__ == "__main__":
