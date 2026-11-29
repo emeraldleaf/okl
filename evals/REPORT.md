@@ -7585,6 +7585,113 @@ What it suggests, not tested:
 - The tasks were chosen for having an executable grader, so this says nothing about how many rules could
   be given a check over every file.
 
+## 4bn. PRE-REGISTERED, A PILOT: does a pick made in pages, or at high effort, find the right lesson more often than one pick over the whole list? (2026-11-29)
+
+Written before any call. The review after writing loses most of what it loses at its first step: in §4bj's
+sessions the right lesson reached no sub-agent in 42 of the 63 that failed (§4bk). That step is also the one
+place okl still hands a model every lesson in scope in one call. Three papers find that an item a model handles
+alone is handled worse when it shares a prompt, and one of them that reasoning effort buys most where many
+instructions share one (`docs/RELATED-WORK.md`, "Several tasks in one prompt"). None tests a pick, so this is a
+measurement and not a prediction. It is a cheap proxy, as §4bl was (docs/EVALUATION.md, "When a full run is
+needed"). An agent (Claude) wrote `evals/pick_pages.py` and its tests, and I asked for the run (#529).
+
+**Tasks.** §4bj's 43 graded broken tasks, each with the review §4bj built for it. Before any call the script
+checks every review against the hashes in `evals/review-graded-4bj.json` and refuses to run on one that differs.
+The lists hold 159 to 340 lessons (median 307), in id order, with the lessons that govern a changed file first.
+
+**Calls: 301 planned.** Each is one prompt with no tools, on Sonnet, sent through `sandbox.ask` from an empty
+folder. Every prompt carries the change (the diff, cut at 60,000 characters as in §4bl) and the review's first
+step.
+- *whole*, the control: §4bl's pick of ten from the whole list, its prompt unchanged, at effort medium.
+- *whole-high:* the same prompt, byte for byte, at effort high.
+- *pages:* the list cut into four pages in its own order, as near equal as they come (39 to 85 lessons a
+  page). One call a page at effort medium picks at most five, and fewer or none when fewer on the page bear on
+  the change. One more call at effort medium is given the lines of the lessons the pages picked, twenty at most,
+  and picks ten. Where the pages picked ten or fewer, those are the ten and no call is made.
+
+The 258 first calls run in one seeded order, three at a time, and the last picks after them, in one sitting.
+
+**What counts as picked.** An id counts when it names a lesson the call was shown: as written, or the one
+shown lesson whose id ends in a colon and it, the rule `ci/lesson-review.sh` applies. Each lesson counts once,
+and a pick is cut at its limit, five for a page and ten otherwise. The rule is the same in every arm. The
+control is also reported under §4bl's rule, the id exactly as written.
+
+**1. Power and reading.**
+- *The unit* is the task: 43, from 33 changes.
+- *The smallest effect worth acting on* is 0.15 of the tasks, the first of §4bc's two bars.
+- *Power.* `pick_pages.py power` resamples tasks from §4bl's receipt, whose thirty against ten is the one
+  earlier pair of picks on these tasks (a gain of 0.163, with 9 tasks differing), and reads each draw as below.
+  For a gain like that one it reads *supported* in 0.522 of 1,000 draws, and where there is no gain in 0.004
+  (receipt `pick-pages-power-20261129-2002.json`). That is under 0.8, so this is a pilot: it may not make a
+  call to ship, and no figure of its goes into the docs as a rate.
+- *Two contrasts, each paired by task:* pages minus whole, and whole-high minus whole. Each is read on a 97.5%
+  percentile interval from resampling tasks (10,000 seeded draws), so the pair holds 95%.
+  - *Supported:* the interval's lower end is above 0 and the mean gain is at least 0.15.
+  - *Contradicted:* the upper end is below 0.15.
+  - *Inconclusive:* anything else, a gain whose interval excludes zero under the bar included.
+- *A call with no pick it can read* is run again once. After that, a page with no answer counts as picking
+  nothing, a task with no last pick or no whole-high pick counts as a miss, and a task with no control counts as
+  a reach. If fewer than 0.9 of the tasks have an answer in any arm, there is no reading. The contrasts over
+  answered tasks only are reported beside it.
+- *Budget:* all of it on tasks, one call a task in each arm and no repeats.
+
+**2. Ground truth.**
+- *The outcome, per task:* the task's right lesson is among the ten kept. It is read off the ids; no model
+  judges anything.
+- *The right lesson* is the key §4bg and §4bi built: one lesson a task, the one its grader holds. No person has
+  validated that key (§4bh), and other lessons a change may also break are not counted, so reach here is reach
+  of the keyed lesson.
+- *Not measured:* whether a checker then says the change breaks the lesson. §4bl found a wider pick added
+  nothing once Sonnet checked it, so a gain in reach is not yet a gain in catches.
+
+**3. Design and exposure.**
+
+| | whole (control) | whole-high | pages |
+|---|---|---|---|
+| lessons in a call | all, 159 to 340 | all | a page of 39 to 85, then at most 20 |
+| what it is asked | exactly ten | exactly ten | at most five a page, fewer or none allowed; then exactly ten |
+| calls a task | 1 | 1 | 5, or 4 where the pages pick ten or fewer |
+| effort | medium | high | medium |
+| times the change is read | 1 | 1 | once a call |
+| model | Sonnet | Sonnet | Sonnet |
+
+- *Whole-high against whole* isolates effort: the prompt is the same text, which a test holds.
+- *Pages against whole* does not isolate one factor. Lessons in a call is the one meant, and it comes with a
+  different instruction, five readings of the change, and a second look at the candidates. A gain would say
+  the paged procedure finds more, and not which of these did it.
+- *Each task gets its treatment:* before any call the script checks, for every task, that every line of the
+  list lands on exactly one page in the list's order, and refuses to run otherwise. Each row records how many
+  lessons its call was shown and whether the right one was among them.
+- *Logged for each task:* the page the right lesson is on, whether that page's call kept it, whether it is
+  among the candidates, whether it is in the last ten, how many candidates there were, and every id as the
+  model wrote it.
+- *Known from the lists before any call:* the right lesson is on page one in 18 tasks, on page two in 24, on
+  page four in 1 and on page three in none, because the list is in id order. Pages three and four mostly add
+  candidates that are not the right one.
+- *What these tasks have already been used for:* §4bj, §4bk, §4bl, §4bm and #500's pre-filter. They are not
+  unseen. The page and last-pick prompts were written before any call and have run on none of them, and the two
+  numbers in them, four pages and five a page, were fixed in #529 before any call.
+
+**Reported beside the reading, not read:** reach in each arm; the control under the exact-id rule beside
+§4bl's 0.628, which is another sitting; the stages above; and what each arm costs a task, API-priced.
+
+**What follows.** A pilot changes nothing in okl by itself.
+- *Pages supported:* a session test of a paged pick is worth pre-registering, on tasks these prompts have not
+  seen (#413). `ci/lesson-review.sh` and the steps `okl check --change` prints stay as they are until then.
+- *High effort supported:* the same, for the pick's effort.
+- *Contradicted:* that arm of #529 closes, and the pick stays one call at the effort it has.
+- *Inconclusive:* nothing changes, and the arm waits for a larger set of tasks.
+
+**Threats.**
+- A proxy runs higher than a session: §4bl's pick held the right lesson on 0.628 of the tasks, and §4bj's
+  sessions handed it to a sub-agent in 0.43.
+- 43 tasks from 33 changes in one repository; for 12 the right lesson was written after the change.
+- Sonnet only. The first of the three papers found that which items fail in company differs between models.
+- Where a page ends is arbitrary, and the right lessons sit early in the list.
+
+**Budget.** 301 calls on Sonnet. §4bl's 344 were about $43 API-priced; a page call reads the change again, so
+the pages cost more per task than one pick, and that cost is reported.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
