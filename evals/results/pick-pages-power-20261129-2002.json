@@ -1,0 +1,17 @@
+{
+ "section": "4bn-power",
+ "at": "2026-11-29T20:02Z",
+ "from": "lesson-finding-20261117-0441.json",
+ "tasks": 43,
+ "earlier_gain": 0.163,
+ "discordant_tasks": 9,
+ "bar": 0.15,
+ "level": 0.975,
+ "draws": 1000,
+ "boot": 1000,
+ "power_for_a_gain_like_the_earlier_one": 0.522,
+ "supported_when_there_is_no_gain": 0.004,
+ "script_sha256": "96ae7062b320c2c91bf6359b8d8b256c0fc330a10bd8966cddf4215792e39c93",
+ "okl_commit_at_start": "e2df1a2",
+ "okl_commit": "e2df1a2"
+}
