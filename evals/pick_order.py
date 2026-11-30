@@ -54,8 +54,8 @@ EARLIER = {"4bl ten": ("lesson-finding-20261117-0441.json", "n10"),
 SESSIONS = "review-graded-20261116-0321.json"
 
 # What a path is, for the order alone: code a reviewer reads first, prose, then files nobody reads as a diff.
-DRAWN = re.compile(r"\.(svg|excalidraw|json|jsonl|txt|png|lock|csv|html)$|^evals/results/|^seed/")
-CODE = re.compile(r"^(src|tests|ci|hooks|gates|\.github|\.claude)/|\.(py|sh|toml|ya?ml|cfg)$")
+DRAWN = re.compile(r"(?:\.(?:svg|excalidraw|json|jsonl|txt|png|lock|csv|html)$)|(?:^evals/results/)|(?:^seed/)")
+CODE = re.compile(r"(?:^(?:src|tests|ci|hooks|gates|\.github|\.claude)/)|(?:\.(?:py|sh|toml|ya?ml|cfg)$)")
 HEADER = re.compile(r"^diff --git a/(\S+)", re.M)
 
 

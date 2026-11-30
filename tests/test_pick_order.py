@@ -8,7 +8,7 @@ import itertools
 import json
 import subprocess
 import sys
-import time
+import threading
 from pathlib import Path
 
 import pytest
@@ -162,19 +162,26 @@ def test_a_stop_keeps_the_answers_of_calls_it_could_not_cancel(monkeypatch, tmp_
     """A call already running when the run stops still answers: its row is kept, so it is not paid for twice."""
     _a_run(monkeypatch, tmp_path, lambda n: ["n_1"])
     monkeypatch.setattr(po, "WORKERS", 3)
-    order, started = itertools.count(1), []
+    order, started, stopping = itertools.count(1), [], threading.Event()
+
+    def say(*args, **kwargs):
+        if args and str(args[0]).startswith("three calls in a row"):
+            stopping.set()
 
     def ask(argv, text, *, model, effort, timeout, cwd):
         n = next(order)
         started.append(n)
         if n == 1:
-            time.sleep(0.4)                                         # still running when three others have failed
+            # Held until the run has said it is stopping, so it is running at the stop whatever the machine's
+            # speed: a fixed sleep would pass or fail by timing (lesson tq_flaky_time_random_sleep).
+            assert stopping.wait(30)
         return {"result": json.dumps({"picked": ["n_1"]}) if n == 1 else "no json", "models": ["m"], "cost_usd": 0.1}
 
+    monkeypatch.setattr(po, "print", say, raising=False)
     monkeypatch.setattr(po.sb, "ask", ask)
     assert po.run(None) == 2
     lines = po._lines()
-    assert len(po.read_rows()) == 1                                 # the slow call's answer, kept
+    assert len(po.read_rows()) == 1                                 # the held call's answer, kept
     assert sum(bool(r.get("stopped")) for r in lines) == len(started) - 1 >= 3 and not any(r.get("unanswered") for r in lines)
     assert po.cost() == round(0.1 * len(started), 2)                # every call that ran, answered or not
 
