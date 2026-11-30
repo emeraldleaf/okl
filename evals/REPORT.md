@@ -7520,7 +7520,8 @@ What it suggests, not tested in sessions:
 *Note, 2026-11-30, a threat found later:* every prompt here carries the change cut at 60,000 characters in
 git's path order, and on 11 of the 43 tasks no file holding the defect is inside the cut. §4bo ran the pick on
 those eleven with the code first and it found the right lesson more often (0.667 against 0.424 averaged over
-tasks). So the pick's 0.628 and 0.791, and the checkers' rates, are low for a reason that is the harness's.
+tasks). So the pick's 0.628 and 0.791, and the checkers' rates, are likely low for a reason that is the
+harness's. §4bo is one sitting with no control for the order itself, so this is a lead and not a correction.
 The check prompt gives the cut change and the changed files' text up to a size, in the same order. On 11
 tasks neither holds a file with the defect: 9 of the eleven above (on t01 and t47 the changed files' text has
 the file) and t22 and t29, whose defect file is not in the change at all. Sonnet's path question said "breaks"
@@ -7754,7 +7755,7 @@ which is the size of two tasks. The page stage and the last pick each ran once.
 
 *Note, 2026-11-30, a threat found later:* all three arms carry the change cut at 60,000 characters in git's
 path order, which leaves the defect's file out on 11 of the 43 tasks (§4bo). The arms were cut alike, so the
-two contrasts stand as read; the rates are low for that reason on those tasks. Lead 1 above is weaker than it
+two contrasts stand as read; the rates are likely low for that reason on those tasks. Lead 1 above is weaker than it
 read: on four of the eight tasks no arm found, the pick had not been shown the defect's file.
 
 *Amendment, 2026-11-29, after the result:* a review of the branch (CodeRabbit's CLI) found that the script did
@@ -7823,9 +7824,12 @@ none. Resampling the 9 changes instead: 0.259 (0.074 to 0.5).
 | t24, t38, t47 | 0 of 3 | 0 of 3 |
 
 **What it means.**
-1. **The cut was hiding lessons.** With the defect's file in the prompt the pick found the right lesson more
-   often on these eleven tasks, and never less. The figures from this prompt in §4bl and §4bn are low on
-   about a quarter of the tasks for a reason that is the harness's and not the pick's.
+1. **The cut was probably hiding lessons: one sitting's evidence, with no control.** With the defect's file
+   in the prompt the pick found the right lesson more often on these eleven tasks, and never less. That is
+   a lead and not a finding yet, for the two reasons under Threats: the gap is no larger than this prompt
+   moves between sittings, and nothing here separates the defect's file from the order. If it holds, the
+   figures from this prompt in §4bl and §4bn are low on about a quarter of the tasks for a reason that is
+   the harness's and not the pick's.
 2. **It explains one of the eight, in part.** Of the four never-found tasks in this group, t37 was found
    once in three with the code first. t24, t38 and t47 were not found at all with the defect's file in front
    of the model.
@@ -7856,9 +7860,16 @@ none. Resampling the 9 changes instead: 0.259 (0.074 to 0.5).
 - Eleven tasks from nine changes, three repeats, one sitting, Sonnet only. The interval excludes zero and is
   wide.
 - The as-cut arm found 14 of 33 here, against 3 of 11 in §4bn's control and 6 of 11 in §4bl's, on the same
-  prompt. Run to run, this prompt moves by that much.
-- Code first changes what else is in the prompt as well as whether the defect's file is: prose and drawn
-  files leave as code comes in. The run cannot tell the file from the rest of the code.
+  prompt. Run to run, this prompt moves by that much, which is as much as the gap between the arms (lesson
+  `n_a4b40c96ede4`: a gap no larger than the constant arm's own movement is not a finding). Those two
+  earlier figures are one repeat each, so most of their movement may be eleven single calls; the gap here is
+  paired within one sitting on three repeats. It has not been run a second time.
+- **No control for the order.** Code first changes what else is in the prompt as well as whether the
+  defect's file is: prose and drawn files leave as code comes in. The run cannot tell the file from the rest
+  of the code. The control it lacks is the eleven tasks whose defect file is inside the cut either way: if
+  code first raises the pick there too, the order is doing it and not the file. CI's lesson review of this
+  change named that gap (`r_preregistered_control_vetoes`), and it is the next run under #533, stated there
+  before any call.
 - The seven lines were read by the agent that ran this, after the result. The fit words are §4bk's, which
   were also read after a result.
 
