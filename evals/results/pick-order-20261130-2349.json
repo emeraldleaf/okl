@@ -1,6 +1,7 @@
 {
  "section": "4bo",
- "at": "2026-11-30T22:53Z",
+ "usable": true,
+ "at": "2026-11-30T23:49Z",
  "inputs": {
   "tasks_4bg": "3426484f394e931f",
   "graders_4bg": "7b572ccee9c11ed3",
@@ -345,7 +346,7 @@
   "used_a_try": 0,
   "in_a_stop": 0
  },
- "script_sha256": "78f15ea59ae2bc17c40e028a48d52cc11c16fa73aa0283e618ecdcf23d080190",
+ "script_sha256": "ce67904fc8619edf57aaf7bbdb736e51836b3d39904dea0a8e93a392471bcd29",
  "run_commits": [
   "d90a798"
  ],
@@ -2132,6 +2133,6 @@
    "usd": 0.0414806
   }
  ],
- "okl_commit_at_start": "6d17b6f",
- "okl_commit": "6d17b6f"
+ "okl_commit_at_start": "f1dc1e1",
+ "okl_commit": "f1dc1e1"
 }
