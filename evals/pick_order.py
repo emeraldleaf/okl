@@ -11,9 +11,13 @@ them. This asks whether those lessons are found once the code comes first:
   same allowance; source and tests, then prose, then drawn files, receipts and snapshots), three repeats
   each in one sitting: 66 calls.
 
+- **the control** (`--control`, stated in #533 before any call): the same two arms on the eleven tasks whose
+  defect file is inside the cut either way. Code first changes the order there and not whether the file
+  is shown, so it says whether the order alone moves the pick.
+
     python3 evals/pick_order.py table
-    python3 evals/pick_order.py run [--limit N]     # again to give each unanswered call its one more try
-    python3 evals/pick_order.py score [--receipt]
+    python3 evals/pick_order.py run [--limit N] [--control]   # again to give each unanswered call its one more try
+    python3 evals/pick_order.py score [--receipt] [--control]
 """
 from __future__ import annotations
 
@@ -42,11 +46,15 @@ from okl import core
 
 REPO = g.REPO
 OUT = REPO / "evals" / "bench" / "private" / "realwork" / "pick-order.jsonl"
+CONTROL_OUT = OUT.with_name("pick-order-control.jsonl")
 ARMS = ("as-cut", "code-first")
 MODEL, EFFORT, REPEATS, N = "sonnet", "medium", 3, 10
 WORKERS, TIMEOUT, STOP_AFTER_EMPTY, SEED, TRIES = 3, 900, 3, 4533, 2
 # The eleven, named in #533 before any call: cut, and no file holding the defect starts inside the cut.
 HIDDEN = ("t01", "t12", "t13", "t24", "t26", "t27", "t36", "t37", "t38", "t42", "t47")
+# The control's eleven, named in #533 before any call: cut, with a defect file entire under both orders.
+SHOWN = ("t02", "t08", "t11", "t14", "t23", "t25", "t32", "t33", "t34", "t39", "t44")
+GAP = 0.242     # §4bo's code first minus as cut on the hidden eleven: what the control is read against
 EARLIER = {"4bl ten": ("lesson-finding-20261117-0441.json", "n10"),
            "4bn whole": ("pick-pages-20261129-2038.json", "whole"),
            "4bn whole-high": ("pick-pages-20261129-2038.json", "whole-high"),
@@ -191,11 +199,30 @@ def tasks() -> list[dict[str, Any]]:
     return found
 
 
+def control_tasks() -> list[dict[str, Any]]:
+    """The control's eleven, checked: cut, and a defect file entire in the prompt under both orders."""
+    found = [t for t in lf.tasks() if group(t) == "cut, defect's file shown"]
+    if tuple(t["id"] for t in found) != SHOWN:
+        raise SystemExit(f"the control's tasks are not the eleven #533 named: {[t['id'] for t in found]}")
+    lost = [t["id"] for t in found if not all(whole(t, change(t, arm)) for arm in ARMS)]
+    if lost:
+        raise SystemExit(f"an order leaves the control without a defect file entire: {lost}")
+    return found
+
+
 def calls() -> list[dict[str, Any]]:
     """Each task, each arm, three times; seeded order."""
     out = [{"id": t["id"], "arm": arm, "repeat": k} for t in tasks() for arm in ARMS for k in range(1, REPEATS + 1)]
     random.Random(SEED).shuffle(out)  # noqa: S311  # NOSONAR - seeded, reproducible on purpose
     return out
+
+
+def control_reading(low: float, high: float) -> str:
+    """The rule #533 fixed before any call. Code first cannot show these tasks a file they lacked, so a
+    gain here is the order's; no gain, with the interval under §4bo's gap, leaves the cut as the reason."""
+    if low > 0:
+        return "the order moves the pick"
+    return "the lead stands" if high < GAP else "inconclusive"
 
 
 def ident(c: dict[str, Any]) -> tuple[str, str, int]:
@@ -319,21 +346,26 @@ def score(write: bool) -> int:
     every = {group_name: sum(whole(t, change(t, "as-cut")) for t in lf.tasks() if group(t) == group_name)
              for group_name in sorted({group(t) for t in lf.tasks()})}
     lines = _lines()
+    complete = len(rows) == len(calls())
+    if not complete:
+        # Said before any figure: a rate over the calls that happened to answer is not the run's rate
+        # (lesson qz_judge_crash).
+        print(f"RESULTS NOT USABLE: {len(rows)} of {len(calls())} calls answered", file=sys.stderr)
     out = {
-        "section": "4bo", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "inputs": g.inputs(),
+        "section": SECTION, "usable": complete, "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "inputs": g.inputs(),
         "calls": len(rows), "of": len(calls()), "repeats": REPEATS, "effort": EFFORT,
         "models": sorted({m for r in rows for m in r.get("models") or []}),
-        "table": table(), "check_prompts": check_prompts(), "defect_file_shown": exposure,
+        **({} if CONTROL else {"table": table(), "check_prompts": check_prompts()}), "defect_file_shown": exposure,
         "defect_file_whole": entire, "defect_file_whole_as_cut_by_group": every,
         "reach": {arm: {"tasks": len(x), "mean": round(mean(x.values()), 3) if x else None,
                         "sessions_reached": sum(bool(r["reached"]) for r in rows if r["arm"] == arm),
                         "sessions": sum(r["arm"] == arm for r in rows)} for arm, x in (("as-cut", a), ("code-first", b))},
         "per_task": {i: {"as-cut": a.get(i), "code-first": b.get(i)} for i in sorted(set(a) | set(b))},
         "code_first_minus_as_cut": {"tasks": len(both), "mean": round(mean(diffs), 3) if diffs else None,
-                                    "interval95": list(rt.interval(diffs, 0.95, "4bo")) if diffs else None,
+                                    "interval95": list(rt.interval(diffs, 0.95, SECTION)) if diffs else None,
                                     "better": sum(d > 0 for d in diffs), "worse": sum(d < 0 for d in diffs)},
         "by_change": {"changes": len(changes), "mean": round(mean(changes), 3) if changes else None,
-                      "interval95": list(rt.interval(changes, 0.95, "4bo-change")) if changes else None},
+                      "interval95": list(rt.interval(changes, 0.95, f"{SECTION}-change")) if changes else None},
         "api_priced_usd": cost(),
         "calls_with_no_pick": {"used_a_try": sum(bool(r.get("unanswered")) for r in lines),
                                "in_a_stop": sum(bool(r.get("stopped")) for r in lines)},
@@ -342,13 +374,19 @@ def score(write: bool) -> int:
         "rows": [{k: r.get(k) for k in ("id", "arm", "repeat", "okl_commit", "model", "models", "effort", "prompt_sha256",
                                         "defect_file_shown", "picked", "reached", "usd")} for r in rows],
     }
-    out = guard.stamp(out)
+    if CONTROL and complete:
+        low, high = out["code_first_minus_as_cut"]["interval95"]
+        out["control"] = {"read_against": GAP, "reading": control_reading(low, high)}
+    out = guard.stamp(out)          # a run whose code moved is marked not usable there; it never marks one usable
     print(json.dumps({k: v for k, v in out.items() if k != "rows"}, indent=1))
     if write:
-        dest = REPO / "evals" / "results" / f"pick-order-{datetime.now(UTC):%Y%m%d-%H%M}.json"
+        dest = REPO / "evals" / "results" / f"pick-order{'-control' if CONTROL else ''}-{datetime.now(UTC):%Y%m%d-%H%M}.json"
         dest.write_text(json.dumps(out, indent=1) + "\n")
         print(f"receipt: {dest.relative_to(REPO)}")
-    return 0 if len(rows) == len(calls()) else 2
+    return 0 if complete else 2
+
+
+SECTION, CONTROL = "4bo", False
 
 
 def main() -> int:
@@ -357,7 +395,11 @@ def main() -> int:
     ap.add_argument("step", choices=["table", "run", "score"])
     ap.add_argument("--limit", type=int)
     ap.add_argument("--receipt", action="store_true")
+    ap.add_argument("--control", action="store_true", help="the eleven tasks whose defect file is shown either way")
     a = ap.parse_args()
+    if a.control:
+        global OUT, tasks, SECTION, CONTROL
+        OUT, tasks, SECTION, CONTROL = CONTROL_OUT, control_tasks, "4bo-control", True
     if a.step == "table":
         print(json.dumps({"table": table(), "check_prompts": check_prompts()}, indent=1))
         return 0

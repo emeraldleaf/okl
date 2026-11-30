@@ -190,3 +190,29 @@ def test_a_file_named_and_left_out_for_room_is_not_a_file_the_check_was_shown():
     """`changed_after` names every changed file, and gives only some their text."""
     after = "--- a.py\nx = 1\n--- big.py\n[left out: the changed files passed 40000 characters]\n--- c.py\ny = 2\n"
     assert po.whole_files(after) == ["a.py", "c.py"]
+
+
+def test_the_controls_reading_is_the_rule_stated_before_any_call():
+    """A gain where the file was shown either way is the order's; none, under §4bo's gap, leaves the cut."""
+    assert po.control_reading(0.01, 0.5) == "the order moves the pick"
+    assert po.control_reading(-0.1, 0.2) == "the lead stands" and po.control_reading(0.0, 0.241) == "the lead stands"
+    assert po.control_reading(-0.1, 0.3) == "inconclusive" and po.control_reading(0.0, po.GAP) == "inconclusive"
+    assert po.GAP == 0.242 and len(po.SHOWN) == 11 and not set(po.SHOWN) & set(po.HIDDEN)
+
+
+def test_a_score_over_calls_that_did_not_all_answer_says_not_usable_first(monkeypatch, tmp_path, capsys):
+    """A rate over the calls that happened to answer is not the run's rate: the mark comes before any figure."""
+    _a_run(monkeypatch, tmp_path, lambda n: None if n == 2 else ["n_1"])
+    for name in ("table", "check_prompts"):
+        monkeypatch.setattr(po, name, dict)
+    monkeypatch.setattr(po.g, "inputs", dict)
+    monkeypatch.setattr(po.lf, "tasks", po.tasks)
+    monkeypatch.setattr(po, "full_diff", lambda t: "diff --git a/src/okl/core.py b/src/okl/core.py\n+x\n")
+    assert po.run(None) == 0 and po.score(False) == 2               # five of six answered
+    said = capsys.readouterr()
+    assert said.err.startswith("RESULTS NOT USABLE: 5 of 6 calls answered")
+    assert json.loads(said.out[said.out.index("{"):])["usable"] is False
+    assert po.run(None) == 0 and po.score(False) == 0               # the lost call's other try answers
+    said = capsys.readouterr()
+    assert "NOT USABLE" not in said.err and json.loads(said.out[said.out.index("{"):])["usable"] is True
+
