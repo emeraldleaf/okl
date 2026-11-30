@@ -1,6 +1,6 @@
 {
  "section": "4bo",
- "at": "2026-11-30T17:37Z",
+ "at": "2026-11-30T22:22Z",
  "inputs": {
   "tasks_4bg": "3426484f394e931f",
   "graders_4bg": "7b572ccee9c11ed3",
@@ -211,6 +211,57 @@
    "code-first": true
   }
  },
+ "defect_file_whole": {
+  "t01": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t12": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t13": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t24": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t26": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t27": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t36": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t37": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t38": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t42": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t47": {
+   "as-cut": false,
+   "code-first": true
+  }
+ },
+ "defect_file_whole_as_cut_by_group": {
+  "cut, defect's file not shown": 0,
+  "cut, defect's file shown": 11,
+  "not cut": 19
+ },
  "reach": {
   "as-cut": {
    "tasks": 11,
@@ -290,7 +341,11 @@
   ]
  },
  "api_priced_usd": 5.96,
- "script_sha256": "63f2cbfc570b87e6e42a2d3bf23f6971a810f7dcea15727f380e01c8c88ddc3b",
+ "calls_with_no_pick": {
+  "used_a_try": 0,
+  "in_a_stop": 0
+ },
+ "script_sha256": "b4e74dba34cd99c6be7bdcc5e14352ddf84c4bec62f990bd41e756d80057a95d",
  "run_commits": [
   "d90a798"
  ],
@@ -2077,6 +2132,6 @@
    "usd": 0.0414806
   }
  ],
- "okl_commit_at_start": "5672995",
- "okl_commit": "5672995"
+ "okl_commit_at_start": "ecadae4",
+ "okl_commit": "ecadae4"
 }

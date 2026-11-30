@@ -7521,8 +7521,10 @@ What it suggests, not tested in sessions:
 git's path order, and on 11 of the 43 tasks no file holding the defect is inside the cut. §4bo ran the pick on
 those eleven with the code first and it found the right lesson more often (0.667 against 0.424 averaged over
 tasks). So the pick's 0.628 and 0.791, and the checkers' rates, are low for a reason that is the harness's.
-The check prompt has the same gap on 9 tasks: Sonnet's path question said "breaks" on the right lesson on 16 of
-the 32 tasks where the defect's file was in the prompt and on 2 of the 10 answered where it was not.
+The check prompt gives the cut change and the changed files' text up to a size, in the same order. On 11
+tasks neither holds a file with the defect: 9 of the eleven above (on t01 and t47 the changed files' text has
+the file) and t22 and t29, whose defect file is not in the change at all. Sonnet's path question said "breaks"
+on the right lesson on 16 of the other 32 tasks, and on 2 of the 10 it answered among these 11.
 
 ## 4bm. EXPLORATORY, NOT PRE-REGISTERED: can a lesson's own text say when it applies? (2026-11-25)
 
@@ -7766,9 +7768,12 @@ last pick only when every page is answered or out of tries, and has no `--close`
 §4bn left eight tasks whose right lesson no pick found: t19, t20, t24, t31, t35, t37, t38 and t47. I asked why.
 An agent (Claude) read them with no model call, wrote `evals/pick_order.py`, and ran it at d90a798. The plan was
 written in #533 before any call, after an independent read-only reviewer had recomputed the figures and cut
-the first draft's claim down from a cause to a candidate. Receipt `pick-order-20261130-1738.json`: 66 of 66
+the first draft's claim down from a cause to a candidate. Receipt `pick-order-20261130-2222.json`: 66 of 66
 calls answered, all by claude-sonnet-5-5 at effort medium, about $6 API-priced. The receipt's block on the
 check prompts was added to the scoring after the run (5672995); it reads §4bl's receipt and makes no call.
+The receipt was scored again at ecadae4 from the same 66 rows, after the review before the pull request: it
+replaces `pick-order-20261130-1738.json`, moves no figure, and adds whether each defect file is in the prompt
+entire and what calls with no pick cost (none here: every call answered on its first try).
 
 **What the reading found.** §4bl's and §4bn's prompts carry the change cut at 60,000 characters in the order
 git lists files, which is by path. CHANGELOG, README, `docs/` and most of `evals/` sort before `src/` and
@@ -7793,7 +7798,11 @@ row, t22 and t29, have a defect file that is not in the change at all.
 - *as cut:* the change as §4bl and §4bn carry it.
 - *code first:* the same 60,000 characters, with source and tests ahead of prose, and drawn files, receipts
   and snapshots last. Before any call the script found the defect's file inside the allowance in all eleven
-  under this order, and in none as cut.
+  under this order, and in none as cut. "Inside" there means the file's part of the change starts inside the
+  cut. The review before the pull request asked whether a file could start inside and still lose the hunk
+  with the defect, so the scoring now also asks for all of the file's part (`whole`): code first, all eleven
+  have a defect file entire, and as cut none has. Over the 43 tasks as §4bl and §4bn cut them, the stricter
+  reading moves no task: the 30 that show a defect file show one entire.
 
 | arm | calls whose ten held the right lesson | averaged over tasks |
 |---|---|---|
@@ -7819,7 +7828,8 @@ none. Resampling the 9 changes instead: 0.259 (0.074 to 0.5).
 2. **It explains one of the eight, in part.** Of the four never-found tasks in this group, t37 was found
    once in three with the code first. t24, t38 and t47 were not found at all with the defect's file in front
    of the model.
-3. **So seven of the eight are missed with everything shown.** On each, the lesson's one line names the
+3. **So seven of the eight are missed with the defect's file shown entire.** t19, t20, t31 and t35 were
+   never cut, and t24, t38 and t47 have the file entire with the code first. On each, the lesson's one line names the
    surface it was learned on, and the defect is the same mechanism on another:
 
    | task | the lesson's line | the defect |
