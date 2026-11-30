@@ -148,6 +148,32 @@ def table() -> dict[str, Any]:
     return out
 
 
+def whole_files(after: str) -> list[str]:
+    """The paths whose text `lf.changed_after` gave, leaving out those it named and left out for room."""
+    return re.findall(r"^--- (\S+)\n(?!\[left out)", after, re.M)
+
+
+def check_prompts() -> dict[str, Any]:
+    """§4bl's check prompt gives the cut diff and the changed files' text up to a size, in the same order:
+    the tasks where neither holds a file with the defect, and what Sonnet's path question said on each side."""
+    rows = json.loads((REPO / "evals" / "results" / EARLIER["4bl ten"][0]).read_text())["rows"]
+    said = {r["id"]: r["breaks"] for r in rows
+            if r.get("kind") == "check" and r["variant"] == "sonnet-paths" and r["role"] == "right"}
+    hidden, absent = [], []
+    for t in lf.tasks():
+        if shown(t, change(t, "as-cut")) or any(f in whole_files(lf.changed_after(t)) for f in t["fix_files"]):
+            continue
+        hidden.append(t["id"])
+        if not shown(t, full_diff(t)):
+            absent.append(t["id"])
+    def breaks(ids: list[str]) -> dict[str, int]:
+        got = [said[i] for i in ids if said.get(i) is not None]
+        return {"said_breaks": sum(got), "answered": len(got), "tasks": len(ids)}
+    seen = [t["id"] for t in lf.tasks() if t["id"] not in hidden]
+    return {"defect_file_in_neither": hidden, "of_those_not_in_the_change_at_all": absent,
+            "sonnet_paths_on_the_right_lesson": {"file_in_the_prompt": breaks(seen), "file_not_in_the_prompt": breaks(hidden)}}
+
+
 # --- the run ---------------------------------------------------------------------------------------------
 
 def tasks() -> list[dict[str, Any]]:
@@ -266,7 +292,7 @@ def score(write: bool) -> int:
         "section": "4bo", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "inputs": g.inputs(),
         "calls": len(rows), "of": len(calls()), "repeats": REPEATS, "effort": EFFORT,
         "models": sorted({m for r in rows for m in r.get("models") or []}),
-        "table": table(), "defect_file_shown": exposure,
+        "table": table(), "check_prompts": check_prompts(), "defect_file_shown": exposure,
         "reach": {arm: {"tasks": len(x), "mean": round(mean(x.values()), 3) if x else None,
                         "sessions_reached": sum(bool(r["reached"]) for r in rows if r["arm"] == arm),
                         "sessions": sum(r["arm"] == arm for r in rows)} for arm, x in (("as-cut", a), ("code-first", b))},
@@ -299,7 +325,7 @@ def main() -> int:
     ap.add_argument("--receipt", action="store_true")
     a = ap.parse_args()
     if a.step == "table":
-        print(json.dumps(table(), indent=1))
+        print(json.dumps({"table": table(), "check_prompts": check_prompts()}, indent=1))
         return 0
     return run(a.limit) if a.step == "run" else score(a.receipt)
 

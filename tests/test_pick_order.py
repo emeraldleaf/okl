@@ -131,3 +131,9 @@ def test_three_unanswered_calls_in_a_row_stop_the_run_and_use_no_try(monkeypatch
     """A usage limit looks like three calls in a row with no answer: nothing is written, nothing is held against a call."""
     _a_run(monkeypatch, tmp_path, lambda n: None)
     assert po.run(None) == 2 and not (tmp_path / "rows.jsonl").exists()
+
+
+def test_a_file_named_and_left_out_for_room_is_not_a_file_the_check_was_shown():
+    """`changed_after` names every changed file, and gives only some their text."""
+    after = "--- a.py\nx = 1\n--- big.py\n[left out: the changed files passed 40000 characters]\n--- c.py\ny = 2\n"
+    assert po.whole_files(after) == ["a.py", "c.py"]
