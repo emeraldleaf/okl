@@ -91,6 +91,13 @@ def shown(task: dict[str, Any], text: str) -> bool:
     return any(f in HEADER.findall(text) for f in task["fix_files"])
 
 
+def whole(task: dict[str, Any], text: str) -> bool:
+    """Whether `text` holds all of some defect file's part of the change. A file that only starts inside
+    a cut can lose the hunk with the defect, so this is the stricter reading of "shown"."""
+    parts = dict(files_of(full_diff(task)))
+    return any(f in parts and parts[f] in text for f in task["fix_files"])
+
+
 def group(task: dict[str, Any]) -> str:
     """What §4bl's and §4bn's pick was shown of this task's change."""
     full = full_diff(task)
@@ -221,7 +228,29 @@ def _lines() -> list[dict[str, Any]]:
 
 def read_rows() -> list[dict[str, Any]]:
     """Every answered call so far."""
-    return [r for r in _lines() if not r.get("unanswered")]
+    return [r for r in _lines() if not r.get("unanswered") and not r.get("stopped")]
+
+
+def usable(row: dict[str, Any]) -> bool:
+    """Whether a call came back with a pick the script can read."""
+    return not row["error"] and row["picked"] is not None
+
+
+def spent(row: dict[str, Any], kind: str) -> dict[str, Any]:
+    """The line kept for a call with no pick: what it cost, and whether it used a try (`unanswered`) or
+    was part of a stop and used none (`stopped`)."""
+    return {k: row.get(k) for k in ("id", "arm", "repeat", "okl_commit", "error", "usd")} | {kind: True}
+
+
+def cost() -> float:
+    """What every call cost at API prices, the ones with no pick too: a try that failed was still paid for."""
+    return round(sum(r.get("usd") or 0.0 for r in _lines()), 2)
+
+
+def _write(rows: list[dict[str, Any]]) -> None:
+    with OUT.open("a") as out:
+        for r in rows:
+            out.write(json.dumps(r) + "\n")
 
 
 def run(limit: int | None) -> int:
@@ -238,31 +267,29 @@ def run(limit: int | None) -> int:
     todo = [c for c in calls() if ident(c) not in done and used[ident(c)] < TRIES][:limit]
     print(f"{len(todo)} of {len(calls())} calls to run", flush=True)
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    empty, unanswered = 0, []
+    empty, unanswered, seen = 0, [], set()
     with tempfile.TemporaryDirectory(prefix="okl-4bo-") as room, ThreadPoolExecutor(WORKERS) as pool:
         futures = {pool.submit(one, c, by_id[c["id"]], Path(room)): c for c in todo}
         for n, f in enumerate(as_completed(futures), 1):
+            seen.add(f)
             row = f.result()
-            usable = not row["error"] and row["picked"] is not None
-            empty = 0 if usable else empty + 1
-            if usable:
-                with OUT.open("a") as out:
-                    for lost in unanswered:
-                        out.write(json.dumps(lost) + "\n")
-                    out.write(json.dumps(row) + "\n")
+            empty = 0 if usable(row) else empty + 1
+            if usable(row):
+                _write([spent(lost, "unanswered") for lost in unanswered] + [row])
                 unanswered = []
             else:
-                unanswered.append({k: row.get(k) for k in ("id", "arm", "repeat", "okl_commit", "error")} | {"unanswered": True})
+                unanswered.append(row)
             print(f"  [{n}/{len(todo)}] {row['id']} {row['arm']} {row['repeat']}: {row['reached']}"
                   f"{' ERROR ' + str(row['error'])[:80] if row['error'] else ''}", flush=True)
             if empty >= STOP_AFTER_EMPTY:
                 print("three calls in a row gave no answer: stopping (a usage limit looks like this)")
-                for other in futures:
-                    other.cancel()
+                # A call already running cannot be cancelled: cancel the queued ones first, then keep what
+                # the running ones answer. Nothing in a stop uses a try, and what it cost is still kept.
+                running = [o for o in futures if o not in seen and not o.cancel()]
+                late = [o.result() for o in running]
+                _write([r if usable(r) else spent(r, "stopped") for r in late] + [spent(r, "stopped") for r in unanswered])
                 return 2
-    with OUT.open("a") as out:
-        for lost in unanswered:
-            out.write(json.dumps(lost) + "\n")
+    _write([spent(lost, "unanswered") for lost in unanswered])
     return 0
 
 
@@ -288,11 +315,16 @@ def score(write: bool) -> int:
             by_change.setdefault((t["base"], t["frozen"]), []).append(b[t["id"]] - a[t["id"]])
     changes = [mean(v) for v in by_change.values()]
     exposure = {t["id"]: {arm: shown(t, change(t, arm)) for arm in ARMS} for t in todo}
+    entire = {t["id"]: {arm: whole(t, change(t, arm)) for arm in ARMS} for t in todo}
+    every = {group_name: sum(whole(t, change(t, "as-cut")) for t in lf.tasks() if group(t) == group_name)
+             for group_name in sorted({group(t) for t in lf.tasks()})}
+    lines = _lines()
     out = {
         "section": "4bo", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "inputs": g.inputs(),
         "calls": len(rows), "of": len(calls()), "repeats": REPEATS, "effort": EFFORT,
         "models": sorted({m for r in rows for m in r.get("models") or []}),
         "table": table(), "check_prompts": check_prompts(), "defect_file_shown": exposure,
+        "defect_file_whole": entire, "defect_file_whole_as_cut_by_group": every,
         "reach": {arm: {"tasks": len(x), "mean": round(mean(x.values()), 3) if x else None,
                         "sessions_reached": sum(bool(r["reached"]) for r in rows if r["arm"] == arm),
                         "sessions": sum(r["arm"] == arm for r in rows)} for arm, x in (("as-cut", a), ("code-first", b))},
@@ -302,7 +334,9 @@ def score(write: bool) -> int:
                                     "better": sum(d > 0 for d in diffs), "worse": sum(d < 0 for d in diffs)},
         "by_change": {"changes": len(changes), "mean": round(mean(changes), 3) if changes else None,
                       "interval95": list(rt.interval(changes, 0.95, "4bo-change")) if changes else None},
-        "api_priced_usd": round(sum(r["usd"] for r in rows), 2),
+        "api_priced_usd": cost(),
+        "calls_with_no_pick": {"used_a_try": sum(bool(r.get("unanswered")) for r in lines),
+                               "in_a_stop": sum(bool(r.get("stopped")) for r in lines)},
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "run_commits": sorted({r["okl_commit"] for r in rows}),
         "rows": [{k: r.get(k) for k in ("id", "arm", "repeat", "okl_commit", "model", "models", "effort", "prompt_sha256",

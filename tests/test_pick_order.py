@@ -4,9 +4,11 @@ Reads only committed files and made-up rows: the rendered reviews are private an
 n_119528a07fa5). The diff it reorders is a real one, made by git in a scratch repository (lesson qz_fixtures).
 """
 import importlib.util
+import itertools
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -79,6 +81,16 @@ def test_a_file_counts_as_shown_only_when_it_starts_inside_the_cut(diff, monkeyp
     assert not po.shown({**task, "fix_files": ["src/okl/other.py"]}, diff)           # a file the change never touched
 
 
+def test_a_file_cut_partway_is_shown_and_not_whole(diff, monkeypatch):
+    """A file that starts inside the cut can lose the hunk with the defect: `whole` asks for all of its part."""
+    task = {"id": "t1", "base": "b", "frozen": "f", "fix_files": ["src/okl/core.py", "src/okl/other.py"]}
+    monkeypatch.setattr(po, "full_diff", lambda t: diff)
+    monkeypatch.setattr(po.lf, "DIFF_CHARS", diff.index("diff --git a/src/okl/core.py") + 40)
+    assert po.shown(task, po.change(task, "as-cut")) and not po.whole(task, po.change(task, "as-cut"))
+    assert po.whole(task, po.change(task, "code-first"))
+    assert not po.whole({**task, "fix_files": ["src/okl/other.py"]}, diff)           # a file the change never touched
+
+
 def test_a_tasks_reach_is_its_share_of_answered_repeats():
     """Three repeats a task and arm; an unanswered one is left out of that task's share."""
     rows = [{"id": "t1", "arm": "as-cut", "reached": True}, {"id": "t1", "arm": "as-cut", "reached": False},
@@ -128,9 +140,43 @@ def test_an_unanswered_call_gets_one_more_try_and_no_more(monkeypatch, tmp_path)
 
 
 def test_three_unanswered_calls_in_a_row_stop_the_run_and_use_no_try(monkeypatch, tmp_path):
-    """A usage limit looks like three calls in a row with no answer: nothing is written, nothing is held against a call."""
-    _a_run(monkeypatch, tmp_path, lambda n: None)
-    assert po.run(None) == 2 and not (tmp_path / "rows.jsonl").exists()
+    """A usage limit looks like three calls in a row with no answer: no row, and nothing held against a call."""
+    asked = _a_run(monkeypatch, tmp_path, lambda n: None)
+    assert po.run(None) == 2 and po.read_rows() == []
+    assert all(r.get("stopped") and not r.get("unanswered") for r in po._lines())
+    before = len(asked)
+    assert po.run(None) == 2 and len(asked) > before                # every call still has both its tries
+
+
+def test_a_call_with_no_pick_keeps_what_it_cost(monkeypatch, tmp_path):
+    """A try that failed was paid for: the total counts it, and the reach does not."""
+    _a_run(monkeypatch, tmp_path, lambda n: None if n == 2 else ["n_1"])
+    ask = po.sb.ask
+    monkeypatch.setattr(po.sb, "ask", lambda *a, **k: ask(*a, **k) | {"cost_usd": 0.1})
+    assert po.run(None) == 0 and po.run(None) == 0                  # the second run gives the lost call its other try
+    assert len(po.read_rows()) == 6 and sum(bool(r.get("unanswered")) for r in po._lines()) == 1
+    assert po.cost() == 0.7                                         # six answers and the try that gave none
+
+
+def test_a_stop_keeps_the_answers_of_calls_it_could_not_cancel(monkeypatch, tmp_path):
+    """A call already running when the run stops still answers: its row is kept, so it is not paid for twice."""
+    _a_run(monkeypatch, tmp_path, lambda n: ["n_1"])
+    monkeypatch.setattr(po, "WORKERS", 3)
+    order, started = itertools.count(1), []
+
+    def ask(argv, text, *, model, effort, timeout, cwd):
+        n = next(order)
+        started.append(n)
+        if n == 1:
+            time.sleep(0.4)                                         # still running when three others have failed
+        return {"result": json.dumps({"picked": ["n_1"]}) if n == 1 else "no json", "models": ["m"], "cost_usd": 0.1}
+
+    monkeypatch.setattr(po.sb, "ask", ask)
+    assert po.run(None) == 2
+    lines = po._lines()
+    assert len(po.read_rows()) == 1                                 # the slow call's answer, kept
+    assert sum(bool(r.get("stopped")) for r in lines) == len(started) - 1 >= 3 and not any(r.get("unanswered") for r in lines)
+    assert po.cost() == round(0.1 * len(started), 2)                # every call that ran, answered or not
 
 
 def test_a_file_named_and_left_out_for_room_is_not_a_file_the_check_was_shown():
