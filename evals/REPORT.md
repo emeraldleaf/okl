@@ -7768,12 +7768,13 @@ last pick only when every page is answered or out of tries, and has no `--close`
 §4bn left eight tasks whose right lesson no pick found: t19, t20, t24, t31, t35, t37, t38 and t47. I asked why.
 An agent (Claude) read them with no model call, wrote `evals/pick_order.py`, and ran it at d90a798. The plan was
 written in #533 before any call, after an independent read-only reviewer had recomputed the figures and cut
-the first draft's claim down from a cause to a candidate. Receipt `pick-order-20261130-2222.json`: 66 of 66
+the first draft's claim down from a cause to a candidate. Receipt `pick-order-20261130-2253.json`: 66 of 66
 calls answered, all by claude-sonnet-5-5 at effort medium, about $6 API-priced. The receipt's block on the
 check prompts was added to the scoring after the run (5672995); it reads §4bl's receipt and makes no call.
-The receipt was scored again at ecadae4 from the same 66 rows, after the review before the pull request: it
-replaces `pick-order-20261130-1738.json`, moves no figure, and adds whether each defect file is in the prompt
-entire and what calls with no pick cost (none here: every call answered on its first try).
+The receipt was scored again from the same 66 rows after the review before the pull request, and once more at
+6d17b6f after CI's checks on it: it replaces `pick-order-20261130-1738.json`, moves no figure, and adds whether
+each defect file is in the prompt entire and what calls with no pick cost (none here: every call answered on
+its first try).
 
 **What the reading found.** §4bl's and §4bn's prompts carry the change cut at 60,000 characters in the order
 git lists files, which is by path. CHANGELOG, README, `docs/` and most of `evals/` sort before `src/` and
