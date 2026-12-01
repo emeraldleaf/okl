@@ -164,3 +164,18 @@ def test_a_gain_one_lesson_carries_is_gone_when_that_lesson_is_left_out():
     got = la.without_each_lesson(picks, lesson_of)
     assert got["LA"] == {"gain": 0.0, "chance": 1.0} and got["L0"]["gain"] == 0.4 and got["L0"]["chance"] < 0.01
 
+
+def test_after_the_run_counts_where_the_picks_went_and_what_a_shared_prompt_held(small):
+    """A test lesson picked where the key does not hold it is counted by lesson; where two tasks share a change,
+    each one's picks are also read for the other's lesson, and that lesson is not counted as a wrong pick."""
+    tasks = TASKS + [_task("r4", "L2", "a", 1)]                                  # r4 shares r1's change
+    rows = [{"id": "r1", "part": "repeat", "arm": "plain", "picked": ["L1", "L2", "L9"]},
+            {"id": "r1", "part": "repeat", "arm": "two-case", "picked": ["L1"]},
+            {"id": "h1", "part": "harm", "arm": "two-case", "picked": ["L1", "L2", "L9"]},
+            {"id": "h1", "part": "harm", "arm": "plain", "picked": None}]
+    got = la.after_the_run(rows, tasks)
+    assert got["picks_of_a_test_lesson_the_key_does_not_hold_there"] == {
+        "repeat": {"plain": {}, "two-case": {}}, "harm": {"plain": {}, "two-case": {"L1": 1, "L2": 1}}}
+    assert got["a_call"]["harm"] == {"plain": 0.0, "two-case": 2.0} and got["calls"]["repeat"] == {"plain": 1, "two-case": 1}
+    assert got["picks_holding_the_lesson_of_the_other_task_on_the_same_change"] == {"r1": {"L2": {"plain": 1, "two-case": 0}}}
+

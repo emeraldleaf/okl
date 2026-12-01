@@ -287,6 +287,27 @@ def harm_reading(mean_change: float, low: float, high: float) -> str:
     return "no harm at this size" if low >= -TOLERATED else "inconclusive"
 
 
+def after_the_run(rows: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> dict[str, Any]:
+    """What an independent recount of the result asked the receipt to hold, none of it stated before the run:
+    which test lessons the picks went to where the key does not hold them, and, where two tasks share a
+    change, how often each one's picks held the other's lesson, which the same prompt answers for both."""
+    by_id = {t["id"]: t for t in tasks}
+    test = set(clean_lessons(tasks))
+    went: dict[str, dict[str, dict[str, int]]] = {part: {arm: {} for arm in ARMS} for part in ("repeat", "harm")}
+    shared: dict[str, dict[str, dict[str, int]]] = {}
+    for r in rows:
+        task, picked = by_id[r["id"]], set(r["picked"] or [])
+        for lesson in sorted((test - lr.also_right(task, tasks)) & picked):
+            went[r["part"]][r["arm"]][lesson] = went[r["part"]][r["arm"]].get(lesson, 0) + 1
+        for lesson in sorted((lr.also_right(task, tasks) & test) - {task["lesson"]}):
+            got = shared.setdefault(r["id"], {}).setdefault(lesson, {arm: 0 for arm in ARMS})
+            got[r["arm"]] += lesson in picked
+    calls = {part: {arm: sum(r["part"] == part and r["arm"] == arm for r in rows) for arm in ARMS} for part in went}
+    return {"calls": calls, "picks_of_a_test_lesson_the_key_does_not_hold_there": went,
+            "a_call": {part: {arm: round(sum(went[part][arm].values()) / calls[part][arm], 3) for arm in ARMS} for part in went},
+            "picks_holding_the_lesson_of_the_other_task_on_the_same_change": shared}
+
+
 def first_sitting() -> list[dict[str, Any]]:
     """§4bp's picks on the repeat's tasks, from its committed receipt."""
     rows = json.loads((REPO / "evals" / "results" / FIRST).read_text())["rows"]
@@ -352,6 +373,7 @@ def score(write_receipt: bool) -> int:
                 rest := lr.contrast(c, d, [i for i in HARM if i not in ARGUABLE], by, level=0.95, seed="4bq-harm-rest")) | {
                 "reading": harm_reading(rest["mean"], *rest["interval"])},
             "test_lessons_in_the_ten_a_call": taken}
+        out["after_the_run"] = after_the_run(rows, tasks)
     out = guard.stamp(out)          # a run whose code moved is marked not usable there; it never marks one usable
     print(json.dumps({k: v for k, v in out.items() if k != "rows"}, indent=1))
     if write_receipt:
