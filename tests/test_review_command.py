@@ -511,6 +511,12 @@ def _keep(folder: Path, name: str, record) -> None:
     (state / name).write_text(record if isinstance(record, str) else json.dumps(record))
 
 
+def _local(at: str) -> str:
+    """A record's time as the report prints it, in this machine's zone: the report is in local time, so an
+    expected date written out in UTC would fail east of the date line's morning."""
+    return recap._ms_iso(recap._iso_ms(at.replace(" ", "T").replace("Z", ":00Z")))
+
+
 def _change(at: str, broken: list, *, again: bool = False, seconds: int = 60, held: int = 8) -> dict:
     """A change's record, in the script's own shape (its MARKER)."""
     return {"at": at, "base": "origin/main", "broken": broken, "seconds": seconds, "again": again,
@@ -550,7 +556,7 @@ def test_the_push_reviews_are_tallied_once_per_change_reviewed_in_full(pushed):
     assert [(x["id"], x["reviews"], x["has_check"]) for x in r["lessons"]] == [
         ("les-a", 2, False), ("les-b", 1, True), ("les-gone", 1, False)]
     assert r["lessons"][0]["title"] == "the first lesson" and r["lessons"][2]["title"] == "(no longer in the store)"
-    assert r["lessons"][0]["last"].startswith("2026-11-25") and r["lessons_total"] == 3
+    assert r["lessons"][0]["last"] == _local("2026-11-25 10:00Z") and r["lessons_total"] == 3
     assert len(recap.push_reviews_report(store, str(pushed), top=1)["lessons"]) == 1
 
 
@@ -590,10 +596,11 @@ def test_the_command_prints_the_push_tally_and_carries_it_in_json(pushed, capsys
     """`okl recap --reviews` ends with the review at a push, and says what a count is and is not."""
     assert main(["recap", "--reviews"]) == 0
     out = capsys.readouterr().out
-    assert "**Changes reviewed in full:** 3, from 2026-11-23" in out and "1 second look at a change already reviewed" in out
+    assert (f"**Changes reviewed in full:** 3, from {_local('2026-11-23 10:00Z')} to {_local('2026-11-27 10:00Z')}, "
+            "and 1 second look at a change already reviewed") in out
     assert "A review took a median of 200 s." in out
     assert "**Reported broken:** 4 of the 30 lessons checked, in 2 of the 3 reviews (67%)." in out
-    assert "- [les-a] the first lesson: in 2 reviews, last 2026-11-25" in out
+    assert f"- [les-a] the first lesson: in 2 reviews, last {_local('2026-11-25 10:00Z')}" in out
     assert "; no check of its own proves it" in out.split("- [les-a]")[1].splitlines()[0]
     assert "the checker's verdict on one change, not a confirmed break" in out
     assert main(["recap", "--reviews", "--format", "json", "--limit", "1", "--since", "2026-11-24"]) == 0
