@@ -341,7 +341,9 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                      help="the review log: how often the review was asked for and run, how many paged "
                           "reviews read every page, lessons checked per review, how often a check was followed by an edit, what it cost, and per lesson "
                           "how often it was checked and acted on. Claude Code sessions only; --since limits "
-                          "it, --limit sets how many lessons are listed (#464)")
+                          "it, --limit sets how many lessons are listed (#464). It ends with the review at a "
+                          "push: the changes it reviewed in this clone and the lessons it reported broken most "
+                          "often, from the records that review keeps (#537)")
     prc.add_argument("--format", choices=["text", "json"], default="text",
                      help="with --report or --reviews: Markdown (default) or JSON")
     prc.set_defaults(func=cmd_recap)

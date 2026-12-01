@@ -209,7 +209,9 @@ and time it took, counted from the review's command to the next prompt you typed
 last of its sub-agents has reported. No code, no command line
 and no text from the session is stored, only ids, paths, counts and model names. The store is your
 local file unless `OKL_DATABASE_URL` names a shared database, and then the row goes there.
-`okl recap --reviews` reads the rows back. An edit after a check means the review acted on that lesson,
+`okl recap --reviews` reads the rows back, and ends with the review at a push where that runs: the changes it
+reviewed in this clone and the lessons it reported broken most often, from the records it keeps in the git
+directory. An edit after a check means the review acted on that lesson,
 not that it caught a break, and the log cannot tell which. It covers Claude Code sessions only:
 another agent leaves no transcript okl can read. It writes nothing where the review after writing is
 off, and `OKL_REVIEW_LOG=0` (or `"review_log": false` in `.okl/config.json`) turns just the log off.

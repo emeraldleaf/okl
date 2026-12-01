@@ -288,6 +288,12 @@ it off. A pre-push hook of another tool runs it with one line, which holds the p
   timed out is checked at the branch's next push, and pushed again as it is, the change is
   checked for those lessons alone. What it remembers is kept in the repository's git
   directory, shared by its worktrees.
+- **What it has reported can be read back.** `okl recap --reviews` ends with a tally from those
+  records: the changes reviewed in full in this clone, the second looks, how many reviews reported
+  a lesson broken, and the lessons reported broken most often, each marked where no check of its
+  own proves it. That list is where to look for the next lesson worth a scripted check. A lesson
+  counts once per change reviewed in full, and a count is the checker's verdict, not a confirmed
+  break. The records are this clone's: another clone, and the review in CI, keep their own.
 - **It can hold the push, if you ask.** `okl init --review-before-push "<reviewer>"
   --review-holds-push` (`"review_before_push": "hold"`) runs it in the foreground: the push waits,
   and is refused once when a lesson is reported broken. Fix it and push, or push again as it is:

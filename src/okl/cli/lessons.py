@@ -662,8 +662,11 @@ def _recap_reviews(client: Client, repo_dir: str, args: argparse.Namespace) -> i
         if writing:
             _log_step(client, args, repo_dir)
         if args.reviews:
-            data = recap.reviews_report(client._local_store(), client.repo, since_ms=since, top=args.limit)
-            print(json.dumps(data, indent=2) if args.format == "json" else recap.render_reviews(data), end="")
+            store = client._local_store()
+            data = recap.reviews_report(store, client.repo, since_ms=since, top=args.limit)
+            data["at_a_push"] = recap.push_reviews_report(store, repo_dir, since_ms=since, top=args.limit)
+            print(json.dumps(data, indent=2) if args.format == "json" else
+                  recap.render_reviews(data) + recap.render_push_reviews(data["at_a_push"]), end="")
     except backend_errors() + (OSError, OKLNotConfiguredError) as e:
         print(f"okl recap: the review log cannot be used: {e}", file=sys.stderr)
         return 2

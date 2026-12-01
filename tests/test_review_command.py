@@ -7,6 +7,7 @@ test_review_log_hook.py. Transcripts are synthetic (tests/review_transcripts.py)
 import json
 import signal
 import sqlite3
+import subprocess
 import time
 from pathlib import Path
 
@@ -494,3 +495,108 @@ def test_the_report_says_how_many_paged_reviews_read_every_page(tmp_path):
     data = recap.reviews_report(s, "r")
     assert (data["paged"], data["paged_read_every_page"]) == (2, 1)
     assert "**Pages:** 2 reviews came in pages; 1 (50%) read every page." in recap.render_reviews(data)
+
+
+# --- the review at a push, tallied from its own records (#537) -----------------------------------
+
+def _git(folder: Path, *args: str) -> str:
+    return subprocess.run(["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@example.com",
+                           "-c", "commit.gpgsign=false", *args], capture_output=True, text=True, check=True).stdout
+
+
+def _keep(folder: Path, name: str, record) -> None:
+    """Write one file as ci/lesson-review.sh keeps them, in the repository's git directory."""
+    state = folder / ".git" / recap.PUSH_STATE
+    state.mkdir(parents=True, exist_ok=True)
+    (state / name).write_text(record if isinstance(record, str) else json.dumps(record))
+
+
+def _change(at: str, broken: list, *, again: bool = False, seconds: int = 60, held: int = 8) -> dict:
+    """A change's record, in the script's own shape (its MARKER)."""
+    return {"at": at, "base": "origin/main", "broken": broken, "seconds": seconds, "again": again,
+            "breaks": len(set(broken)), "holds": held, "no bearing": 10 - len(set(broken)) - held}
+
+
+@pytest.fixture
+def pushed(repo):
+    """The configured repository as a git repository, with records of four changes reviewed at a push:
+    three first reviews and one second look, a branch's record, a file that is no JSON, and a record
+    with no date."""
+    _git(repo, "init", "-q")
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "start")
+    _keep(repo, "a.json", _change("2026-11-23 10:00Z", ["les-a", "les-gone"], seconds=100))
+    _keep(repo, "b.json", _change("2026-11-25 10:00Z", ["les-a", "les-a", "les-b"], seconds=300))   # an id twice counts once
+    _keep(repo, "c.json", _change("2026-11-26 10:00Z", [], seconds=200, held=9))
+    _keep(repo, "d.json", _change("2026-11-27 10:00Z", ["les-a"], again=True))                     # a second look
+    _keep(repo, "branch-0123.json", {"at": "2026-11-27 10:00Z", "base": "x", "head": "y", "broken": ["les-b"],
+                                     "unfinished": [], "count": {"breaks": 1, "holds": 0, "no bearing": 0}})
+    _keep(repo, "e.json", "{not json")
+    _keep(repo, "f.json", {"broken": ["les-b"], "seconds": 5})
+    _keep(repo, "g.json.lock", "")
+    return repo
+
+
+def test_the_push_reviews_are_tallied_once_per_change_reviewed_in_full(pushed):
+    """A lesson counts once per first review that reported it: a second look checks only what the first
+    reported, a branch's record joins several reviews, and neither is counted again."""
+    assert main(["verify", "les-b", "--run", "true", "--expect", ""]) == 0     # a check that ran and passed
+    store = Client()._local_store()
+
+    r = recap.push_reviews_report(store, str(pushed))
+
+    assert (r["reviews"], r["second_looks"], r["reviews_reporting_a_break"]) == (3, 1, 2)
+    assert (r["lessons_checked"], r["reported_broken"]) == (30, 4)             # 2 + 2 breaks, of 10 lessons a review
+    assert r["seconds"] == {"median": 200, "mean": 200.0, "max": 300}
+    assert [(x["id"], x["reviews"], x["has_check"]) for x in r["lessons"]] == [
+        ("les-a", 2, False), ("les-b", 1, True), ("les-gone", 1, False)]
+    assert r["lessons"][0]["title"] == "the first lesson" and r["lessons"][2]["title"] == "(no longer in the store)"
+    assert r["lessons"][0]["last"].startswith("2026-11-25") and r["lessons_total"] == 3
+    assert len(recap.push_reviews_report(store, str(pushed), top=1)["lessons"]) == 1
+
+
+def test_the_push_tally_keeps_to_its_window(pushed):
+    """`--since` leaves out the reviews before it, as it does for the rest of the log."""
+    store = Client()._local_store()
+    since = recap._iso_ms("2026-11-25T00:00:00Z")
+
+    r = recap.push_reviews_report(store, str(pushed), since_ms=since)
+
+    assert (r["reviews"], r["second_looks"], r["reported_broken"]) == (2, 1, 2)
+    assert [(x["id"], x["reviews"]) for x in r["lessons"]] == [("les-a", 1), ("les-b", 1)]
+    later = recap.push_reviews_report(store, str(pushed), since_ms=recap._iso_ms("2027-01-01T00:00:00Z"))
+    assert (later["reviews"], later["second_looks"], later["lessons"], later["first"]) == (0, 0, [], None)
+    assert "No change was reviewed in this window." in recap.render_push_reviews(later)
+
+
+def test_a_worktree_reads_the_records_its_checkout_keeps(pushed, tmp_path):
+    """The script keeps its records in the common git directory, which a worktree shares."""
+    tree = tmp_path / "tree"
+    _git(pushed, "worktree", "add", "-q", str(tree))
+    assert len(recap.push_records(str(tree))) == 4 and len(recap.push_records(str(pushed))) == 4
+
+
+def test_where_the_review_at_a_push_never_ran_the_log_says_so(repo, tmp_path, capsys):
+    """No git repository, or one with no records, is not a list of zeros: the report says it kept none."""
+    assert recap.push_records(str(repo)) is None                    # the fixture's folder is no git repository
+    _git(repo, "init", "-q")
+    assert recap.push_records(str(repo)) is None                    # a repository with no folder of records
+    assert recap.push_reviews_report(Client()._local_store(), str(repo)) is None
+    assert main(["recap", "--reviews"]) == 0
+    out = capsys.readouterr().out
+    assert "## The review at a push" in out and "It has kept no record in this clone" in out
+
+
+def test_the_command_prints_the_push_tally_and_carries_it_in_json(pushed, capsys):
+    """`okl recap --reviews` ends with the review at a push, and says what a count is and is not."""
+    assert main(["recap", "--reviews"]) == 0
+    out = capsys.readouterr().out
+    assert "**Changes reviewed in full:** 3, from 2026-11-23" in out and "1 second look at a change already reviewed" in out
+    assert "A review took a median of 200 s." in out
+    assert "**Reported broken:** 4 of the 30 lessons checked, in 2 of the 3 reviews (67%)." in out
+    assert "- [les-a] the first lesson: in 2 reviews, last 2026-11-25" in out
+    assert "; no check of its own proves it" in out.split("- [les-a]")[1].splitlines()[0]
+    assert "the checker's verdict on one change, not a confirmed break" in out
+    assert main(["recap", "--reviews", "--format", "json", "--limit", "1", "--since", "2026-11-24"]) == 0
+    data = json.loads(capsys.readouterr().out)["at_a_push"]
+    assert (data["reviews"], data["second_looks"], len(data["lessons"]), data["lessons_total"]) == (2, 1, 1, 2)
+
