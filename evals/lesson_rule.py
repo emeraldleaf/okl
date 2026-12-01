@@ -67,6 +67,15 @@ PAIRS = {
     "t45": ("t38", "other-area"),
 }
 
+# Found by an independent review of the result, after the run, and used only for what the score reports
+# beside the stated reading. TOLD: tasks whose line's writer read the held-out task's own fix. ONE_SURFACE:
+# pairs the area rule calls other-area and §4bp's own text calls one surface (three scripts seeding a store).
+TOLD = {"t11": "the lesson's fix was amended from this task's own incident, and its redaction left that clause in",
+        "t32": "the other break's fix is this task's own fix, in a sibling script",
+        "t33": "the other break's fix is this task's own fix, in a sibling script"}
+ONE_SURFACE = ("t25", "t35", "t39")
+SEEDS = 60
+
 WRITE = """A team keeps lessons: what went wrong before, and what to do instead. Each lesson is shown to a reviewer as one line, and the reviewer decides from that line alone whether a new change might break the lesson. Below is one lesson as the team recorded it{also}.
 
 Write the one line for this lesson as a rule: the condition under which it applies and what must hold then, said by what the code does and not by where the lesson was first learned. Name a file, command, tool or framework only if the rule is true of that one alone. One sentence, at most {asked} characters.
@@ -305,26 +314,76 @@ def reading(mean_gain: float, low: float, high: float) -> str:
     return "contradicted" if high < BAR else "inconclusive"
 
 
-def contrast(a: dict[str, float], b: dict[str, float], ids: list[str], by_change: dict[str, tuple[str, str]],
+def contrast(a: dict[str, float], b: dict[str, float], ids: list[str], by: dict[str, dict[str, Any]],
              *, level: float, seed: str) -> dict[str, Any]:
-    """b minus a over `ids`, paired by task and by change."""
+    """b minus a over `ids`, paired by task, and with each grouping in `by` (a name and each task's group)
+    resampled in place of tasks: tasks on one change, or of one lesson, are not independent."""
     diffs = [b[i] - a[i] for i in ids]
-    groups: dict[tuple[str, str], list[float]] = {}
-    for i in ids:
-        groups.setdefault(by_change[i], []).append(b[i] - a[i])
-    changes = [mean(v) for v in groups.values()]
     low, high = rt.interval(diffs, level, seed)
-    return {"tasks": len(ids), "mean": round(mean(diffs), 3), "interval": [low, high], "level": level,
-            "better": sum(d > 0 for d in diffs), "worse": sum(d < 0 for d in diffs),
-            "by_change": {"changes": len(changes), "mean": round(mean(changes), 3),
-                          "interval": list(rt.interval(changes, level, seed + "-change"))}}
+    out: dict[str, Any] = {"tasks": len(ids), "mean": round(mean(diffs), 3), "interval": [low, high], "level": level,
+                           "better": sum(d > 0 for d in diffs), "worse": sum(d < 0 for d in diffs)}
+    for name, group_of in by.items():
+        groups: dict[Any, list[float]] = {}
+        for i in ids:
+            groups.setdefault(group_of[i], []).append(b[i] - a[i])
+        means = [mean(v) for v in groups.values()]
+        out[f"by_{name}"] = {f"{name}s": len(means), "mean": round(mean(means), 3),
+                             "interval": list(rt.interval(means, level, f"{seed}-{name}"))}
+    return out
+
+
+def steadiness(a: dict[str, float], b: dict[str, float], ids: list[str], lesson_of: dict[str, str],
+               *, level: float, seed: str) -> dict[str, Any]:
+    """How far a reading of *supported* leans on chance: in how many of `SEEDS` other seeds the interval's low
+    end stays above zero, and whether it does with each lesson's tasks left out in turn."""
+    diffs = [b[i] - a[i] for i in ids]
+    held_up = sum(rt.interval(diffs, level, f"{seed}-seed{n}")[0] > 0 for n in range(SEEDS))
+    without = {}
+    for lesson in sorted(set(lesson_of.values())):
+        rest = [b[i] - a[i] for i in ids if lesson_of[i] != lesson]
+        if not rest:
+            continue
+        without[lesson] = {"mean": round(mean(rest), 3), "low": rt.interval(rest, level, f"{seed}-without")[0]}
+    return {"low_end_above_zero_in_seeds": [held_up, SEEDS],
+            "lessons_whose_removal_puts_the_low_end_at_or_under_zero": [k for k, v in without.items() if v["low"] <= 0],
+            "without_each_lesson": without}
+
+
+def after_the_run(rows: list[dict[str, Any]], reach: dict[str, dict[str, float]], tasks: list[dict[str, Any]],
+                  by: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """What an independent review of the result asked for, none of it stated before the run: how far each
+    *supported* leans on a seed or on one lesson, the contrasts without the tasks whose writer read their own
+    fix, the area split with the one-surface pairs moved, and which test lessons the wrong picks went to."""
+    ids = sorted(PAIRS)
+    pairs = {"two_case_minus_plain": ("plain", "two-case", "4bp-two-plain"),
+             "two_case_minus_one_case": ("one-case", "two-case", "4bp-two-one")}
+    out: dict[str, Any] = {name: steadiness(reach[a], reach[b], ids, by["lesson"], level=LEVEL, seed=seed)
+                           for name, (a, b, seed) in pairs.items()}
+    untold = [i for i in ids if i not in TOLD]
+    out["without_the_tasks_whose_writer_read_their_own_fix"] = {"left_out": TOLD, "tasks": len(untold)} | {
+        name: (c := contrast(reach[a], reach[b], untold, by, level=LEVEL, seed=seed + "-untold")) | {
+            "reading": reading(c["mean"], *c["interval"])} for name, (a, b, seed) in pairs.items()}
+    apart = [i for i in ids if PAIRS[i][1] == "other-area" and i not in ONE_SURFACE]
+    near = [i for i in ids if i not in apart]
+    out["area_split_with_the_one_surface_pairs_moved"] = {
+        name: {"tasks": pick} | {arm: round(mean(reach[arm][i] for i in pick), 3) for arm in ARMS}
+        for name, pick in (("other_area", apart), ("same_area_or_one_surface", near))}
+    test = set(lessons(tasks))
+    by_id = {t["id"]: t for t in tasks}
+    all_tasks = lf.tasks()
+    went: dict[str, dict[str, int]] = {arm: {} for arm in ARMS}
+    for r in rows:
+        for lesson in sorted((test - also_right(by_id[r["id"]], all_tasks)) & set(r["picked"] or [])):
+            went[r["arm"]][lesson] = went[r["arm"]].get(lesson, 0) + 1
+    out["wrong_picks_by_test_lesson"] = went
+    return out
 
 
 def score(write_receipt: bool) -> int:
     """Reach in each arm, the two contrasts and their readings, the slots the rewritten lines took, and the splits."""
     guard = run_guard.start()
     rows, tasks = paid.answered(OUT), held()
-    by_change = {t["id"]: change_of(t) for t in tasks}
+    by = {"change": {t["id"]: change_of(t) for t in tasks}, "lesson": {t["id"]: t["lesson"] for t in tasks}}
     ids = sorted(PAIRS)
     share = {arm: sum(r["arm"] == arm for r in rows) / (len(ids) * REPEATS) for arm in ARMS}
     waiting = len(paid.left(calls(), OUT, ident, TRIES))
@@ -354,19 +413,22 @@ def score(write_receipt: bool) -> int:
                                         "lines_sha256", "rewritten", "picked", "reached", "wrong_test_lessons", "usd")} for r in rows],
     }
     if complete:
-        two = contrast(reach["plain"], reach["two-case"], ids, by_change, level=LEVEL, seed="4bp-two-plain")
-        second = contrast(reach["one-case"], reach["two-case"], ids, by_change, level=LEVEL, seed="4bp-two-one")
+        two = contrast(reach["plain"], reach["two-case"], ids, by, level=LEVEL, seed="4bp-two-plain")
+        second = contrast(reach["one-case"], reach["two-case"], ids, by, level=LEVEL, seed="4bp-two-one")
         out["two_case_minus_plain"] = two | {"reading": reading(two["mean"], *two["interval"])}
         out["two_case_minus_one_case"] = second | {"reading": reading(second["mean"], *second["interval"])}
-        out["one_case_minus_plain"] = contrast(reach["plain"], reach["one-case"], ids, by_change, level=0.95, seed="4bp-one-plain")
-        both = sorted(set(wrong["plain"]) & set(wrong["two-case"]))
+        out["one_case_minus_plain"] = contrast(reach["plain"], reach["one-case"], ids, by, level=0.95, seed="4bp-one-plain")
+        both = sorted(set(wrong["plain"]) & set(wrong["one-case"]) & set(wrong["two-case"]))
         out["wrong_test_lessons_in_the_ten"] = {
             arm: round(mean(wrong[arm].values()), 3) if wrong[arm] else None for arm in ARMS} | {
-            "two_case_minus_plain": contrast(wrong["plain"], wrong["two-case"], both, by_change, level=0.95, seed="4bp-wrong")}
+            "two_case_minus_plain": contrast(wrong["plain"], wrong["two-case"], both, by, level=0.95, seed="4bp-wrong"),
+            "two_case_minus_one_case": contrast(wrong["one-case"], wrong["two-case"], both, by, level=0.95, seed="4bp-wrong-one")}
         for name, pick in (("other_area", [i for i in ids if PAIRS[i][1] == "other-area"]),
                            ("same_area", [i for i in ids if PAIRS[i][1] == "same-area"]),
                            ("plain_below_every_call", [i for i in ids if reach["plain"][i] < 1])):
             out[f"split_{name}"] = {"tasks": pick} | ({arm: round(mean(reach[arm][i] for i in pick), 3) for arm in ARMS} if pick else {})
+        # Added after the run, from an independent review of the result: what the stated reading leans on.
+        out["after_the_run"] = after_the_run(rows, reach, tasks, by)
     out = guard.stamp(out)          # a run whose code moved is marked not usable there; it never marks one usable
     print(json.dumps({k: v for k, v in out.items() if k != "rows"}, indent=1))
     if write_receipt:

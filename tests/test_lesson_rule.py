@@ -142,12 +142,48 @@ def test_a_task_no_repeat_answered_counts_against_the_rewritten_arms(monkeypatch
     assert lr.rates(rows + [{"id": "t1", "arm": "plain", "reached": None}], "plain") == {"t1": 0.5}
 
 
-def test_a_contrast_is_paired_by_task_and_by_change():
-    """Two tasks on one change count once when changes are resampled."""
+def test_a_contrast_is_paired_by_task_and_by_each_grouping():
+    """Two tasks on one change, or of one lesson, count once when that grouping is resampled."""
     a, b = {"t1": 0.0, "t2": 0.0, "t3": 1.0}, {"t1": 1.0, "t2": 1.0, "t3": 1.0}
-    got = lr.contrast(a, b, ["t1", "t2", "t3"], {"t1": ("x", "y"), "t2": ("x", "y"), "t3": ("z", "w")}, level=0.95, seed="s")
+    by = {"change": {"t1": ("x", "y"), "t2": ("x", "y"), "t3": ("z", "w")}, "lesson": {"t1": "L1", "t2": "L2", "t3": "L2"}}
+    got = lr.contrast(a, b, ["t1", "t2", "t3"], by, level=0.95, seed="s")
     assert got["mean"] == 0.667 and got["better"] == 2 and got["worse"] == 0
     assert got["by_change"]["changes"] == 2 and got["by_change"]["mean"] == 0.5
+    assert got["by_lesson"]["lessons"] == 2 and got["by_lesson"]["mean"] == 0.75
+
+
+def test_a_gain_that_one_lesson_carries_is_named():
+    """Left out in turn, the lesson holding the whole gain puts the low end at zero; a gain on every lesson holds."""
+    ids = [f"t{n}" for n in range(1, 9)]
+    lesson_of = {i: ("L1" if i in ("t1", "t2") else f"L{i}") for i in ids}
+    flat, one = {i: 0.0 for i in ids}, {i: (1.0 if lesson_of[i] == "L1" else 0.0) for i in ids}
+    got = lr.steadiness(flat, one, ids, lesson_of, level=0.95, seed="s")
+    assert "L1" in got["lessons_whose_removal_puts_the_low_end_at_or_under_zero"]
+    assert got["without_each_lesson"]["L1"] == {"mean": 0.0, "low": 0.0}
+    every = lr.steadiness(flat, {i: 1.0 for i in ids}, ids, lesson_of, level=0.95, seed="s")
+    assert every["lessons_whose_removal_puts_the_low_end_at_or_under_zero"] == [] and every["low_end_above_zero_in_seeds"] == [lr.SEEDS, lr.SEEDS]
+    assert lr.steadiness(flat, flat, ids, lesson_of, level=0.95, seed="s")["low_end_above_zero_in_seeds"] == [0, lr.SEEDS]
+
+
+def test_what_is_reported_after_the_run_names_the_told_tasks_and_where_wrong_picks_went(monkeypatch):
+    """The contrasts without the tasks whose writer read their own fix, the moved area split, and wrong picks by lesson."""
+    pairs = {"t1": ("t3", "other-area"), "t2": ("t3", "other-area"), "t3": ("t1", "other-area")}
+    monkeypatch.setattr(lr, "PAIRS", pairs)
+    monkeypatch.setattr(lr, "TOLD", {"t1": "why"})
+    monkeypatch.setattr(lr, "ONE_SURFACE", ("t2",))
+    monkeypatch.setattr(lr.lf, "tasks", lambda: TASKS)
+    held = [t for t in TASKS if t["id"] in pairs] + [TASKS[3]]
+    reach = {"plain": {"t1": 0.0, "t2": 0.0, "t3": 0.0}, "one-case": {"t1": 0.0, "t2": 0.0, "t3": 0.0},
+             "two-case": {"t1": 1.0, "t2": 0.0, "t3": 1.0}}
+    rows = [{"id": "t1", "arm": "two-case", "picked": ["L1", "L2"]}, {"id": "t3", "arm": "plain", "picked": ["L2", "L9"]},
+            {"id": "t2", "arm": "plain", "picked": None}]
+    by = {"change": {t["id"]: lr.change_of(t) for t in held}, "lesson": {t["id"]: t["lesson"] for t in held}}
+    got = lr.after_the_run(rows, reach, held, by)
+    untold = got["without_the_tasks_whose_writer_read_their_own_fix"]
+    assert untold["tasks"] == 2 and untold["two_case_minus_plain"]["mean"] == 0.5 and untold["left_out"] == {"t1": "why"}
+    split = got["area_split_with_the_one_surface_pairs_moved"]
+    assert split["other_area"]["tasks"] == ["t1", "t3"] and split["same_area_or_one_surface"]["tasks"] == ["t2"]
+    assert got["wrong_picks_by_test_lesson"] == {"plain": {"L2": 1}, "one-case": {}, "two-case": {"L2": 1}}
 
 
 def test_a_pick_reads_only_lines_that_are_committed_as_they_stand(monkeypatch, tmp_path):
