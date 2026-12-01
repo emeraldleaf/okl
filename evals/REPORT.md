@@ -8036,10 +8036,11 @@ found by all four earlier picks and cannot gain; and each of t24, t35 and t38.
 
 **Budget.** 38 writing calls and 171 picks, about $20 API-priced.
 
-**Result (2026-12-01): supported, in a pilot.** The lines were written at 9dfe364 and committed at ac2aa56
-before any pick (`evals/rule-lines-4bp.json`); the picks ran at ac2aa56. All 38 writing calls and all 171
-picks answered on their first try, every one by claude-sonnet-5-5, about $13 API-priced. Receipt
-`lesson-rule-20261201-0142.json`.
+**Result (2026-12-01): supported by the stated rule, by one call; an independent review found it does not hold up.**
+The lines were written at 9dfe364 and committed at ac2aa56 before any pick (`evals/rule-lines-4bp.json`); the
+picks ran at ac2aa56. All 38 writing calls and all 171 picks answered on their first try, every one by
+claude-sonnet-5-5, about $13 API-priced. Receipt `lesson-rule-20261201-0159.json`, scored at 74b5550 from
+those rows; its block `after_the_run` was added to the scoring after the run, at the review's asking.
 
 | arm | calls whose ten held the right lesson | averaged over the 19 tasks |
 |---|---|---|
@@ -8053,16 +8054,14 @@ As stated:
 - **Two-case minus one-case: 0.193, interval 0.017 to 0.404. Supported.** Better on 5 tasks and worse on 1.
   Resampling the 16 changes: 0.177 (0.042 to 0.344).
 
-Both intervals start just above zero. The power stated beforehand was 0.401, so this stays a pilot: it makes
-no call to ship, and none of these figures goes into the docs as a rate.
+The power stated beforehand was 0.401, so this is a pilot: it makes no call to ship, and none of these
+figures goes into the docs as a rate.
 
 Reported, with no rule:
-- *One-case minus plain:* 0.018 (95% interval −0.14 to 0.211), better on 3 tasks and worse on 4. A rule line
-  written from the lesson alone did what §4bb's line did.
+- *One-case minus plain:* 0.018 (95% interval −0.14 to 0.211), better on 3 tasks and worse on 4.
 - *What the rewrite costs.* Of the ten, the test lessons that were not the task's own numbered 1.035 a call
   in plain, 0.667 in one-case and 1.263 in two-case. Two-case minus plain: 0.228 (95% interval 0 to 0.456),
-  more on 7 tasks and fewer on 3. So the two-case lines took about a quarter of a slot more where the key
-  does not hold them.
+  more on 7 tasks and fewer on 3.
 - *By area.* The fifteen other-area pairs: 0.511 plain, 0.556 one-case, 0.733 two-case. The four same-area
   pairs: 0.833, 0.75, 1.
 - *Where plain could gain.* On the ten tasks plain did not find in every call: 0.2 plain, 0.3 one-case, 0.6
@@ -8083,26 +8082,63 @@ Reported, with no rule:
 | t35 | 0 of 3 | 0 of 3 | 0 of 3 |
 | t03, t05, t09, t10, t21, t26, t30, t33 | 3 of 3 | 3 of 3 | 3 of 3 |
 
-What it means, not pre-registered, read by the agent that ran it after the result:
-1. **The second break is what moved the pick.** The instruction and the form were the same in one-case and
-   two-case, and only two-case gained. That agrees with §4bb and with the reading in #534: a rule drawn
-   from one case keeps that case's framing.
-2. **A second break can pull the rule toward itself.** t27's lesson is about a hook calling an older CLI,
-   and its defect is a client sending a field an older service refuses. Its two-case line was written from
-   t14's break, a hook, and became more about hooks ("A hook that shells out to a separately installed
-   CLI…"); the pick lost it. t14's line, written from t27's break, widened to "a fail-closed hook or
-   client… a separately updated tool or service" and was found in every call. So which second break is
-   used matters, and one on the origin's own surface narrows the rule.
-3. **Wording is not the whole of it.** t35's two-case line names "test or tooling code that makes a
-   throwaway client", which is what its defect is, and no call picked it.
-4. **The gain is not free.** The two-case lines were picked more often where the key does not hold them.
-   Some of those picks may be right, since the key holds one lesson a task, and nothing here says which.
+**What an independent review of the result found (2026-12-01).** Before this was read as a finding, a
+read-only reviewer recounted every figure from the rows with its own code. The counts all agree. What they
+are said to show does not survive, for five reasons. My first draft of this section read the result as "the
+second break is what moved the pick"; that sentence is withdrawn.
 
-What stands in the way of acting on it: the threats above, all of which hold. Nineteen tasks from eight
-lessons; one sitting; one draw of the writer for each line; a second break described after the fact by the
-agent that built the tasks; and only lessons with a second known break can get such a line at all. The next
-measure is a larger set of tasks (#413), with the cost side given a key, before anything in how okl records
-or lists a lesson changes.
+1. **Each *supported* rests on one call.** Each interval's low end is 0.017, one call in 57, the smallest
+   gain there can be. One two-case reach fewer and either reads inconclusive. Under 60 other seeds for the
+   same resampling, two-case minus plain keeps its low end above zero in 45, and two-case minus one-case in
+   all 60.
+2. **Two writers read their task's own fix. *Erratum:* "Neither writer reads anything of the task its line
+   is graded on", above, was false for three tasks.**
+   - *t11.* Its lesson's fix was amended from t11's own incident ("test the retry you call safe: an
+     identical second call must write nothing new"). §4bj's redaction took out the clause that cites the
+     pull request and left that one in. Both writers read it, and t11 is the largest gain there is: 0 of 3
+     plain, 3 of 3 in both rewritten arms.
+   - *t32 and t33.* Each one's second break is the other, and their fixes are one guard in two sibling
+     scripts ("The grid stops, naming the reason, when … the semantic arm did not run"). The pair is one of
+     the four labelled same-area; the label undersold it.
+   - Without those three, on 16 tasks: two-case minus plain 0.146 (−0.042 to 0.333) and two-case minus
+     one-case 0.167 (0 to 0.375). **Both inconclusive.**
+3. **Tasks of one lesson move together, and the gain is a few lessons'.** Resampling the 8 lessons in place
+   of tasks, two-case minus plain reads 0.222 (−0.028 to 0.479), which holds zero; two-case minus one-case
+   reads 0.208 (0.042 to 0.375). Leaving out any one of five lessons in turn puts either contrast's low end
+   at or under zero.
+4. **The two-case lines were picked more whether they were right or wrong.** Against one-case, which has
+   the same form, two-case put 0.596 more wrong test lessons in the ten (95% interval 0.351 to 0.842): 72
+   wrong picks against 38, and against 59 in plain. `hook-cli-version-skew`'s lines alone were picked
+   wrongly 20 times, against 9 in plain and 7 in one-case. So a line that covers more ground draws more
+   picks, and that can raise reach without the pick reading the change any better. This run cannot tell the
+   two apart. Line length does not explain it: the two-case lines average 207 characters and the one-case
+   lines 202.
+5. **What is left that is clean is one task.** With the three seeding scripts moved to where the
+   pre-registration's own words put them, the twelve other-area tasks read 0.583 plain, 0.611 one-case and
+   0.75 two-case, and the seven same-area or one-surface tasks 0.571, 0.571 and 0.857: the gain is larger
+   where the second break is the same kind of code. By the reviewer's reading t21 ← t03, t30 ← t03 and
+   t09 ↔ t24 are one surface as well. For t43 and t24 the lesson's own text already describes the second
+   break, so their one-case writer had read it too. The one task with a gain on a different surface and
+   none of these marks is t38: 2 of 3 with the two-case line, 0 of 3 without.
+
+Two things the picks do show, each on one lesson, so neither is a finding:
+- A rule line can lose a lesson the title found. On t27 both rewritten arms were 0 of 3 against 2 of 3
+  plain. Its lesson's title names hooks and its defect is a client and an older service; the rewrite lost
+  it with or without a second break.
+- Naming the mechanism is not enough. t35's two-case line names "test or tooling code that makes a
+  throwaway client", which is what its defect is, and no call picked it.
+
+**Reading.** The pre-registered rule says *supported*, twice, and I report that as stated. I do not treat it
+as support. It is a pilot at power 0.401 whose reading turns on one call; its largest gain traces to a
+lesson text that already held the answer; and the lines that gained also drew more wrong picks. What it
+leaves is a hint, on t38 and in the direction of every figure, that a second break helps a line be found,
+and a clear cost to measure next to it. Nothing in how okl records or lists a lesson changes.
+
+**What the next test needs,** from what went wrong here: lesson texts checked for the held-out task's own
+fix by more than the redaction list; pairs read for surface by a person or a second model before any call,
+with the file-area rule as a floor and not the label; the cost side given a key, so a wrong pick can be told
+from a right one the key lacks; a reading rule that says which resampling decides and does not turn on the
+smallest step; and more lessons than eight, which this repository's graded tasks cannot give (#413).
 
 ## 5. Findings
 
