@@ -8140,6 +8140,136 @@ with the file-area rule as a floor and not the label; the cost side given a key,
 from a right one the key lacks; a reading rule that says which resampling decides and does not turn on the
 smallest step; and more lessons than eight, which this repository's graded tasks cannot give (#413).
 
+## 4bq. PRE-REGISTERED, A PILOT: does §4bp's gain come back, and do rule lines push other lessons out of the ten? (2026-12-01)
+
+Written before any call. §4bp read *supported* by one call in 57, with three writers who had read their
+task's own fix and with more wrong picks, and I did not treat it as support. I read it as an indication all
+the same and asked for the run that would say more. Two things can be measured on tasks already graded. An
+agent (Claude) wrote `evals/lesson_rule_again.py` and its tests; it reuses §4bp's writer, pick and run loop
+unchanged.
+
+**What this cannot do, known before it runs.** `lesson_rule_again.py power` (receipt `lesson-rule-again-power-20261201-0343.json`):
+- *The repeat.* If each task's two arms are as §4bp's first sitting found them, six picks a task and arm read
+  *comes back* in 0.382 of 500 draws; if two-case is no better than plain, in 0.01, and they read *does
+  not come back* in 0.664. That assumed gain, 0.117, comes from the sitting that prompted this run, so the
+  first figure is optimistic. The limit is fifteen tasks, not the number of picks.
+- *The harm check.* If nothing changes it reads *no harm at this size* in 0.368 and *harm* in 0.044.
+  If the rule lines cost three picks in ten of a task's right lesson, about 0.17 of all its picks, it reads
+  *harm* in 0.64; if one in ten, 0.178. So it can see a large harm and not a small one.
+
+Both are under 0.8. This is a pilot: it may not make a call to ship, and no figure of its goes into the docs
+as a rate. It can turn §4bp's hint down more easily than it can confirm it.
+
+**A review of this plan, before any call.** An independent read-only reviewer read the plan, the script and
+every writer's prompt against the held-out task's own defect and fix. Five things changed, all before the
+first call:
+1. *A fourth leak.* t09's lesson text holds a clause added from t09's own incident ("give it an input the
+   client filters or trims before sending, down to empty"); §4bj's redaction took out the parenthetical after
+   it and left the clause. t09 is out, as t11, t32 and t33 are. The other fifteen read clean: every sentence
+   of their lessons dates from before the task's pull request, or belongs to the second break.
+2. *The line rule.* §4bp gave another test lesson a line "not written from a break on this task's change" by
+   comparing changes, which let through a break on another change of the same pull request. The rule here
+   compares pull requests.
+3. *Two harm tasks were not harm tasks.* t04 shares a change with t30 and t12 with t14, so a test lesson is a
+   right pick there. The harm check now leaves out every task whose pull request holds a task of a test
+   lesson: t04, t07, t12 and t23.
+4. *Surface.* The reviewer labelled each pair by whether the two defects are the same kind of code (`SURFACE`
+   in the script): eight same, seven different. It was not blind: §4bp's script holds the area labels, and my
+   brief's examples matched four of the pairs. It calls t24 ← t09 its least certain label.
+5. *The twins stay in.* t25, t35 and t39 are three scripts seeding a store through a default client, and
+   each one's second break is the same defect in a sibling script. By the strict test they read clean, since
+   no writer reads the held-out task's own text, and they are labelled same.
+
+**Part 1, the repeat: 15 tasks, 7 lessons, 13 changes.** §4bp's 19 held-out tasks less the four above (with
+t32 and t33 goes the lesson `n_b578addf6269`). Each task's two-case line is written again, one call each on
+Sonnet at effort medium, by §4bp's writer with its prompt unchanged: the lesson as §4bj's review gave it for
+the held-out task, and the other break's defect and fix. The lines are committed as
+`evals/rule-lines-4bq.json` before any pick.
+
+**Part 2, the harm check: 18 tasks, 17 lessons, 15 changes.** Every graded task that is not one of §4bp's
+19, whose right lesson is not one of its eight test lessons, and whose pull request holds no task of one.
+Some are their lesson's origin, which does not matter here: the question is whether a lesson the pick finds
+today is still found. Two of them, t22 and t29, have a defect file that is not in the change at all.
+
+**The picks: 288.** §4bl's pick of ten, its prompt unchanged, with the change code first (§4bo), on Sonnet at
+effort medium, in two arms, both parts in one seeded order and one sitting, three at a time.
+- *plain:* the list as §4bj's review built it.
+- *two-case:* the same list with the seven test lessons' lines replaced by rule lines, where the list holds
+  them (25 of the 33 lists get all seven, and five get two). In the repeat a task's right lesson carries
+  the line written for that task. Every other test lesson, and every test lesson in the harm check, carries
+  the line of its first task of the repeat, in id order, whose line was not written from a break in this
+  task's pull request.
+- The repeat takes six picks a task and arm (180), the harm check three (108). t24 and t25 share a change,
+  as t26 and t27 do, so each pair's prompts are the same text; each task is graded on its own lesson.
+
+**1. Power and reading.** The power is above.
+- *The repeat* asks one thing: on these 15 tasks, with lines written again, in another sitting, does the
+  two-case list find the right lesson more often than the plain one. It does not ask whether other lessons
+  would gain: seven lessons cannot say.
+  - *The gain* is two-case minus plain, each task's share of its six picks, averaged over the 15 tasks.
+  - *Comes back:* the gain is at least 0.10, and when each task's own twelve picks are dealt to the two arms
+    at random, 10,000 seeded times, a gain that far from zero turns up in fewer than 0.05 of them.
+  - *Does not come back:* the gain is 0.03 or less, or the top of its 95% interval, resampling tasks, is
+    under 0.10.
+  - *Inconclusive:* anything else.
+  - *The bar is lower than §4bp's.* §4bp asked 0.15, the smallest effect worth acting on. This asks 0.10, set
+    after its first sitting gave 0.146 on these tasks, because the question here is whether a gain is there
+    at all. Whether the gain also reaches 0.15 is reported beside the reading.
+  - The shuffle within a task is the test because the claim is about these tasks and these lines. It does not
+    treat tasks of one lesson as independent draws of lessons, which §4bp's rule did, and a different draw
+    of the writer is outside it.
+- *The harm check:* the change is two-case minus plain in each task's share of picks whose ten hold its
+  right lesson, averaged over the 18 tasks, with a 95% interval resampling tasks.
+  - *Harm:* the change is −0.05 or lower and the interval's top is under 0.
+  - *No harm at this size:* otherwise, the interval's low end is −0.10 or higher.
+  - *Inconclusive:* anything else.
+- Each reading is made on figures rounded to three places.
+- *A call with no pick it can read* is run again once. After that a task with no answered pick in an arm
+  counts against the claim: a miss with rule lines in the list, a reach in plain; and the shuffle is not
+  made, so the repeat has no reading. If fewer than 0.9 of either part's calls in an arm have an answer,
+  neither part is read. Three calls in a row with no answer stop the run and use no try.
+
+**2. Ground truth.** As §4bp: the task's right lesson among the ten kept, read off the ids, no model judging
+anything; the key is §4bg's and §4bi's, one lesson a task, which no person has validated (§4bh).
+
+**3. Design and exposure.**
+
+| | plain | two-case |
+|---|---|---|
+| the test lessons' lines | as built | rule lines, written from each lesson and another break |
+| every other line, the change, the prompt, the model, the effort | the same | the same |
+
+- The two arms differ in up to seven lines of a list of hundreds. The rule lines differ from the list's other
+  lines in form and in author, so in the repeat a gain may still be the form standing out. §4bp's one-case
+  arm had the form and showed no gain there (0.018, −0.14 to 0.211); it is not run again here.
+- In the harm check no line of the task's own right lesson changes, so a loss there is other lines drawing
+  the pick away.
+- *Each task gets its treatment:* before any call the script builds every list and stops unless a task's own
+  lesson is rewritten in the repeat and never in the harm check.
+- *The model.* The first sitting was answered by claude-sonnet-5-5. The score says whether this one was too;
+  if it was not, the two sittings are not comparable and the result says so.
+
+**Reported, with no rule:** the repeat's gain resampling changes and resampling lessons; both sittings
+together on the 15 tasks, the first being §4bp's rows; the gain and its shuffle with each lesson left out in
+turn; the repeat by the reviewer's surface labels; each task; and how many test lessons that are not the
+task's own are in the ten, a call, in each arm of the harm check.
+
+**Threats known now.**
+- The repeat's tasks were chosen after §4bp's result was seen, by a rule (its tasks less the four leaks),
+  and the set changed once more at this plan's review. Its first sitting is why this was run, so the two
+  sittings together are not a second test, and only the new sitting is read by the rule.
+- Seven of the fifteen were found by every pick in both arms of the first sitting and can only lose. Of the
+  eight that can move, three are the twins.
+- One sitting, one model, one repository, seven lessons. One new draw of the writer a line.
+- The second breaks are described after the fact by the agent that built the tasks file (§4bp).
+- The harm check's rule lines are at most seven in a list of hundreds. A store where every lesson carried a
+  rule line is a different list, and this says nothing about it. Five of its tasks were found by none of the
+  four earlier picks and cannot lose.
+- Whether a rule line, once written, bears on a harm task's change in a way the key does not hold is read
+  from the lines after they are written and before any pick, and noted here.
+
+**Budget.** 15 writing calls and 288 picks, about $24 API-priced.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
