@@ -39,6 +39,7 @@ def test_the_two_sets_are_what_the_rules_find_in_the_committed_tasks():
     by_id = {t["id"]: t for t in tasks}
     assert all(by_id[i]["pr"] != by_id[la.lr.PAIRS[i][0]]["pr"] for i in la.REPEAT)       # no line from its own pull request
     assert set(la.SURFACE) == set(la.REPEAT) and set(la.SURFACE.values()) == {"same", "different"}
+    assert set(la.ARGUABLE) < set(la.HARM) and len(la.ARGUABLE) == 3
 
 
 def test_the_run_is_six_picks_a_task_and_arm_in_the_repeat_and_three_in_the_harm_check():

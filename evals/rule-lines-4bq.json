@@ -1,0 +1,32 @@
+{
+ "section": "4bq",
+ "asked_characters": 200,
+ "cap": 240,
+ "model": "sonnet",
+ "effort": "medium",
+ "written_at_commit": [
+  "a90a736"
+ ],
+ "api_priced_usd": 0.09,
+ "calls_with_no_answer": {
+  "used_a_try": 0,
+  "in_a_stop": 0
+ },
+ "lines": {
+  "t03": "Any path where a check could not run (unconfigured, unreachable, rejected, invalid input) must exit with a distinct 'did not run' code plus stderr reason, never the clean or findings code, even in wrappers or CI steps.",
+  "t05": "When results are filtered or deduplicated after a fixed-size top-k fetch, widen the fetch by the number dropped (or filter in the query) so a small limit still returns the live matches ranked below.",
+  "t10": "When a command cannot run its check (unconfigured, unreachable, rejected credentials, malformed input, uncaught exception), exit with a distinct refusal code 2 plus a stderr reason, never the clean or findings code.",
+  "t14": "When a fail-closed hook sends a new flag, format, or field value to a separately updated CLI or service, it must detect the old version's refusal of it and fall back to prior behavior, not block.",
+  "t21": "When a command cannot complete its check (unconfigured, unreachable, bad credentials, malformed or invalid input, or an uncaught exception), exit 2 with the reason on stderr, never 0 (clean) or 1 (findings).",
+  "t24": "When a client calls a remote service, test each endpoint through the real client wired to the in-process server, using inputs the client filters, trims, encodes or defaults (including empty or null), not just direct posts to the service.",
+  "t25": "Code that builds a client or runs the CLI for throwaway or fixture data must pin its storage target explicitly and isolate it from ambient env vars and cwd config, never touching the real store or a remote service.",
+  "t26": "When results are filtered (by exclusion, status, or relevance floor) after a fixed-size fetch, widen the fetch or filter in the query so live matches just past the window aren't lost.",
+  "t27": "A hook that shells out to a separately updated CLI must, when the CLI rejects a new argument or cannot start, fall back to older behavior or the next candidate rather than block or report failure.",
+  "t30": "When a command cannot perform its check (unconfigured, unreachable, bad credentials, malformed input, uncaught exception), exit with a distinct refusal code and stderr reason, never the clean or findings code.",
+  "t35": "Any test or script that builds a client for throwaway data must be isolated from every ambient way of naming the real store or service (env vars, cwd config files), not just one, or it writes to the real one.",
+  "t38": "A filter or input list that is empty or malformed must be refused (exit 2), not answered with an empty success; a well-formed value with no data still runs but warns and names the values that exist.",
+  "t39": "Code building a throwaway/test client or store must pin an explicit local-only target, ignoring env/config storage or service settings, and refuse if it still resolves to a real or shared store.",
+  "t43": "When a remote call can stall or fail after sending, bound the whole call by a real deadline under the caller's limit, call a failed write 'maybe recorded', and make retries write nothing new.",
+  "t45": "When a command takes a filter or revision argument, validate its form first and refuse a malformed or unresolvable value with an error before computing or writing anything, so a typo never looks like an empty result."
+ }
+}

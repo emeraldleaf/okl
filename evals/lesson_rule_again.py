@@ -65,6 +65,11 @@ REPEAT = ("t03", "t05", "t10", "t14", "t21", "t24", "t25", "t26", "t27", "t30", 
 # pull request holds no task of a test lesson: where it does, a test lesson is a right pick and not a wrong one.
 HARM = ("t01", "t02", "t08", "t19", "t20", "t22", "t28", "t29", "t31", "t34", "t36", "t37", "t40", "t41", "t42",
         "t44", "t46", "t47")
+# Harm tasks where a rule line, once written, arguably bears on the change though the key holds another lesson:
+# read from the lines before any pick, as §4bq said it would be. The harm check is also reported without them.
+ARGUABLE = {"t01": "its pull request also holds t47's defect, which the exit-code and empty-result lines describe",
+            "t31": "a missing lesson id reads as a miss: the empty-result line describes it",
+            "t47": "a store that cannot be read returns silently: the exit-code and empty-result lines describe it"}
 # Whether a held-out task's defect and its second break's are the same kind of code, as an independent reviewer
 # read them before any call (§4bp's file-area rule called three one-surface pairs different). Reported, no rule.
 SURFACE = {"t03": "different", "t05": "same", "t10": "different", "t14": "different", "t21": "same", "t24": "same",
@@ -343,6 +348,9 @@ def score(write_receipt: bool) -> int:
                                     sum(r["arm"] == arm for r in mine["harm"])] for arm in ARMS},
             "per_task": {i: {"plain": round(c[i], 3), "two-case": round(d[i], 3)} for i in HARM},
             "rule_lines_minus_plain": change | {"reading": harm_reading(change["mean"], *change["interval"])},
+            "without_the_tasks_a_rule_line_may_bear_on": {"left_out": ARGUABLE} | (
+                rest := lr.contrast(c, d, [i for i in HARM if i not in ARGUABLE], by, level=0.95, seed="4bq-harm-rest")) | {
+                "reading": harm_reading(rest["mean"], *rest["interval"])},
             "test_lessons_in_the_ten_a_call": taken}
     out = guard.stamp(out)          # a run whose code moved is marked not usable there; it never marks one usable
     print(json.dumps({k: v for k, v in out.items() if k != "rows"}, indent=1))

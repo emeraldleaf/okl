@@ -8270,6 +8270,16 @@ task's own are in the ten, a call, in each arm of the harm check.
 
 **Budget.** 15 writing calls and 288 picks, about $24 API-priced.
 
+**The lines, read before any pick (2026-12-01).** All 15 were written at a90a736 on their first try
+(`evals/rule-lines-4bq.json`), 183 to 237 characters. As this plan said it would be, each line a harm task's
+list will carry was read against that task's defect, by the agent that runs this. Two lines arguably bear on
+a harm task's change though the key holds another lesson there: the exit-code line ("Any path where a check
+could not run … must exit with a distinct 'did not run' code") and the empty-result line ("A filter or input
+list that is empty or malformed must be refused … not answered with an empty success") against t47's silent
+return when the store cannot be read, which shares its pull request with t01, and the empty-result line
+against t31's unchecked lesson ids. So the harm check is also reported without t01, t31 and t47 (`ARGUABLE`
+in the script, added before any pick). t31 and t47 were found by none of the four earlier picks; t01 by two.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
