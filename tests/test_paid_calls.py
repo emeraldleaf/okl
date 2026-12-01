@@ -5,6 +5,8 @@ import sys
 import threading
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parent.parent
 
 
@@ -100,3 +102,49 @@ def test_an_error_is_no_answer_even_with_a_reply():
     """A reply from a call that failed, or was answered by another model, is not an answer."""
     assert not paid.usable({"ok": True, "error": "timed out"}) and paid.usable({"ok": True, "error": None})
     assert not paid.usable({"ok": False}) and not paid.usable({})
+
+
+def test_a_call_that_raises_is_a_call_with_no_answer_and_the_run_goes_on(tmp_path):
+    """An exception from one call becomes its row, with the error and a try used; the others still run."""
+    out = tmp_path / "rows.jsonl"
+
+    def one(call):
+        if call["id"] == "t3":
+            raise RuntimeError("boom")
+        return {**call, "okl_commit": "abc1234", "ok": True, "error": None, "usd": 0.1}
+
+    assert _run(one, out) == 0 and len(paid.answered(out)) == 5
+    lost = [r for r in paid.lines(out) if r.get("unanswered")]
+    assert [(r["id"], r["error"]) for r in lost] == [("t3", "RuntimeError: boom")]
+    assert [ident(c) for c in paid.left(CALLS, out, ident, 2)] == [("t3", "a")]
+
+
+def test_an_interrupt_keeps_every_row_that_was_paid_for_and_runs_nothing_more(tmp_path, monkeypatch):
+    """Ctrl-C mid-run: queued calls are cancelled, calls that ran keep their rows, and the interrupt still ends it."""
+    out, started, cancels, released = tmp_path / "rows.jsonl", [], [], threading.Event()
+    real = paid._cancel
+
+    def cancel(future):
+        # The third call is held until every other call has been asked to cancel, so whether it was running
+        # or still queued at the interrupt, nothing after it can start: no sleep, no timing.
+        cancels.append(real(future))
+        if len(cancels) == len(CALLS) - 2:
+            released.set()
+        return cancels[-1]
+
+    def one(call):
+        started.append(call["id"])
+        if len(started) > 2:
+            assert released.wait(30)
+        return {**call, "okl_commit": "abc1234", "ok": True, "error": None, "usd": 0.1}
+
+    def say(text):
+        if text.startswith("  [2/"):
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(paid, "_cancel", cancel)
+    with pytest.raises(KeyboardInterrupt):
+        paid.run(CALLS, one, out, ident, workers=1, tries=2, stop_after=3, say=say)
+    assert 2 <= len(started) <= 3                                                 # the queue did not run on the way down
+    assert sorted(r["id"] for r in paid.answered(out)) == sorted(started)         # one row for each call that ran
+    assert paid.cost(out) == round(0.1 * len(started), 2) and paid.no_answer(out) == {"used_a_try": 0, "in_a_stop": 0}
