@@ -7905,6 +7905,137 @@ cuts by lines and names what it leaves out: under its rule 3 of the 43 tasks are
 file, though a longer change whose code sorts late would. A later proxy should carry the change code first,
 as `evals/pick_order.py::change` does, and check that the file under test is inside the cut.
 
+## 4bp. PRE-REGISTERED, A PILOT: does a lesson's one line, written as a rule from two of its breaks, get the lesson picked on a break it was not written from? (2026-11-30)
+
+Written before any call. §4bo left seven graded tasks whose right lesson no pick finds with the defect's file
+shown: the lesson's one line names the surface it was learned on, and the defect is the same mechanism on
+another. §4bb tried a line written from the lesson alone and it kept the lesson's framing. I observed that a
+lesson is something like a spec, a rule with the incident as its example and the check as its acceptance
+test, and asked for this test (#534). The reading behind it is in that issue: in people, a general statement
+drawn from one case carries little and one drawn from two cases carries more (Gick & Holyoak 1983; Gentner,
+Loewenstein & Thompson 2003), and nothing found measures it for a pick from a list of lessons. So this is a
+measurement and not a prediction, and a cheap proxy (docs/EVALUATION.md, "When a full run is needed"). An
+agent (Claude) wrote `evals/lesson_rule.py`, `evals/paid_calls.py` and their tests.
+
+**Tasks: 19, from 8 lessons and 16 changes.** A graded task is held out when it is not its lesson's origin
+and its lesson has another graded task that is not the origin either and sits on another change. A lesson
+and its own origin are one case, so the origin is never the second break. The rule is
+`lesson_rule.py::find_pairs`, and a test holds the table below to it. Where a lesson has several such tasks,
+the second break is the first in id order whose defect sits in another file area (a module of the package,
+or a top-level folder), else the first in id order.
+
+| lesson | held-out task ← the break its line is written from |
+|---|---|
+| `n_e7988ff536fb` | t03 ← t10, t10 ← t03, t21 ← t03, t30 ← t03 |
+| `n_e49be14d6207` | t25 ← t39, t35 ← t39, t39 ← t25 |
+| `remote-path-test-through-client` | t09 ← t24, t24 ← t09 |
+| `remote-timeout-not-a-deadline` | t11 ← t43, t43 ← t11 |
+| `hook-cli-version-skew` | t14 ← t27, t27 ← t14 |
+| `n_713b8c104f12` | t38 ← t45, t45 ← t38 |
+| `filter-after-fetch-widens-window` | t05 ← t26, t26 ← t05 (same area) |
+| `n_b578addf6269` | t32 ← t33, t33 ← t32 (same area) |
+
+Three of §4bo's seven are here: t24, t35 and t38. The other four have a lesson with one graded task. The
+breaks #415 counts for those lessons come from a model-judged key no person has checked (#394) and carry no
+description of the defect, so they are not used. Fifteen pairs sit in different file areas and four in the
+same one. File area is a crude stand-in for surface: t25, t35 and t39 are three scripts that seed a store
+through a default client, in two folders.
+
+**The lines: 38 writing calls.** For each held-out task and each of two arms, one call on Sonnet at effort
+medium, with no tools, through `sandbox.ask` from an empty folder, writes the lesson's one line as a rule:
+"the condition under which it applies and what must hold then, said by what the code does and not by where
+the lesson was first learned". It is asked for one sentence of at most 200 characters; a line over 240 is
+refused and asked again.
+- *one-case:* the writer reads the lesson as §4bj's review gave it for the held-out task, with that task's
+  redactions applied (t09 and t11 have them).
+- *two-case:* the same text and instruction, and the other break as the tasks file describes it, its
+  defect and its fix.
+
+Neither writer reads anything of the task its line is graded on. The lines are committed as
+`evals/rule-lines-4bp.json` before any pick, and the picking step refuses a file git does not hold as it
+stands; every row records that file's hash.
+
+**The picks: 171 calls.** §4bl's pick of ten, its prompt unchanged, with the change code first (§4bo), on
+Sonnet at effort medium: each held-out task in three arms, three repeats, one seeded order, three at a time,
+in one sitting. The lists hold 163 to 335 lessons (median 298).
+- *plain*, the control: the list as §4bj's review built it. Each line is the lesson's title and the start of
+  its fix.
+- *one-case* and *two-case:* the same list with the lines of the test lessons replaced by their rule lines,
+  `- [id] <the line>`. The task's right lesson carries the line written for that task. Each other test
+  lesson on the list carries the line of its first held-out task, in id order, whose two-case line was not
+  written from a break on this task's change, and that same task's line in both arms. A test lesson not on a
+  task's list (four of the lists hold three to seven of the eight) is not added.
+
+**1. Power and reading.**
+- *The unit* is the task: 19, from 16 changes.
+- *The smallest effect worth acting on* is 0.15 of the tasks, the bar §4bc, §4bb and §4bn used.
+- *Power.* `lesson_rule.py power` draws each task's plain reach around what the four earlier picks found on
+  it (42 of 76 over these tasks), three repeats an arm, and reads each draw as below. For a true gain at the
+  bar it reads *supported* in 0.401 of 1,000 draws, and where there is no gain in 0.016 (receipt
+  `lesson-rule-power-20261201-0114.json`). That is under 0.8, so this is a pilot: it may not make a call to ship, and no figure of
+  its goes into the docs as a rate.
+- *Two contrasts, each paired by task:* two-case minus plain, and two-case minus one-case. Each is read on a
+  97.5% percentile interval from resampling tasks (10,000 seeded draws), so the pair holds 95%.
+  - *Supported:* the interval's lower end is above 0 and the mean gain is at least 0.15.
+  - *Contradicted:* the upper end is below 0.15.
+  - *Inconclusive:* anything else.
+  The same contrasts resampling the 16 changes are reported beside them. The rule reads the interval paired
+  by task (§4bo's control left that unsaid).
+- *A call with no pick it can read* is run again once. After that, a task with no answered repeat in a
+  rewritten arm counts as a miss, and in plain as a reach. If fewer than 0.9 of an arm's calls have an
+  answer, there is no reading. Three calls in a row with no answer stop the run and use no try.
+
+**2. Ground truth.**
+- *The outcome, per call:* the task's right lesson is among the ten kept, read off the ids by §4bn's rule.
+  No model judges anything. A task's reach is its share over three repeats.
+- *The right lesson* is the key §4bg and §4bi built, one lesson a task, the one its grader holds. No person
+  has validated that key (§4bh).
+- *What the rewrite costs*, reported with a 95% interval and no rule: how many of the ten are test lessons
+  that are not the task's right lesson and not another graded task's on the same change, two-case minus
+  plain. A lesson counted here may still bear on the change, since the key holds one lesson a task, so this
+  is an upper reading of slots lost.
+- *Outside this test:* whether a checker then says the change breaks the lesson, and whether an agent
+  given the rule line follows it. §4bl found a wider pick added nothing once Sonnet checked it.
+
+**3. Design and exposure.**
+
+| | plain (control) | one-case | two-case |
+|---|---|---|---|
+| the right lesson's line | title and the start of its fix | a rule, from the lesson | a rule, from the lesson and another break |
+| the other test lessons' lines | as built | rules, from each lesson | rules, from each lesson and another break |
+| every other line, the change, the prompt | the same | the same | the same |
+| who wrote the line | the lesson's author | Sonnet | Sonnet |
+| model and effort of the pick | Sonnet, medium | Sonnet, medium | Sonnet, medium |
+
+- *Two-case against one-case* isolates the second break: the instruction and the form are the same.
+- *Two-case against plain* does not isolate one factor. A rule line differs from the list's other lines in
+  form and in author, and three to eight lines in a list of hundreds carry it, so a gain may be the form
+  standing out. One-case carries the same form, which is why it is there.
+- *Each task gets its treatment:* before any call the script builds every task's list in every arm and
+  stops if the right lesson's line is missing or listed twice, and checks that the change, code first, holds
+  a defect file entire.
+- *What a writer could leak.* The lesson text is the one §4bj redacted for the held-out task. The other
+  break is on another change, by rule. A lesson's text can still name its origin's surface, and where the
+  held-out task shares that surface the plain line already has the advantage.
+
+**Reported, with no rule:** one-case minus plain; the three arms on the fifteen other-area and the four
+same-area pairs; the three arms on the tasks plain does not find in every call, since eight of the 19 were
+found by all four earlier picks and cannot gain; and each of t24, t35 and t38.
+
+**Threats known now.**
+- Nineteen tasks from eight lessons, in one repository, one model, one sitting. Tasks of one lesson are not
+  independent: four of the 19 share `n_e7988ff536fb`, which every earlier pick found.
+- One draw of the writer a line. Another draw might write a better or a worse line.
+- The second break is a graded task too, so its description was written by the agent that built the tasks
+  file, after the fact, and names the defect more exactly than a lesson's author would at the time.
+- Some second breaks happened after the held-out task. This tests whether a rule drawn from two cases is
+  found on a third, not whether it could have been written in time.
+- Sonnet writes the lines and Sonnet picks. A line may suit its own reader.
+- Most lessons have one known break: the two-case line could be written by this rule for 8 of the 28
+  graded lessons. Whether an invented second case does as well is not tested here (#534).
+
+**Budget.** 38 writing calls and 171 picks, about $20 API-priced.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
