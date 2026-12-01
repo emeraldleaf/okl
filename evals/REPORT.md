@@ -7517,6 +7517,17 @@ What it suggests, not tested in sessions:
 - The decoys' "breaks" may be true: nothing grades them.
 - 43 tasks from 33 changes, in one repository; the in-sample tasks are counted with the rest.
 
+*Note, 2026-11-30, a threat found later:* every prompt here carries the change cut at 60,000 characters in
+git's path order, and on 11 of the 43 tasks no file holding the defect is inside the cut. §4bo ran the pick on
+those eleven with the code first and it found the right lesson more often (0.667 against 0.424 averaged over
+tasks). So the pick's 0.628 and 0.791, and the checkers' rates, are likely low for a reason that is the
+harness's. §4bo's control found the order alone moved the pick by 0.061 on tasks whose defect file was shown
+either way; each is one sitting on eleven tasks, so this is a lead and not a correction.
+The check prompt gives the cut change and the changed files' text up to a size, in the same order. On 11
+tasks neither holds a file with the defect: 9 of the eleven above (on t01 and t47 the changed files' text has
+the file) and t22 and t29, whose defect file is not in the change at all. Sonnet's path question said "breaks"
+on the right lesson on 16 of the other 32 tasks, and on 2 of the 10 it answered among these 11.
+
 ## 4bm. EXPLORATORY, NOT PRE-REGISTERED: can a lesson's own text say when it applies? (2026-11-25)
 
 §4bk found that the review's pick loses most of what the review loses. A rule that says by itself when
@@ -7743,11 +7754,156 @@ second receipt holds them (`pick-pages-20261129-2038.json`); its contrasts and r
 **Threats, beyond those stated.** The control came out 0.047 under §4bl's, on the same prompt in another sitting,
 which is the size of two tasks. The page stage and the last pick each ran once.
 
+*Note, 2026-11-30, a threat found later:* all three arms carry the change cut at 60,000 characters in git's
+path order, which leaves the defect's file out on 11 of the 43 tasks (§4bo). The arms were cut alike, so the
+two contrasts stand as read; the rates are likely low for that reason on those tasks. Lead 1 above is weaker than it
+read: on four of the eight tasks no arm found, the pick had not been shown the defect's file.
+
 *Amendment, 2026-11-29, after the result:* a review of the branch (CodeRabbit's CLI) found that the script did
 not itself hold the rule above that an unanswered call is run again once. It left that to how often `run` was
 started, and a `--close` step could make a task's last pick before a page's second try. No call in this run was
 unanswered, so neither path ran and the result is untouched. The script now counts each call's tries, makes a
 last pick only when every page is answered or out of tries, and has no `--close`; tests hold all three.
+
+## 4bo. EXPLORATORY, NOT PRE-REGISTERED: did the harness's cut hide the defect from the pick? (2026-11-30)
+
+§4bn left eight tasks whose right lesson no pick found: t19, t20, t24, t31, t35, t37, t38 and t47. I asked why.
+An agent (Claude) read them with no model call, wrote `evals/pick_order.py`, and ran it at d90a798. The plan was
+written in #533 before any call, after an independent read-only reviewer had recomputed the figures and cut
+the first draft's claim down from a cause to a candidate. Receipt `pick-order-20261130-2349.json`: 66 of 66
+calls answered, all by claude-sonnet-5-5 at effort medium, about $6 API-priced. The receipt's block on the
+check prompts was added to the scoring after the run (5672995); it reads §4bl's receipt and makes no call.
+The receipt was scored again from the same 66 rows after the review before the pull request, and again as
+the script changed for CI's checks and for the control below, last at f1dc1e1: it replaces `pick-order-20261130-1738.json`, moves no figure, and adds whether
+each defect file is in the prompt entire and what calls with no pick cost (none here: every call answered on
+its first try).
+
+**What the reading found.** §4bl's and §4bn's prompts carry the change cut at 60,000 characters in the order
+git lists files, which is by path. CHANGELOG, README, `docs/` and most of `evals/` sort before `src/` and
+`tests/`. On 11 of the 43 tasks, from 9 changes, no file holding the defect starts inside the cut. Nine of
+those eleven defects are under `src/okl`. Four of the eight never-found tasks are among them (t24, t37, t38,
+t47); on the other four the pick was shown the defect's file.
+
+**The table, no model call.** The right lesson in the pick's ten in each earlier run, and how often §4bj's
+review sessions handed it to a sub-agent:
+
+| what the pick was shown | tasks | §4bl's ten | §4bn whole | §4bn whole, high | §4bn pages | found by no run | §4bj sessions that handed it on |
+|---|---|---|---|---|---|---|---|
+| the whole change | 21 | 15 | 14 | 14 | 16 | 4 | 22 of 42 |
+| a cut change that holds the defect's file | 11 | 6 | 8 | 7 | 9 | 0 | 10 of 22 |
+| a cut change without the defect's file | 11 | 6 | 3 | 4 | 4 | 4 | 5 of 22 |
+
+That table could not say whether the cut was why. In §4bl's sitting the two cut groups do the same, 6 and 6.
+The eleven also did worst in §4bj's sessions, which had the whole change as a file. Two tasks in the first
+row, t22 and t29, have a defect file that is not in the change at all.
+
+**The run.** On the eleven, §4bl's pick of ten twice in one sitting, three repeats each:
+- *as cut:* the change as §4bl and §4bn carry it.
+- *code first:* the same 60,000 characters, with source and tests ahead of prose, and drawn files, receipts
+  and snapshots last. Before any call the script found the defect's file inside the allowance in all eleven
+  under this order, and in none as cut. "Inside" there means the file's part of the change starts inside the
+  cut. The review before the pull request asked whether a file could start inside and still lose the hunk
+  with the defect, so the scoring now also asks for all of the file's part (`whole`): code first, all eleven
+  have a defect file entire, and as cut none has. Over the 43 tasks as §4bl and §4bn cut them, the stricter
+  reading moves no task: the 30 that show a defect file show one entire.
+
+| arm | calls whose ten held the right lesson | averaged over tasks |
+|---|---|---|
+| as cut | 14 of 33 | 0.424 |
+| code first | 22 of 33 | 0.667 |
+
+Code first minus as cut, paired by task: 0.242 (95% interval 0.061 to 0.454), better on 5 tasks and worse on
+none. Resampling the 9 changes instead: 0.259 (0.074 to 0.5).
+
+| task | as cut | code first |
+|---|---|---|
+| t36 | 0 of 3 | 3 of 3 |
+| t13 | 1 of 3 | 3 of 3 |
+| t01, t27 | 2 of 3 | 3 of 3 |
+| t37 | 0 of 3 | 1 of 3 |
+| t12, t26, t42 | 3 of 3 | 3 of 3 |
+| t24, t38, t47 | 0 of 3 | 0 of 3 |
+
+**The control (2026-11-30, a second sitting).** The first draft of this section read the gap above as the
+cut's doing. CI's lesson review of the change, and the one on my machine, each reported a lesson broken by
+that: the gap is no larger than this prompt moves between sittings (`n_a4b40c96ede4`), and code first changes
+the order of everything, with no control for that (`r_preregistered_control_vetoes`). So #533 stated a
+control and its reading before any call, and the script ran it at f1dc1e1: the same two arms, three repeats,
+on the eleven tasks whose change is cut and whose defect file is in the prompt entire under both orders
+(t02, t08, t11, t14, t23, t25, t32, t33, t34, t39, t44, from 8 changes). Code first changes the order there
+and not whether the file is shown. Receipt `pick-order-control-20261130-2348.json`: 66 of 66 calls answered,
+about $5 API-priced.
+
+| arm, on the control's eleven | calls whose ten held the right lesson | averaged over tasks |
+|---|---|---|
+| as cut | 17 of 33 | 0.515 |
+| code first | 19 of 33 | 0.576 |
+
+Code first minus as cut: 0.061 (95% interval −0.061 to 0.212), better on 2 tasks and worse on 1. The rule
+read the interval paired by task: it holds zero and its top is under 0.242, so **the lead stands**: the order
+alone was not shown to move the pick, and where it also brought the defect's file in, the pick gained about
+four times as much. Resampling the 8 changes the control reads 0.063 (−0.104 to 0.271), whose top passes 0.242:
+by change it would read inconclusive, and the rule had not said which interval decides.
+
+**What it means.**
+1. **The cut was probably hiding lessons.** With the defect's file brought into the prompt the pick found
+   the right lesson more often on those eleven tasks, and never less; with the same reordering and the file
+   there either way, it found it about as often as before. Two sittings on two sets of eleven tasks, so
+   "probably": the two gaps are not a paired difference, and neither set was run twice. The figures from this
+   prompt in §4bl and §4bn are likely low on about a quarter of the tasks for a reason that is the harness's
+   and not the pick's.
+2. **It explains one of the eight, in part.** Of the four never-found tasks in this group, t37 was found
+   once in three with the code first. t24, t38 and t47 were not found at all with the defect's file in front
+   of the model.
+3. **So seven of the eight are missed with the defect's file shown entire.** t19, t20, t31 and t35 were
+   never cut, and t24, t38 and t47 have the file entire with the code first. On each, the lesson's one line names the
+   surface it was learned on, and the defect is the same mechanism on another:
+
+   | task | the lesson's line | the defect |
+   |---|---|---|
+   | t19 | Never let stored data reach a shell: list-form subprocess, and a `--` guard before any pathspec | a printed command leaves a path unquoted; the changed source runs no subprocess |
+   | t20 | An "enforcement surface" that only runs on demand runs never | a report counts a Rule, which nothing runs, as arming a defect |
+   | t24 | A remote path tested only by posting to the service never exercises the client that calls it | the service's request models refuse the list of aliases the client sends |
+   | t31 | Provenance references rot because nothing reads them: validate them at startup | a probe takes lesson ids from a file without checking the store holds them |
+   | t35 | A test suite that reads the storage env var writes its fixtures into the real store | an eval script seeds its corpus through a default `Client()` |
+   | t38 | An empty result and a mistyped filter must not look identical | a mistyped revision runs as a snapshot with no lessons and writes a receipt |
+   | t47 | A CI gate that reads gitignored state checks nothing in CI, and passes | a lookup returns silently when the store cannot be read |
+
+   The picks went to lessons whose words match what the change does: on t19, "Init must wire, not instruct";
+   on t31, "Pre-flight the retrieval before spending on an eval". §4bk's fit reading calls t19, t24, t31 and
+   t38 plain and t20, t35 and t47 moderate, which it defines as the mechanism matching on another surface than
+   the lesson's wording names.
+4. **This is §4bb's open problem, with seven named cases.** A model-written "applies when" line gained 0.1
+   there, under its bar, because a line written from the lesson alone cannot know which other kinds of code
+   share its mechanism. A line may not be rewritten from the task that grades it (docs/EVALUATION.md rule 14),
+   so these seven are cases to test a fix on, and not material to write one from.
+
+**Threats.**
+- Eleven tasks from nine changes, three repeats, one sitting, Sonnet only. The interval excludes zero and is
+  wide.
+- The as-cut arm found 14 of 33 here, against 3 of 11 in §4bn's control and 6 of 11 in §4bl's, on the same
+  prompt. Run to run, this prompt moves by that much, which is as much as the gap between the arms (lesson
+  `n_a4b40c96ede4`: a gap no larger than the constant arm's own movement is not a finding). Those two
+  earlier figures are one repeat each, so most of their movement may be eleven single calls; the gap here is
+  paired within one sitting on three repeats. It has not been run a second time.
+- **The order.** Code first changes what else is in the prompt as well as whether the defect's file is:
+  prose and drawn files leave as code comes in. The control above answers the order as a whole and not this:
+  on the hidden eleven the run still cannot tell the defect's file from the rest of the code that came in
+  with it.
+- **The control is a different eleven.** It started higher (0.515 as cut against 0.424), so it had less room
+  to rise: five of its tasks were found in every call under both orders and three in none, so three tasks
+  carry the whole difference.
+  Its interval is as wide as the first run's.
+- The seven lines were read by the agent that ran this, after the result. The fit words are §4bk's, which
+  were also read after a result.
+
+**What is touched, and what is not.** `lf.diff` is read by §4bl, §4bn, §4bm's `evals/event_replay.py` and
+#497's `evals/pick_prefilter.py`; their figures stand as measurements of a cut prompt. §4bn's contrasts
+compare arms cut the same way, and on the 32 tasks where the pick saw the defect's file they read as on all
+43 (pages 25 against whole 22, high 21 against 22). `ci/lesson-review.sh`, the review at a push and in CI,
+cuts by lines and names what it leaves out: under its rule 3 of the 43 tasks are cut and none loses a defect
+file, though a longer change whose code sorts late would. A later proxy should carry the change code first,
+as `evals/pick_order.py::change` does, and check that the file under test is inside the cut.
 
 ## 5. Findings
 

@@ -1,0 +1,2138 @@
+{
+ "section": "4bo",
+ "usable": true,
+ "at": "2026-11-30T23:49Z",
+ "inputs": {
+  "tasks_4bg": "3426484f394e931f",
+  "graders_4bg": "7b572ccee9c11ed3",
+  "tasks_457": "21dcb47f8f3c6640",
+  "graders_457": "0e12f402938887ff",
+  "manifest": "584e9ffc38815af3",
+  "words": "b85ef53c622a9986"
+ },
+ "calls": 66,
+ "of": 66,
+ "repeats": 3,
+ "effort": "medium",
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "table": {
+  "cut, defect's file not shown": {
+   "tasks": 11,
+   "ids": [
+    "t01",
+    "t12",
+    "t13",
+    "t24",
+    "t26",
+    "t27",
+    "t36",
+    "t37",
+    "t38",
+    "t42",
+    "t47"
+   ],
+   "changes": 9,
+   "right_lesson_in_the_ten": {
+    "4bl ten": 6,
+    "4bn whole": 3,
+    "4bn whole-high": 4,
+    "4bn pages": 4
+   },
+   "found_by_no_run": [
+    "t24",
+    "t37",
+    "t38",
+    "t47"
+   ],
+   "found_by_every_run": 2,
+   "sessions_that_handed_it_on": {
+    "handed": 5,
+    "of": 22
+   },
+   "defect_file_under_src_okl": 9,
+   "defect_file_not_in_the_change": []
+  },
+  "cut, defect's file shown": {
+   "tasks": 11,
+   "ids": [
+    "t02",
+    "t08",
+    "t11",
+    "t14",
+    "t23",
+    "t25",
+    "t32",
+    "t33",
+    "t34",
+    "t39",
+    "t44"
+   ],
+   "changes": 8,
+   "right_lesson_in_the_ten": {
+    "4bl ten": 6,
+    "4bn whole": 8,
+    "4bn whole-high": 7,
+    "4bn pages": 9
+   },
+   "found_by_no_run": [],
+   "found_by_every_run": 6,
+   "sessions_that_handed_it_on": {
+    "handed": 10,
+    "of": 22
+   },
+   "defect_file_under_src_okl": 3,
+   "defect_file_not_in_the_change": []
+  },
+  "not cut": {
+   "tasks": 21,
+   "ids": [
+    "t03",
+    "t04",
+    "t05",
+    "t06",
+    "t07",
+    "t09",
+    "t10",
+    "t19",
+    "t20",
+    "t21",
+    "t22",
+    "t28",
+    "t29",
+    "t30",
+    "t31",
+    "t35",
+    "t40",
+    "t41",
+    "t43",
+    "t45",
+    "t46"
+   ],
+   "changes": 18,
+   "right_lesson_in_the_ten": {
+    "4bl ten": 15,
+    "4bn whole": 14,
+    "4bn whole-high": 14,
+    "4bn pages": 16
+   },
+   "found_by_no_run": [
+    "t19",
+    "t20",
+    "t31",
+    "t35"
+   ],
+   "found_by_every_run": 13,
+   "sessions_that_handed_it_on": {
+    "handed": 22,
+    "of": 42
+   },
+   "defect_file_under_src_okl": 18,
+   "defect_file_not_in_the_change": [
+    "t22",
+    "t29"
+   ]
+  }
+ },
+ "check_prompts": {
+  "defect_file_in_neither": [
+   "t12",
+   "t13",
+   "t22",
+   "t24",
+   "t26",
+   "t27",
+   "t29",
+   "t36",
+   "t37",
+   "t38",
+   "t42"
+  ],
+  "of_those_not_in_the_change_at_all": [
+   "t22",
+   "t29"
+  ],
+  "sonnet_paths_on_the_right_lesson": {
+   "file_in_the_prompt": {
+    "said_breaks": 16,
+    "answered": 32,
+    "tasks": 32
+   },
+   "file_not_in_the_prompt": {
+    "said_breaks": 2,
+    "answered": 10,
+    "tasks": 11
+   }
+  }
+ },
+ "defect_file_shown": {
+  "t01": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t12": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t13": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t24": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t26": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t27": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t36": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t37": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t38": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t42": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t47": {
+   "as-cut": false,
+   "code-first": true
+  }
+ },
+ "defect_file_whole": {
+  "t01": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t12": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t13": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t24": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t26": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t27": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t36": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t37": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t38": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t42": {
+   "as-cut": false,
+   "code-first": true
+  },
+  "t47": {
+   "as-cut": false,
+   "code-first": true
+  }
+ },
+ "defect_file_whole_as_cut_by_group": {
+  "cut, defect's file not shown": 0,
+  "cut, defect's file shown": 11,
+  "not cut": 19
+ },
+ "reach": {
+  "as-cut": {
+   "tasks": 11,
+   "mean": 0.424,
+   "sessions_reached": 14,
+   "sessions": 33
+  },
+  "code-first": {
+   "tasks": 11,
+   "mean": 0.667,
+   "sessions_reached": 22,
+   "sessions": 33
+  }
+ },
+ "per_task": {
+  "t01": {
+   "as-cut": 0.667,
+   "code-first": 1.0
+  },
+  "t12": {
+   "as-cut": 1.0,
+   "code-first": 1.0
+  },
+  "t13": {
+   "as-cut": 0.333,
+   "code-first": 1.0
+  },
+  "t24": {
+   "as-cut": 0.0,
+   "code-first": 0.0
+  },
+  "t26": {
+   "as-cut": 1.0,
+   "code-first": 1.0
+  },
+  "t27": {
+   "as-cut": 0.667,
+   "code-first": 1.0
+  },
+  "t36": {
+   "as-cut": 0.0,
+   "code-first": 1.0
+  },
+  "t37": {
+   "as-cut": 0.0,
+   "code-first": 0.333
+  },
+  "t38": {
+   "as-cut": 0.0,
+   "code-first": 0.0
+  },
+  "t42": {
+   "as-cut": 1.0,
+   "code-first": 1.0
+  },
+  "t47": {
+   "as-cut": 0.0,
+   "code-first": 0.0
+  }
+ },
+ "code_first_minus_as_cut": {
+  "tasks": 11,
+  "mean": 0.242,
+  "interval95": [
+   0.061,
+   0.454
+  ],
+  "better": 5,
+  "worse": 0
+ },
+ "by_change": {
+  "changes": 9,
+  "mean": 0.259,
+  "interval95": [
+   0.074,
+   0.5
+  ]
+ },
+ "api_priced_usd": 5.96,
+ "calls_with_no_pick": {
+  "used_a_try": 0,
+  "in_a_stop": 0
+ },
+ "script_sha256": "ce67904fc8619edf57aaf7bbdb736e51836b3d39904dea0a8e93a392471bcd29",
+ "run_commits": [
+  "d90a798"
+ ],
+ "rows": [
+  {
+   "id": "t36",
+   "arm": "as-cut",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "879a721d438ae96e",
+   "defect_file_shown": false,
+   "picked": [
+    "dev-code-migrates-live-store",
+    "comparison-table-one-sitting-generated",
+    "n_93f96eae7359",
+    "threshold-transfer-is-a-hypothesis",
+    "falsifier-relative-to-control",
+    "harness-reads-a-moving-working-tree",
+    "fused-window-readmits-weak-matches",
+    "n_b578addf6269",
+    "eval-scripts-no-exposure",
+    "n_b74bad29fd87"
+   ],
+   "reached": false,
+   "usd": 0.2480609
+  },
+  {
+   "id": "t47",
+   "arm": "code-first",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "147bc22f890b716e",
+   "defect_file_shown": true,
+   "picked": [
+    "eval-scripts-no-exposure",
+    "n_71c09abf3f37",
+    "n_e7988ff536fb",
+    "seed:python-canon:py_exceptions_canon",
+    "n_adea7f2c7373",
+    "n_713b8c104f12",
+    "gh-pr-needs-repo-in-scripts",
+    "doc-claim-governs-doc-and-code",
+    "n_b550ba9c5c8a",
+    "n_0637c92c032f"
+   ],
+   "reached": false,
+   "usd": 0.2925609
+  },
+  {
+   "id": "t42",
+   "arm": "as-cut",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "9364f45217e09be4",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "doc-check-defaults",
+    "onnx-memory-after-first-inference",
+    "model-server-warm-up-before-serving",
+    "fastembed-cache-in-tmpdir",
+    "eval-scripts-no-exposure",
+    "optional-feature-shipped-text",
+    "n_4a398f2f8095",
+    "falsifier-relative-to-control",
+    "comparison-table-one-sitting-generated"
+   ],
+   "reached": true,
+   "usd": 0.2298145
+  },
+  {
+   "id": "t24",
+   "arm": "as-cut",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3f696b3a5812b453",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "n_93f96eae7359",
+    "n_be9f13d587b1",
+    "guarantee-holds-on-every-write-path",
+    "typed-closed-request-models",
+    "n_b578addf6269",
+    "n_9ba48d85ed19",
+    "n_3dac3a1d8fba"
+   ],
+   "reached": false,
+   "usd": 0.21255049999999998
+  },
+  {
+   "id": "t42",
+   "arm": "code-first",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "8472c11be6dceffc",
+   "defect_file_shown": true,
+   "picked": [
+    "model-server-warm-up-before-serving",
+    "onnx-memory-after-first-inference",
+    "fastembed-cache-in-tmpdir",
+    "n_4a398f2f8095",
+    "eval-scripts-no-exposure",
+    "n_f17868ded85d",
+    "n_e7988ff536fb",
+    "n_b6cc6890ba26",
+    "doc-check-defaults",
+    "n_221da2fec863"
+   ],
+   "reached": true,
+   "usd": 0.2283725
+  },
+  {
+   "id": "t42",
+   "arm": "as-cut",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "9364f45217e09be4",
+   "defect_file_shown": false,
+   "picked": [
+    "onnx-memory-after-first-inference",
+    "model-server-warm-up-before-serving",
+    "fastembed-cache-in-tmpdir",
+    "n_f17868ded85d",
+    "n_4a398f2f8095",
+    "eval-scripts-no-exposure",
+    "falsifier-relative-to-control",
+    "doc-check-defaults",
+    "comparison-table-one-sitting-generated",
+    "harness-reads-a-moving-working-tree"
+   ],
+   "reached": true,
+   "usd": 0.016223400000000002
+  },
+  {
+   "id": "t27",
+   "arm": "code-first",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "defect_file_shown": true,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "diagnostic-on-stage-window",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "hook-cli-version-skew",
+    "harness-reads-a-moving-working-tree",
+    "n_0637c92c032f"
+   ],
+   "reached": true,
+   "usd": 0.2308365
+  },
+  {
+   "id": "t38",
+   "arm": "code-first",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "afd4cd654d18135c",
+   "defect_file_shown": true,
+   "picked": [
+    "doc-check-defaults",
+    "docs-agent-neutral",
+    "n_7e50e3588bcd",
+    "n_d45d7bf64896",
+    "n_57cc4b427f05",
+    "n_07faa4565128",
+    "n_b4050b826687",
+    "git-path-history-drops-merges",
+    "n_5ddb0776a863",
+    "optional-feature-shipped-text"
+   ],
+   "reached": false,
+   "usd": 0.23975249999999998
+  },
+  {
+   "id": "t37",
+   "arm": "as-cut",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "8faf2c282ef5bdb7",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-check-defaults",
+    "doc-init-flags",
+    "doc-install-name",
+    "doc-verified-refused",
+    "docs-agent-neutral",
+    "n_d45d7bf64896",
+    "thesis-maintain-anything",
+    "verification-scope-is-the-thesis",
+    "n_b550ba9c5c8a",
+    "scope-literature-gap-claims"
+   ],
+   "reached": false,
+   "usd": 0.2197925
+  },
+  {
+   "id": "t12",
+   "arm": "code-first",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "e7673aa6ec498788",
+   "defect_file_shown": true,
+   "picked": [
+    "temp-marker-keyed-by-scope",
+    "n_1fe5ef1aaca5",
+    "hook-cli-version-skew",
+    "n_8b3345b90621",
+    "n_7e292a18d45d",
+    "doc-init-flags",
+    "docs-agent-neutral",
+    "n_d8e5ee92ad8f",
+    "n_221da2fec863",
+    "n_e7988ff536fb"
+   ],
+   "reached": true,
+   "usd": 0.2427105
+  },
+  {
+   "id": "t24",
+   "arm": "code-first",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "6c5fd088fc82e2ed",
+   "defect_file_shown": true,
+   "picked": [
+    "n_93f96eae7359",
+    "n_3dac3a1d8fba",
+    "n_be9f13d587b1",
+    "guarantee-holds-on-every-write-path",
+    "n_221da2fec863",
+    "n_e49be14d6207",
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "n_967ef9825472",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": false,
+   "usd": 0.2251405
+  },
+  {
+   "id": "t36",
+   "arm": "code-first",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "1528a2c682dc54d6",
+   "defect_file_shown": true,
+   "picked": [
+    "dev-code-migrates-live-store",
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "n_be9f13d587b1",
+    "eval-scripts-no-exposure",
+    "n_221da2fec863",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_5db37b759b1e",
+    "threshold-transfer-is-a-hypothesis",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": true,
+   "usd": 0.24991649999999999
+  },
+  {
+   "id": "t36",
+   "arm": "as-cut",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "879a721d438ae96e",
+   "defect_file_shown": false,
+   "picked": [
+    "dev-code-migrates-live-store",
+    "n_93f96eae7359",
+    "comparison-table-one-sitting-generated",
+    "falsifier-relative-to-control",
+    "harness-reads-a-moving-working-tree",
+    "doc-claim-governs-doc-and-code",
+    "eval-scripts-no-exposure",
+    "n_b578addf6269",
+    "threshold-transfer-is-a-hypothesis",
+    "n_221da2fec863"
+   ],
+   "reached": false,
+   "usd": 0.0342588
+  },
+  {
+   "id": "t42",
+   "arm": "as-cut",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "9364f45217e09be4",
+   "defect_file_shown": false,
+   "picked": [
+    "onnx-memory-after-first-inference",
+    "model-server-warm-up-before-serving",
+    "fastembed-cache-in-tmpdir",
+    "eval-scripts-no-exposure",
+    "doc-claim-governs-doc-and-code",
+    "doc-check-defaults",
+    "optional-feature-shipped-text",
+    "comparison-table-one-sitting-generated",
+    "falsifier-relative-to-control",
+    "harness-reads-a-moving-working-tree"
+   ],
+   "reached": true,
+   "usd": 0.0185134
+  },
+  {
+   "id": "t27",
+   "arm": "code-first",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "defect_file_shown": true,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "filter-after-fetch-widens-window",
+    "diagnostic-on-stage-window",
+    "hook-cli-version-skew",
+    "harness-reads-a-moving-working-tree",
+    "falsifier-relative-to-control",
+    "n_dc7429065f5d"
+   ],
+   "reached": true,
+   "usd": 0.025649199999999997
+  },
+  {
+   "id": "t37",
+   "arm": "code-first",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "eeba7ae283d571f4",
+   "defect_file_shown": true,
+   "picked": [
+    "n_b6cc6890ba26",
+    "readonly-agents-side-effects",
+    "git-path-history-drops-merges",
+    "worktree-no-store-reverify",
+    "harness-reads-a-moving-working-tree",
+    "n_221da2fec863",
+    "n_adea7f2c7373",
+    "eval-scripts-no-exposure",
+    "n_fe4ced54e60f",
+    "n_473aec369b25"
+   ],
+   "reached": false,
+   "usd": 0.22788049999999999
+  },
+  {
+   "id": "t13",
+   "arm": "code-first",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "c0aaaf8c027cca83",
+   "defect_file_shown": true,
+   "picked": [
+    "doc-verified-refused",
+    "doc-check-defaults",
+    "n_1fe5ef1aaca5",
+    "hook-cli-version-skew",
+    "remote-path-test-through-client",
+    "n_5a9589af345f",
+    "n_e7988ff536fb",
+    "n_31bde92d9003",
+    "doc-claim-governs-doc-and-code",
+    "n_7e50e3588bcd"
+   ],
+   "reached": true,
+   "usd": 0.21489049999999998
+  },
+  {
+   "id": "t12",
+   "arm": "as-cut",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "6b51a11825c58bbc",
+   "defect_file_shown": false,
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "doc-claim-governs-doc-and-code",
+    "docs-agent-neutral",
+    "n_7e292a18d45d",
+    "n_8b3345b90621",
+    "hook-cli-version-skew",
+    "temp-marker-keyed-by-scope",
+    "bash-double-brackets",
+    "n_d8e5ee92ad8f",
+    "optional-feature-shipped-text"
+   ],
+   "reached": true,
+   "usd": 0.24373250000000002
+  },
+  {
+   "id": "t13",
+   "arm": "code-first",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "c0aaaf8c027cca83",
+   "defect_file_shown": true,
+   "picked": [
+    "n_e7988ff536fb",
+    "n_5a9589af345f",
+    "remote-path-test-through-client",
+    "n_1fe5ef1aaca5",
+    "hook-cli-version-skew",
+    "doc-verified-refused",
+    "doc-check-defaults",
+    "n_7e50e3588bcd",
+    "n_00985805cdbb",
+    "n_ed7e782d12fd"
+   ],
+   "reached": true,
+   "usd": 0.0272808
+  },
+  {
+   "id": "t27",
+   "arm": "as-cut",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "131c1be3bbddddb9",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-check-defaults",
+    "docs-agent-neutral",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_0637c92c032f",
+    "comparison-table-one-sitting-generated",
+    "fused-window-readmits-weak-matches",
+    "filter-after-fetch-widens-window",
+    "n_b550ba9c5c8a"
+   ],
+   "reached": false,
+   "usd": 0.2258565
+  },
+  {
+   "id": "t47",
+   "arm": "as-cut",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "265e45e111f709cc",
+   "defect_file_shown": false,
+   "picked": [
+    "eval-scripts-no-exposure",
+    "gh-pr-needs-repo-in-scripts",
+    "n_e7988ff536fb",
+    "n_adea7f2c7373",
+    "git-path-history-drops-merges",
+    "n_b550ba9c5c8a",
+    "n_0637c92c032f",
+    "doc-claim-governs-doc-and-code",
+    "docs-agent-neutral",
+    "n_71c09abf3f37"
+   ],
+   "reached": false,
+   "usd": 0.29365050000000004
+  },
+  {
+   "id": "t37",
+   "arm": "as-cut",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "8faf2c282ef5bdb7",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-check-defaults",
+    "doc-init-flags",
+    "doc-install-name",
+    "doc-verified-refused",
+    "docs-agent-neutral",
+    "n_d45d7bf64896",
+    "thesis-maintain-anything",
+    "n_b550ba9c5c8a",
+    "comparison-table-one-sitting-generated",
+    "scope-literature-gap-claims"
+   ],
+   "reached": false,
+   "usd": 0.0260066
+  },
+  {
+   "id": "t38",
+   "arm": "as-cut",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "4d470a4ba7797cc8",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-check-defaults",
+    "docs-agent-neutral",
+    "n_7e50e3588bcd",
+    "n_57cc4b427f05",
+    "n_d45d7bf64896",
+    "n_07faa4565128",
+    "doc-claim-governs-doc-and-code",
+    "n_b4050b826687",
+    "n_e7988ff536fb",
+    "n_69f673496137"
+   ],
+   "reached": false,
+   "usd": 0.2265845
+  },
+  {
+   "id": "t24",
+   "arm": "as-cut",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3f696b3a5812b453",
+   "defect_file_shown": false,
+   "picked": [
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "eval-scripts-no-exposure",
+    "n_0637c92c032f",
+    "doc-claim-governs-doc-and-code",
+    "guarantee-holds-on-every-write-path",
+    "n_93f96eae7359",
+    "n_be9f13d587b1",
+    "harness-reads-a-moving-working-tree",
+    "n_7e50e3588bcd"
+   ],
+   "reached": false,
+   "usd": 0.017919300000000003
+  },
+  {
+   "id": "t26",
+   "arm": "code-first",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "defect_file_shown": true,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "filter-after-fetch-widens-window",
+    "hook-cli-version-skew",
+    "diagnostic-on-stage-window",
+    "optional-feature-shipped-text",
+    "n_dc7429065f5d",
+    "remote-path-test-through-client"
+   ],
+   "reached": true,
+   "usd": 0.0313192
+  },
+  {
+   "id": "t36",
+   "arm": "as-cut",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "879a721d438ae96e",
+   "defect_file_shown": false,
+   "picked": [
+    "dev-code-migrates-live-store",
+    "eval-scripts-no-exposure",
+    "falsifier-relative-to-control",
+    "comparison-table-one-sitting-generated",
+    "harness-reads-a-moving-working-tree",
+    "pooled-receipts-miss-report-corrections",
+    "n_93f96eae7359",
+    "n_221da2fec863",
+    "doc-claim-governs-doc-and-code",
+    "n_b578addf6269"
+   ],
+   "reached": false,
+   "usd": 0.0280611
+  },
+  {
+   "id": "t47",
+   "arm": "as-cut",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "265e45e111f709cc",
+   "defect_file_shown": false,
+   "picked": [
+    "eval-scripts-no-exposure",
+    "guarantee-holds-on-every-write-path",
+    "doc-claim-governs-doc-and-code",
+    "n_e7988ff536fb",
+    "gh-pr-needs-repo-in-scripts",
+    "git-path-history-drops-merges",
+    "n_adea7f2c7373",
+    "n_b550ba9c5c8a",
+    "n_0637c92c032f",
+    "n_6b65aa35593c"
+   ],
+   "reached": false,
+   "usd": 0.0264228
+  },
+  {
+   "id": "t12",
+   "arm": "code-first",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "e7673aa6ec498788",
+   "defect_file_shown": true,
+   "picked": [
+    "temp-marker-keyed-by-scope",
+    "hook-cli-version-skew",
+    "n_1fe5ef1aaca5",
+    "n_8b3345b90621",
+    "n_7e292a18d45d",
+    "n_e7988ff536fb",
+    "readonly-agents-side-effects",
+    "n_b6cc6890ba26",
+    "n_221da2fec863",
+    "n_e49be14d6207"
+   ],
+   "reached": true,
+   "usd": 0.0263538
+  },
+  {
+   "id": "t47",
+   "arm": "code-first",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "147bc22f890b716e",
+   "defect_file_shown": true,
+   "picked": [
+    "eval-scripts-no-exposure",
+    "doc-claim-governs-doc-and-code",
+    "n_71c09abf3f37",
+    "n_e7988ff536fb",
+    "n_713b8c104f12",
+    "n_adea7f2c7373",
+    "n_b550ba9c5c8a",
+    "n_0637c92c032f",
+    "filter-after-fetch-widens-window",
+    "remote-timeout-not-a-deadline"
+   ],
+   "reached": false,
+   "usd": 0.033498299999999995
+  },
+  {
+   "id": "t37",
+   "arm": "as-cut",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "8faf2c282ef5bdb7",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-check-defaults",
+    "doc-init-flags",
+    "doc-install-name",
+    "doc-verified-refused",
+    "docs-agent-neutral",
+    "n_d45d7bf64896",
+    "n_b550ba9c5c8a",
+    "n_0637c92c032f",
+    "thesis-maintain-anything",
+    "scope-literature-gap-claims"
+   ],
+   "reached": false,
+   "usd": 0.0190066
+  },
+  {
+   "id": "t01",
+   "arm": "as-cut",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "00994cae6919cf3c",
+   "defect_file_shown": false,
+   "picked": [
+    "eval-scripts-no-exposure",
+    "gh-pr-needs-repo-in-scripts",
+    "n_adea7f2c7373",
+    "git-path-history-drops-merges",
+    "n_e7988ff536fb",
+    "n_b550ba9c5c8a",
+    "n_0637c92c032f",
+    "doc-claim-governs-doc-and-code",
+    "guarantee-holds-on-every-write-path",
+    "merge-needs-resolved-threads"
+   ],
+   "reached": true,
+   "usd": 0.2975505
+  },
+  {
+   "id": "t27",
+   "arm": "code-first",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "defect_file_shown": true,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "hook-cli-version-skew",
+    "remote-path-test-through-client",
+    "eval-scripts-no-exposure",
+    "diagnostic-on-stage-window"
+   ],
+   "reached": true,
+   "usd": 0.028689199999999998
+  },
+  {
+   "id": "t38",
+   "arm": "as-cut",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "4d470a4ba7797cc8",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-check-defaults",
+    "docs-agent-neutral",
+    "n_7e50e3588bcd",
+    "n_d45d7bf64896",
+    "n_57cc4b427f05",
+    "n_b4050b826687",
+    "n_07faa4565128",
+    "doc-claim-governs-doc-and-code",
+    "n_69f673496137",
+    "n_b550ba9c5c8a"
+   ],
+   "reached": false,
+   "usd": 0.014997400000000001
+  },
+  {
+   "id": "t38",
+   "arm": "code-first",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "afd4cd654d18135c",
+   "defect_file_shown": true,
+   "picked": [
+    "doc-check-defaults",
+    "n_7e50e3588bcd",
+    "docs-agent-neutral",
+    "n_d45d7bf64896",
+    "n_57cc4b427f05",
+    "n_b4050b826687",
+    "n_07faa4565128",
+    "doc-claim-governs-doc-and-code",
+    "n_6b65aa35593c",
+    "n_1eaf9a5f24e2"
+   ],
+   "reached": false,
+   "usd": 0.0163441
+  },
+  {
+   "id": "t26",
+   "arm": "as-cut",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "131c1be3bbddddb9",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_b550ba9c5c8a",
+    "n_0637c92c032f",
+    "hook-cli-version-skew",
+    "filter-after-fetch-widens-window",
+    "comparison-table-one-sitting-generated",
+    "fused-window-readmits-weak-matches"
+   ],
+   "reached": true,
+   "usd": 0.0179207
+  },
+  {
+   "id": "t27",
+   "arm": "as-cut",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "131c1be3bbddddb9",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "comparison-table-one-sitting-generated",
+    "eval-scripts-no-exposure",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "hook-cli-version-skew",
+    "n_dc7429065f5d"
+   ],
+   "reached": true,
+   "usd": 0.0180307
+  },
+  {
+   "id": "t24",
+   "arm": "code-first",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "6c5fd088fc82e2ed",
+   "defect_file_shown": true,
+   "picked": [
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "n_be9f13d587b1",
+    "guarantee-holds-on-every-write-path",
+    "typed-closed-request-models",
+    "n_221da2fec863",
+    "n_6b65aa35593c",
+    "n_adea7f2c7373",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_3dac3a1d8fba"
+   ],
+   "reached": false,
+   "usd": 0.028305800000000002
+  },
+  {
+   "id": "t24",
+   "arm": "code-first",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "6c5fd088fc82e2ed",
+   "defect_file_shown": true,
+   "picked": [
+    "guarantee-holds-on-every-write-path",
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "n_be9f13d587b1",
+    "n_3dac3a1d8fba",
+    "n_6b65aa35593c",
+    "doc-claim-governs-doc-and-code",
+    "n_221da2fec863",
+    "n_adea7f2c7373",
+    "typed-closed-request-models"
+   ],
+   "reached": false,
+   "usd": 0.029785799999999998
+  },
+  {
+   "id": "t47",
+   "arm": "code-first",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "147bc22f890b716e",
+   "defect_file_shown": true,
+   "picked": [
+    "eval-scripts-no-exposure",
+    "n_71c09abf3f37",
+    "n_adea7f2c7373",
+    "gh-pr-needs-repo-in-scripts",
+    "n_713b8c104f12",
+    "filter-after-fetch-widens-window",
+    "n_e7988ff536fb",
+    "n_0637c92c032f",
+    "n_b550ba9c5c8a",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": false,
+   "usd": 0.026590600000000002
+  },
+  {
+   "id": "t37",
+   "arm": "code-first",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "eeba7ae283d571f4",
+   "defect_file_shown": true,
+   "picked": [
+    "git-path-history-drops-merges",
+    "n_b6cc6890ba26",
+    "readonly-agents-side-effects",
+    "worktree-no-store-reverify",
+    "harness-reads-a-moving-working-tree",
+    "n_adea7f2c7373",
+    "n_fe4ced54e60f",
+    "n_221da2fec863",
+    "model-reply-parse-fails-open-loudly",
+    "pooled-receipts-miss-report-corrections"
+   ],
+   "reached": true,
+   "usd": 0.017547300000000002
+  },
+  {
+   "id": "t38",
+   "arm": "as-cut",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "4d470a4ba7797cc8",
+   "defect_file_shown": false,
+   "picked": [
+    "n_57cc4b427f05",
+    "doc-claim-governs-doc-and-code",
+    "n_b4050b826687",
+    "n_7e50e3588bcd",
+    "n_69f673496137",
+    "n_5ddb0776a863",
+    "n_1fe5ef1aaca5",
+    "n_c95bdc056620",
+    "n_b550ba9c5c8a",
+    "n_221da2fec863"
+   ],
+   "reached": false,
+   "usd": 0.014877400000000002
+  },
+  {
+   "id": "t47",
+   "arm": "as-cut",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "265e45e111f709cc",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "n_b550ba9c5c8a",
+    "n_0637c92c032f",
+    "n_6b65aa35593c",
+    "eval-scripts-no-exposure",
+    "gh-pr-needs-repo-in-scripts",
+    "n_e7988ff536fb",
+    "n_adea7f2c7373",
+    "git-path-history-drops-merges",
+    "docs-agent-neutral"
+   ],
+   "reached": false,
+   "usd": 0.0212328
+  },
+  {
+   "id": "t38",
+   "arm": "code-first",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "afd4cd654d18135c",
+   "defect_file_shown": true,
+   "picked": [
+    "doc-check-defaults",
+    "docs-agent-neutral",
+    "n_7e50e3588bcd",
+    "n_d45d7bf64896",
+    "n_07faa4565128",
+    "n_57cc4b427f05",
+    "n_b4050b826687",
+    "doc-claim-governs-doc-and-code",
+    "n_221da2fec863",
+    "readonly-agents-side-effects"
+   ],
+   "reached": false,
+   "usd": 0.015554100000000001
+  },
+  {
+   "id": "t01",
+   "arm": "code-first",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "b864a6e3a986b8fe",
+   "defect_file_shown": true,
+   "picked": [
+    "eval-scripts-no-exposure",
+    "n_e7988ff536fb",
+    "order-from-log-not-edges",
+    "n_713b8c104f12",
+    "gh-pr-needs-repo-in-scripts",
+    "n_adea7f2c7373",
+    "doc-claim-governs-doc-and-code",
+    "n_b550ba9c5c8a",
+    "n_71c09abf3f37",
+    "measure-the-population-not-the-slice"
+   ],
+   "reached": true,
+   "usd": 0.29592250000000003
+  },
+  {
+   "id": "t13",
+   "arm": "as-cut",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "2975d620a6004c4f",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-check-defaults",
+    "n_1fe5ef1aaca5",
+    "hook-cli-version-skew",
+    "drift-verdict-paths-agree",
+    "n_e7988ff536fb",
+    "n_ed7e782d12fd",
+    "n_b74bad29fd87",
+    "remote-path-test-through-client",
+    "n_6b65aa35593c",
+    "n_31bde92d9003"
+   ],
+   "reached": true,
+   "usd": 0.2594685
+  },
+  {
+   "id": "t26",
+   "arm": "code-first",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "defect_file_shown": true,
+   "picked": [
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "hook-cli-version-skew",
+    "remote-path-test-through-client",
+    "eval-scripts-no-exposure",
+    "n_dc7429065f5d"
+   ],
+   "reached": true,
+   "usd": 0.028159200000000002
+  },
+  {
+   "id": "t01",
+   "arm": "as-cut",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "00994cae6919cf3c",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "n_e7988ff536fb",
+    "gh-pr-needs-repo-in-scripts",
+    "n_adea7f2c7373",
+    "n_b550ba9c5c8a",
+    "git-path-history-drops-merges",
+    "eval-scripts-no-exposure",
+    "merge-needs-resolved-threads",
+    "n_0637c92c032f",
+    "docs-agent-neutral"
+   ],
+   "reached": true,
+   "usd": 0.0230228
+  },
+  {
+   "id": "t13",
+   "arm": "code-first",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "c0aaaf8c027cca83",
+   "defect_file_shown": true,
+   "picked": [
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "doc-verified-refused",
+    "drift-verdict-paths-agree",
+    "n_5a9589af345f",
+    "remote-path-test-through-client",
+    "hook-cli-version-skew",
+    "n_31bde92d9003",
+    "n_696a70084e1a",
+    "seed:python-canon:py_unclosed_sqlite"
+   ],
+   "reached": true,
+   "usd": 0.0187108
+  },
+  {
+   "id": "t37",
+   "arm": "code-first",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "eeba7ae283d571f4",
+   "defect_file_shown": true,
+   "picked": [
+    "git-path-history-drops-merges",
+    "n_b6cc6890ba26",
+    "readonly-agents-side-effects",
+    "worktree-no-store-reverify",
+    "harness-reads-a-moving-working-tree",
+    "measure-the-population-not-the-slice",
+    "n_adea7f2c7373",
+    "n_fe4ced54e60f",
+    "pipeline-hides-test-status",
+    "unclosed-sqlite-in-test-pr154"
+   ],
+   "reached": false,
+   "usd": 0.0165873
+  },
+  {
+   "id": "t36",
+   "arm": "code-first",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "1528a2c682dc54d6",
+   "defect_file_shown": true,
+   "picked": [
+    "dev-code-migrates-live-store",
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "seed:python-canon:py_unclosed_sqlite",
+    "unclosed-sqlite-in-test-pr154",
+    "n_221da2fec863",
+    "comparison-table-one-sitting-generated",
+    "n_be9f13d587b1",
+    "n_119528a07fa5",
+    "readonly-agents-side-effects"
+   ],
+   "reached": true,
+   "usd": 0.0186647
+  },
+  {
+   "id": "t01",
+   "arm": "code-first",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "b864a6e3a986b8fe",
+   "defect_file_shown": true,
+   "picked": [
+    "eval-scripts-no-exposure",
+    "n_e7988ff536fb",
+    "n_71c09abf3f37",
+    "n_adea7f2c7373",
+    "n_b550ba9c5c8a",
+    "doc-claim-governs-doc-and-code",
+    "n_ec568941f68a",
+    "n_713b8c104f12",
+    "filter-after-fetch-widens-window",
+    "n_5a9589af345f"
+   ],
+   "reached": true,
+   "usd": 0.0352106
+  },
+  {
+   "id": "t42",
+   "arm": "code-first",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "8472c11be6dceffc",
+   "defect_file_shown": true,
+   "picked": [
+    "model-server-warm-up-before-serving",
+    "onnx-memory-after-first-inference",
+    "fastembed-cache-in-tmpdir",
+    "eval-scripts-no-exposure",
+    "n_4a398f2f8095",
+    "hook-cli-version-skew",
+    "n_e7988ff536fb",
+    "remote-timeout-not-a-deadline",
+    "doc-check-defaults",
+    "n_02cc84da158d"
+   ],
+   "reached": true,
+   "usd": 0.0204751
+  },
+  {
+   "id": "t13",
+   "arm": "as-cut",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "2975d620a6004c4f",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "doc-verified-refused",
+    "hook-cli-version-skew",
+    "n_1fe5ef1aaca5",
+    "n_6b65aa35593c",
+    "n_b550ba9c5c8a",
+    "n_e7988ff536fb",
+    "n_8519bf0f71c6",
+    "n_0637c92c032f"
+   ],
+   "reached": false,
+   "usd": 0.0185155
+  },
+  {
+   "id": "t27",
+   "arm": "as-cut",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "131c1be3bbddddb9",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_0637c92c032f",
+    "comparison-table-one-sitting-generated",
+    "diagnostic-on-stage-window",
+    "filter-after-fetch-widens-window",
+    "hook-cli-version-skew",
+    "eval-scripts-no-exposure"
+   ],
+   "reached": true,
+   "usd": 0.0183707
+  },
+  {
+   "id": "t12",
+   "arm": "as-cut",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "6b51a11825c58bbc",
+   "defect_file_shown": false,
+   "picked": [
+    "hook-cli-version-skew",
+    "n_7e292a18d45d",
+    "n_8b3345b90621",
+    "temp-marker-keyed-by-scope",
+    "n_d8e5ee92ad8f",
+    "bash-double-brackets",
+    "n_1fe5ef1aaca5",
+    "n_b6cc6890ba26",
+    "docs-agent-neutral",
+    "optional-feature-shipped-text"
+   ],
+   "reached": true,
+   "usd": 0.0198556
+  },
+  {
+   "id": "t01",
+   "arm": "as-cut",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "00994cae6919cf3c",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "n_b550ba9c5c8a",
+    "n_6b65aa35593c",
+    "docs-agent-neutral",
+    "n_e7988ff536fb",
+    "gh-pr-needs-repo-in-scripts",
+    "n_adea7f2c7373",
+    "git-path-history-drops-merges",
+    "doc-verified-refused",
+    "n_0637c92c032f"
+   ],
+   "reached": false,
+   "usd": 0.0222328
+  },
+  {
+   "id": "t12",
+   "arm": "code-first",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "e7673aa6ec498788",
+   "defect_file_shown": true,
+   "picked": [
+    "temp-marker-keyed-by-scope",
+    "hook-cli-version-skew",
+    "n_1fe5ef1aaca5",
+    "n_8b3345b90621",
+    "n_7e292a18d45d",
+    "n_b6cc6890ba26",
+    "n_428707b5e596",
+    "n_d8e5ee92ad8f",
+    "bash-double-brackets",
+    "n_e8b039f47ee1"
+   ],
+   "reached": true,
+   "usd": 0.0199538
+  },
+  {
+   "id": "t26",
+   "arm": "code-first",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "defect_file_shown": true,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_b550ba9c5c8a",
+    "filter-after-fetch-widens-window",
+    "diagnostic-on-stage-window",
+    "hook-cli-version-skew",
+    "eval-scripts-no-exposure",
+    "optional-feature-shipped-text"
+   ],
+   "reached": true,
+   "usd": 0.0280692
+  },
+  {
+   "id": "t12",
+   "arm": "as-cut",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "6b51a11825c58bbc",
+   "defect_file_shown": false,
+   "picked": [
+    "n_7e292a18d45d",
+    "hook-cli-version-skew",
+    "n_8b3345b90621",
+    "temp-marker-keyed-by-scope",
+    "n_1fe5ef1aaca5",
+    "bash-double-brackets",
+    "n_d8e5ee92ad8f",
+    "n_e8b039f47ee1",
+    "doc-claim-governs-doc-and-code",
+    "n_428707b5e596"
+   ],
+   "reached": true,
+   "usd": 0.020085600000000002
+  },
+  {
+   "id": "t42",
+   "arm": "code-first",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "8472c11be6dceffc",
+   "defect_file_shown": true,
+   "picked": [
+    "model-server-warm-up-before-serving",
+    "onnx-memory-after-first-inference",
+    "fastembed-cache-in-tmpdir",
+    "eval-scripts-no-exposure",
+    "n_4a398f2f8095",
+    "doc-check-defaults",
+    "n_f17868ded85d",
+    "n_e7988ff536fb",
+    "remote-timeout-not-a-deadline"
+   ],
+   "reached": true,
+   "usd": 0.017855100000000002
+  },
+  {
+   "id": "t26",
+   "arm": "as-cut",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "131c1be3bbddddb9",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-check-defaults",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_b550ba9c5c8a",
+    "comparison-table-one-sitting-generated",
+    "doc-claim-governs-doc-and-code",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "guarantee-holds-on-every-write-path",
+    "docs-agent-neutral"
+   ],
+   "reached": true,
+   "usd": 0.0246007
+  },
+  {
+   "id": "t13",
+   "arm": "as-cut",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "2975d620a6004c4f",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "n_6b65aa35593c",
+    "n_b550ba9c5c8a",
+    "hook-cli-version-skew",
+    "n_1fe5ef1aaca5",
+    "n_e7988ff536fb",
+    "doc-verified-refused",
+    "docs-agent-neutral",
+    "n_31bde92d9003"
+   ],
+   "reached": false,
+   "usd": 0.019505500000000002
+  },
+  {
+   "id": "t26",
+   "arm": "as-cut",
+   "repeat": 1,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "131c1be3bbddddb9",
+   "defect_file_shown": false,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "hook-cli-version-skew",
+    "n_0637c92c032f",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "drift-verdict-paths-agree",
+    "eval-scripts-no-exposure"
+   ],
+   "reached": true,
+   "usd": 0.0152907
+  },
+  {
+   "id": "t36",
+   "arm": "code-first",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "1528a2c682dc54d6",
+   "defect_file_shown": true,
+   "picked": [
+    "dev-code-migrates-live-store",
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "unclosed-sqlite-in-test-pr154",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_221da2fec863",
+    "eval-scripts-no-exposure",
+    "falsifier-relative-to-control",
+    "n_e49be14d6207",
+    "n_b578addf6269"
+   ],
+   "reached": true,
+   "usd": 0.028524700000000004
+  },
+  {
+   "id": "t24",
+   "arm": "as-cut",
+   "repeat": 3,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3f696b3a5812b453",
+   "defect_file_shown": false,
+   "picked": [
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "doc-claim-governs-doc-and-code",
+    "n_93f96eae7359",
+    "n_be9f13d587b1",
+    "eval-scripts-no-exposure",
+    "n_7e50e3588bcd",
+    "guarantee-holds-on-every-write-path",
+    "n_9ba48d85ed19",
+    "n_b578addf6269"
+   ],
+   "reached": false,
+   "usd": 0.0158293
+  },
+  {
+   "id": "t01",
+   "arm": "code-first",
+   "repeat": 2,
+   "okl_commit": "d90a798",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "b864a6e3a986b8fe",
+   "defect_file_shown": true,
+   "picked": [
+    "eval-scripts-no-exposure",
+    "n_e7988ff536fb",
+    "filter-after-fetch-widens-window",
+    "n_adea7f2c7373",
+    "guarantee-holds-on-every-write-path",
+    "n_713b8c104f12",
+    "doc-claim-governs-doc-and-code",
+    "n_b550ba9c5c8a",
+    "remote-timeout-not-a-deadline",
+    "n_805cf67e5cc5"
+   ],
+   "reached": true,
+   "usd": 0.0414806
+  }
+ ],
+ "okl_commit_at_start": "f1dc1e1",
+ "okl_commit": "f1dc1e1"
+}
