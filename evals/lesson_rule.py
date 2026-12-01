@@ -154,13 +154,13 @@ def write_prompt(call: dict[str, Any], by_id: dict[str, dict[str, Any]]) -> str:
 def line_in(text: str) -> str | None:
     """The line of the last JSON object in `text` that carries "line": one line, within the cap."""
     found = None
-    for m in re.finditer(r"\{[^{}]*\"line\"[^{}]*\}", text):
+    for m in re.finditer(r"\{[^{}]*\}", text):     # every flat object, then its key: one pass, no backtracking
         try:
-            got = json.loads(m.group(0)).get("line")
+            got = json.loads(m.group(0))
         except ValueError:
             continue
-        if isinstance(got, str):
-            found = " ".join(got.split())
+        if isinstance(got, dict) and isinstance(got.get("line"), str):
+            found = " ".join(got["line"].split())
     return found if found and len(found) <= CAP else None
 
 
