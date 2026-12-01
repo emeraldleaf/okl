@@ -1,0 +1,126 @@
+"""Run a list of paid model calls, a few at a time, into a file of rows: what every eval run needs held.
+
+Three rules a run states and the script must hold itself (lessons prereg-rule-held-by-the-script and
+paid-call-cost-and-answer-kept, both found by reviews of evals/pick_pages.py and evals/pick_order.py, which
+each carry their own copy of this loop):
+
+- A call with no usable answer is written as a try used and gets one more, up to `tries`.
+- Several such calls in a row look like a usage limit: the run stops, and nothing in the stop uses a try.
+- Every call that ran keeps what it cost, and a call already running at a stop keeps its answer. That
+  holds when a call raises (it becomes a row with its error and no answer) and when the run is interrupted.
+
+A row is a dict. `one(call)` returns the call's own fields plus at least `error` (None when it ran), `usd`
+and `ok` (whether its answer can be read).
+"""
+from __future__ import annotations
+
+import json
+from collections import Counter
+from collections.abc import Callable, Hashable
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any
+
+Row = dict[str, Any]
+SPENT = ("okl_commit", "error", "usd")
+
+
+def lines(out: Path) -> list[Row]:
+    """Every line written so far: answers, tries used, and calls caught in a stop."""
+    return [json.loads(line) for line in out.read_text().splitlines()] if out.exists() else []
+
+
+def answered(out: Path) -> list[Row]:
+    """The rows with an answer."""
+    return [r for r in lines(out) if not r.get("unanswered") and not r.get("stopped")]
+
+
+def cost(out: Path) -> float:
+    """What every call cost at API prices, the ones with no answer too: a try that failed was still paid for."""
+    return round(sum(r.get("usd") or 0.0 for r in lines(out)), 2)
+
+
+def no_answer(out: Path) -> dict[str, int]:
+    """How many calls gave no answer, by whether they used a try."""
+    got = lines(out)
+    return {"used_a_try": sum(bool(r.get("unanswered")) for r in got), "in_a_stop": sum(bool(r.get("stopped")) for r in got)}
+
+
+def usable(row: Row) -> bool:
+    """Whether a call ran and gave an answer that can be read."""
+    return not row.get("error") and bool(row.get("ok"))
+
+
+def _write(out: Path, rows: list[Row]) -> None:
+    with out.open("a") as f:
+        for r in rows:
+            f.write(json.dumps(r) + "\n")
+
+
+def _cancel(future: Any) -> bool:
+    """Ask a queued call not to run. False when it is already running or done, and then its answer is kept."""
+    return bool(future.cancel())
+
+
+def left(calls: list[Row], out: Path, ident: Callable[[Row], Hashable], tries: int) -> list[Row]:
+    """The calls with no answer yet and a try left, in the order given."""
+    done = {ident(r) for r in answered(out)}
+    used = Counter(ident(r) for r in lines(out) if r.get("unanswered"))
+    return [c for c in calls if ident(c) not in done and used[ident(c)] < tries]
+
+
+def run(calls: list[Row], one: Callable[[Row], Row], out: Path, ident: Callable[[Row], Hashable], *,
+        workers: int, tries: int, stop_after: int, limit: int | None = None,
+        say: Callable[[str], None] = print) -> int:
+    """Run every call in `calls` that has no answer and a try left. 0 when it ran them all, 2 when it stopped."""
+    todo = left(calls, out, ident, tries)[:limit]
+    say(f"{len(todo)} of {len(calls)} calls to run")
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    def spent(row: Row, kind: str) -> Row:
+        keep = set(todo[0]) | set(SPENT) if todo else set(SPENT)
+        return {k: v for k, v in row.items() if k in keep} | {kind: True}
+
+    def safe(call: Row) -> Row:
+        try:
+            return one(call)
+        except Exception as e:  # noqa: BLE001 - a call that raised is a call with no answer, not the end of the run
+            return {**call, "error": f"{type(e).__name__}: {e}", "ok": False, "usd": 0.0}
+
+    def keep_and_stop(futures: dict[Any, Row], seen: set[Any], in_hand: list[Row], waiting: list[Row]) -> None:
+        # A call already running cannot be cancelled: cancel the queued ones first, then keep what the
+        # running ones answer. Nothing in a stop uses a try, and what it cost is still kept.
+        running = [o for o in futures if o not in seen and not _cancel(o)]
+        late = [o.result() for o in running] + in_hand
+        _write(out, [r if usable(r) else spent(r, "stopped") for r in late] + [spent(r, "stopped") for r in waiting])
+
+    empty, seen = 0, set()
+    waiting: list[Row] = []
+    in_hand: list[Row] = []          # a row read from its call and not yet written or set to wait
+    with ThreadPoolExecutor(workers) as pool:
+        futures = {pool.submit(safe, c): c for c in todo}
+        try:
+            for n, f in enumerate(as_completed(futures), 1):
+                seen.add(f)
+                in_hand = [f.result()]
+                row = in_hand[0]
+                empty = 0 if usable(row) else empty + 1
+                if usable(row):
+                    _write(out, [spent(lost, "unanswered") for lost in waiting] + [row])
+                    waiting = []
+                else:
+                    waiting.append(row)
+                in_hand = []
+                say(f"  [{n}/{len(todo)}] {ident(row)}: {'ok' if usable(row) else 'NO ANSWER ' + str(row.get('error'))[:80]}")
+                if empty >= stop_after:
+                    say(f"{stop_after} calls in a row gave no answer: stopping (a usage limit looks like this)")
+                    keep_and_stop(futures, seen, [], waiting)
+                    return 2
+        except BaseException:
+            # An interrupt, or an error in this loop, must not lose what was paid for: without this the
+            # pool would still run every queued call on its way out and write none of them (the review
+            # before the pull request; REPORT §4bc's erratum is the same loss in an older loop).
+            keep_and_stop(futures, seen, in_hand, waiting)
+            raise
+    _write(out, [spent(lost, "unanswered") for lost in waiting])
+    return 0

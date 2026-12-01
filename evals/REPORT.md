@@ -7905,6 +7905,467 @@ cuts by lines and names what it leaves out: under its rule 3 of the 43 tasks are
 file, though a longer change whose code sorts late would. A later proxy should carry the change code first,
 as `evals/pick_order.py::change` does, and check that the file under test is inside the cut.
 
+## 4bp. PRE-REGISTERED, A PILOT: does a lesson's one line, written as a rule from two of its breaks, get the lesson picked on a break it was not written from? (2026-11-30)
+
+Written before any call. §4bo left seven graded tasks whose right lesson no pick finds with the defect's file
+shown: the lesson's one line names the surface it was learned on, and the defect is the same mechanism on
+another. §4bb tried a line written from the lesson alone and it kept the lesson's framing. I observed that a
+lesson is something like a spec, a rule with the incident as its example and the check as its acceptance
+test, and asked for this test (#534). The reading behind it is in that issue: in people, a general statement
+drawn from one case carries little and one drawn from two cases carries more (Gick & Holyoak 1983; Gentner,
+Loewenstein & Thompson 2003), and nothing found measures it for a pick from a list of lessons. So this is a
+measurement and not a prediction, and a cheap proxy (docs/EVALUATION.md, "When a full run is needed"). An
+agent (Claude) wrote `evals/lesson_rule.py`, `evals/paid_calls.py` and their tests.
+
+**Tasks: 19, from 8 lessons and 16 changes.** A graded task is held out when it is not its lesson's origin
+and its lesson has another graded task that is not the origin either and sits on another change. A lesson
+and its own origin are one case, so the origin is never the second break. The rule is
+`lesson_rule.py::find_pairs`, and a test holds the table below to it. Where a lesson has several such tasks,
+the second break is the first in id order whose defect sits in another file area (a module of the package,
+or a top-level folder), else the first in id order.
+
+| lesson | held-out task ← the break its line is written from |
+|---|---|
+| `n_e7988ff536fb` | t03 ← t10, t10 ← t03, t21 ← t03, t30 ← t03 |
+| `n_e49be14d6207` | t25 ← t39, t35 ← t39, t39 ← t25 |
+| `remote-path-test-through-client` | t09 ← t24, t24 ← t09 |
+| `remote-timeout-not-a-deadline` | t11 ← t43, t43 ← t11 |
+| `hook-cli-version-skew` | t14 ← t27, t27 ← t14 |
+| `n_713b8c104f12` | t38 ← t45, t45 ← t38 |
+| `filter-after-fetch-widens-window` | t05 ← t26, t26 ← t05 (same area) |
+| `n_b578addf6269` | t32 ← t33, t33 ← t32 (same area) |
+
+Three of §4bo's seven are here: t24, t35 and t38. The other four have a lesson with one graded task. The
+breaks #415 counts for those lessons come from a model-judged key no person has checked (#394) and carry no
+description of the defect, so they are not used. Fifteen pairs sit in different file areas and four in the
+same one. File area is a crude stand-in for surface: t25, t35 and t39 are three scripts that seed a store
+through a default client, in two folders.
+
+**The lines: 38 writing calls.** For each held-out task and each of two arms, one call on Sonnet at effort
+medium, with no tools, through `sandbox.ask` from an empty folder, writes the lesson's one line as a rule:
+"the condition under which it applies and what must hold then, said by what the code does and not by where
+the lesson was first learned". It is asked for one sentence of at most 200 characters; a line over 240 is
+refused and asked again.
+- *one-case:* the writer reads the lesson as §4bj's review gave it for the held-out task, with that task's
+  redactions applied (t09 and t11 have them).
+- *two-case:* the same text and instruction, and the other break as the tasks file describes it, its
+  defect and its fix.
+
+Neither writer reads anything of the task its line is graded on. The lines are committed as
+`evals/rule-lines-4bp.json` before any pick, and the picking step refuses a file git does not hold as it
+stands; every row records that file's hash.
+
+**The picks: 171 calls.** §4bl's pick of ten, its prompt unchanged, with the change code first (§4bo), on
+Sonnet at effort medium: each held-out task in three arms, three repeats, one seeded order, three at a time,
+in one sitting. The lists hold 163 to 335 lessons (median 298).
+- *plain*, the control: the list as §4bj's review built it. Each line is the lesson's title and the start of
+  its fix.
+- *one-case* and *two-case:* the same list with the lines of the test lessons replaced by their rule lines,
+  `- [id] <the line>`. The task's right lesson carries the line written for that task. Each other test
+  lesson on the list carries the line of its first held-out task, in id order, whose two-case line was not
+  written from a break on this task's change, and that same task's line in both arms. A test lesson not on a
+  task's list (four of the lists hold three to seven of the eight) is not added.
+
+**1. Power and reading.**
+- *The unit* is the task: 19, from 16 changes.
+- *The smallest effect worth acting on* is 0.15 of the tasks, the bar §4bc, §4bb and §4bn used.
+- *Power.* `lesson_rule.py power` draws each task's plain reach around what the four earlier picks found on
+  it (42 of 76 over these tasks), three repeats an arm, and reads each draw as below. For a true gain at the
+  bar it reads *supported* in 0.401 of 1,000 draws, and where there is no gain in 0.016 (receipt
+  `lesson-rule-power-20261201-0114.json`). That is under 0.8, so this is a pilot: it may not make a call to ship, and no figure of
+  its goes into the docs as a rate.
+- *Two contrasts, each paired by task:* two-case minus plain, and two-case minus one-case. Each is read on a
+  97.5% percentile interval from resampling tasks (10,000 seeded draws), so the pair holds 95%.
+  - *Supported:* the interval's lower end is above 0 and the mean gain is at least 0.15.
+  - *Contradicted:* the upper end is below 0.15.
+  - *Inconclusive:* anything else.
+  The same contrasts resampling the 16 changes are reported beside them. The rule reads the interval paired
+  by task (§4bo's control left that unsaid).
+- *A call with no pick it can read* is run again once. After that, a task with no answered repeat in a
+  rewritten arm counts as a miss, and in plain as a reach. If fewer than 0.9 of an arm's calls have an
+  answer, there is no reading. Three calls in a row with no answer stop the run and use no try.
+
+**2. Ground truth.**
+- *The outcome, per call:* the task's right lesson is among the ten kept, read off the ids by §4bn's rule.
+  No model judges anything. A task's reach is its share over three repeats.
+- *The right lesson* is the key §4bg and §4bi built, one lesson a task, the one its grader holds. No person
+  has validated that key (§4bh).
+- *What the rewrite costs*, reported with a 95% interval and no rule: how many of the ten are test lessons
+  that are not the task's right lesson and not another graded task's on the same change, two-case minus
+  plain. A lesson counted here may still bear on the change, since the key holds one lesson a task, so this
+  is an upper reading of slots lost.
+- *Outside this test:* whether a checker then says the change breaks the lesson, and whether an agent
+  given the rule line follows it. §4bl found a wider pick added nothing once Sonnet checked it.
+
+**3. Design and exposure.**
+
+| | plain (control) | one-case | two-case |
+|---|---|---|---|
+| the right lesson's line | title and the start of its fix | a rule, from the lesson | a rule, from the lesson and another break |
+| the other test lessons' lines | as built | rules, from each lesson | rules, from each lesson and another break |
+| every other line, the change, the prompt | the same | the same | the same |
+| who wrote the line | the lesson's author | Sonnet | Sonnet |
+| model and effort of the pick | Sonnet, medium | Sonnet, medium | Sonnet, medium |
+
+- *Two-case against one-case* isolates the second break: the instruction and the form are the same.
+- *Two-case against plain* does not isolate one factor. A rule line differs from the list's other lines in
+  form and in author, and three to eight lines in a list of hundreds carry it, so a gain may be the form
+  standing out. One-case carries the same form, which is why it is there.
+- *Each task gets its treatment:* before any call the script builds every task's list in every arm and
+  stops if the right lesson's line is missing or listed twice, and checks that the change, code first, holds
+  a defect file entire.
+- *What a writer could leak.* The lesson text is the one §4bj redacted for the held-out task. The other
+  break is on another change, by rule. A lesson's text can still name its origin's surface, and where the
+  held-out task shares that surface the plain line already has the advantage.
+
+**Reported, with no rule:** one-case minus plain; the three arms on the fifteen other-area and the four
+same-area pairs; the three arms on the tasks plain does not find in every call, since eight of the 19 were
+found by all four earlier picks and cannot gain; and each of t24, t35 and t38.
+
+**Threats known now.**
+- Nineteen tasks from eight lessons, in one repository, one model, one sitting. Tasks of one lesson are not
+  independent: four of the 19 share `n_e7988ff536fb`, which every earlier pick found.
+- One draw of the writer a line. Another draw might write a better or a worse line.
+- The second break is a graded task too, so its description was written by the agent that built the tasks
+  file, after the fact, and names the defect more exactly than a lesson's author would at the time.
+- Some second breaks happened after the held-out task. This tests whether a rule drawn from two cases is
+  found on a third, not whether it could have been written in time.
+- Sonnet writes the lines and Sonnet picks. A line may suit its own reader.
+- Most lessons have one known break: the two-case line could be written by this rule for 8 of the 28
+  graded lessons. Whether an invented second case does as well is not tested here (#534).
+
+**Budget.** 38 writing calls and 171 picks, about $20 API-priced.
+
+**Result (2026-12-01): supported by the stated rule, by one call; an independent review found it does not hold up.**
+The lines were written at 9dfe364 and committed at ac2aa56 before any pick (`evals/rule-lines-4bp.json`); the
+picks ran at ac2aa56. All 38 writing calls and all 171 picks answered on their first try, every one by
+claude-sonnet-5-5, about $13 API-priced. Receipt `lesson-rule-20261201-0249.json`, scored at 8911c3f from
+those rows; its block `after_the_run` was added to the scoring after the run, at the review's asking.
+
+| arm | calls whose ten held the right lesson | averaged over the 19 tasks |
+|---|---|---|
+| plain | 33 of 57 | 0.579 |
+| one-case | 34 of 57 | 0.596 |
+| two-case | 45 of 57 | 0.789 |
+
+As stated:
+- **Two-case minus plain: 0.211, interval 0.017 to 0.404. Supported.** Better on 7 tasks and worse on 1.
+  Resampling the 16 changes: 0.198 (0.01 to 0.406).
+- **Two-case minus one-case: 0.193, interval 0.017 to 0.404. Supported.** Better on 5 tasks and worse on 1.
+  Resampling the 16 changes: 0.177 (0.042 to 0.344).
+
+The power stated beforehand was 0.401, so this is a pilot: it makes no call to ship, and none of these
+figures goes into the docs as a rate.
+
+Reported, with no rule:
+- *One-case minus plain:* 0.018 (95% interval −0.14 to 0.211), better on 3 tasks and worse on 4.
+- *What the rewrite costs.* Of the ten, the test lessons that were not the task's own numbered 1.035 a call
+  in plain, 0.667 in one-case and 1.263 in two-case. Two-case minus plain: 0.228 (95% interval 0 to 0.456),
+  more on 7 tasks and fewer on 3.
+- *By area.* The fifteen other-area pairs: 0.511 plain, 0.556 one-case, 0.733 two-case. The four same-area
+  pairs: 0.833, 0.75, 1.
+- *Where plain could gain.* On the ten tasks plain did not find in every call: 0.2 plain, 0.3 one-case, 0.6
+  two-case. The other nine were found in every call in plain, and stayed found in two-case.
+- *§4bo's three.* t24: 0 of 3 plain, 2 of 3 one-case, 1 of 3 two-case. t38: 0, 0, 2 of 3. t35: 0 of 3 in
+  every arm.
+
+| task | plain | one-case | two-case |
+|---|---|---|---|
+| t11 | 0 of 3 | 3 of 3 | 3 of 3 |
+| t38, t43 | 0 of 3 | 0 of 3 | 2 of 3 |
+| t25, t32 | 1 of 3 | 0 of 3 | 3 of 3 |
+| t39 | 1 of 3 | 3 of 3 | 3 of 3 |
+| t24 | 0 of 3 | 2 of 3 | 1 of 3 |
+| t14 | 3 of 3 | 1 of 3 | 3 of 3 |
+| t45 | 1 of 3 | 1 of 3 | 1 of 3 |
+| t27 | 2 of 3 | 0 of 3 | 0 of 3 |
+| t35 | 0 of 3 | 0 of 3 | 0 of 3 |
+| t03, t05, t09, t10, t21, t26, t30, t33 | 3 of 3 | 3 of 3 | 3 of 3 |
+
+**What an independent review of the result found (2026-12-01).** Before this was read as a finding, a
+read-only reviewer recounted every figure from the rows with its own code. The counts all agree. What they
+are said to show does not survive, for five reasons. My first draft of this section read the result as "the
+second break is what moved the pick"; that sentence is withdrawn.
+
+1. **Each *supported* rests on one call.** Each interval's low end is 0.017, one call in 57, the smallest
+   gain there can be. One two-case reach fewer and either reads inconclusive. Under 60 other seeds for the
+   same resampling, two-case minus plain keeps its low end above zero in 45, and two-case minus one-case in
+   all 60.
+2. **Two writers read their task's own fix. *Erratum:* "Neither writer reads anything of the task its line
+   is graded on", above, was false for three tasks.**
+   - *t11.* Its lesson's fix was amended from t11's own incident ("test the retry you call safe: an
+     identical second call must write nothing new"). §4bj's redaction took out the clause that cites the
+     pull request and left that one in. Both writers read it, and t11 is the largest gain there is: 0 of 3
+     plain, 3 of 3 in both rewritten arms.
+   - *t32 and t33.* Each one's second break is the other, and their fixes are one guard in two sibling
+     scripts ("The grid stops, naming the reason, when … the semantic arm did not run"). The pair is one of
+     the four labelled same-area; the label undersold it.
+   - Without those three, on 16 tasks: two-case minus plain 0.146 (−0.042 to 0.333) and two-case minus
+     one-case 0.167 (0 to 0.375). **Both inconclusive.**
+3. **Tasks of one lesson move together, and the gain is a few lessons'.** Resampling the 8 lessons in place
+   of tasks, two-case minus plain reads 0.222 (−0.028 to 0.479), which holds zero; two-case minus one-case
+   reads 0.208 (0.042 to 0.375). Leaving out any one of five lessons in turn puts either contrast's low end
+   at or under zero.
+4. **The two-case lines were picked more whether they were right or wrong.** Against one-case, which has
+   the same form, two-case put 0.596 more wrong test lessons in the ten (95% interval 0.351 to 0.842): 72
+   wrong picks against 38, and against 59 in plain. `hook-cli-version-skew`'s lines alone were picked
+   wrongly 20 times, against 9 in plain and 7 in one-case. So a line that covers more ground draws more
+   picks, and that can raise reach without the pick reading the change any better. This run cannot tell the
+   two apart. Line length does not explain it: the two-case lines average 207 characters and the one-case
+   lines 202.
+5. **What is left that is clean is one task.** With the three seeding scripts moved to where the
+   pre-registration's own words put them, the twelve other-area tasks read 0.583 plain, 0.611 one-case and
+   0.75 two-case, and the seven same-area or one-surface tasks 0.571, 0.571 and 0.857: the gain is larger
+   where the second break is the same kind of code. By the reviewer's reading t21 ← t03, t30 ← t03 and
+   t09 ↔ t24 are one surface as well. For t43 and t24 the lesson's own text already describes the second
+   break, so their one-case writer had read it too. The one task with a gain on a different surface and
+   none of these marks is t38: 2 of 3 with the two-case line, 0 of 3 without.
+
+Two things the picks do show, each on one lesson, so neither is a finding:
+- A rule line can lose a lesson the title found. On t27 both rewritten arms were 0 of 3 against 2 of 3
+  plain. Its lesson's title names hooks and its defect is a client and an older service; the rewrite lost
+  it with or without a second break.
+- Naming the mechanism is not enough. t35's two-case line names "test or tooling code that makes a
+  throwaway client", which is what its defect is, and no call picked it.
+
+**Reading.** The pre-registered rule says *supported*, twice, and I report that as stated. I do not treat it
+as support. It is a pilot at power 0.401 whose reading turns on one call; its largest gain traces to a
+lesson text that already held the answer; and the lines that gained also drew more wrong picks. What it
+leaves is a hint, on t38 and in the direction of every figure, that a second break helps a line be found,
+and a clear cost to measure next to it. Nothing in how okl records or lists a lesson changes.
+
+**What the next test needs,** from what went wrong here: lesson texts checked for the held-out task's own
+fix by more than the redaction list; pairs read for surface by a person or a second model before any call,
+with the file-area rule as a floor and not the label; the cost side given a key, so a wrong pick can be told
+from a right one the key lacks; a reading rule that says which resampling decides and does not turn on the
+smallest step; and more lessons than eight, which this repository's graded tasks cannot give (#413).
+
+## 4bq. PRE-REGISTERED, A PILOT: does §4bp's gain come back, and do rule lines push other lessons out of the ten? (2026-12-01)
+
+Written before any call. §4bp read *supported* by one call in 57, with three writers who had read their
+task's own fix and with more wrong picks, and I did not treat it as support. I read it as an indication all
+the same and asked for the run that would say more. Two things can be measured on tasks already graded. An
+agent (Claude) wrote `evals/lesson_rule_again.py` and its tests; it reuses §4bp's writer, pick and run loop
+unchanged.
+
+**What this cannot do, known before it runs.** `lesson_rule_again.py power` (receipt `lesson-rule-again-power-20261201-0343.json`):
+- *The repeat.* If each task's two arms are as §4bp's first sitting found them, six picks a task and arm read
+  *comes back* in 0.382 of 500 draws; if two-case is no better than plain, in 0.01, and they read *does
+  not come back* in 0.664. That assumed gain, 0.117, comes from the sitting that prompted this run, so the
+  first figure is optimistic. The limit is fifteen tasks, not the number of picks.
+- *The harm check.* If nothing changes it reads *no harm at this size* in 0.368 and *harm* in 0.044.
+  If the rule lines cost three picks in ten of a task's right lesson, about 0.17 of all its picks, it reads
+  *harm* in 0.64; if one in ten, 0.178. So it can see a large harm and not a small one.
+
+Both are under 0.8. This is a pilot: it may not make a call to ship, and no figure of its goes into the docs
+as a rate. It can turn §4bp's hint down more easily than it can confirm it.
+
+**A review of this plan, before any call.** An independent read-only reviewer read the plan, the script and
+every writer's prompt against the held-out task's own defect and fix. Five things changed, all before the
+first call:
+1. *A fourth leak.* t09's lesson text holds a clause added from t09's own incident ("give it an input the
+   client filters or trims before sending, down to empty"); §4bj's redaction took out the parenthetical after
+   it and left the clause. t09 is out, as t11, t32 and t33 are. The other fifteen read clean: every sentence
+   of their lessons dates from before the task's pull request, or belongs to the second break.
+2. *The line rule.* §4bp gave another test lesson a line "not written from a break on this task's change" by
+   comparing changes, which let through a break on another change of the same pull request. The rule here
+   compares pull requests.
+3. *Two harm tasks were not harm tasks.* t04 shares a change with t30 and t12 with t14, so a test lesson is a
+   right pick there. The harm check now leaves out every task whose pull request holds a task of a test
+   lesson: t04, t07, t12 and t23.
+4. *Surface.* The reviewer labelled each pair by whether the two defects are the same kind of code (`SURFACE`
+   in the script): eight same, seven different. It was not blind: §4bp's script holds the area labels, and my
+   brief's examples matched four of the pairs. It calls t24 ← t09 its least certain label.
+5. *The twins stay in.* t25, t35 and t39 are three scripts seeding a store through a default client, and
+   each one's second break is the same defect in a sibling script. By the strict test they read clean, since
+   no writer reads the held-out task's own text, and they are labelled same.
+
+**Part 1, the repeat: 15 tasks, 7 lessons, 13 changes.** §4bp's 19 held-out tasks less the four above (with
+t32 and t33 goes the lesson `n_b578addf6269`). Each task's two-case line is written again, one call each on
+Sonnet at effort medium, by §4bp's writer with its prompt unchanged: the lesson as §4bj's review gave it for
+the held-out task, and the other break's defect and fix. The lines are committed as
+`evals/rule-lines-4bq.json` before any pick.
+
+**Part 2, the harm check: 18 tasks, 17 lessons, 15 changes.** Every graded task that is not one of §4bp's
+19, whose right lesson is not one of its eight test lessons, and whose pull request holds no task of one.
+Some are their lesson's origin, which does not matter here: the question is whether a lesson the pick finds
+today is still found. Two of them, t22 and t29, have a defect file that is not in the change at all.
+
+**The picks: 288.** §4bl's pick of ten, its prompt unchanged, with the change code first (§4bo), on Sonnet at
+effort medium, in two arms, both parts in one seeded order and one sitting, three at a time.
+- *plain:* the list as §4bj's review built it.
+- *two-case:* the same list with the seven test lessons' lines replaced by rule lines, where the list holds
+  them (25 of the 33 lists get all seven, and five get two). In the repeat a task's right lesson carries
+  the line written for that task. Every other test lesson, and every test lesson in the harm check, carries
+  the line of its first task of the repeat, in id order, whose line was not written from a break in this
+  task's pull request.
+- The repeat takes six picks a task and arm (180), the harm check three (108). t24 and t25 share a change,
+  as t26 and t27 do, so each pair's prompts are the same text; each task is graded on its own lesson.
+
+**1. Power and reading.** The power is above.
+- *The repeat* asks one thing: on these 15 tasks, with lines written again, in another sitting, does the
+  two-case list find the right lesson more often than the plain one. It does not ask whether other lessons
+  would gain: seven lessons cannot say.
+  - *The gain* is two-case minus plain, each task's share of its six picks, averaged over the 15 tasks.
+  - *Comes back:* the gain is at least 0.10, and when each task's own twelve picks are dealt to the two arms
+    at random, 10,000 seeded times, a gain that far from zero turns up in fewer than 0.05 of them.
+  - *Does not come back:* the gain is 0.03 or less, or the top of its 95% interval, resampling tasks, is
+    under 0.10.
+  - *Inconclusive:* anything else.
+  - *The bar is lower than §4bp's.* §4bp asked 0.15, the smallest effect worth acting on. This asks 0.10, set
+    after its first sitting gave 0.146 on these tasks, because the question here is whether a gain is there
+    at all. Whether the gain also reaches 0.15 is reported beside the reading.
+  - The shuffle within a task is the test because the claim is about these tasks and these lines. It does not
+    treat tasks of one lesson as independent draws of lessons, which §4bp's rule did, and a different draw
+    of the writer is outside it.
+- *The harm check:* the change is two-case minus plain in each task's share of picks whose ten hold its
+  right lesson, averaged over the 18 tasks, with a 95% interval resampling tasks.
+  - *Harm:* the change is −0.05 or lower and the interval's top is under 0.
+  - *No harm at this size:* otherwise, the interval's low end is −0.10 or higher.
+  - *Inconclusive:* anything else.
+- Each reading is made on figures rounded to three places.
+- *A call with no pick it can read* is run again once. After that a task with no answered pick in an arm
+  counts against the claim: a miss with rule lines in the list, a reach in plain; and the shuffle is not
+  made, so the repeat has no reading. If fewer than 0.9 of either part's calls in an arm have an answer,
+  neither part is read. Three calls in a row with no answer stop the run and use no try.
+
+**2. Ground truth.** As §4bp: the task's right lesson among the ten kept, read off the ids, no model judging
+anything; the key is §4bg's and §4bi's, one lesson a task, which no person has validated (§4bh).
+
+**3. Design and exposure.**
+
+| | plain | two-case |
+|---|---|---|
+| the test lessons' lines | as built | rule lines, written from each lesson and another break |
+| every other line, the change, the prompt, the model, the effort | the same | the same |
+
+- The two arms differ in up to seven lines of a list of hundreds. The rule lines differ from the list's other
+  lines in form and in author, so in the repeat a gain may still be the form standing out. §4bp's one-case
+  arm had the form and showed no gain there (0.018, −0.14 to 0.211); it is not run again here.
+- In the harm check no line of the task's own right lesson changes, so a loss there is other lines drawing
+  the pick away.
+- *Each task gets its treatment:* before any call the script builds every list and stops unless a task's own
+  lesson is rewritten in the repeat and never in the harm check.
+- *The model.* The first sitting was answered by claude-sonnet-5-5. The score says whether this one was too;
+  if it was not, the two sittings are not comparable and the result says so.
+
+**Reported, with no rule:** the repeat's gain resampling changes and resampling lessons; both sittings
+together on the 15 tasks, the first being §4bp's rows; the gain and its shuffle with each lesson left out in
+turn; the repeat by the reviewer's surface labels; each task; and how many test lessons that are not the
+task's own are in the ten, a call, in each arm of the harm check.
+
+**Threats known now.**
+- The repeat's tasks were chosen after §4bp's result was seen, by a rule (its tasks less the four leaks),
+  and the set changed once more at this plan's review. Its first sitting is why this was run, so the two
+  sittings together are not a second test, and only the new sitting is read by the rule.
+- Seven of the fifteen were found by every pick in both arms of the first sitting and can only lose. Of the
+  eight that can move, three are the twins.
+- One sitting, one model, one repository, seven lessons. One new draw of the writer a line.
+- The second breaks are described after the fact by the agent that built the tasks file (§4bp).
+- The harm check's rule lines are at most seven in a list of hundreds. A store where every lesson carried a
+  rule line is a different list, and this says nothing about it. Five of its tasks were found by none of the
+  four earlier picks and cannot lose.
+- Whether a rule line, once written, bears on a harm task's change in a way the key does not hold is read
+  from the lines after they are written and before any pick, and noted here.
+
+**Budget.** 15 writing calls and 288 picks, about $24 API-priced.
+
+**The lines, read before any pick (2026-12-01).** All 15 were written at a90a736 on their first try
+(`evals/rule-lines-4bq.json`), 183 to 237 characters. As this plan said it would be, each line a harm task's
+list will carry was read against that task's defect, by the agent that runs this. Two lines arguably bear on
+a harm task's change though the key holds another lesson there: the exit-code line ("Any path where a check
+could not run … must exit with a distinct 'did not run' code") and the empty-result line ("A filter or input
+list that is empty or malformed must be refused … not answered with an empty success") against t47's silent
+return when the store cannot be read, which shares its pull request with t01, and the empty-result line
+against t31's unchecked lesson ids. So the harm check is also reported without t01, t31 and t47 (`ARGUABLE`
+in the script, added before any pick). t31 and t47 were found by none of the four earlier picks; t01 by two.
+
+**Result (2026-12-01): the gain does not come back; the harm check is inconclusive.** The picks ran at
+f400e83, all 288 answered by claude-sonnet-5-5, the model of the first sitting. Two gave no answer on their
+first try, one a reply with no pick in it and one a refusal by the CLI that still cost $1.54, and both
+answered on their one more try. About $18 API-priced. Receipt `lesson-rule-again-20261201-0439.json`, scored
+at 3746ad9 from those rows; its block `after_the_run` was added to the scoring after the run, at the
+recount's asking.
+
+| | plain | two-case |
+|---|---|---|
+| the repeat, 15 tasks: picks whose ten held the right lesson | 58 of 90 | 57 of 90 |
+| the harm check, 18 tasks: picks whose ten held the task's own lesson | 35 of 54 | 35 of 54 |
+
+As stated:
+- **The repeat: the gain is −0.011 (95% interval −0.2 to 0.156). Does not come back.** It is under 0.03, and
+  dealing each task's picks to the arms at random gives a gain that far from zero every time. Better on 2
+  tasks, worse on 3. It does not reach §4bp's bar of 0.15.
+- **The harm check: the change is 0 (−0.111 to 0.111). Inconclusive.** Better on 2 tasks, worse on 2. The
+  interval's low end is past the −0.10 the rule tolerates, so it does not read *no harm*.
+
+Reported, with no rule:
+- *The repeat another way.* Resampling the 13 changes: 0.006 (−0.115 to 0.122). Resampling the 7 lessons:
+  −0.052 (−0.238 to 0.131). Both sittings together on these 15 tasks: 0.044 (−0.133 to 0.2); the first
+  sitting alone had been 26 of 45 plain and 33 of 45 two-case.
+- *By surface, as the reviewer labelled the pairs before any call.* The eight same pairs: 0.604 plain, 0.729
+  two-case. The seven different pairs: 0.69 plain, 0.524 two-case.
+- *Each lesson left out in turn* leaves a gain between −0.111 and 0.064. Without `n_e49be14d6207`, the twins'
+  lesson, it is −0.111, and the shuffle matches that in 0.0105 of tries: that is t27's loss.
+- *The harm check without the three tasks a rule line may bear on:* 0 (−0.133 to 0.133), inconclusive.
+- *Slots.* Test lessons that are not the task's own, in the ten, a call: 1.148 plain and 1.648 two-case in
+  the harm check, and 0.778 and 0.978 in the repeat.
+
+| task of the repeat | plain | two-case | first sitting: plain, two-case |
+|---|---|---|---|
+| t25 | 1 of 6 | 5 of 6 | 1 of 3, 3 of 3 |
+| t39 | 2 of 6 | 5 of 6 | 1 of 3, 3 of 3 |
+| t27 | 6 of 6 | 0 of 6 | 2 of 3, 0 of 3 |
+| t24 | 2 of 6 | 1 of 6 | 0 of 3, 1 of 3 |
+| t45 | 5 of 6 | 4 of 6 | 1 of 3, 1 of 3 |
+| t38, t43 | 0 of 6 | 0 of 6 | 0 of 3, 2 of 3 |
+| t35 | 0 of 6 | 0 of 6 | 0 of 3, 0 of 3 |
+| t03, t05, t10, t14, t21, t26, t30 | 6 of 6 | 6 of 6 | 3 of 3, 3 of 3 |
+
+In the harm check four tasks moved: t29 from 2 of 3 to 0 of 3 and t36 from 3 of 3 to 2 of 3; t02 from 2 of 3
+to 3 of 3 and t37 from 1 of 3 to 3 of 3. The other fourteen were the same in both arms.
+
+What it means, not pre-registered. My first draft of this went further than the rows do. An independent
+read-only recount confirmed every figure above, the treatment of every list, and that the plan and the lines
+were committed before the first pick; it cut four of the draft's sentences down. This is what survived.
+1. **No gain is seen on average, and the average is two opposite effects.** The reading turned on the gain
+   being under 0.03. Its interval still reaches 0.156, above both bars, and the power receipt gives this
+   reading in 0.048 of draws under the first sitting's gain: weak evidence against a gain, and not proof of
+   none. Two tasks gained (t25, t39), one lost everything (t27), and the other twelve moved by a pick at
+   most.
+2. **A rule line lost one lesson outright, and it lost it by being a rewrite.** t27 was found by every plain
+   pick and by no two-case pick, in both sittings (2 of 3 and 0 of 3 before), and §4bp's one-case line,
+   written with no second break, lost it too. t26 shares t27's change and so its prompt: t27's lesson was in
+   5 of 6 of t26's plain picks and in none of its two-case picks. The title names hooks and CLIs as the rule
+   lines do, yet the title is picked for a client and an older service and the rule lines are not. Why is
+   not known.
+3. **One rule line was picked everywhere, and the gain that came back is that line's.** In the harm check
+   the picks of test lessons the key does not hold went from 62 to 89. `n_e49be14d6207`'s line alone went
+   from 5 of 54 calls to 29, while `n_713b8c104f12`'s fell from 11 to 4. In the repeat that line went from 2
+   picks to 31 on tasks that are not its own. t25 and t39, the two tasks that gained, are that lesson's. So
+   their gain may be a broad line being picked wherever it is put, and not the pick finding their defect;
+   the same lesson's line for t35 found it in 0 of 6.
+4. **The wins that went away may be chance or the writer's new draw, and this run cannot tell which.** t38
+   and t43 were found in 2 of 3 with §4bp's lines and in 0 of 6 with these, and by no plain pick in either
+   sitting. Plain's prompts were the same text in both sittings, 26 of 45 and then 58 of 90. Picking again
+   with §4bp's own lines would separate the two.
+5. **By surface** the same pairs gained and the different pairs lost, which is the reverse of what the idea
+   was for. It is one lesson on each side: t25 and t39 among the same, t27 among the different, and without
+   t27 the different pairs are 23 of 36 plain and 22 of 36 two-case. The labels were not made blind.
+
+**What is and is not shown.** Not seen, at this size: a model-written rule line, from the lesson and one
+other break, getting the lesson picked more on average than its title and fix do. Seen in both sittings:
+one lesson lost by the rewrite. Seen once: one broad rule line picked in about half the calls where the key
+does not hold it. Not tested: a rule drawn from three or more breaks, or written by a person; lessons other
+than these seven; a store where every lesson carries a rule line. Of §4bo's seven tasks only t24, t35 and t38
+were rewritten here, so this says nothing of the other four. Nothing in how okl records or lists a lesson
+changes, and #534's idea stays an idea: the spec form may still be the right way to record a lesson for a
+reader, which is a different question from whether a pick finds it.
+
+*Erratum to the pre-registration above.* "its first sitting gave 0.146 on these tasks" is the figure for
+sixteen tasks, from before t09 was taken out. On the fifteen it is 0.156: 26 of 45 plain and 33 of 45
+two-case.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every

@@ -1,0 +1,47 @@
+{
+ "section": "4bq-power",
+ "at": "2026-12-01T03:43Z",
+ "from": "lesson-rule-20261201-0249.json",
+ "repeats": {
+  "repeat": 6,
+  "harm": 3
+ },
+ "draws": 500,
+ "shuffles": 300,
+ "boot": 500,
+ "repeat": {
+  "tasks": 15,
+  "gain_assumed": 0.117,
+  "for_a_gain_like_the_first_sitting": {
+   "comes back": 0.382,
+   "does not come back": 0.048,
+   "inconclusive": 0.57
+  },
+  "when_there_is_no_gain": {
+   "comes back": 0.01,
+   "does not come back": 0.664,
+   "inconclusive": 0.326
+  }
+ },
+ "harm": {
+  "tasks": 18,
+  "plain_reach_assumed": 0.578,
+  "when_nothing_changes": {
+   "harm": 0.044,
+   "inconclusive": 0.588,
+   "no harm at this size": 0.368
+  },
+  "when_one_pick_in_ten_is_lost": {
+   "harm": 0.178,
+   "inconclusive": 0.7,
+   "no harm at this size": 0.122
+  },
+  "when_three_picks_in_ten_are_lost": {
+   "harm": 0.64,
+   "inconclusive": 0.36
+  }
+ },
+ "script_sha256": "794d014572928cd3676e737dc00890053f5c6e036e914882c9fb1c506e0e1942",
+ "okl_commit_at_start": "a2eef60",
+ "okl_commit": "a2eef60"
+}
