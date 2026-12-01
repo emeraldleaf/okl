@@ -197,7 +197,19 @@ def test_the_controls_reading_is_the_rule_stated_before_any_call():
     assert po.control_reading(0.01, 0.5) == "the order moves the pick"
     assert po.control_reading(-0.1, 0.2) == "the lead stands" and po.control_reading(0.0, 0.241) == "the lead stands"
     assert po.control_reading(-0.1, 0.3) == "inconclusive" and po.control_reading(0.0, po.GAP) == "inconclusive"
-    assert po.GAP == 0.242 and len(po.SHOWN) == 11 and not set(po.SHOWN) & set(po.HIDDEN)
+    assert len(po.SHOWN) == 11 and not set(po.SHOWN) & set(po.HIDDEN)
+
+
+def test_the_gap_the_control_is_read_against_is_the_first_runs_receipt():
+    """`GAP` restates a measured figure, so it is held to the receipt that measured it and not to a literal
+    (lesson r_single_source_sets): one committed receipt of the first run, and its mean is the constant."""
+    first = [json.loads(p.read_text()) for p in sorted((REPO / "evals" / "results").glob("pick-order-2*.json"))]
+    assert [r["section"] for r in first] == ["4bo"] and first[0]["usable"] is True
+    assert first[0]["code_first_minus_as_cut"]["mean"] == po.GAP
+    control = [json.loads(p.read_text()) for p in sorted((REPO / "evals" / "results").glob("pick-order-control-*.json"))]
+    assert [(r["section"], r["control"]["read_against"]) for r in control] == [("4bo-control", po.GAP)]
+    low, high = control[0]["code_first_minus_as_cut"]["interval95"]
+    assert control[0]["control"]["reading"] == po.control_reading(low, high)
 
 
 def test_a_score_over_calls_that_did_not_all_answer_says_not_usable_first(monkeypatch, tmp_path, capsys):
