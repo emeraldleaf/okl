@@ -8036,6 +8036,74 @@ found by all four earlier picks and cannot gain; and each of t24, t35 and t38.
 
 **Budget.** 38 writing calls and 171 picks, about $20 API-priced.
 
+**Result (2026-12-01): supported, in a pilot.** The lines were written at 9dfe364 and committed at ac2aa56
+before any pick (`evals/rule-lines-4bp.json`); the picks ran at ac2aa56. All 38 writing calls and all 171
+picks answered on their first try, every one by claude-sonnet-5-5, about $13 API-priced. Receipt
+`lesson-rule-20261201-0142.json`.
+
+| arm | calls whose ten held the right lesson | averaged over the 19 tasks |
+|---|---|---|
+| plain | 33 of 57 | 0.579 |
+| one-case | 34 of 57 | 0.596 |
+| two-case | 45 of 57 | 0.789 |
+
+As stated:
+- **Two-case minus plain: 0.211, interval 0.017 to 0.404. Supported.** Better on 7 tasks and worse on 1.
+  Resampling the 16 changes: 0.198 (0.01 to 0.406).
+- **Two-case minus one-case: 0.193, interval 0.017 to 0.404. Supported.** Better on 5 tasks and worse on 1.
+  Resampling the 16 changes: 0.177 (0.042 to 0.344).
+
+Both intervals start just above zero. The power stated beforehand was 0.401, so this stays a pilot: it makes
+no call to ship, and none of these figures goes into the docs as a rate.
+
+Reported, with no rule:
+- *One-case minus plain:* 0.018 (95% interval −0.14 to 0.211), better on 3 tasks and worse on 4. A rule line
+  written from the lesson alone did what §4bb's line did.
+- *What the rewrite costs.* Of the ten, the test lessons that were not the task's own numbered 1.035 a call
+  in plain, 0.667 in one-case and 1.263 in two-case. Two-case minus plain: 0.228 (95% interval 0 to 0.456),
+  more on 7 tasks and fewer on 3. So the two-case lines took about a quarter of a slot more where the key
+  does not hold them.
+- *By area.* The fifteen other-area pairs: 0.511 plain, 0.556 one-case, 0.733 two-case. The four same-area
+  pairs: 0.833, 0.75, 1.
+- *Where plain could gain.* On the ten tasks plain did not find in every call: 0.2 plain, 0.3 one-case, 0.6
+  two-case. The other nine were found in every call in plain, and stayed found in two-case.
+- *§4bo's three.* t24: 0 of 3 plain, 2 of 3 one-case, 1 of 3 two-case. t38: 0, 0, 2 of 3. t35: 0 of 3 in
+  every arm.
+
+| task | plain | one-case | two-case |
+|---|---|---|---|
+| t11 | 0 of 3 | 3 of 3 | 3 of 3 |
+| t38, t43 | 0 of 3 | 0 of 3 | 2 of 3 |
+| t25, t32 | 1 of 3 | 0 of 3 | 3 of 3 |
+| t39 | 1 of 3 | 3 of 3 | 3 of 3 |
+| t24 | 0 of 3 | 2 of 3 | 1 of 3 |
+| t14 | 3 of 3 | 1 of 3 | 3 of 3 |
+| t45 | 1 of 3 | 1 of 3 | 1 of 3 |
+| t27 | 2 of 3 | 0 of 3 | 0 of 3 |
+| t35 | 0 of 3 | 0 of 3 | 0 of 3 |
+| t03, t05, t09, t10, t21, t26, t30, t33 | 3 of 3 | 3 of 3 | 3 of 3 |
+
+What it means, not pre-registered, read by the agent that ran it after the result:
+1. **The second break is what moved the pick.** The instruction and the form were the same in one-case and
+   two-case, and only two-case gained. That agrees with §4bb and with the reading in #534: a rule drawn
+   from one case keeps that case's framing.
+2. **A second break can pull the rule toward itself.** t27's lesson is about a hook calling an older CLI,
+   and its defect is a client sending a field an older service refuses. Its two-case line was written from
+   t14's break, a hook, and became more about hooks ("A hook that shells out to a separately installed
+   CLI…"); the pick lost it. t14's line, written from t27's break, widened to "a fail-closed hook or
+   client… a separately updated tool or service" and was found in every call. So which second break is
+   used matters, and one on the origin's own surface narrows the rule.
+3. **Wording is not the whole of it.** t35's two-case line names "test or tooling code that makes a
+   throwaway client", which is what its defect is, and no call picked it.
+4. **The gain is not free.** The two-case lines were picked more often where the key does not hold them.
+   Some of those picks may be right, since the key holds one lesson a task, and nothing here says which.
+
+What stands in the way of acting on it: the threats above, all of which hold. Nineteen tasks from eight
+lessons; one sitting; one draw of the writer for each line; a second break described after the fact by the
+agent that built the tasks; and only lessons with a second known break can get such a line at all. The next
+measure is a larger set of tasks (#413), with the cost side given a key, before anything in how okl records
+or lists a lesson changes.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
