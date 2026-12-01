@@ -8039,7 +8039,7 @@ found by all four earlier picks and cannot gain; and each of t24, t35 and t38.
 **Result (2026-12-01): supported by the stated rule, by one call; an independent review found it does not hold up.**
 The lines were written at 9dfe364 and committed at ac2aa56 before any pick (`evals/rule-lines-4bp.json`); the
 picks ran at ac2aa56. All 38 writing calls and all 171 picks answered on their first try, every one by
-claude-sonnet-5-5, about $13 API-priced. Receipt `lesson-rule-20261201-0159.json`, scored at 74b5550 from
+claude-sonnet-5-5, about $13 API-priced. Receipt `lesson-rule-20261201-0249.json`, scored at 8911c3f from
 those rows; its block `after_the_run` was added to the scoring after the run, at the review's asking.
 
 | arm | calls whose ten held the right lesson | averaged over the 19 tasks |
