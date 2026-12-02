@@ -180,3 +180,21 @@ def test_a_step_reads_better_only_when_gaps_counted_against_it_still_say_so():
     none = [dict(r, reached=False, breaks=False) for r in full]
     assert sm.step_reading(none, ids, by, "caught")["reading"] == "no better"
     assert json.dumps(got)                                                       # the reading goes into a receipt as it is
+
+
+def test_the_opus_run_is_its_own_section_with_its_own_rows_and_the_same_calls(monkeypatch):
+    """`--strong opus` points the script at §4bs: Sonnet against Opus, rows apart from §4br's, and the same
+    tasks, decoys and order, so only the stronger model differs between the two runs."""
+    before = [(c["id"], c["kind"], c["role"], c["lesson"]) for c in sm.calls()]
+    for name in ("SECTION", "STRONG", "MODELS", "OUT"):
+        monkeypatch.setattr(sm, name, getattr(sm, name))     # restored after the test
+    sm.use("opus")
+    assert (sm.SECTION, sm.STRONG, sm.CONTROL) == ("4bs", "opus", "sonnet")
+    assert sm.MODELS == {"sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5"}
+    assert sm.OUT.name == "stronger-model-opus.jsonl" and sm.RUNS["fable"][2] != sm.OUT
+    after = sm.calls()
+    assert {c["model"] for c in after} == {"sonnet", "opus"} and len(after) == 258
+    assert [(c["id"], c["kind"], c["role"], c["lesson"]) for c in after] == before
+    sm.use("fable")
+    assert (sm.SECTION, sm.MODELS["fable"]) == ("4br", "claude-fable-5-1")
+

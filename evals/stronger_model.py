@@ -12,8 +12,11 @@ One call each, per task and model: 258 calls. The reading is made on the 30 task
 the answer away, named before any call.
 
     python3 evals/stronger_model.py power [--receipt]
-    python3 evals/stronger_model.py run [--limit N]     # again to give each unanswered call its one more try
-    python3 evals/stronger_model.py score [--receipt]
+    python3 evals/stronger_model.py run [--limit N] [--strong opus]   # again to give each unanswered call its one more try
+    python3 evals/stronger_model.py score [--receipt] [--strong opus]
+
+`--strong` names the stronger model. §4br ran `fable`, which on this account draws on paid usage credits,
+and it is paused; §4bs runs `opus`, which the subscription covers, with everything else the same.
 """
 from __future__ import annotations
 
@@ -41,12 +44,25 @@ import sandbox as sb
 from okl import core
 
 REPO = g.REPO
-OUT = REPO / "evals" / "bench" / "private" / "realwork" / "stronger-model.jsonl"
+PRIVATE = REPO / "evals" / "bench" / "private" / "realwork"
+OUT = PRIVATE / "stronger-model.jsonl"
 EARLIER = "lesson-finding-20261117-0441.json"    # §4bl's receipt: what Sonnet did before, for the power alone
 # The alias each call asks for and the model that must have written the answer. `claude -p --model fable`
 # was answered by claude-fable-5-1 when this was written; claude-fable-5-2 is not a model the CLI takes.
 MODELS = {"sonnet": "claude-sonnet-5-5", "fable": "claude-fable-5-1"}
 CONTROL, STRONG = "sonnet", "fable"
+SECTION = "4br"
+# Each run this script makes: its section, the stronger model's alias and the model that must write its
+# answers, and its rows. The control is Sonnet in each.
+RUNS = {"fable": ("4br", "claude-fable-5-1", PRIVATE / "stronger-model.jsonl"),
+        "opus": ("4bs", "claude-opus-5-5", PRIVATE / "stronger-model-opus.jsonl")}
+
+
+def use(strong: str) -> None:
+    """Point the script at one run: its section, its stronger model and its rows."""
+    global SECTION, STRONG, MODELS, OUT
+    SECTION, model, OUT = RUNS[strong]
+    STRONG, MODELS = strong, {CONTROL: "claude-sonnet-5-5", strong: model}
 BACKGROUND = "claude-haiku"   # the CLI makes a small call of its own on this model beside the one asked for
 EFFORT, N = "medium", 10
 WORKERS, TIMEOUT, STOP_AFTER_EMPTY, SEED, TRIES = 3, 900, 3, 4538, 2
@@ -160,7 +176,7 @@ def run(limit: int | None) -> int:
     planned = calls()
     for c in planned:                                # each call gets its prompt, checked before any is sent
         prompt(c, by_id[c["id"]])
-    with tempfile.TemporaryDirectory(prefix="okl-4br-") as room:
+    with tempfile.TemporaryDirectory(prefix=f"okl-{SECTION}-") as room:
         return paid.run(planned, lambda c: one(c, by_id[c["id"]], Path(room)), OUT, ident,
                         workers=WORKERS, tries=TRIES, stop_after=STOP_AFTER_EMPTY, limit=limit)
 
@@ -207,7 +223,7 @@ def step_reading(rows: list[dict[str, Any]], ids: list[str], by: dict[str, dict[
     for name, against in (("gaps_against_the_stronger_model", True), ("gaps_for_the_stronger_model", False)):
         a = outcomes(rows, CONTROL, ids, against_strong=against)
         b = outcomes(rows, STRONG, ids, against_strong=against)
-        c = lr.contrast({i: a[i][step] for i in ids}, {i: b[i][step] for i in ids}, ids, by, level=0.95, seed=f"4br-{step}")
+        c = lr.contrast({i: a[i][step] for i in ids}, {i: b[i][step] for i in ids}, ids, by, level=0.95, seed=f"{SECTION}-{step}")
         excess = (mean(b[i]["decoy"] for i in ids) - mean(a[i]["decoy"] for i in ids)) if step == "caught" else 0.0
         seen[name] = reading(c["by_change"]["mean"], (c["by_change"]["interval"][0], c["by_lesson"]["interval"][0]),
                              (c["by_change"]["interval"][1], c["by_lesson"]["interval"][1]), excess)
@@ -253,7 +269,7 @@ def score(write_receipt: bool) -> int:
         return {m: {k: [int(sum(plain[m][i][k] for i in which)), len(which)] for k in (*STEPS, "decoy")} for m in MODELS}
 
     out: dict[str, Any] = {
-        "section": "4br", "usable": complete, "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "inputs": g.inputs(),
+        "section": SECTION, "usable": complete, "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "inputs": g.inputs(),
         "asked_for": MODELS, "output_tokens_by_model": tokens, "effort": EFFORT, "calls": len(rows), "of": len(planned),
         "answered_share": {k: round(v, 3) for k, v in share.items()}, "same_prompts": same_prompts,
         "left_out_of_the_reading": LEAKY, "counts_on_the_clean_tasks": table(clean), "counts_on_all_tasks": table(ids),
@@ -272,7 +288,7 @@ def score(write_receipt: bool) -> int:
         out["clean_and_lesson_written_before_the_change"] = {"tasks": first} | {
             step: step_reading(rows, first, by, step) for step in STEPS}
         d = lr.contrast({i: plain[CONTROL][i]["decoy"] for i in ids}, {i: plain[STRONG][i]["decoy"] for i in ids}, ids, by,
-                        level=0.95, seed="4br-decoy")
+                        level=0.95, seed=f"{SECTION}-decoy")
         out["decoy_flagged_stronger_minus_control"] = d
         out["per_task"] = {i: {m: {k: int(plain[m][i][k]) for k in (*STEPS, "decoy")} for m in MODELS} for i in ids}
         out["api_priced_usd_a_call"] = {m: {k: round(mean(r.get("usd") or 0.0 for r in rows if r["model"] == m and r["kind"] == k), 3)
@@ -280,7 +296,7 @@ def score(write_receipt: bool) -> int:
     out = guard.stamp(out)          # a run whose code moved is marked not usable there; it never marks one usable
     print(json.dumps({k: v for k, v in out.items() if k not in ("rows", "per_task")}, indent=1))
     if write_receipt:
-        dest = REPO / "evals" / "results" / f"stronger-model-{datetime.now(UTC):%Y%m%d-%H%M}.json"
+        dest = REPO / "evals" / "results" / f"stronger-model-{SECTION}-{datetime.now(UTC):%Y%m%d-%H%M}.json"
         dest.write_text(json.dumps(out, indent=1) + "\n")
         print(f"receipt: {dest.relative_to(REPO)}")
     return 0 if complete else 2
@@ -320,14 +336,14 @@ def power(write_receipt: bool) -> int:
         return {k: round(got.count(k) / len(got), 3) for k in ("better", "no better", "inconclusive")}
 
     out = guard.stamp({
-        "section": "4br-power", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "from": EARLIER, "tasks": len(tasks),
+        "section": f"{SECTION}-power", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "from": EARLIER, "tasks": len(tasks),
         "changes": len(set(change)), "lessons": len(set(lesson)), "catch_on_sonnet_assumed": round(base, 3),
         "bar": BAR, "clear": CLEAR, "draws": POWER_DRAWS, "boot": POWER_BOOT,
         "for_a_gain_of": {str(gain): shares(gain) for gain in (0.0, 0.15, 0.25, 0.35, 0.45)},
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()})
     print(json.dumps(out, indent=1))
     if write_receipt:
-        dest = REPO / "evals" / "results" / f"stronger-model-power-{datetime.now(UTC):%Y%m%d-%H%M}.json"
+        dest = REPO / "evals" / "results" / f"stronger-model-power-{SECTION}-{datetime.now(UTC):%Y%m%d-%H%M}.json"
         dest.write_text(json.dumps(out, indent=1) + "\n")
         print(f"receipt: {dest.relative_to(REPO)}")
     return 0
@@ -339,7 +355,9 @@ def main() -> int:
     ap.add_argument("step", choices=["power", "run", "score"])
     ap.add_argument("--limit", type=int)
     ap.add_argument("--receipt", action="store_true")
+    ap.add_argument("--strong", choices=sorted(RUNS), default="fable", help="the stronger model: §4br fable, §4bs opus")
     a = ap.parse_args()
+    use(a.strong)
     if a.step == "power":
         return power(a.receipt)
     return run(a.limit) if a.step == "run" else score(a.receipt)
