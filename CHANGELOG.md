@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **`okl recap --reviews` says which lessons the review at a push reported broken most often**
+  (#537). That review keeps a record of each change it reviewed, in the repository's git
+  directory, and nothing read them back: the report was shown once and the only count of broken
+  lessons was a month old. The review log now ends with a tally from those records: the changes
+  reviewed in full in this clone, the second looks, how many reviews reported a lesson broken, how
+  long a review took, and the lessons reported broken most often, each with when last and whether
+  a check of its own proves it. A lesson counts once per change reviewed in full, since a second
+  look checks only what the first reported. `--since` and `--limit` apply, and `--format json`
+  carries it as `"at_a_push"`, null where that review has never run. It reads and writes nothing
+  new: no table, no setting, and `ci/lesson-review.sh` is unchanged. A count is the checker's
+  verdict on a change, not a confirmed break, and it covers one clone.
+
 - **The review after writing can run at a push, in the background, a branch in full once**
   (`ci/lesson-review.sh --before-push`, from git's pre-push hook). A session's Stop hook asks for the review once per
   session, and on okl's own repo a session that opened five pull requests ran it for none of

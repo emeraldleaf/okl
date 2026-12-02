@@ -598,7 +598,7 @@ touched: up to five it was briefed on most often, and up to five whose governed 
 changed, each with the command that corrects, retires or re-proves it. The agent proposes
 a change in one line and makes it once you agree. To read the whole session back afterwards, `okl recap --report` lists the
 briefings, the lessons recorded and retired, the checks run and failed, the commits, and what
-is stale now, from the store's own logs. `okl recap --reviews` reads another log: in Claude Code, the
+is stale now, from the store's own logs. `okl recap --reviews` reads another log, and ends with which lessons the review at a push reported broken most often in this clone: in Claude Code, the
 Stop hook records at a later stop what the review after writing did, read from the session's
 transcript (whether it ran, how many of its pages came back, the lessons its sub-agents checked,
 whether each edited, the tokens and time), and the report says how often a check was followed by an
