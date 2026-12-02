@@ -8366,6 +8366,136 @@ reader, which is a different question from whether a pick finds it.
 sixteen tasks, from before t09 was taken out. On the fifteen it is 0.156: 26 of 45 plain and 33 of 45
 two-case.
 
+## 4br. PRE-REGISTERED: does a stronger model choose and recognise the right lesson more often? (2026-12-01)
+
+Written before any call. The review after writing loses most of what it loses at two judgement steps:
+choosing which lessons to check, and recognising a break once the right lesson is in hand (§4bk). Every test
+of those steps ran them on Sonnet, with Haiku once as a cheaper checker. A wider pick reached more of the
+right lessons and caught no more once Sonnet checked them (§4bl); more effort, pages, a trigger read from the
+lesson and reworded lessons showed no gain to act on (§4bm, §4bn, §4bp, §4bq). No test has run either step on
+a stronger model, and `okl check --change` tells an agent to run each check on Sonnet, the model it was
+measured with. I asked whether choosing can be improved, and this is the one lever left untried (#538). A
+cheap proxy, as §4bl was (docs/EVALUATION.md, "When a full run is needed"). An agent (Claude) wrote
+`evals/stronger_model.py` and its tests.
+
+**A review of this plan, before any call.** An independent read-only reviewer read the plan, the script and
+the prompts. Six things changed, all before the first call:
+1. *The script would have crashed on every check* after paying for it: it read the verdict through a module
+   that has no such function. No test ran a call end to end. One does now.
+2. *The decoys were not fair.* §4bl's decoys were lessons its review had picked. Three were real breaks (on
+   t29 the decoy was another task's right lesson on the same change; on t06 and t07 the code was fixed later
+   in the same pull request), and two documentation lessons supplied 16 of the 43. A thorough checker's true
+   finding would have counted against it. The decoy is now a lesson drawn at random from the task's list,
+   never a right lesson of its pull request.
+3. *Thirteen prompts give the answer away.* After redaction the right lesson's text still states the task's
+   own defect or fix on twelve tasks (a lesson written from the incident, or amended from it), and on one
+   the change names the lesson's id. Matching words is not judging. The reading is made on the other 30,
+   named in the script (`LEAKY`) with the reason for each.
+4. *A model that says "breaks" more would have read as better.* The catch now also needs the decoys not to
+   be flagged more, and its interval is asked of lessons as well as of changes.
+5. *The rule for a missing answer could have made a null.* Each reading is now made under the fill that
+   leans against it.
+6. *Which model answered was not held.* The CLI makes a small call of its own on Haiku beside the model
+   asked for. A row now records what each model wrote, and an answer the model asked for did not write, or
+   that a third model also wrote, is no answer.
+
+The reviewer's second look at these fixes was cut short by a usage limit. In its place the agent that runs
+this checked each fix against a deliberate break (ten, all caught), and read every random decoy against its
+task: most are another stack's lessons, and five arguably bear on their change (t02, t23, t24, t27, t37), so
+a "breaks" there may be right. The guard on decoys allows for a few.
+
+**Tasks.** §4bj's 43 graded broken tasks, each with the review §4bj built for it; before any call the script
+checks every review against the hashes in `evals/review-graded-4bj.json`. **The reading is made on 30 of
+them**, from 24 changes and 19 lessons: the 43 less t01, t09, t11, t12, t13, t19, t22, t29, t34, t40, t41,
+t42 and t46. All 43 are run, and reported beside.
+
+**Calls: 258.** One prompt each, with no tools, through `sandbox.ask` from an empty folder at effort medium.
+The control is the alias `sonnet`, whose answers must be written by claude-sonnet-5-5. The stronger model is
+the alias `fable`, whose answers must be written by claude-fable-5-1: the strongest model the CLI reached
+when this was written (it refused claude-fable-5-2 as unrecognised). The two are sent the same text, which
+a test holds and the score checks by hash. Per task and model:
+- *the pick:* §4bl's pick of ten from every lesson in scope, its prompt unchanged, with the change code
+  first (§4bo). Code first, the change holds a defect file entire on 41 of the 43 tasks; t22 and t29, where
+  it is not in the change at all, are among the thirteen left out.
+- *the check of the right lesson:* §4bl's check with the path question, as the review ships it since
+  0.19.0: the lesson's full text, the change code first, and the changed files as they stand.
+- *the check of a decoy:* the same on a lesson drawn at random, seeded, from the task's own list.
+
+One call each, in one seeded order with the two models mixed, three at a time, in one sitting.
+
+**1. Power and reading.**
+- *The unit.* Tasks share changes and lessons, so each step is read on two intervals, one resampling the 24
+  changes and one the 19 lessons (10,000 seeded draws each, 95% percentile), and both must agree (lesson
+  `reading-rule-not-on-the-smallest-step`; §4bp's reading fell on its by-lesson interval).
+- *The smallest effect worth acting on* is 0.15, as before.
+- *Three steps, each the stronger model minus Sonnet, paired by task:* the pick's ten holds the right lesson
+  (*picked*); the check of the right lesson says "breaks" (*flagged*); both at once (*caught*).
+  - *Better:* the gain, averaged over changes, is at least 0.15, and the low end of each interval is at
+    least 0.05; and, for caught, the stronger model flags the decoys no more than 0.10 above Sonnet.
+  - *No better:* the top of each interval is under 0.15.
+  - *Inconclusive:* anything else.
+- *Caught decides.* Picked and flagged say where a gain comes from.
+- *Power, for caught on the 30.* `stronger_model.py power` draws each task's catch on Sonnet at the rate
+  §4bl's pick of ten and path check gave together on these tasks (0.233, a missing answer counted as a miss)
+  and the stronger model's at that rate plus a gain, drawn apart, which is the cautious case. It reads
+  *better* in 0.098 of 1,000 draws for a true gain of 0.15, 0.285 for 0.25, 0.58 for 0.35 and 0.807 for 0.45, and
+  in 0.007 where there is none; where there is none it reads *no better* in 0.21 (receipt `stronger-model-power-20261202-0411.json`). So
+  this run can show a very large gain, and for most truths its likeliest reading is *inconclusive*. For
+  anything under about 0.45 it is a pilot, and its figures do not go into the docs as rates.
+- *A call with no answer it can read, or one that another model than the one asked for took part in
+  (the CLI's background Haiku call aside),* is run again once. After
+  that a reading is made under the fill that leans against it: *better* with every gap counted as the
+  stronger model's miss and false alarm and as Sonnet's reach, *no better* with the reverse. If fewer than 0.9
+  of a model's picks, of its checks of the right lesson or of its checks of the decoy have an answer, or the
+  two models were not sent the same prompts, or an alias was answered by another model than the one named
+  above, there is no reading. Three calls in a row with no answer stop the run and use no try.
+
+**2. Ground truth.**
+- *The right lesson* is the key §4bg and §4bi built, one lesson a task, the one its grader holds. No person
+  has validated that key (§4bh).
+- *"Breaks" on the right lesson* is taken as right, since the task's grader fails on that defect. It is not
+  graded here: a checker can say "breaks" for a reason that is not the task's defect.
+- *A decoy has no grader.* A random lesson is unlikely to be broken by the change, so its "breaks" rate is a
+  floor for false alarms. How often either model flags a plausible lesson that is not broken, the kind a
+  review's pick hands on, is not asked here: nothing grades those.
+- No model judges anything: a pick is read off its ids by §4bn's rule, and a check off its last line of JSON.
+
+**3. Design and exposure.**
+
+| | sonnet (control) | fable |
+|---|---|---|
+| the prompt, for each step and task | the same text | the same text |
+| effort asked for | medium | medium |
+| tools | none | none |
+| calls a task | 3 | 3 |
+
+- The model is what differs, with what comes with it: the CLI's own system prompt and what "medium" buys are
+  each model's. A stronger model at a higher effort is a different, dearer treatment and is not run.
+- *Order.* The two models' calls are mixed in one seeded order, so a usage limit that stops the run stops
+  both alike; calls left over run when the script is started again, which may be another sitting.
+- *What the models may have seen.* The repository is public and its first commit is 2026-08-30. A model
+  trained after that may have read these changes and their fixes, the newer one more likely. That would
+  favour it for a reason that is not judgement, and this run cannot tell.
+
+**Reported, with no rule:** each step on all 43 tasks; each step on the clean tasks whose lesson was on
+record before the change; the decoys flagged, the stronger model minus Sonnet, with its interval; what a call
+cost on each model, API-priced; what each model wrote, in tokens; and each task.
+
+**What follows.** *Better* on caught: a stronger model for the step the gain comes from is worth a
+session-level test, at the cost a call reported here, before anything in the review's steps changes. *No
+better:* at this size, on single prompts at medium effort, a stronger model is not seen to help these steps.
+*Inconclusive:* nothing changes.
+
+**Threats known now.**
+- Single prompts with no tools, against review sessions whose sub-agents read the repository.
+- One sitting, one repository, one call a task and model: a task's outcome on a model is one draw.
+- Thirty tasks from 19 lessons. The thirteen left out were named by one reviewer's reading, before any call.
+- The control is Sonnet at this date. §4bl's Sonnet figures came from another sitting, with the change cut in
+  git's order and other decoys, so they are not this run's control.
+- A stronger model costs several times as much a call, and a review has ten checks.
+
+**Budget.** 258 calls, 129 on each model; about $20 on Sonnet and several times that on `fable`, API-priced.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
