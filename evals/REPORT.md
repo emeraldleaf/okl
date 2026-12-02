@@ -8512,6 +8512,37 @@ result: no figure from the rows has been looked at.
   handed the right lesson, it wrote that it would search the repository, and with no tools it stopped there
   or wrote calls to tools it did not have. Each used one try, as the plan says, and gets its second.
 
+*Amendment, 2026-12-02: paused for good, and replaced by §4bs.* The stronger model's calls draw on paid
+usage credits on this account, apart from the subscription, and I do not want to pay credits for this
+test. So §4br stops at 160 of its 258 calls answered, with no result read and no reading made, and §4bs
+asks the same question of Opus, which the subscription covers. Its rows are kept, unread.
+
+## 4bs. PRE-REGISTERED: §4br's question with Opus as the stronger model (2026-12-02)
+
+Written before any call. §4br asked whether a stronger model chooses and recognises the right lesson more
+often than Sonnet, and stopped at 160 of 258 calls because its stronger model draws on paid usage credits
+(its amendment). This asks the same question of Opus (`claude -p --model opus`, whose answers must be
+written by claude-opus-5-5), the strongest model the subscription covers. **Everything else is §4br's, as
+pre-registered and amended there, and is not repeated:** the 43 graded tasks run and the reading made on
+the same 30; the same three steps, prompts, effort, decoys and seeded order, with Opus in `fable`'s place;
+the same rules for reading (better, no better, inconclusive, on both intervals, with the decoy guard and the
+fill that leans against each reading); the same floor and tries; and the stop at the first usage limit, so a
+limit uses no try and nothing runs past it. A test holds that the two runs differ in the stronger model alone.
+
+- *Power* is §4br's, since the tasks and the baseline are the same: for caught on the 30, *better* in
+  0.098 of 1,000 draws for a true gain of 0.15, 0.285 for 0.25, 0.58 for 0.35 and
+  0.807 for 0.45, and in 0.007 where there is none; *no better* in 0.21 where there is none (receipt
+  `stronger-model-power-4bs-20261202-1318.json`). The same limits follow: a very large gain can show, and for most truths the likeliest reading is
+  *inconclusive*.
+- *The review of the plan* is §4br's, before any call there; the model swap was checked by the agent that
+  runs this, and one check sent to Opus before this was written was answered by claude-opus-5-5 alone, read
+  as a verdict, at about $0.25 API-priced. That call is not a row of this run.
+- *What differs from §4br's plan:* Opus is a step above Sonnet within the subscription, not the strongest
+  model there is, so a null here says less about "a stronger model" than §4br would have. The rows are
+  `stronger-model-opus.jsonl`, the receipts carry `4bs`.
+
+**Budget.** 258 calls on the subscription; about $65 API-priced at the costs seen so far.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
