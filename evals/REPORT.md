@@ -8496,6 +8496,22 @@ better:* at this size, on single prompts at medium effort, a stronger model is n
 
 **Budget.** 258 calls, 129 on each model; about $20 on Sonnet and several times that on `fable`, API-priced.
 
+**Amendment, before any result was read (2026-12-02).** The run stopped twice at a usage limit, at 83 and at
+179 calls of its first two starts, with 160 of the 258 answered. Two things followed, neither read off a
+result: no figure from the rows has been looked at.
+- *A limit was counted as a try.* The plan says a usage limit uses no try. The loop knew a limit only as three
+  calls in a row with no answer, and with the two models' calls mixed, Sonnet's answers fell between the
+  stronger model's refusals ("You're out of usage credits"), so ten of them were written as tries used. The
+  loop now stops at the first call whose error says a usage limit was hit, and uses no try for it
+  (`paid_calls.limited`, tested); the ten rows were relabelled from tries used to calls in a stop, with the
+  original file kept beside them.
+- *The stronger model's calls draw on usage credits.* Its refusals named usage credits, not the plan's
+  limit, so its calls may be paid for apart from the subscription. I paused the run to decide, and it
+  resumes when I say. The rest of the plan is unchanged.
+- *Four of the stronger model's checks gave no verdict,* by the agent's reading of their saved sessions:
+  handed the right lesson, it wrote that it would search the repository, and with no tools it stopped there
+  or wrote calls to tools it did not have. Each used one try, as the plan says, and gets its second.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every

@@ -46,6 +46,17 @@ def no_answer(out: Path) -> dict[str, int]:
     return {"used_a_try": sum(bool(r.get("unanswered")) for r in got), "in_a_stop": sum(bool(r.get("stopped")) for r in got)}
 
 
+# What the CLI says when the account, not the call, is the reason there is no answer. Such a call says
+# nothing about the model and must use no try, wherever it falls: two models' calls mixed in one order let
+# one model's limit fall between the other's answers, where "several in a row" never sees it (REPORT §4br).
+LIMIT_WORDS = ("usage credits", "session limit", "hour limit", "usage limit", "rate limit")
+
+
+def limited(row: Row) -> bool:
+    """Whether a call got no answer because a usage limit was hit."""
+    return any(w in str(row.get("error") or "").lower() for w in LIMIT_WORDS)
+
+
 def usable(row: Row) -> bool:
     """Whether a call ran and gave an answer that can be read."""
     return not row.get("error") and bool(row.get("ok"))
@@ -104,6 +115,11 @@ def run(calls: list[Row], one: Callable[[Row], Row], out: Path, ident: Callable[
                 seen.add(f)
                 in_hand = [f.result()]
                 row = in_hand[0]
+                if limited(row):
+                    say(f"  [{n}/{len(todo)}] {ident(row)}: USAGE LIMIT {str(row.get('error'))[:80]}")
+                    say("a usage limit was hit: stopping, and no call uses a try for it")
+                    keep_and_stop(futures, seen, [], waiting + [row])
+                    return 2
                 empty = 0 if usable(row) else empty + 1
                 if usable(row):
                     _write(out, [spent(lost, "unanswered") for lost in waiting] + [row])
