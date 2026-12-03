@@ -8543,6 +8543,77 @@ limit uses no try and nothing runs past it. A test holds that the two runs diffe
 
 **Budget.** 258 calls on the subscription; about $65 API-priced at the costs seen so far.
 
+**Result (2026-12-03): inconclusive on every step; no step reads *better* or *no better*.** The plan was
+committed at e29301c and every call ran there. The run stopped once at the subscription's session limit after
+56 calls and was started again after it reset; no call used a try for the limit. 257 of the 258 calls
+answered: one of Opus's checks (t07, the right lesson) was refused both times ("Claude Code can't respond to
+this message with Opus 5.5"); t06's check was refused the same way on its first try, and t06 and t07 share a
+change. Three calls answered on their second try (t06, t23, t40), and two caught in the limit stop ran again
+without using one. Every answer was written by the model asked for, and the two models were sent the same
+prompts. About $87 API-priced on the subscription, no usage credits. An answered check cost $0.16 on Sonnet
+and $0.45 on Opus, a pick $0.19 and $0.42; Opus's three refusals cost $8.54 between them, so counting them,
+Opus paid $0.56 a check verdict, 3.5 times Sonnet. Receipt `stronger-model-4bs-20261203-0308.json`.
+
+On the 30 tasks the reading is made on:
+
+| | Sonnet | Opus |
+|---|---|---|
+| picked: the ten held the right lesson | 21 of 30 | 20 of 30 |
+| flagged: the check of the right lesson said "breaks" | 9 of 30 | 14 of 30 |
+| caught: both | 8 of 30 | 11 of 30 |
+| a random decoy flagged | 0 of 30 | 1 of 30 |
+
+As stated, each step the stronger model minus Sonnet, with the gap counted against Opus:
+- **Caught: inconclusive.** 0.125 averaged over changes, 95% interval 0 to 0.271 by change and −0.105 to
+  0.224 by lesson. Under the bar and not clear of zero; and not under the bar on both tops either.
+- **Picked: inconclusive.** 0 by change (−0.083 to 0.104); −0.114 to 0.228 by lesson.
+- **Flagged: inconclusive.** 0.188 by change (0.042 to 0.354), above the bar and clear of zero by change,
+  but −0.066 to 0.276 by lesson, so not both, as the rule asks. With the one refused call counted for Opus
+  instead, it reads *better*; the rule reads *better* only when the fill against it agrees.
+- *The decoys.* Opus flagged one more random decoy than Sonnet over the 43, 3 against 2: 0.015 by change (0 to
+  0.045) and 0.018 by lesson (0 to 0.054), well inside the guard.
+
+Reported, with no rule:
+- *On all 43 tasks:* picked 31 against 30, flagged 25 against 20, caught 20 against 16; each inconclusive.
+- *On the 26 clean tasks whose lesson was on record before the change:* flagged reads *better* under both
+  fills (0.238 by change, 0.071 to 0.429; 0.064 to 0.382 by lesson), and caught is inconclusive (0.167, 0.048
+  to 0.333 by change). This is a subset reported beside the reading, not the reading.
+- *Where the two differ, on the 30.* Opus put the right lesson in its ten on t24 and t43 where Sonnet did
+  not, and left it out on t25, t27 and t39. It said "breaks" on the right lesson on t03, t08, t14, t25, t28 and
+  t32 where Sonnet did not, and on none did it say "holds" where Sonnet said "breaks"; its one loss there is
+  t07, the refused call, counted as a miss. It caught t03, t14, t24 and t28 that Sonnet did not.
+- *Output.* Opus wrote about four times as many tokens as Sonnet over the run (714,592 against 176,382).
+
+**An independent recount (2026-12-03).** A read-only reviewer recounted every figure above from the rows with
+its own code and found them right, and found all three readings *inconclusive* across 200 seeds. It also found
+the integrity checks hold: every call at e29301c, the prompts the same for both models, each answer written by
+the model asked for, every cell over the floor, and no try used for the limit. It corrected the first draft of
+what follows, which said Opus "does not choose better", that it "recognises" a break more often with "no more
+false alarms", and that the catch is "held down by the pick". Those are withdrawn. What follows is what survived.
+
+What it means, not pre-registered:
+1. **On these tasks the check is as much the loss as the pick.** With the change code first (§4bo), Sonnet's
+   ten held the right lesson on 21 of the 30, and its check said "breaks" on 9 of them. Both steps lose the
+   catch, and in this proxy the check loses more. §4bk's sessions lost most at the pick; a single prompt with
+   the code first is not a session, and the difference is worth knowing before either is called the gap.
+2. **Opus's ten held the right lesson no more often** (20 against 21 of 30). A gain of about 0.2 by lesson is
+   not ruled out, so this is not a finding that a stronger model cannot choose better.
+3. **Opus said "breaks" on the right lesson more often**, on six tasks where Sonnet did not and on none the
+   other way but the refused t07. "Says breaks" is not "found the defect": the check is not graded, and by the
+   reviewer's reading of the saved answers, on t14 and t28 Opus named another problem than the task's defect,
+   while on t03, t08, t24, t25 and t32 it named the defect. The rule does not read it as *better*: by lesson
+   the interval holds zero.
+4. **Its false alarms on a random lesson were about as few,** 3 against 2 of 43. The one more, on t27, rests
+   on a file the change re-rendered that the 60,000-character prompt cut, and Opus said its answer would flip if
+   a test for it existed, which one does. A random decoy is a low bar; plausible wrong lessons are not asked.
+5. **The subset of 26** whose lesson was on record before the change shows the flag gain under both fills, but
+   that subset has no rule of its own, it leaves out t07, and its caught interval is inconclusive by lesson. It
+   is reported, not read.
+
+**What follows, as pre-registered:** *inconclusive*, so nothing in the review's steps changes. Opus checks cost
+about three times Sonnet's. A test that grades the check, not just its "breaks", and a session-level run, would
+be needed before a stronger checker could be weighed against its cost.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
