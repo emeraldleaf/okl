@@ -238,6 +238,12 @@ okl recap --reviews  # the review log, from those rows: how often the review was
                      #   transcript okl can read. --since limits it, --limit sets how many lessons are
                      #   listed, --format json for a script; beside --log-review it still prints only
                      #   the report on stdout. Exit 2: --report given beside it, a service, or no store.
+                     #   It ends with the review at a push, read from the records ci/lesson-review.sh
+                     #   keeps in this clone's git directory: the changes it reviewed in full, its second
+                     #   looks, and the lessons it reported broken most often, each counted once per change
+                     #   reviewed in full and marked where no check of its own proves it. A lesson reported
+                     #   broken is the checker's verdict, not a confirmed break. The same --since and --limit
+                     #   apply; in JSON it is the key "at_a_push", null where that review never ran here.
 okl embed            # build or refresh one local vector per record for --hybrid briefings
                      #   (needs the `hybrid` extra; downloads a 131 MB static model once;
                      #   re-embeds only records whose text changed). Off by default: a check

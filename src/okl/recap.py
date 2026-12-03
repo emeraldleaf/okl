@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from . import reviewlog
-from .core import governing
+from .core import _proven, governing
 from .drift import SNAPSHOT_FILE
 from .store import RETIRED_STATUSES, Node, ReviewRun, Store
 
@@ -398,6 +398,112 @@ def reviews_report(store: Store, repo: str, *, since_ms: int = 0, top: int = 5) 
                     for i, t in ranked[:top]],
         "lessons_total": len(ranked),
     }
+
+
+# Where the review at a push (ci/lesson-review.sh --before-push) remembers each change it reviewed: a
+# folder in the repository's own git directory, one JSON file a change. A file named branch-<hash> is a
+# branch's record, which joins what several reviews found (#527), so it is never counted here.
+PUSH_STATE = "okl-lesson-review"
+_PUSH_AT = "%Y-%m-%d %H:%MZ"
+
+
+def _push_at(record: dict[str, Any]) -> int | None:
+    """When a change was reviewed, in epoch ms, or None where the record does not say."""
+    from datetime import UTC, datetime
+    try:
+        return int(datetime.strptime(str(record.get("at")), _PUSH_AT).replace(tzinfo=UTC).timestamp() * 1000)
+    except ValueError:
+        return None
+
+
+def push_records(repo_dir: str) -> list[dict[str, Any]] | None:
+    """The record of each change the review at a push reviewed here, or None where it has never run:
+    no git repository, or no folder of records. A record that cannot be read is left out, never an
+    error: the folder is the script's own memory, and this only reads it."""
+    common = _git_lines(repo_dir, "rev-parse", "--git-common-dir")
+    if not common or not common[0].strip():
+        return None
+    folder = (Path(repo_dir) / common[0].strip() / PUSH_STATE).resolve()
+    if not folder.is_dir():
+        return None
+    out = []
+    for path in sorted(folder.glob("*.json")):
+        if path.name.startswith("branch-"):
+            continue
+        try:
+            got = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(got, dict) and _push_at(got) is not None:
+            out.append(got)
+    return out
+
+
+def push_reviews_report(store: Store, repo_dir: str, *, since_ms: int = 0, top: int = 5) -> dict[str, Any] | None:
+    """What the review at a push has reported in this clone, from its own records (#537): how many
+    changes it reviewed in full, how many second looks it took, and the lessons it reported broken most
+    often. A lesson counts once per first review of a change: a second look checks only what the first
+    reported, so counting it would count one report again. None where the review has never run."""
+    records = push_records(repo_dir)
+    if records is None:
+        return None
+    rows = [(at, r) for r in records if (at := _push_at(r)) is not None and at >= since_ms]
+    first = [(at, r) for at, r in rows if not r.get("again")]
+    nodes = {n.id: n for n in store.all_nodes()}
+    by_lesson: dict[str, dict[str, int]] = {}
+    for at, r in first:
+        for i in dict.fromkeys(x for x in r.get("broken") or [] if isinstance(x, str)):
+            t = by_lesson.setdefault(i, {"reviews": 0, "last": 0})
+            t["reviews"] += 1
+            t["last"] = max(t["last"], at)
+    ranked = sorted(by_lesson.items(), key=lambda kv: (-kv[1]["reviews"], -kv[1]["last"], kv[0]))
+
+    def count(r: dict[str, Any], key: str) -> int:
+        return r[key] if isinstance(r.get(key), int) and not isinstance(r.get(key), bool) else 0
+
+    return {
+        "since": since_ms, "reviews": len(first), "second_looks": len(rows) - len(first),
+        "reviews_reporting_a_break": sum(1 for _, r in first if r.get("broken")),
+        "lessons_checked": sum(count(r, v) for _, r in first for v in ("breaks", "holds", "no bearing")),
+        "reported_broken": sum(count(r, "breaks") for _, r in first),
+        "seconds": _spread([count(r, "seconds") for _, r in first if count(r, "seconds")]),
+        "first": _ms_iso(min(at for at, _ in rows)) if rows else None,
+        "last": _ms_iso(max(at for at, _ in rows)) if rows else None,
+        "lessons": [{"id": i, "title": nodes[i].title if i in nodes else "(no longer in the store)",
+                     "reviews": t["reviews"], "last": _ms_iso(t["last"]),
+                     "has_check": bool(i in nodes and _proven(nodes[i]))} for i, t in ranked[:top]],
+        "lessons_total": len(ranked),
+    }
+
+
+def render_push_reviews(r: dict[str, Any] | None) -> str:
+    """The review at a push's part of the log, as Markdown."""
+    out = ["", "## The review at a push", ""]
+    if r is None:
+        return "\n".join(out + ["It has kept no record in this clone: it has not run here, or is not set up "
+                                "(`okl init --review-before-push <reviewer>`)."]) + "\n"
+    out.append("Read from the records the review keeps of each change it reviewed, in this clone's git "
+               "directory. Other clones, and the review in CI, keep their own.")
+    if not r["reviews"] and not r["second_looks"]:
+        return "\n".join(out + ["", "No change was reviewed in this window."]) + "\n"
+    took = f" A review took a median of {r['seconds']['median']:,.0f} s." if r["seconds"] else ""
+    out += ["",
+            f"**Changes reviewed in full:** {r['reviews']}, from {r['first']} to {r['last']}, and "
+            f"{_n(r['second_looks'], 'second look')} at a change already reviewed.{took}",
+            f"**Reported broken:** {r['reported_broken']} of the {_n(r['lessons_checked'], 'lesson')} checked, in "
+            f"{r['reviews_reporting_a_break']} of the {_n(r['reviews'], 'review')} "
+            f"({_pct(r['reviews_reporting_a_break'], r['reviews'])})."]
+    if r["lessons"]:
+        out += ["", f"**Reported broken most often** ({_n(r['lessons_total'], 'lesson')} reported at least once):"]
+        out += [f"- [{x['id']}] {x['title']}: in {_n(x['reviews'], 'review')}, last {x['last']}"
+                + ("" if x["has_check"] else "; no check of its own proves it") for x in r["lessons"]]
+        if r["lessons_total"] > len(r["lessons"]):
+            out.append(f"  and {r['lessons_total'] - len(r['lessons'])} more: `--limit` shows more.")
+    out += ["", "A lesson reported broken is the checker's verdict on one change, not a confirmed break: "
+            "how often it raises a false alarm is not measured. "
+            "Each lesson counts once per change reviewed in full; a second look, which checks only what the "
+            "first reported, is not counted again."]
+    return "\n".join(out) + "\n"
 
 
 def _pct(part: int, whole: int) -> str:
