@@ -1,7 +1,7 @@
 {
  "section": "4bs",
  "usable": true,
- "at": "2026-12-03T03:08Z",
+ "at": "2026-12-03T03:36Z",
  "inputs": {
   "tasks_4bg": "3426484f394e931f",
   "graders_4bg": "7b572ccee9c11ed3",
@@ -14,7 +14,7 @@
   "sonnet": "claude-sonnet-5-5",
   "opus": "claude-opus-5-5"
  },
- "output_tokens_by_model": {
+ "output_tokens_on_answered_calls": {
   "sonnet": {
    "claude-sonnet-5-5": 176382
   },
@@ -139,7 +139,7 @@
   "used_a_try": 5,
   "in_a_stop": 2
  },
- "script_sha256": "6307caab05304c9b3cbb598e322535b9fd5946b641c0d38db0fa5f3f596a8f16",
+ "script_sha256": "55b9515f04bc6ec0486cf570f65cc11c140f6d331204d9634e2898b6ce4d69d4",
  "run_commits": [
   "e29301c"
  ],
@@ -7454,6 +7454,6 @@
    "check": 0.448
   }
  },
- "okl_commit_at_start": "e29301c",
- "okl_commit": "e29301c"
+ "okl_commit_at_start": "88d7fc5",
+ "okl_commit": "88d7fc5"
 }

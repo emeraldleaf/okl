@@ -8552,7 +8552,7 @@ change. Three calls answered on their second try (t06, t23, t40), and two caught
 without using one. Every answer was written by the model asked for, and the two models were sent the same
 prompts. About $87 API-priced on the subscription, no usage credits. An answered check cost $0.16 on Sonnet
 and $0.45 on Opus, a pick $0.19 and $0.42; Opus's three refusals cost $8.54 between them, so counting them,
-Opus paid $0.56 a check verdict, 3.5 times Sonnet. Receipt `stronger-model-4bs-20261203-0308.json`.
+Opus paid $0.56 a check verdict, 3.5 times Sonnet. Receipt `stronger-model-4bs-20261203-0336.json`.
 
 On the 30 tasks the reading is made on:
 
@@ -8582,7 +8582,8 @@ Reported, with no rule:
   not, and left it out on t25, t27 and t39. It said "breaks" on the right lesson on t03, t08, t14, t25, t28 and
   t32 where Sonnet did not, and on none did it say "holds" where Sonnet said "breaks"; its one loss there is
   t07, the refused call, counted as a miss. It caught t03, t14, t24 and t28 that Sonnet did not.
-- *Output.* Opus wrote about four times as many tokens as Sonnet over the run (714,592 against 176,382).
+- *Output.* Over the calls that answered, Opus wrote about four times as many tokens as Sonnet (714,592
+  against 176,382). The calls with no answer did not keep their tokens; from here on they do.
 
 **An independent recount (2026-12-03).** A read-only reviewer recounted every figure above from the rows with
 its own code and found them right, and found all three readings *inconclusive* across 200 seeds. It also found
