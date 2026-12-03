@@ -209,7 +209,8 @@ def outcomes(rows: list[dict[str, Any]], model: str, ids: list[str], *, against_
 def reading(gain: float, lows: tuple[float, float], highs: tuple[float, float], decoy_excess: float = 0.0) -> str:
     """One step's outcome, fixed before any call. `lows` and `highs` are the ends of the two intervals, by
     change and by lesson; `decoy_excess` is how much more often the stronger model flagged the decoys."""
-    if gain >= BAR and min(lows) >= CLEAR and decoy_excess <= GUARD:
+    # The decoy excess is a difference of two shares, so 12 of 30 less 9 of 30 comes out a hair over 0.10.
+    if gain >= BAR and min(lows) >= CLEAR and decoy_excess <= GUARD + 1e-9:
         return "better"
     return "no better" if max(highs) < BAR else "inconclusive"
 
@@ -254,15 +255,19 @@ def score(write_receipt: bool) -> int:
     for r in rows:
         for name, n in (r.get("output_tokens") or {}).items():
             tokens[r["model"]][name] = tokens[r["model"]].get(name, 0) + (n if isinstance(n, int) else 0)
+    # All answers from one commit: a run started again after the prompts changed would mix two protocols
+    # wherever both models had already answered a pair, which the per-pair hash cannot see.
+    one_commit = len({r.get("okl_commit") for r in rows}) <= 1
     one_model = all(MODELS[m] in tokens[m] and all(MODELS[m] in (r.get("models") or []) for r in rows if r["model"] == m)
                     for m in MODELS)
-    complete = waiting == 0 and min(share.values()) >= FLOOR and same_prompts and one_model
+    complete = waiting == 0 and min(share.values()) >= FLOOR and same_prompts and one_model and one_commit
     if not complete:
         # Said before any figure: a rate over the calls that happened to answer is not the run's rate
         # (lesson qz_judge_crash).
         print(f"RESULTS NOT USABLE: {len(rows)} of {len(planned)} calls answered, {waiting} with a try left; "
               f"the least-answered cell has {min(share.values()):.2f} of its calls; the two models read the same "
-              f"prompts: {same_prompts}; each alias was answered by its one model: {one_model}", file=sys.stderr)
+              f"prompts: {same_prompts}; each alias was answered by its one model: {one_model}; every answer from one "
+              f"commit: {one_commit}", file=sys.stderr)
     plain = {m: outcomes(rows, m, ids, against_strong=True) for m in MODELS}
 
     def table(which: list[str]) -> dict[str, Any]:
@@ -270,7 +275,7 @@ def score(write_receipt: bool) -> int:
 
     out: dict[str, Any] = {
         "section": SECTION, "usable": complete, "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "inputs": g.inputs(),
-        "asked_for": MODELS, "output_tokens_by_model": tokens, "effort": EFFORT, "calls": len(rows), "of": len(planned),
+        "asked_for": MODELS, "output_tokens_on_answered_calls": tokens, "effort": EFFORT, "calls": len(rows), "of": len(planned),
         "answered_share": {k: round(v, 3) for k, v in share.items()}, "same_prompts": same_prompts,
         "left_out_of_the_reading": LEAKY, "counts_on_the_clean_tasks": table(clean), "counts_on_all_tasks": table(ids),
         "api_priced_usd": {m: {k: round(sum(r.get("usd") or 0.0 for r in paid.lines(OUT) if r["model"] == m and r["kind"] == k), 2)
@@ -299,7 +304,7 @@ def score(write_receipt: bool) -> int:
         dest = REPO / "evals" / "results" / f"stronger-model-{SECTION}-{datetime.now(UTC):%Y%m%d-%H%M}.json"
         dest.write_text(json.dumps(out, indent=1) + "\n")
         print(f"receipt: {dest.relative_to(REPO)}")
-    return 0 if complete else 2
+    return 0 if complete and out.get("usable") is not False else 2      # the guard may have marked it since
 
 
 def power(write_receipt: bool) -> int:

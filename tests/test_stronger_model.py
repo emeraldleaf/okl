@@ -198,3 +198,45 @@ def test_the_opus_run_is_its_own_section_with_its_own_rows_and_the_same_calls(mo
     sm.use("fable")
     assert (sm.SECTION, sm.MODELS["fable"]) == ("4br", "claude-fable-5-1")
 
+
+def test_a_decoy_excess_of_exactly_the_guard_is_allowed_however_it_is_computed():
+    """12 of 30 less 9 of 30 is 0.1 to a person and a hair over it to a float: the guard admits it."""
+    excess = 12 / 30 - 9 / 30
+    assert excess > sm.GUARD and sm.reading(0.3, (0.1, 0.1), (0.5, 0.5), excess) == "better"
+    assert sm.reading(0.3, (0.1, 0.1), (0.5, 0.5), 13 / 30 - 9 / 30) == "inconclusive"
+
+
+def test_a_score_over_answers_from_two_commits_is_not_usable(monkeypatch, tmp_path, capsys):
+    """Answers from two commits may come from two prompt versions: the score says not usable, exits 2, and
+    gives no reading, even when every cell is full and every pair has one prompt hash."""
+    monkeypatch.setattr(sm, "OUT", tmp_path / "rows.jsonl")
+    monkeypatch.setattr(sm.lf, "tasks", lambda: TASKS)
+    monkeypatch.setattr(sm.lf, "lessons_section", lambda task: LIST)
+    monkeypatch.setattr(sm.g, "inputs", dict)
+    monkeypatch.setattr(sm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda out: out)})())
+    rows = []
+    for n, c in enumerate(sm.calls()):
+        rows.append({**c, "okl_commit": "aaa1111" if n < 9 else "bbb2222", "prompt_sha256": f"{c['id']}{c['kind']}{c['role']}",
+                     "models": [sm.MODELS[c["model"]]], "output_tokens": {sm.MODELS[c["model"]]: 10}, "usd": 0.1,
+                     "error": None, "ok": True, "reached": True, "breaks": c["role"] == "right"})
+    (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert sm.score(False) == 2
+    said = capsys.readouterr()
+    assert "every answer from one commit: False" in said.err and '"usable": false' in said.out
+    (tmp_path / "rows.jsonl").write_text("".join(json.dumps({**r, "okl_commit": "aaa1111"}) + "\n" for r in rows))
+    assert sm.score(False) == 0 and '"on_the_clean_tasks"' in capsys.readouterr().out
+
+
+def test_the_exit_code_follows_the_guards_verdict(monkeypatch, tmp_path):
+    """A run whose code moved while it was scored is marked not usable by the guard, and exits 2."""
+    monkeypatch.setattr(sm, "OUT", tmp_path / "rows.jsonl")
+    monkeypatch.setattr(sm.lf, "tasks", lambda: TASKS)
+    monkeypatch.setattr(sm.lf, "lessons_section", lambda task: LIST)
+    monkeypatch.setattr(sm.g, "inputs", dict)
+    monkeypatch.setattr(sm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda out: out | {"usable": False})})())
+    rows = [{**c, "okl_commit": "aaa1111", "prompt_sha256": f"{c['id']}{c['kind']}{c['role']}", "models": [sm.MODELS[c["model"]]],
+             "output_tokens": {sm.MODELS[c["model"]]: 10}, "usd": 0.1, "error": None, "ok": True, "reached": True,
+             "breaks": False} for c in sm.calls()]
+    (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert sm.score(False) == 2
+

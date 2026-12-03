@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 Row = dict[str, Any]
-SPENT = ("okl_commit", "error", "usd")
+SPENT = ("okl_commit", "error", "usd", "output_tokens")   # what a call with no answer still keeps
 
 
 def lines(out: Path) -> list[Row]:
