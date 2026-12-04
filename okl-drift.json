@@ -68,9 +68,9 @@
       "title": "A test that imports an undeclared package passes only where that package happens to be installed",
       "scope": "org",
       "files": "tests/,pyproject.toml,.github/workflows/ci.yml",
-      "verified_at": 1796351671287,
-      "verified_by": "`python3 ci/check-test-imports.py` exit 0, matched 'NO UNDECLARED IMPORT' on commit 65834c4f79d1 @ 2026-12-04T02:34Z",
-      "verified_commit": "65834c4f79d19f917a365c3aee54eaeb0fb3e02f"
+      "verified_at": 1796368510653,
+      "verified_by": "`python3 ci/check-test-imports.py` exit 0, matched 'NO UNDECLARED IMPORT' on commit 7af992269638 @ 2026-12-04T07:15Z",
+      "verified_commit": "7af992269638760db1069ff37d9f2f0f3e7ebe6b"
     },
     {
       "id": "n_9ba48d85ed19",
