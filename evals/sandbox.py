@@ -141,7 +141,10 @@ def ask(argv: list[str], prompt: str, *, model: str, effort: str, timeout: int, 
     if envelope is None:
         return {**base, "error": (p.stderr or p.stdout or f"exit {p.returncode}, no output")[-300:]}
     models = sorted(envelope.get("modelUsage") or {})
-    out = {**base, "result": envelope.get("result") or "", "models": models,
+    # What each model wrote, in output tokens: the CLI can make a small call on another model beside the
+    # one asked for, and `models` alone cannot say which of them wrote the answer.
+    wrote = {m: (u or {}).get("outputTokens") for m, u in (envelope.get("modelUsage") or {}).items() if isinstance(u, dict)}
+    out = {**base, "result": envelope.get("result") or "", "models": models, "output_tokens": wrote,
            "cost_usd": envelope.get("total_cost_usd") or 0.0, "turns": envelope.get("num_turns"),
            **({"sub_agents": len(agents), "agent_inputs": agents} if streamed else {})}
     if envelope.get("is_error"):

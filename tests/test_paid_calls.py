@@ -148,3 +148,26 @@ def test_an_interrupt_keeps_every_row_that_was_paid_for_and_runs_nothing_more(tm
     assert 2 <= len(started) <= 3                                                 # the queue did not run on the way down
     assert sorted(r["id"] for r in paid.answered(out)) == sorted(started)         # one row for each call that ran
     assert paid.cost(out) == round(0.1 * len(started), 2) and paid.no_answer(out) == {"used_a_try": 0, "in_a_stop": 0}
+
+
+def test_a_usage_limit_stops_the_run_at_once_and_uses_no_try_even_between_answers(tmp_path):
+    """One model's limit can fall between another model's answers, where three failures in a row never
+    come: a call that says a limit was hit stops the run on its own, and neither it nor any call waiting
+    for a try is held against a call."""
+    out = tmp_path / "rows.jsonl"
+    count = iter(range(1, 100))
+
+    def one(call):
+        n = next(count)
+        error = "You're out of usage credits. Switch to another model" if n == 3 else None
+        return {**call, "okl_commit": "abc1234", "ok": n not in (2, 3), "error": error, "usd": 0.1}
+
+    assert _run(one, out) == 2
+    # Calls that finished before the stop was read keep their answers (they were paid for); the limited call
+    # and the one waiting for a try are kept as part of the stop, so neither has used a try.
+    assert paid.no_answer(out)["used_a_try"] == 0 and paid.no_answer(out)["in_a_stop"] == 2
+    answered = {ident(r) for r in paid.answered(out)}
+    assert ("t2", "a") not in answered and ("t3", "a") not in answered and ("t1", "a") in answered
+    assert [ident(c) for c in paid.left(CALLS, out, ident, 2)] == [ident(c) for c in CALLS if ident(c) not in answered]
+    assert paid.limited({"error": "You've hit your session limit · resets 2am"}) and not paid.limited({"error": "timed out"})
+
