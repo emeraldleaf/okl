@@ -13,8 +13,10 @@ fixed (evals/replay_check_4bg.py), reads the tree the session leaves.
     python3 evals/review_graded.py run [--limit N]
     python3 evals/review_graded.py score [--receipt]
 
-`build` renders every task's review into a private folder and, with --write, records each one's hash in
-evals/review-graded-4bj.json; `run` refuses a review that is not the one recorded there.
+`build` renders every task's review aside. With --write it installs them all in a private folder and records
+each one's hash in evals/review-graded-4bj.json; without, it installs only the ones recorded there, so it can
+restore the folder and never replace it with a different rendering. `run`, and every other harness reading these
+reviews (through `built`), refuses a review that is not the one recorded there.
 """
 from __future__ import annotations
 
@@ -145,14 +147,14 @@ def as_they_stood(snapshot: Path, db: Path, task: dict[str, Any]) -> dict[str, A
 
 
 def build_one(task: dict[str, Any], snapshot: Path, side: Path) -> dict[str, Any]:
-    """One task's review, rendered as `okl check --change` prints it, into BUILT/<id>; its manifest row."""
+    """One task's review, rendered as `okl check --change` prints it, into side/built/<id> (`install` puts it
+    in BUILT); its manifest row."""
     db = side / f"store-{task['id']}.db"
     facts = as_they_stood(snapshot, db, task)
     files = dr.changed_files(o.git("diff", task["base"], task["frozen"]))
     text = dr.review_text(task, db, files)
     words = dr.full_text(db)
-    here = BUILT / task["id"]
-    shutil.rmtree(here, ignore_errors=True)
+    here = side / "built" / task["id"]
     (here / "lessons").mkdir(parents=True)
     (here / "REVIEW.md").write_text(text)
     for i, body in words.items():
@@ -175,8 +177,37 @@ def lessons_sha(here: Path) -> str:
     return h.hexdigest()
 
 
+def recorded() -> dict[str, dict[str, Any]] | None:
+    """The manifest's rows by task id, or None when there is no manifest."""
+    return {r["id"]: r for r in json.loads(MANIFEST.read_text())["tasks"]} if MANIFEST.exists() else None
+
+
+def install(task_id: str, staged: Path, row: dict[str, Any], rows: dict[str, dict[str, Any]] | None,
+            write: bool) -> bool:
+    """Put a rendering in BUILT/<id>: with --write, which records it, or else only when it is the one the
+    manifest records. Rendering straight into BUILT let a build without --write on 2026-11-19 replace the
+    recorded reviews with a later okl's wording on all 48 tasks, and #497's pre-filter then read them (#542).
+    A folder that already holds the rendering is left alone, so a second build writes no review file."""
+    want = (rows or {}).get(task_id)
+    same = want is not None and (want["review_sha256"], want["lessons_sha256"]) == (row["review_sha256"],
+                                                                                   row["lessons_sha256"])
+    if not (write or same):
+        return False
+    if built_wrong(task_id, {task_id: row}) is None:       # already this rendering: a second run writes nothing
+        return True
+    here = BUILT / task_id
+    shutil.rmtree(here, ignore_errors=True)
+    here.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(staged, here)
+    return True
+
+
 def build(store: Path, write: bool) -> int:
-    """Every task's review, from a read-only copy of `store`; prints each, and records the hashes with --write."""
+    """Every task's review, from a read-only copy of `store`; prints each. With --write it installs them all and
+    records their hashes; without, it installs only those the manifest records. 0 when BUILT then holds the
+    reviews the manifest records; 2, as `built` and the other harnesses' own checks give (this module's `run` is
+    the exception: it exits 1 on its preflight), when it does not (no manifest, a review missing or differing): it
+    could not restore them, which is a refusal and not a finding."""
     rows = []
     with tempfile.TemporaryDirectory(prefix="okl-4bj-") as side:
         snapshot = Path(side) / "store.db"
@@ -190,14 +221,23 @@ def build(store: Path, write: bool) -> int:
                   f"{' (governs a changed file)' if row['right_governs_a_changed_file'] else ''}"
                   f"{', written later' if row['right_written_later'] else ''}, "
                   f"{len(row['dropped_citing_the_change'])} left out for citing the change")
-    missing = [r["id"] for r in rows if r["right_listed_at"] is None]
-    if missing:
-        raise SystemExit(f"the right lesson is not in the review for {missing}")
+        missing = [r["id"] for r in rows if r["right_listed_at"] is None]
+        if missing:
+            raise SystemExit(f"the right lesson is not in the review for {missing}")
+        was = recorded()
+        differ = [r["id"] for r in rows if not install(r["id"], Path(side) / "built" / r["id"], r, was, write)]
+    if differ:
+        print(f"{len(differ)} rendering(s) differ from {MANIFEST.relative_to(REPO)} and were not installed "
+              f"({', '.join(differ[:8])}{', ...' if len(differ) > 8 else ''}): what is in {BUILT.relative_to(REPO)} "
+              "is left as it was. --write installs them and records their hashes.", file=sys.stderr)
     if write:
         store_row = {"records": nodes, "newest_created_at": newest}
         MANIFEST.write_text(json.dumps({"store": store_row, "tasks": rows}, indent=1) + "\n")
         print(f"wrote {MANIFEST.relative_to(REPO)}")
-    return 0
+    wrong = built_as_recorded()
+    if wrong:
+        print(f"{BUILT.relative_to(REPO)} does not hold the reviews the manifest records: {wrong[:3]}", file=sys.stderr)
+    return 2 if wrong else 0
 
 
 # --- sessions ----------------------------------------------------------------------------------------
@@ -272,8 +312,8 @@ def session(call: dict[str, Any], task: dict[str, Any], before: set[str]) -> dic
         (room / "CHANGE.diff").write_text(o.git("diff", task["base"], task["frozen"]))
         ask = ""
         if call["arm"] == "review":
-            shutil.copy(BUILT / task["id"] / "REVIEW.md", room / dr.LIST_FILE)
-            shutil.copytree(BUILT / task["id"] / "lessons", room / dr.LESSON_DIR)
+            shutil.copy(built(task["id"]) / "REVIEW.md", room / dr.LIST_FILE)
+            shutil.copytree(built(task["id"]) / "lessons", room / dr.LESSON_DIR)
             ask = ASK
         got = sb.ask(AGENT, rt.prompt(task, ask), model=MODEL, effort=EFFORT, timeout=TIMEOUT, cwd=room, tree=room,
                      unset=("OKL_BRIEFING_LOG",))
@@ -293,20 +333,58 @@ def session(call: dict[str, Any], task: dict[str, Any], before: set[str]) -> dic
             "okl_commit": o.git("rev-parse", "HEAD").strip()}
 
 
+NO_MANIFEST = "no manifest: run `build --write` and commit it"
+
+
+def built_wrong(task_id: str, rows: dict[str, dict[str, Any]] | None) -> str | None:
+    """Why BUILT/<id> is not the review the manifest records, or None when it is."""
+    if rows is None:
+        return NO_MANIFEST
+    here, want = BUILT / task_id, rows.get(task_id)
+    review = here / "REVIEW.md"
+    if want is None or not review.exists() or not (here / "lessons").is_dir():
+        return f"{task_id}: not built"
+    if (hashlib.sha256(review.read_bytes()).hexdigest() != want["review_sha256"]
+            or lessons_sha(here) != want["lessons_sha256"]):
+        return f"{task_id}: built review differs from the manifest"
+    return None
+
+
+_CHECKED: set[tuple[str, str]] = set()      # (folder, task): a run that points BUILT elsewhere is checked again
+
+
 def built_as_recorded() -> list[str]:
-    """Each task whose rendered review is missing or differs from the manifest's hash."""
-    if not MANIFEST.exists():
-        return ["no manifest: run `build --write` and commit it"]
-    rows = {r["id"]: r for r in json.loads(MANIFEST.read_text())["tasks"]}
+    """Each task whose rendered review is missing or differs from the manifest's hash. A task it finds as
+    recorded is marked checked, so a run that asks here before it starts its workers never has `built` refuse
+    inside one: a SystemExit in a worker slips past `run`'s `except Exception`, and the pool then finishes every
+    queued session while the exit waits, its rows unwritten."""
+    rows = recorded()
+    if rows is None:
+        return [NO_MANIFEST]
     wrong = []
     for t in tasks():
-        here, want = BUILT / t["id"], rows.get(t["id"])
-        if want is None or not (here / "REVIEW.md").exists():
-            wrong.append(f"{t['id']}: not built")
-        elif (hashlib.sha256((here / "REVIEW.md").read_bytes()).hexdigest() != want["review_sha256"]
-              or lessons_sha(here) != want["lessons_sha256"]):
-            wrong.append(f"{t['id']}: built review differs from the manifest")
+        if w := built_wrong(t["id"], rows):
+            wrong.append(w)
+        else:
+            _CHECKED.add((str(BUILT), t["id"]))
     return wrong
+
+
+def built(task_id: str) -> Path:
+    """BUILT/<id>, for any harness to read the task's review or lesson files from, once they are the ones the
+    manifest records; exits 2 otherwise. Each harness checked for itself, or did not: #497's pre-filter never
+    did, and on 2026-11-20 it read a copy a build had rewritten the night before (#542). Call it from a worker
+    thread only after `built_as_recorded` has passed (a harness's `run` does): the refusal is a SystemExit, and
+    the first reading is where it fires."""
+    if (str(BUILT), task_id) not in _CHECKED:
+        wrong = built_wrong(task_id, recorded())
+        if wrong:
+            print(f"refused: {wrong}. The graded reviews must be the ones {MANIFEST.name} records "
+                  f"before anything reads them: `build` restores them where this checkout's store still renders "
+                  f"them", file=sys.stderr)
+            raise SystemExit(2)
+        _CHECKED.add((str(BUILT), task_id))
+    return BUILT / task_id
 
 
 def preflight() -> list[str]:

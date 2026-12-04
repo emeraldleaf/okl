@@ -70,7 +70,7 @@ def listed(task: dict[str, Any]) -> tuple[list[str], set[str], dict[str, str]]:
         ids.append(m[1])
         if in_governing:
             governing.add(m[1])
-        full = g.BUILT / task["id"] / "lessons" / f"{m[1].replace('/', '_')}.md"
+        full = g.built(task["id"]) / "lessons" / f"{m[1].replace('/', '_')}.md"
         text[m[1]] = full.read_text() if full.exists() else m[2]
     return ids, governing, text
 
