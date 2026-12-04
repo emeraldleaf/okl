@@ -402,41 +402,73 @@ else:
         if path not in tracked and os.path.isfile(path) and not any(
                 fnmatch.fnmatch(path, p) or fnmatch.fnmatch(os.path.basename(path), p) for p in exclude):
             diff += run(["git", "diff", "--no-ext-diff", "--no-index", "--", "/dev/null", path]).stdout
-# Code first, then prose, then drawn files, git's order kept within each. In git's path order a change
-# to docs/ comes ahead of one to src/, so the cut fell in the prose and the code the change was about
-# went unseen: in okl's graded set the file holding the defect was past the cut on 11 of 43 tasks, and
-# with the code first the pick held the right lesson more often (REPORT §4bo, #533). A file that is not
-# prose or a drawing counts as code, in any language.
+# Code first, then prose, then the files nobody reads as a diff (drawings, images, receipts, snapshots
+# and other data), git's order kept within each. In git's path order a change to docs/ comes ahead of
+# one to src/, so the cut fell in the prose and the code the change was about went unseen: in okl's
+# graded set the file holding the defect was past the cut on 11 of 43 tasks, and with the code first
+# the pick held the right lesson more often (REPORT §4bo, #533; lesson cut-diff-keeps-the-file-under-test).
+# Any other file counts as code, in any language. §4bo's harness also put .txt and .html last; here they
+# stay code, since a requirements.txt or a page template is code in other repositories.
 PROSE = re.compile(r"(?:^|/)docs?/|\.(?:md|mdx|markdown|rst|adoc)$", re.I)
-DRAWN = re.compile(r"\.(?:svg|excalidraw|png|jpe?g|gif|webp|ico|pdf)$", re.I)
+LAST = re.compile(r"(?:^|/)__snapshots__/|\.(?:svg|excalidraw|png|jpe?g|gif|webp|ico|pdf"
+                  r"|json|jsonl|ndjson|csv|tsv|snap|lock)$", re.I)
 
 
-def header_path(line):
-    """The path a `diff --git` line names after the change, as git writes it: bare, or in quotes with
-    C escapes, which git uses for a path holding a quote, a backslash, a control character or (by
-    default) any byte past ASCII. Read bare, a quoted docs/ file ranked as code and kept its place."""
-    m = re.search(r' "b/((?:[^"\\]|\\.)*)"$', line)
-    if m:
-        return m.group(1).encode("ascii", "replace").decode("unicode_escape").encode("latin-1").decode("utf-8", "replace")
-    m = re.match(r"diff --git a/.* b/(.*)", line)
+def unquote(name):
+    """A name as git writes it: bare, or in quotes with C escapes, which git uses for a name holding a
+    quote, a backslash, a control character or (by default) any byte past ASCII."""
+    if len(name) > 1 and name[0] == name[-1] == '"':
+        return name[1:-1].encode("ascii", "replace").decode("unicode_escape").encode("latin-1").decode("utf-8", "replace")
+    return name
+
+
+def part_path(part):
+    """The path one file's part of a diff is about, read by git's grammar, never from the last ' b/' of
+    its first line: both names there are free text, and `docs/a b/c.md` read that way came back as
+    `c.md` (lesson free-text-line-split-by-grammar). The 'rename to', '+++' and '---' lines each hold
+    one name; a part with none of them (a binary file, a mode change) names one path twice."""
+    first, *rest = part.split("\n")
+    old = ""
+    for x in rest:
+        if x.startswith(("@@", "Binary files ", "GIT binary patch", "diff --git ")):
+            break                                        # past the header: what follows is the file's text
+        if x.startswith(("rename to ", "copy to ")):
+            return unquote(x.split(" ", 2)[2])
+        # git ends a name holding a space with a tab here, and quotes any name holding a tab itself
+        name = unquote(x[4:].split("\t", 1)[0]) if x.startswith(("+++ ", "--- ")) else ""
+        if x.startswith("+++ ") and name.startswith("b/"):
+            return name[2:]
+        if x.startswith("--- ") and name.startswith("a/"):
+            old = name[2:]                               # a deleted file's only name
+    if old:
+        return old
+    names = first[len("diff --git "):]
+    for opened, middle, closed in (("a/", " b/", ""), ('"a/', '" "b/', '"')):
+        half = (len(names) - len(opened) - len(middle) - len(closed)) // 2
+        same = names[len(opened):len(opened) + half]
+        if names == opened + same + middle + same + closed:
+            return unquote('"%s"' % same) if closed else same
+    m = re.match(r"a/.* b/(.*)", names)                  # a name the grammar cannot settle: as before
     return m.group(1) if m else ""
 
 
 def code_first(text):
-    """The same diff, each file's part whole, with code ahead of prose and drawn files last."""
+    """The diff's text before its first file, and each file's part whole as (path, text): code first,
+    then prose, then the files read last, git's order kept within each (sorted() is stable)."""
     head, *parts = re.split(r"(?m)^(?=diff --git )", text)
-
-    def rank(part):
-        path = header_path(part.split("\n", 1)[0])
-        return 2 if DRAWN.search(path) else 1 if PROSE.search(path) else 0
-    parts = [p if p.endswith("\n") else p + "\n" for p in parts]
-    return head + "".join(sorted(parts, key=rank))     # sorted() is stable: git's order within a rank
+    named = [(part_path(p), p if p.endswith("\n") else p + "\n") for p in parts]
+    return head, sorted(named, key=lambda n: 2 if LAST.search(n[0]) else 1 if PROSE.search(n[0]) else 0)
 
 
-diff = code_first(diff)
-lines = diff.splitlines()
+# Ordered for the model only: `diff` stays in git's order, since what remembers a reviewed change hashes it.
+head, parts = code_first(diff)
+lines = (head + "".join(part for _path, part in parts)).splitlines()
 if len(lines) > MAX_LINES:
-    later = [header_path(x) for x in lines[MAX_LINES:] if x.startswith("diff --git ")]
+    later, at = [], len(head.splitlines())
+    for path, part in parts:                             # each file whose part starts past the cut, by name
+        if at >= MAX_LINES:
+            later.append(path)
+        at += len(part.splitlines())
     lines = lines[:MAX_LINES] + ["[... %d more lines are not shown%s: read them in the repository]"
                                  % (len(lines) - MAX_LINES, ", in " + ", ".join(later) if later else "")]
 diff_text = "\n".join(lines) or "(no diff of tracked text files: the change is in new or data files)"

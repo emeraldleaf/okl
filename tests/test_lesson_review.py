@@ -201,11 +201,14 @@ def test_one_call_picks_and_one_fresh_call_checks_each_picked_lesson(setup):
 def test_a_long_change_is_cut_after_its_code_not_in_gits_path_order(setup):
     """In git's path order a change to docs/ comes before one to src/, so a long change was cut in the
     prose and the code went unseen (REPORT §4bo, #533). The cut now keeps code first, then prose, then
-    drawn files, in git's order within each. A path git writes in quotes (here, one holding a quote)
-    is read unquoted, so it ranks by what it is and is named past the cut."""
+    drawings and data such as receipts, in git's order within each. Each file is named by git's grammar:
+    a path git writes in quotes (one holding a quote) and a bare one holding ' b/' both rank by what
+    they are and are named whole past the cut (lesson free-text-line-split-by-grammar)."""
     repo = setup["repo"]
     for path, text in (("art/flow.svg", "<svg>SVG-MARKER</svg>\n"),
+                       ("data/receipt.json", "".join(f'{{"row": {i}, "RECEIPT": true}}\n' for i in range(40))),
                        ("docs/guide.md", "".join(f"DOC-LINE {i}\n" for i in range(40))),
+                       ("docs/notes a b/more.md", "".join(f"SPLIT-DOC {i}\n" for i in range(40))),
                        ('docs/say "hi".md', "".join(f"QUOTED-DOC {i}\n" for i in range(40))),
                        ("src/app.py", "def run():\n    return 'CODE-MARKER'\n")):
         (repo / path).parent.mkdir(parents=True, exist_ok=True)
@@ -214,7 +217,7 @@ def test_a_long_change_is_cut_after_its_code_not_in_gits_path_order(setup):
     _git(repo, "commit", "-qm", "docs, a drawing and code")
     # The defect this guards: in git's own order the code is last, behind 40 lines of prose.
     names = _git(repo, "diff", "--name-only", setup["env"]["REVIEW_BASE_REF"]).splitlines()
-    assert names.index("art/flow.svg") < names.index("docs/guide.md") < names.index("src/app.py"), names
+    assert names.index("art/flow.svg") < names.index("data/receipt.json") < names.index("docs/guide.md") < names.index("src/app.py"), names
     r = setup["run"](PICKED=json.dumps(["l-alpha"]), VERDICTS=json.dumps({"l-alpha": "holds"}), REVIEW_MAX_LINES="20")
     assert r.returncode == 0, r.stdout + r.stderr
     pick = next(p for _c, p in setup["prompts"]() if "--- THE LESSONS, ONE LINE EACH ---" in p)
@@ -223,10 +226,10 @@ def test_a_long_change_is_cut_after_its_code_not_in_gits_path_order(setup):
         assert marker in shown, shown
     headers = re.findall(r"^diff --git a/\S+ b/(\S+)$", shown, re.M)
     assert headers[:3] == ["a.py", "src/app.py", "docs/guide.md"], headers
-    for marker in ("DOC-LINE 39", "QUOTED-DOC", "SVG-MARKER"):        # prose and drawings past the cut
+    for marker in ("DOC-LINE 39", "SPLIT-DOC", "QUOTED-DOC", "SVG-MARKER", "RECEIPT"):   # all past the cut
         assert marker not in shown, marker
-    assert re.search(r'\[\.\.\. \d+ more lines are not shown, in docs/say "hi"\.md, art/flow\.svg: read them in the repository\]',
-                     shown), shown
+    named = 'docs/notes a b/more.md, docs/say "hi".md, art/flow.svg, data/receipt.json: read them in the repository]'
+    assert re.search(r"\[\.\.\. \d+ more lines are not shown, in " + re.escape(named), shown), shown
 
 
 def test_a_broken_lesson_fails_the_job_only_when_told_to_block(setup):

@@ -35,7 +35,7 @@ The kit's scripts read these environment variables, each optional:
 | `REVIEW_CI_RESULTS_FILE` | `ci/review-agent.sh` | a file holding what the change's tests, linters and type checks reported (its first 30,000 bytes), so a reviewer that runs nothing still reads them |
 | `REVIEW_EXCLUDE` | `ci/review-agent.sh`, `ci/lesson-review.sh` | git globs left out of the diff the reviewer reads, as data, and listed for it to open: lockfiles unless set |
 | `REVIEW_MAX_LINES`, `REVIEW_MAX_PARTS` | `ci/review-agent.sh` | the diff is reviewed in parts of at most 4,000 lines, one fresh call each, at most 4 parts; files past the last part are named as not reviewed, on the PR and in the log |
-| `REVIEW_MAX_LINES` | `ci/lesson-review.sh` | the most lines of the diff each call is given: 4,000 unless set. Code comes first, then prose (Markdown and `docs/`), then drawn files, so a cut drops docs before code; the files past the cut are named, for a reviewer that can read the repository |
+| `REVIEW_MAX_LINES` | `ci/lesson-review.sh` | the most lines of the diff each call is given: 4,000 unless set. Code comes first, then prose (Markdown and `docs/`), then drawings and data (images, JSON, CSV, snapshots, lockfiles), so a cut drops docs and data before code; the files past the cut are named, for a reviewer that can read the repository |
 | `LESSON_REVIEW_PICK` | `ci/lesson-review.sh` | how many lessons the picking call picks: 10 unless set |
 | `LESSON_REVIEW_PARALLEL` | `ci/lesson-review.sh` | how many lesson checks run at once: 4 unless set. Each is a call of its own either way |
 | `LESSON_REVIEW_TIMEOUT` | `ci/lesson-review.sh` | the seconds one call may take before its lesson counts as not checked: 900 unless set |
