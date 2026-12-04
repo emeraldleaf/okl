@@ -359,8 +359,9 @@ if not lessons:
     no_review("no lesson in this store applies to this repository, so there was nothing to check the change against")
 
 # The change as a diff against where it started, committed or not, as okl listed it. Data files are
-# left out, as ci/review-agent.sh leaves them, and a diff past REVIEW_MAX_LINES is cut at a file's
-# start where it can be, with every file past the cut named, so a checker knows what it did not see.
+# left out, as ci/review-agent.sh leaves them, code is put ahead of prose and drawn files, and a diff
+# past REVIEW_MAX_LINES is cut, with every file past the cut named, so a checker knows what it did
+# not see.
 exclude = (ENV.get("REVIEW_EXCLUDE") or
            "*.lock **/*.lock package-lock.json **/package-lock.json yarn.lock pnpm-lock.yaml").split()
 start = change.get("merge_base") or BASE
@@ -401,6 +402,28 @@ else:
         if path not in tracked and os.path.isfile(path) and not any(
                 fnmatch.fnmatch(path, p) or fnmatch.fnmatch(os.path.basename(path), p) for p in exclude):
             diff += run(["git", "diff", "--no-ext-diff", "--no-index", "--", "/dev/null", path]).stdout
+# Code first, then prose, then drawn files, git's order kept within each. In git's path order a change
+# to docs/ comes ahead of one to src/, so the cut fell in the prose and the code the change was about
+# went unseen: in okl's graded set the file holding the defect was past the cut on 11 of 43 tasks, and
+# with the code first the pick held the right lesson more often (REPORT §4bo, #533). A file that is not
+# prose or a drawing counts as code, in any language.
+PROSE = re.compile(r"(?:^|/)docs?/|\.(?:md|mdx|markdown|rst|adoc)$", re.I)
+DRAWN = re.compile(r"\.(?:svg|excalidraw|png|jpe?g|gif|webp|ico|pdf)$", re.I)
+
+
+def code_first(text):
+    """The same diff, each file's part whole, with code ahead of prose and drawn files last."""
+    head, *parts = re.split(r"(?m)^(?=diff --git )", text)
+
+    def rank(part):
+        m = re.match(r"diff --git a/.* b/(.*)", part)
+        path = m.group(1) if m else ""
+        return 2 if DRAWN.search(path) else 1 if PROSE.search(path) else 0
+    parts = [p if p.endswith("\n") else p + "\n" for p in parts]
+    return head + "".join(sorted(parts, key=rank))     # sorted() is stable: git's order within a rank
+
+
+diff = code_first(diff)
 lines = diff.splitlines()
 if len(lines) > MAX_LINES:
     later = [m.group(1) for m in (re.match(r"diff --git a/.* b/(.*)", x) for x in lines[MAX_LINES:]) if m]

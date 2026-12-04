@@ -198,6 +198,33 @@ def test_one_call_picks_and_one_fresh_call_checks_each_picked_lesson(setup):
     assert "::warning file=a.py,line=2,title=lesson review%3A l-alpha::finding for l-alpha" in r.stdout
 
 
+def test_a_long_change_is_cut_after_its_code_not_in_gits_path_order(setup):
+    """In git's path order a change to docs/ comes before one to src/, so a long change was cut in the
+    prose and the code went unseen (REPORT §4bo, #533). The cut now keeps code first, then prose, then
+    drawn files, in git's order within each."""
+    repo = setup["repo"]
+    for path, text in (("art/flow.svg", "<svg>SVG-MARKER</svg>\n"),
+                       ("docs/guide.md", "".join(f"DOC-LINE {i}\n" for i in range(40))),
+                       ("src/app.py", "def run():\n    return 'CODE-MARKER'\n")):
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(text)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "docs, a drawing and code")
+    # The defect this guards: in git's own order the code is last, behind 40 lines of prose.
+    names = _git(repo, "diff", "--name-only", setup["env"]["REVIEW_BASE_REF"]).splitlines()
+    assert names.index("art/flow.svg") < names.index("docs/guide.md") < names.index("src/app.py"), names
+    r = setup["run"](PICKED=json.dumps(["l-alpha"]), VERDICTS=json.dumps({"l-alpha": "holds"}), REVIEW_MAX_LINES="20")
+    assert r.returncode == 0, r.stdout + r.stderr
+    pick = next(p for _c, p in setup["prompts"]() if "--- THE LESSONS, ONE LINE EACH ---" in p)
+    shown = pick.split("--- THE CHANGE (a diff against where it started) ---")[1].split("--- THE LESSONS")[0]
+    for marker in ("CHANGE-MARKER", "CODE-MARKER"):                 # both code files, whole, inside the cut
+        assert marker in shown, shown
+    headers = re.findall(r"^diff --git a/\S+ b/(\S+)$", shown, re.M)
+    assert headers[:3] == ["a.py", "src/app.py", "docs/guide.md"], headers
+    assert "DOC-LINE 39" not in shown and "SVG-MARKER" not in shown
+    assert re.search(r"\[\.\.\. \d+ more lines are not shown, in art/flow\.svg: read them in the repository\]", shown), shown
+
+
 def test_a_broken_lesson_fails_the_job_only_when_told_to_block(setup):
     """A check in CI has no measured false-alarm rate, so a broken lesson blocks only with
     LESSON_REVIEW_BLOCKING=1, and a lesson with no bearing never does."""
