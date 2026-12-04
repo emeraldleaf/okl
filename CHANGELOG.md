@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **The lesson review shows a long change code first, so its cut drops docs before code** (#533).
+  `ci/lesson-review.sh` gives each call at most `REVIEW_MAX_LINES` of the diff (4,000 unless
+  set), and it cut in git's path order, where `docs/` comes before `src/`: on a long change the
+  cut fell in the prose and the code the change was about went unseen. In okl's graded set the
+  file holding the defect was past the cut on 11 of 43 tasks, and with the code first the pick
+  held the right lesson on 22 of 33 calls against 14 (REPORT §4bo; single prompts, not
+  sessions). The diff is now ordered code, then prose (Markdown and `docs/`), then drawings and
+  data (images, JSON, CSV, snapshots, lockfiles), git's order kept within each; any other file
+  counts as code, in any language. A change under the limit reaches the model whole, as before, in
+  the new order. Each file past the cut is named by git's grammar (its `+++`, `---` or `rename to`
+  line, unquoted), so a path holding a quote, a space or ` b/` is named whole. The comment that said
+  the cut fell at a file's start is gone: it never did.
+
 - **`okl recap --reviews` says which lessons the review at a push reported broken most often**
   (#537). That review keeps a record of each change it reviewed, in the repository's git
   directory, and nothing read them back: the report was shown once and the only count of broken
