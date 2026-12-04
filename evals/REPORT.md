@@ -8611,8 +8611,8 @@ What it means, not pre-registered:
    that subset has no rule of its own, it leaves out t07, and its caught interval is inconclusive by lesson. It
    is reported, not read.
 
-**What follows, as pre-registered:** *inconclusive*, so nothing in the review's steps changes. Opus checks cost
-about three times Sonnet's. A test that grades the check, not just its "breaks", and a session-level run, would
+**What follows, as pre-registered:** *inconclusive*, so nothing in the review's steps changes. An Opus check
+cost 2.8 times a Sonnet check over the calls that answered, and 3.5 times counting its refusals. A test that grades the check, not just its "breaks", and a session-level run, would
 be needed before a stronger checker could be weighed against its cost.
 
 ## 5. Findings
