@@ -201,10 +201,12 @@ def test_one_call_picks_and_one_fresh_call_checks_each_picked_lesson(setup):
 def test_a_long_change_is_cut_after_its_code_not_in_gits_path_order(setup):
     """In git's path order a change to docs/ comes before one to src/, so a long change was cut in the
     prose and the code went unseen (REPORT §4bo, #533). The cut now keeps code first, then prose, then
-    drawn files, in git's order within each."""
+    drawn files, in git's order within each. A path git writes in quotes (here, one holding a quote)
+    is read unquoted, so it ranks by what it is and is named past the cut."""
     repo = setup["repo"]
     for path, text in (("art/flow.svg", "<svg>SVG-MARKER</svg>\n"),
                        ("docs/guide.md", "".join(f"DOC-LINE {i}\n" for i in range(40))),
+                       ('docs/say "hi".md', "".join(f"QUOTED-DOC {i}\n" for i in range(40))),
                        ("src/app.py", "def run():\n    return 'CODE-MARKER'\n")):
         (repo / path).parent.mkdir(parents=True, exist_ok=True)
         (repo / path).write_text(text)
@@ -221,8 +223,10 @@ def test_a_long_change_is_cut_after_its_code_not_in_gits_path_order(setup):
         assert marker in shown, shown
     headers = re.findall(r"^diff --git a/\S+ b/(\S+)$", shown, re.M)
     assert headers[:3] == ["a.py", "src/app.py", "docs/guide.md"], headers
-    assert "DOC-LINE 39" not in shown and "SVG-MARKER" not in shown
-    assert re.search(r"\[\.\.\. \d+ more lines are not shown, in art/flow\.svg: read them in the repository\]", shown), shown
+    for marker in ("DOC-LINE 39", "QUOTED-DOC", "SVG-MARKER"):        # prose and drawings past the cut
+        assert marker not in shown, marker
+    assert re.search(r'\[\.\.\. \d+ more lines are not shown, in docs/say "hi"\.md, art/flow\.svg: read them in the repository\]',
+                     shown), shown
 
 
 def test_a_broken_lesson_fails_the_job_only_when_told_to_block(setup):

@@ -411,13 +411,23 @@ PROSE = re.compile(r"(?:^|/)docs?/|\.(?:md|mdx|markdown|rst|adoc)$", re.I)
 DRAWN = re.compile(r"\.(?:svg|excalidraw|png|jpe?g|gif|webp|ico|pdf)$", re.I)
 
 
+def header_path(line):
+    """The path a `diff --git` line names after the change, as git writes it: bare, or in quotes with
+    C escapes, which git uses for a path holding a quote, a backslash, a control character or (by
+    default) any byte past ASCII. Read bare, a quoted docs/ file ranked as code and kept its place."""
+    m = re.search(r' "b/((?:[^"\\]|\\.)*)"$', line)
+    if m:
+        return m.group(1).encode("ascii", "replace").decode("unicode_escape").encode("latin-1").decode("utf-8", "replace")
+    m = re.match(r"diff --git a/.* b/(.*)", line)
+    return m.group(1) if m else ""
+
+
 def code_first(text):
     """The same diff, each file's part whole, with code ahead of prose and drawn files last."""
     head, *parts = re.split(r"(?m)^(?=diff --git )", text)
 
     def rank(part):
-        m = re.match(r"diff --git a/.* b/(.*)", part)
-        path = m.group(1) if m else ""
+        path = header_path(part.split("\n", 1)[0])
         return 2 if DRAWN.search(path) else 1 if PROSE.search(path) else 0
     parts = [p if p.endswith("\n") else p + "\n" for p in parts]
     return head + "".join(sorted(parts, key=rank))     # sorted() is stable: git's order within a rank
@@ -426,7 +436,7 @@ def code_first(text):
 diff = code_first(diff)
 lines = diff.splitlines()
 if len(lines) > MAX_LINES:
-    later = [m.group(1) for m in (re.match(r"diff --git a/.* b/(.*)", x) for x in lines[MAX_LINES:]) if m]
+    later = [header_path(x) for x in lines[MAX_LINES:] if x.startswith("diff --git ")]
     lines = lines[:MAX_LINES] + ["[... %d more lines are not shown%s: read them in the repository]"
                                  % (len(lines) - MAX_LINES, ", in " + ", ".join(later) if later else "")]
 diff_text = "\n".join(lines) or "(no diff of tracked text files: the change is in new or data files)"
