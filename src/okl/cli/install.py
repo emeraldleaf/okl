@@ -1303,6 +1303,11 @@ def cmd_connect(args: argparse.Namespace) -> int:
     beside it so the secret cannot be committed either way.
     """
     cfg = load_config()
+    # A remembered token belongs to the service it was given for: connecting to another one
+    # without --token kept it, and the next request sent one service's token to a different host
+    # (lesson remembered-token-follows-its-target; found by the review of #505).
+    if not args.token and cfg.get("service_url") != args.url:
+        cfg.pop("token", None)
     cfg["service_url"] = args.url
     if args.token:
         cfg["token"] = args.token

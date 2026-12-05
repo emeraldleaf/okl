@@ -20,7 +20,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 
 from . import core, decide, drift, warm
-from .store import RETIRED_STATUSES, Node, Store
+from .store import RETIRED_STATUSES, RETIREMENT_FIELDS, Node, Store
 
 CONFIG_DIR = ".okl"
 CONFIG_FILE = "config.json"
@@ -49,6 +49,7 @@ _HTTP_TIMEOUT_S = 5
 # Rows per request of a push: each request must finish inside the timeout above, on a service
 # whose database is a network hop away, and stay under core.IMPORT_MAX_ROWS.
 _PUSH_ROWS = 100
+# The fields of a retirement, as the service answers them and as a push compares them.
 
 
 def _same_row(mine: dict[str, Any], theirs: dict[str, Any] | None) -> bool:
@@ -881,8 +882,9 @@ class Client:
 
         The local store stays the source of truth: nothing is read back into it, and nothing on
         the service is deleted, since okl has no delete (a retired lesson's status is copied).
-        Only rows that differ from the service's are sent, so a push with nothing new is two
-        reads. With `dry_run` nothing is sent. Raises ValueError where this repo has no local
+        Only rows that differ from the service's are sent, so a push with nothing new writes
+        nothing: it reads the lessons, the edges, and the record of each retired lesson. With
+        `dry_run` nothing is sent. Raises ValueError where this repo has no local
         store, and OKLRejectedError where the service is too old to take a push."""
         if self.mode == "remote":
             raise ValueError("this repo reads a shared service (OKL_SERVICE_URL or `okl connect`), so it has "
@@ -904,7 +906,20 @@ class Client:
         def depth(node_id: str, seen: frozenset[str] = frozenset()) -> int:
             by = named.get(node_id)
             return 0 if by is None or node_id in seen else 1 + depth(by, seen | {node_id})
-        nodes = sorted((row for row in mine if not _same_row(row, there.get(row["id"]))),
+
+        def lacks_why(row: dict[str, Any]) -> bool:
+            # `okl retire` again on a lesson already retired, with another reason or replacement, logs a
+            # new retirement and leaves the lesson's own row as it was: the comparison of rows calls it
+            # unchanged, and the copy kept the old record for good. The lesson goes again, with its
+            # retirements; the copy logs each once (core.import_rows, Store.copy_retirement).
+            if row["status"] not in RETIRED_STATUSES or not (ours := store.retirements(row["id"])):
+                return False
+            answer: Any = target._get(f"/node/{quote(row['id'], safe='')}")      # not necessarily okl's
+            held = _okl_rows(answer.get("node") if isinstance(answer, dict) else None, "retirements",
+                             RETIREMENT_FIELDS, "GET /node")
+            kept = {tuple(r[f] for f in RETIREMENT_FIELDS) for r in held}
+            return any(tuple(getattr(r, f) for f in RETIREMENT_FIELDS) not in kept for r in ours)
+        nodes = sorted((row for row in mine if not _same_row(row, there.get(row["id"])) or lacks_why(row)),
                        key=lambda r: (r["type"] != "Vocabulary", depth(r["id"]), r["id"]))
         edges = [e for e in core.all_edges(store)
                  if (e["src"], e["rel"], e["dst"], e["created_at"]) not in edges_there]
@@ -973,9 +988,14 @@ class Client:
         except HTTPError as e:
             e.close()   # it owns the response and its socket; see _post
             if 400 <= e.code < 500:
+                # A push target takes only the token named for it (for_service), never OKL_TOKEN,
+                # so its 401 advice names --token (review of #505: the hint sent people to a
+                # variable the push ignores).
+                hint = ("If this is 401, give the push its token: okl push --token <token>."
+                        if self._named_target else
+                        "If this is 401, set OKL_TOKEN or add \"token\" to .okl/config.json.")
                 raise OKLRejectedError(
-                    f"OKL service rejected the request ({e.code} {e.reason}). "
-                    "If this is 401, set OKL_TOKEN or add \"token\" to .okl/config.json.",
+                    f"OKL service rejected the request ({e.code} {e.reason}). {hint}",
                     status=e.code) from e
             raise OKLUnreachableError(f"OKL service error at {url}: {e.code} {e.reason}") from e
         except URLError as e:

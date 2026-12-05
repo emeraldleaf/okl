@@ -77,7 +77,8 @@
   `push_token` in `.okl/config.json`, which is then readable by its owner only); CI reads the
   copy with `OKL_SERVICE_URL` and `OKL_TOKEN`. The local store stays the source of truth. Each
   lesson arrives whole, with its id, times, status and proof; only rows that differ are sent,
-  so a push with nothing new is two reads; and nothing is deleted. `--dry-run` says what would
+  so a push with nothing new writes nothing, and a lesson retired again with another reason or
+  replacement goes again; and nothing is deleted. `--dry-run` says what would
   be sent. Plain `http://` is refused except for a service on the same machine, and the token
   named for the target is the only one sent, whatever `OKL_TOKEN` holds. The service gained
   `POST /sync` and `GET /edges` (a capped page at a time) for it; an older service is named as
@@ -97,6 +98,8 @@
   lesson the copy holds), never from retired back to live; a lesson new to the copy may arrive
   retracted with no record, as a seed pack's retraction does. An edge of the wrong types is refused like a lesson, and a target that
   answers like no okl service is a refusal (exit 2), not a traceback.
+  `okl connect` to a new URL without `--token` drops the token kept for the old one, so it is
+  never sent to another host.
 
 - **The two store backends now agree in the places they differed, and a store that cannot be
   opened is exit 2, not a traceback** (#125). Found while okl's own stores were all SQLite; they

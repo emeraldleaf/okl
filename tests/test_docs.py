@@ -1366,3 +1366,44 @@ def test_the_docs_state_defaults_as_the_code_has_them():
     missing = [(doc, q) for doc, qs in quotes.items() for q in qs
                if q not in " ".join((ROOT / doc).read_text().split())]
     assert not missing, f"a doc no longer quotes a default as the code has it: {missing}"
+
+
+def _handlers() -> dict[str, set[str]]:
+    """The module of src/okl/cli/ that defines each command's handler, by command: what parser.py
+    wires with `set_defaults(func=cmd_x)`, and where `cmd_x` is defined."""
+    tree = ast.parse((ROOT / "src/okl/cli/parser.py").read_text())
+    named = {n.targets[0].id: n.value.args[0].value for n in ast.walk(tree)
+             if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and isinstance(n.value, ast.Call)
+             and getattr(n.value.func, "attr", "") == "add_parser"}
+    wired = {named[n.func.value.id]: kw.value.id for n in ast.walk(tree)
+             if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "set_defaults"
+             and isinstance(n.func.value, ast.Name) and n.func.value.id in named
+             for kw in n.keywords if kw.arg == "func"}
+    defined = {p.name: {f.name for f in ast.walk(ast.parse(p.read_text())) if isinstance(f, ast.FunctionDef)}
+               for p in (ROOT / "src/okl/cli").glob("*.py")}
+    return {command: {f for f, names in defined.items() if handler in names} for command, handler in wired.items()}
+
+
+def test_the_code_map_puts_each_command_in_the_file_that_runs_it():
+    """The code map says which file of cli/ holds each command (`install.py  init, connect, push, scaffold`),
+    drawn and in the alt text docs/ARCHITECTURE.md gives it. ci/check-diagram-names.py proves the file and the
+    command exist, not that one holds the other: `okl push` was added to the line and nothing read it."""
+    where = _handlers()
+    drawing = "\n".join(e["text"] for e in json.loads((ROOT / "docs/architecture/okl-code-map.excalidraw").read_text())
+                        ["elements"] if e.get("type") == "text" and not e.get("isDeleted"))
+    alt = re.search(r'<img src="architecture/okl-code-map\.svg" alt="([^"]*)"', (ROOT / "docs/ARCHITECTURE.md").read_text())[1]
+    claims = {"the drawing": re.findall(r"(\w+\.py) {2,}([^;\n]*(?:\n {10,}[^;\n]*)*)", drawing),
+              "the alt text": re.findall(r"(\w+\.py) \(([^)]*)\)", alt)}
+    wrong = []
+    for source, found in claims.items():
+        checked = 0
+        for file, commands in found:
+            if file == "parser.py" or not (ROOT / "src/okl/cli" / file).is_file():
+                continue                                     # parser.py holds them all; the rest is not cli/
+            for command in re.findall(r"[a-z][a-z-]*", commands):
+                checked += 1
+                if file not in where.get(command, set()) and command != file.removesuffix(".py"):
+                    wrong.append(f"{source}: `{command}` is listed under {file}, but its handler is in "
+                                 f"{sorted(where.get(command, set())) or 'no file of cli/'}")
+        assert checked > 20, (source, checked)             # it lists twenty-six; a reader that finds few is broken
+    assert not wrong, "\n".join(wrong)

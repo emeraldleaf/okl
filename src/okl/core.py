@@ -30,8 +30,10 @@ from . import rerank as rerank_stage
 from .store import (
     COVERS,
     EDGE_RELS,
+    MAX_EPOCH_MS,
     NOT_ADVICE,
     RETIRED_STATUSES,
+    RETIREMENT_FIELDS,
     RETIREMENT_KINDS,
     Edge,
     Node,
@@ -1448,18 +1450,33 @@ def _imported_retirements(rows: list[dict[str, Any]]) -> list[Retirement]:
     """Each retirement row of an import as a Retirement, or ValueError naming the malformed one."""
     out = []
     for row in rows:
-        at, node_id, kind, reason, by = (row.get(k) for k in ("at", "node_id", "kind", "reason", "by"))
-        if (isinstance(at, bool) or not isinstance(at, int) or not isinstance(node_id, str) or not node_id
-                or kind not in RETIREMENT_KINDS or not isinstance(reason, str) or not reason.strip()
-                or not (by is None or isinstance(by, str))):
+        at, node_id, kind, reason, by = (row.get(k) for k in RETIREMENT_FIELDS)
+        # `kind` is checked as text first: a list or object is unhashable, and `in` on a set raises.
+        if (isinstance(at, bool) or not isinstance(at, int) or not 0 <= at <= MAX_EPOCH_MS
+                or not isinstance(node_id, str) or not node_id
+                or not isinstance(kind, str) or kind not in RETIREMENT_KINDS
+                or not isinstance(reason, str) or not reason.strip()
+                or not (by is None or isinstance(by, str))
+                or any("\x00" in v for v in (node_id, reason, by) if v is not None)):
             raise ValueError(f"an imported retirement is not whole: {row!r}; it needs at (epoch ms), node_id, "
-                             f"kind (one of {sorted(RETIREMENT_KINDS)}), reason and by (a lesson id, or null)")
+                             f"kind (one of {sorted(RETIREMENT_KINDS)}), reason and by (a lesson id, or null), "
+                             "and no text may hold a NUL character")
         # As `retire` writes one: a replacement is named by a superseded retirement, and by it alone.
         if (kind == "superseded") != bool(by) or by == node_id:
             raise ValueError(f"an imported retirement names a replacement only when it is superseded, and never "
                              f"the lesson itself: {row!r}")
         out.append(Retirement(at=at, node_id=node_id, kind=kind, reason=reason, by=by))
     return out
+
+
+def _check_imported_keys(row: dict[str, Any]) -> None:
+    """Raise ValueError unless a lesson row names its id, scope and creation time. Node defaults the
+    last two, which `record` wants and a copy does not: a row without them would arrive in the wrong
+    scope ("repo:unknown") or stamped as created now, and keep that."""
+    if not isinstance(row.get("id"), str) or not row["id"].strip():
+        raise ValueError("an imported lesson has no id, so it cannot replace the row it copies")
+    if lacking := [k for k in ("scope", "created_at") if k not in row]:
+        raise ValueError(f"imported lesson {row['id']!r} is not a whole row: it has no {', '.join(lacking)}")
 
 
 def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str, Any]],
@@ -1490,8 +1507,7 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
     for r in why:
         sent.setdefault(r.node_id, []).append(r)
     for row in sorted(nodes, key=lambda r: r.get("type") != "Vocabulary"):
-        if not isinstance(row.get("id"), str) or not row["id"].strip():
-            raise ValueError("an imported lesson has no id, so it cannot replace the row it copies")
+        _check_imported_keys(row)
         try:
             node = Node(**{k: v for k, v in row.items() if k in known})
         except TypeError as e:

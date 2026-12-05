@@ -6,8 +6,12 @@ reads the copy. These run the real client against the real service app in this p
 """
 import json
 import os
+import re
 import subprocess
+import sys
 from dataclasses import asdict
+from pathlib import Path
+from typing import Annotated
 
 import pytest
 
@@ -17,6 +21,7 @@ from okl.cli.install import _push_refusal
 from okl.client import Client, _same_row
 from okl.store import Edge, Node, Store
 
+ROOT = Path(__file__).resolve().parent.parent
 TARGET = "https://okl.test"
 GIT = ["-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
 
@@ -54,6 +59,29 @@ def _fill(local: Client) -> dict[str, str]:
 
 def _rows(store: Store) -> list[dict]:
     return sorted((asdict(n) for n in store.all_nodes()), key=lambda r: r["id"])
+
+
+# Every route of the service that changes a lesson, with a body it takes and the word docs/DEPLOY.md
+# uses for it: what a copy refuses. A route the service gains is a write or is not, and says so here.
+def _writes(ids: dict[str, str]) -> dict[str, tuple[dict, str]]:
+    return {"/record": ({"type": "Rule", "title": "t", "scope": "org"}, "recording"),
+            "/update": ({"id": ids["tagged"], "fields": {"fix": "something else"}}, "updating"),
+            "/retire": ({"id": ids["tagged"], "reason": "decided on the copy"}, "retiring"),
+            "/link": ({"src": ids["tagged"], "rel": "SUPERSEDES", "dst": "proven"}, "linking"),
+            "/verify": ({"id": "proven", "evidence": "`true` exit 0"}, "verifying a lesson"),
+            "/check-run": ({"id": "proven", "passed": True, "command": "true", "outcome": "exit 0"},
+                           "logging a check")}
+NOT_WRITES = {"/check", "/search", "/sync"}       # a read, and the push itself
+
+
+def _doc(path: str, start: str = "", end: str = "") -> str:
+    """A doc's text, whitespace and the `#` that opens a comment line collapsed, from the line that
+    starts `start` to the next that starts `end` (the whole file when none is given): the shape its
+    prose has once it is wrapped or sits in a command's comments."""
+    text = (ROOT / path).read_text()
+    if start:
+        text = re.search(rf"^{re.escape(start)}.*?(?=^{re.escape(end)}|\Z)", text, re.S | re.M)[0]
+    return " ".join(text.replace("#", " ").split())
 
 
 def test_a_push_copies_every_row_as_the_local_store_holds_it(deployed, capsys):
@@ -173,7 +201,7 @@ def test_a_new_target_never_gets_the_last_targets_token(deployed, serve_in_proce
 def test_a_row_is_compared_by_the_fields_both_sides_know():
     """A service one release older or newer has a column more or fewer. Comparing whole rows then
     called every lesson changed, and every push sent the whole store (found by the same review)."""
-    mine = {"id": "a", "title": "t", "fix": None, "created_at": 5}
+    mine = {"id": "a", "title": "t", "fix": "defer x", "created_at": 5}     # a fix that is not None: a missing column must not read as one
     assert _same_row(mine, dict(mine))
     assert _same_row(mine, {**mine, "a_column_from_a_newer_service": "x"})
     assert _same_row(mine, {k: v for k, v in mine.items() if k != "fix"})      # an older service lacks it
@@ -233,7 +261,8 @@ def test_push_refuses_where_it_cannot_or_must_not_run(deployed, monkeypatch, cap
     """Exit 2, the reason on stderr, nothing on stdout, nothing sent and nothing remembered."""
     _fill(Client())
     cases = {(): "no service to push to", ("--to", "http://okl.example"): "unencrypted",
-             ("--to", "ftp://okl.example"): "must be an https:// URL", ("--to", "okl.example"): "must be an https:// URL"}
+             ("--to", "ftp://okl.example"): "must be an https:// URL", ("--to", "okl.example"): "must be an https:// URL",
+             ("--to", "https://"): "must be an https:// URL"}
     for args, reason in cases.items():
         assert main(["push", *args]) == 2, args
         said = capsys.readouterr()
@@ -267,7 +296,8 @@ def test_the_service_refuses_a_malformed_row_and_names_it(deployed):
     good = asdict(Node(id="ok", type="Rule", title="t", scope="org"))
     assert core.import_rows(store, [{**good, "a_field_from_a_newer_okl": 1}], []) == {"nodes": 1, "edges": 0, "retirements": 0}
     for bad, reason in (({**good, "id": ""}, "has no id"), ({**good, "id": "x", "tags": "not-a-tag"}, "'x'"),
-                        ({"id": "y", "scope": "org"}, "'y' is not a whole row")):
+                        ({"id": "y", "scope": "org"}, "'y' is not a whole row: it has no created_at"),
+                        ({"id": "z", "scope": "org", "created_at": 1}, "'z' is not a whole row: .*missing")):    # no type or title
         with pytest.raises(ValueError, match=reason):
             core.import_rows(store, [bad], [])
     with pytest.raises(ValueError, match="has no rel"):
@@ -291,6 +321,55 @@ def test_the_service_refuses_a_malformed_row_and_names_it(deployed):
     assert os.environ.get("OKL_TOKEN") is None
 
 
+def test_a_value_no_column_can_hold_is_a_refusal_not_a_crash(deployed):
+    """A number past what the store's columns hold (ttl_days is INTEGER on Postgres, the times
+    BIGINT), a NUL in text (Postgres refuses it), a retirement kind that is not text and a row
+    without its scope or time were each a 500 or a wrong row, not a 400 naming the row (lesson
+    typed-closed-request-models, review of #505). Each is checked on SQLite and, by the same bounds, on Postgres."""
+    auth = {"Authorization": "Bearer s3cret"}
+    good = asdict(Node(id="ok", type="Rule", title="t", scope="org"))
+    edge = {"src": "a", "rel": "SUPERSEDES", "dst": "b", "created_at": 1}
+    gone = {"at": 1, "node_id": "rt", "kind": "obsolete", "reason": "x", "by": None}
+    old = {**good, "id": "rt", "status": "obsolete"}
+    for what, body in (
+            ("ttl past INTEGER", {"nodes": [{**good, "ttl_days": 2**31}]}),
+            ("ttl past 64 bits", {"nodes": [{**good, "ttl_days": 10**30}]}),
+            ("negative ttl", {"nodes": [{**good, "ttl_days": -1}]}),
+            ("verified_at past BIGINT", {"nodes": [{**good, "verified_at": 2**63}]}),
+            ("negative created_at", {"nodes": [{**good, "created_at": -1}]}),
+            ("NUL in body", {"nodes": [{**good, "body": "a\x00b"}]}),
+            ("NUL in id", {"nodes": [{**good, "id": "a\x00b"}]}),
+            ("no scope", {"nodes": [{k: v for k, v in good.items() if k != "scope"}]}),
+            ("no created_at", {"nodes": [{k: v for k, v in good.items() if k != "created_at"}]}),
+            ("edge time past BIGINT", {"edges": [{**edge, "created_at": 2**63}]}),
+            ("edge NUL", {"edges": [{**edge, "dst": "b\x00"}]}),
+            ("retirement time past BIGINT", {"nodes": [old], "retirements": [{**gone, "at": 2**63}]}),
+            ("retirement kind a list", {"nodes": [old], "retirements": [{**gone, "kind": ["x"]}]}),
+            ("retirement kind an object", {"nodes": [old], "retirements": [{**gone, "kind": {}}]}),
+            ("retirement NUL", {"nodes": [old], "retirements": [{**gone, "reason": "a\x00b"}]}),
+            ("retirement time negative", {"nodes": [old], "retirements": [{**gone, "at": -1}]}),
+            ("retirement time a bool", {"nodes": [old], "retirements": [{**gone, "at": True}]}),
+            ("retirement kind unknown", {"nodes": [old], "retirements": [{**gone, "kind": "bogus"}]}),
+            ("retirement reason blank", {"nodes": [old], "retirements": [{**gone, "reason": "  "}]}),
+            ("retirement replacement a number", {"nodes": [old], "retirements": [{**gone, "kind": "superseded", "by": 5}]}),
+            ("created_at null", {"nodes": [{**good, "created_at": None}]}),
+            ("created_at a fraction", {"nodes": [{**good, "created_at": 1.5}]}),
+            ("more edges than one import takes", {"edges": [edge] * (core.IMPORT_MAX_ROWS + 1)}),
+            ("more retirements than one import takes", {"nodes": [old], "retirements": [gone] * (core.IMPORT_MAX_ROWS + 1)})):
+        r = deployed.api.post("/sync", json=body, headers=auth)
+        assert r.status_code == 400, (what, r.status_code, r.text)
+    assert deployed.copy.all_nodes() == [] and deployed.copy.retirements("rt") == []
+    assert core.all_edges(deployed.copy) == []
+    # The bounds themselves are held, and a row at the edge of them is taken.
+    ok = {**good, "ttl_days": 2**31 - 1, "verified_at": 2**63 - 1, "created_at": 0}
+    assert deployed.api.post("/sync", json={"nodes": [ok]}, headers=auth).status_code == 200
+    # So is a request of exactly the most rows an import takes, of each kind.
+    full = {"nodes": [old, *({**good, "id": f"n{i}"} for i in range(core.IMPORT_MAX_ROWS - 1))],
+            "edges": [{**edge, "dst": f"d{i}"} for i in range(core.IMPORT_MAX_ROWS)],
+            "retirements": [gone] * core.IMPORT_MAX_ROWS}
+    assert deployed.api.post("/sync", json=full, headers=auth).status_code == 200
+
+
 @pytest.mark.parametrize("method", ["GET", "POST"])
 def test_the_token_never_follows_a_redirect(tmp_path, monkeypatch, method):
     """urllib copies ordinary headers onto a redirect, to any host and over plain http, so a
@@ -301,6 +380,7 @@ def test_the_token_never_follows_a_redirect(tmp_path, monkeypatch, method):
     from http.server import BaseHTTPRequestHandler, HTTPServer
 
     arrived: list = []
+    asked: list = []
 
     class Elsewhere(BaseHTTPRequestHandler):
         def _answer(self):
@@ -317,6 +397,7 @@ def test_the_token_never_follows_a_redirect(tmp_path, monkeypatch, method):
 
     class Redirecting(BaseHTTPRequestHandler):
         def _answer(self):
+            asked.append(self.headers.get("Authorization"))
             self.send_response(302)
             # a fixed path: one built from the request's own path is a header made of input (CodeQL)
             self.send_header("Location", f"http://127.0.0.1:{elsewhere.server_port}/answer")
@@ -340,6 +421,7 @@ def test_the_token_never_follows_a_redirect(tmp_path, monkeypatch, method):
     finally:
         for s in (elsewhere, redirecting):
             s.shutdown(); s.server_close()
+    assert asked == ["Bearer s3cret"]      # the service asked was given the token, or the check below proves nothing
     assert arrived == [None]          # it was reached, through the redirect, and was given no token
 
 
@@ -367,12 +449,10 @@ def test_a_copy_takes_the_push_and_decides_nothing_itself(deployed, serve_in_pro
     ids = _fill(Client())
     assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
     auth = {"Authorization": "Bearer s3cret"}
-    for path, body in (("/record", {"type": "Rule", "title": "t", "scope": "org"}),
-                       ("/retire", {"id": ids["tagged"], "reason": "decided on the copy"}),
-                       ("/update", {"id": ids["tagged"], "fields": {"fix": "something else"}}),
-                       ("/link", {"src": ids["tagged"], "rel": "SUPERSEDES", "dst": "proven"}),
-                       ("/verify", {"id": "proven", "evidence": "`true` exit 0"}),
-                       ("/check-run", {"id": "proven", "passed": True, "command": "true", "outcome": "exit 0"})):
+    posts = {r.path for r in deployed.api.app.routes if "POST" in getattr(r, "methods", ())}
+    assert posts == set(_writes(ids)) | NOT_WRITES, \
+        f"a POST route the service gained: refuse it on a copy, or say it is no write: {sorted(posts ^ (set(_writes(ids)) | NOT_WRITES))}"
+    for path, (body, _) in _writes(ids).items():
         r = deployed.api.post(path, json=body, headers=auth)
         assert r.status_code == 409 and "change the lesson in that store and push again" in r.json()["detail"], (path, r.text)
     assert deployed.copy.get_node(ids["tagged"]).status is None          # nothing was decided on the copy
@@ -470,6 +550,33 @@ def test_a_retired_lesson_reaches_the_copy_with_why(deployed):
     assert deployed.copy.get_node("proven").status is None
 
 
+def test_a_retirement_logged_again_reaches_the_copy_and_is_not_logged_twice(deployed):
+    """`okl retire` on a lesson already retired, with another reason or replacement, logs a new
+    retirement and leaves the lesson's own row as it was, so comparing rows alone left the copy with
+    the old record for good (lesson idempotent-and-non-clobbering: a push converges on the local
+    store). The lesson goes again, and the copy logs each retirement once, however often it is pushed."""
+    local = Client()
+    store, ids = local._local_store(), _fill(local)
+    for name in ("budgeted", "jittered", "old-retry"):
+        core.record(store, type="Rule", title=f"Retry {name}", scope="org", id=name)
+    core.retire(store, "old-retry", "a budget is enough", by="budgeted")
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    core.retire(store, ids["wrong"], "it retried a payment, and a refund twice")       # the same kind, another reason
+    core.retire(store, "old-retry", "jitter beats a budget", by="jittered")             # another replacement
+    before = len(deployed.sent)
+    assert main(["push"]) == 0
+    assert len(deployed.sent) > before
+    for lesson in (ids["wrong"], "old-retry"):
+        assert deployed.copy.retirements(lesson) == store.retirements(lesson) and len(store.retirements(lesson)) == 2
+    assert deployed.copy.retirements("old-retry")[-1].by == "jittered"
+    assert _rows(deployed.copy) == _rows(store) and core.all_edges(deployed.copy) == core.all_edges(store)
+    before = len(deployed.sent)
+    for _ in range(2):                                                                   # nothing new: nothing written
+        assert main(["push"]) == 0
+    assert len(deployed.sent) == before
+    assert [len(deployed.copy.retirements(i)) for i in (ids["wrong"], "old-retry", "budgeted")] == [2, 2, 0]
+
+
 def _sync(deployed, nodes, retirements=()):
     return deployed.api.post("/sync", json={"nodes": list(nodes), "retirements": list(retirements)},
                              headers={"Authorization": "Bearer s3cret"})
@@ -494,6 +601,7 @@ def test_sync_makes_only_the_status_changes_the_local_verbs_make(deployed):
         copy.add_node(Node(id=i, type="Rule", title=i, scope="org"))
     refused = {
         "live to retired, no record": ("live", {"status": "obsolete"}, []),
+        "live to retracted, no record": ("live", {"status": "retracted"}, []),     # only a lesson NEW to the copy may
         "live to retired, a record of another kind": ("live", {"status": "obsolete"}, [_why("live", "wrong")]),
         "superseded, a replacement the copy lacks": ("live", {"status": "superseded"},
                                                       [_why("live", "superseded", by="nowhere")]),
@@ -514,6 +622,13 @@ def test_sync_makes_only_the_status_changes_the_local_verbs_make(deployed):
     assert _sync(deployed, [_row(copy, "old", status="superseded")],
                  [_why("old", "superseded", by="newer")]).status_code == 200
     assert copy.get_node("live").status == "obsolete" and copy.get_node("old").status == "superseded"
+    # a status that is not a retirement needs no record: new to the copy, and changed on a lesson it holds
+    gap = asdict(Node(id="gap", type="Claim", title="a claim", scope="org", status="open"))
+    assert _sync(deployed, [gap]).status_code == 200 and copy.get_node("gap").status == "open"
+    assert _sync(deployed, [{**gap, "status": "resolved"}]).status_code == 200 and copy.get_node("gap").status == "resolved"
+    # a retirement of a lesson the copy does not hold is no retirement of anything
+    r = _sync(deployed, [], [_why("ghost", "obsolete")])
+    assert r.status_code == 400 and "does not hold" in r.json()["detail"] and copy.retirements("ghost") == [], r.text
     # retired to live: no verb does it, so a push does not
     for gone in ("live", "old"):
         r = _sync(deployed, [_row(copy, gone, status=None)])
@@ -522,6 +637,9 @@ def test_sync_makes_only_the_status_changes_the_local_verbs_make(deployed):
     # retired to a different retired status: only with a record of that kind, as `okl retire` logs one
     r = _sync(deployed, [_row(copy, "live", status="retracted")])
     assert r.status_code == 400 and "no record of why" not in r.json()["detail"], r.text
+    # a record dated before the one the copy holds is not the latest, whatever order they arrive in
+    r = _sync(deployed, [_row(copy, "live", status="retracted")], [_why("live", "wrong", at=1_600_000_000_000)])
+    assert r.status_code == 400 and "latest record" in r.json()["detail"] and copy.get_node("live").status == "obsolete", r.text
     assert _sync(deployed, [_row(copy, "live", status="retracted")], [_why("live", "wrong", at=1_800_000_000_000)]
                  ).status_code == 200 and copy.get_node("live").status == "retracted"
     # a lesson new to the copy: retracted with no record (a seed pack's), superseded with its record
@@ -573,6 +691,8 @@ def test_an_edge_of_the_wrong_types_is_refused(deployed):
     auth = {"Authorization": "Bearer s3cret"}
     for edge in ({"src": "a", "rel": "SUPERSEDES", "dst": "b", "created_at": "yesterday"},
                  {"src": None, "rel": "SUPERSEDES", "dst": "b", "created_at": 1},
+                 {"src": 5, "rel": "SUPERSEDES", "dst": "b", "created_at": 1},
+                 {"src": "", "rel": "SUPERSEDES", "dst": "b", "created_at": 1},
                  {"src": "a", "rel": "SUPERSEDES", "dst": "b", "created_at": True}):
         r = deployed.api.post("/sync", json={"edges": [edge]}, headers=auth)
         assert r.status_code == 400 and "imported edge" in r.json()["detail"], (edge, r.text)
@@ -598,19 +718,27 @@ _EDGE = {"src": "a", "rel": "SUPERSEDES", "dst": "b", "created_at": 1}
 
 @pytest.mark.parametrize("serves", [
     {"edges": {"edges": [_EDGE], "count": "many"}}, {"edges": {"edges": [_EDGE], "count": None}},
+    {"edges": {"edges": [_EDGE], "count": True}},
     {"edges": {"edges": [_EDGE]}}, {"edges": {"edges": [{**_EDGE, "src": ["a"]}], "count": 1}},
-    {"nodes": {"nodes": [{"id": ["x"]}], "count": 1}},
-    {"sync": {"status": "ok"}}, {"sync": []}, {"sync": {"nodes": 0, "edges": 0}}])
+    {"nodes": {"nodes": [{"id": ["x"]}], "count": 1}}, {"nodes": {"nodes": [["id"]], "count": 1}},
+    {"sync": {"status": "ok"}}, {"sync": []}, {"sync": {"nodes": 0, "edges": 0}},
+    # each count on its own: a service that took the edges but not the lessons, and the reverse
+    {"sync": lambda body: {"nodes": len(body["nodes"]) - 1, "edges": len(body["edges"])}},
+    {"sync": lambda body: {"nodes": len(body["nodes"]), "edges": len(body["edges"]) + 1}}])
 @pytest.mark.parametrize("dry_run", [[], ["--dry-run"]])
 def test_a_malformed_answer_from_the_target_is_exit_2_never_a_traceback(deployed, serve_in_process, capsys, serves, dry_run):
     """A 200 whose JSON is not okl's, on any of the three routes a push uses, died as a TypeError
     (exit 1, "findings") on the edges and the node ids, and was read as "pushed" (exit 0) on /sync
     (lesson n_e7988ff536fb, review of #505). A dry run reads only, so it has no /sync to fail."""
-    from fastapi import FastAPI
+    from fastapi import Body, FastAPI
     gateway = FastAPI()
     gateway.get("/nodes")(lambda: serves.get("nodes", {"nodes": [], "count": 0}))
     gateway.get("/edges")(lambda: serves.get("edges", {"edges": [], "count": 0}))
-    gateway.post("/sync")(lambda: serves.get("sync", {"nodes": 0, "edges": 0}))
+
+    def sync(body: Annotated[dict, Body()]):        # an answer may be worked out from what was sent
+        answer = serves.get("sync", {"nodes": 0, "edges": 0})
+        return answer(body) if callable(answer) else answer
+    gateway.post("/sync")(sync)
     serve_in_process(gateway, origin="https://gateway.test")
     _fill(Client())
     rc = main(["push", "--to", "https://gateway.test", *dry_run])
@@ -685,9 +813,10 @@ def test_every_documented_start_of_the_service_honours_the_copy_flag(monkeypatch
     import contextlib
 
     pytest.importorskip("uvicorn")
-    from fastapi.testclient import TestClient
+    import importlib
 
-    import okl.service as svc
+    from fastapi.testclient import TestClient
+    svc = importlib.import_module("okl.service")      # the module `okl serve` imports, from sys.modules
     auth = {"Authorization": "Bearer s3cret"}
 
     def answers(app) -> tuple[int, int]:
@@ -710,7 +839,114 @@ def test_every_documented_start_of_the_service_honours_the_copy_flag(monkeypatch
         assert answers(svc.app) == (409, 200)                        # the ASGI import, a copy
         monkeypatch.setenv("OKL_SERVICE_COPY", "0")
         started = []
+        # okl's own run, on the module `okl serve` will import: with `import okl.service as svc` the
+        # full suite once stubbed another copy, and okl serve ran a real server that never returned.
         monkeypatch.setattr(svc, "run", lambda host, port=8080: started.append(svc.create_app()))
+        assert sys.modules["okl.service"] is svc, "okl serve would import another copy and really serve"
         assert main(["serve", "--host", "127.0.0.1"]) == 0
         assert main(["serve", "--host", "127.0.0.1", "--copy"]) == 0
         assert [answers(app) for app in started] == [(200, 409), (409, 200)]    # okl serve, then okl serve --copy
+
+
+def test_a_push_refused_for_its_token_says_to_give_the_token(deployed, capsys):
+    """A push target takes only the token named for it, never OKL_TOKEN, so the 401 advice to set
+    OKL_TOKEN sent people to a variable the push ignores (review of #505)."""
+    _fill(Client())
+    assert main(["push", "--to", TARGET, "--token", "wrong"]) == 2
+    err = capsys.readouterr().err
+    assert "okl push --token" in err and "OKL_TOKEN" not in err
+
+
+def test_a_push_sends_lessons_edges_and_retirements_and_nothing_else(deployed):
+    """SECURITY.md and docs/DEPLOY.md say what a push copies and what stays on the machine, that nothing on
+    the copy is deleted or read back, and that a lesson both stores hold is replaced by the pusher's. Each
+    table the store keeps is one a push sends or one the docs name as staying, so a new table must be told
+    here, and the docs named, before it passes."""
+    local = Client()
+    ids = _fill(local)
+    store, copy = local._local_store(), deployed.copy
+    store.log_briefing("r", [ids["tagged"]])
+    store.log_check(ids["tagged"], True, "true", "exit 0")
+    store.log_review("session-1", "r", asked=True, ran=True)
+    store.put_embedding(ids["tagged"], "a-model", "a-hash", b"\x00\x01")
+    core.record(copy, type="Rule", title="Left by another repo's push", scope="org", id="elsewhere")
+    core.record(copy, type="Rule", title="The copy's own wording", scope="org", id=ids["tagged"])
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    assert copy.briefings() == [] and copy.checks(ids["tagged"]) == [] and copy.reviews() == []
+    assert not copy.has_embeddings("a-model")                                  # none of the logs went
+    assert [r.reason for r in copy.retirements(ids["wrong"])] == ["it retried a payment"]   # the why did
+    assert copy.get_node("elsewhere") is not None and store.get_node("elsewhere") is None   # no delete, no read back
+    assert copy.get_node(ids["tagged"]).title == "Close the response body"      # replaced by its id
+
+    tables = set(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)\(", (ROOT / "src" / "okl" / "store.py").read_text()))
+    stays = {"briefing": ("briefing logs", "logs"), "review_run": ("review logs", "logs"),
+             "check_run": ("check runs", "check runs"), "embedding": ("embeddings", "embeddings")}
+    assert tables == {"node", "edge", "retirement"} | set(stays), sorted(tables)
+    deploy_words = [d for d, _ in stays.values()]
+    assert (f"{deploy_words[0].capitalize()}, {', '.join(deploy_words[1:-1])} and {deploy_words[-1]} stay on the "
+            "machine that made them") in _doc("docs/DEPLOY.md")
+    assert f"({', '.join(f'no {w}' for w in dict.fromkeys(s for _, s in stays.values()))})" in _doc("SECURITY.md")
+
+
+def test_the_docs_state_what_a_copy_and_a_push_do_as_the_code_does(deployed, monkeypatch, capsys):
+    """The docs' checkable facts about the copy and the push, each read from the docs and held to the code
+    (lesson doc-claim-governs-doc-and-code): the status of a refused write and the writes it names, the
+    routes the docs name, OKL_SERVICE_COPY's value, the exit code of a refused push, the secrets the kit's
+    workflow reads, and where the code map puts the command. tests/test_docs.py holds the commands, flags,
+    config keys and variable names."""
+    from fastapi.testclient import TestClient
+
+    from okl.service import create_app
+    auth = {"Authorization": "Bearer s3cret"}
+    ids = _fill(Client())
+    writes = _writes(ids)
+    (refused,) = {deployed.api.post(p, json=body, headers=auth).status_code for p, (body, _) in writes.items()}
+    elsewhere = TestClient(create_app(store=Store("sqlite:///:memory:"), copy=False))
+    assert elsewhere.post("/sync", json={}, headers=auth).status_code == refused    # "not a copy refuses the push"
+    deploy = _doc("docs/DEPLOY.md")
+    assert ("refuses every other change to its lessons (" + ", ".join(w for _, w in writes.values())
+            + f") with a {refused} that") in deploy
+    assert f"every other change to its lessons with a {refused}." in _doc("docs/COMMANDS.md", "okl serve", "okl mcp")
+
+    docs = [ROOT / "README.md", ROOT / "SECURITY.md", *sorted((ROOT / "docs").glob("*.md"))]
+    served = {(m, r.path) for r in deployed.api.app.routes for m in getattr(r, "methods", ())}
+    named = {(m, path) for doc in docs for m, path in re.findall(r"\b(GET|POST) (/[a-z][\w-]*)", doc.read_text())}
+    assert ("POST", "/sync") in named and named <= served, sorted(named - served)   # a route the docs name exists
+
+    for argv in (["--help"], ["serve", "--help"]):                 # push's own help is in the first
+        with pytest.raises(SystemExit):
+            main(argv)
+    helped = " ".join(capsys.readouterr().out.split())
+    values = {v for text in (helped, deploy, _doc("docs/COMMANDS.md", "okl serve", "okl mcp"))
+              for v in re.findall(r"OKL_SERVICE_COPY=([^\s)`.,]+)", text)}
+    assert len(values) == 1 and "okl serve --copy" in helped, (values, helped)
+    monkeypatch.setenv("OKL_SERVICE_COPY", values.pop())            # the value the docs and --help give
+    assert TestClient(create_app(store=Store("sqlite:///:memory:"))).post(
+        "/record", json=writes["/record"][0], headers=auth).status_code == refused
+
+    refusal = main(["push"])                                       # no target: the exit the docs give
+    assert refusal and not capsys.readouterr().out
+    assert f"Exit {refusal} with no target, no local store," in _doc("docs/COMMANDS.md", "okl push", "okl serve")
+
+    claim = re.search(r"give the job `(\w+)` and `(\w+)` as secrets; the kit's `([\w.-]+)` reads them", deploy)
+    assert claim, "docs/DEPLOY.md no longer says which secrets the kit's workflow reads"
+    url, token, workflow = claim.groups()
+    kit = (ROOT / "src" / "okl" / "scaffold" / "ci" / workflow).read_text()
+    assert all(f"{name}: ${{{{ secrets.{name} }}}}" in kit for name in (url, token)), (url, token, workflow)
+    monkeypatch.delenv("OKL_SERVICE_COPY")
+    monkeypatch.setenv(url, TARGET)
+    assert Client().mode == "remote"                               # the variable the workflow sets is the one okl reads
+
+
+def test_connecting_to_another_service_drops_the_last_ones_token(deployed):
+    """`okl connect <new url>` without --token kept the old token beside the new URL, so the next
+    request sent one service's token to a different host (lesson remembered-token-follows-its-target,
+    found by the review of #505). The same URL again keeps it."""
+    cfg_path = deployed.repo / ".okl" / "config.json"
+    assert main(["connect", "https://reads.test", "--token", "first"]) == 0
+    assert main(["connect", "https://reads.test"]) == 0                     # the same service: kept
+    kept = json.loads(cfg_path.read_text()).get("token")
+    assert kept == "first"
+    assert main(["connect", "https://elsewhere.test"]) == 0                 # another one: dropped
+    cfg = json.loads(cfg_path.read_text())
+    assert cfg["service_url"] == "https://elsewhere.test" and "token" not in cfg and cfg["repo"] == "r"

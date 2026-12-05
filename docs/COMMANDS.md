@@ -310,8 +310,10 @@ okl seed <pack> --strict
                      #   warnings and the import runs
 okl connect https://okl.internal --token "$OKL_TOKEN"
                      # point this repo at a shared okl service: writes the URL as service_url,
-                     #   and with --token the token, to .okl/config.json in the current
-                     #   directory, keeping the rest of the config. The .gitignore okl writes
+                     #   and with --token the token, to the .okl/config.json okl reads from
+                     #   here (the current directory's when there is none), keeping the rest
+                     #   of the config. A new URL without --token drops the token kept for the
+                     #   old one, so it never goes to another host. The .gitignore okl writes
                      #   in .okl/ keeps that file out of git, and on macOS and Linux a config
                      #   that holds a token is readable by its owner only. In CI and on shared
                      #   machines, give the token as OKL_TOKEN instead. `okl init --service <url>`
