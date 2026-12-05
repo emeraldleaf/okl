@@ -1,0 +1,2198 @@
+{
+ "what": "lesson census (REPORT \u00a74ag)",
+ "at": "2026-12-05T03:25Z",
+ "code": "849e23f7b7d3",
+ "rev": "849e23f7b7d3",
+ "store": {
+  "recorded": 233,
+  "seed": 202
+ },
+ "classes": {
+  "unchecked": 131,
+  "checked": 89,
+  "watched": 13
+ },
+ "unchecked_by_type": {
+  "Claim": 3,
+  "Defect": 59,
+  "Rule": 54,
+  "Decision": 15
+ },
+ "unchecked_by_scope": {
+  "org": 108,
+  "repo:okl": 23
+ },
+ "checks_at_rev": null,
+ "lessons": [
+  {
+   "id": "n_0aefd5072428",
+   "class": "unchecked",
+   "type": "Claim",
+   "scope": "org",
+   "sha": "11377f89efe68ff7",
+   "check": null
+  },
+  {
+   "id": "n_1f2e2c211974",
+   "class": "checked",
+   "type": "Claim",
+   "scope": "org",
+   "sha": "b6c42f0265dca577",
+   "check": [
+    "python3 -m pytest -q -k duplicate_scoring",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "n_0adfbf18d9f7",
+   "class": "unchecked",
+   "type": "Claim",
+   "scope": "org",
+   "sha": "8fe8a0d443092e8a",
+   "check": null
+  },
+  {
+   "id": "n_f17868ded85d",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "776e8702008a5a24",
+   "check": null
+  },
+  {
+   "id": "n_b1e148e008d8",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "c22bf8005194df7b",
+   "check": null
+  },
+  {
+   "id": "n_310e54bb09d5",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "a9060fb1e44e593c",
+   "check": null
+  },
+  {
+   "id": "break-test-masked-by-integrity-check",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "f3c88c048c80a359",
+   "check": null
+  },
+  {
+   "id": "ca-distrust-every-trust-store",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "a2568e24c6d58dd7",
+   "check": null
+  },
+  {
+   "id": "comparison-table-one-sitting-generated",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "dbc4f128a2c61103",
+   "check": null
+  },
+  {
+   "id": "diagnostic-on-stage-window",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "fb4dee3d9f7c67a8",
+   "check": null
+  },
+  {
+   "id": "drift-verdict-paths-agree",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "c2764305533e9481",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider -k test_drift_refuses_a_stamp_with_no_observed_check",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "empty-drift-snapshot-fails-ci",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "repo:okl",
+   "sha": "c5edd5442fc94f90",
+   "check": [
+    "bash -c 'd=$(mktemp -d) && cd $d && git init -q && env -u OKL_DATABASE_URL python3 -m okl init --repo z --no-claude >/dev/null 2>&1 && env -u OKL_DATABASE_URL python3 -m okl export --drift >/dev/null 2>&1 && git add -A && git -c user.email=t@e -c user.name=t commit -qm i && env -u OKL_DATABASE_URL python3 -m okl drift --gate --snapshot okl-drift.json >/dev/null 2>&1; rc=$?; rm -rf $d; [ $rc -eq 2 ] && echo EMPTY SNAPSHOT EXITS 2'",
+    "EMPTY SNAPSHOT EXITS 2"
+   ]
+  },
+  {
+   "id": "fastembed-cache-in-tmpdir",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "25b95c9c0c92bb63",
+   "check": null
+  },
+  {
+   "id": "filter-after-fetch-widens-window",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "cb9669ce06199503",
+   "check": [
+    "env -u OKL_DATABASE_URL python3 -m pytest -q tests/test_retire.py -k do_not_use_up_the_search_window",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "fused-window-readmits-weak-matches",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "c5810fae8966c341",
+   "check": null
+  },
+  {
+   "id": "generated-diagram-traced-old-path",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "494b2518c7555526",
+   "check": null
+  },
+  {
+   "id": "guarantee-holds-on-every-write-path",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "4ceee2eb50b65c2b",
+   "check": null
+  },
+  {
+   "id": "heredoc-ends-the-chain",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "184eb038ec8a9b54",
+   "check": null
+  },
+  {
+   "id": "hook-cli-version-skew",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "7b16ad95fae1411d",
+   "check": null
+  },
+  {
+   "id": "idea-to-issue-through-review",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "cddba59fad2d2943",
+   "check": null
+  },
+  {
+   "id": "importer-keeps-local-decision",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "04902d0b92b753c5",
+   "check": [
+    "env -u OKL_DATABASE_URL python3 -m pytest -q tests/test_retire.py -k reseeding_keeps_a_retirement_when_the_pack_sets_a_status",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "index-in-context-not-fetched",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "88ec6bcf3075a6fe",
+   "check": null
+  },
+  {
+   "id": "mcp-docker-localhost",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "e049781ff57de8e2",
+   "check": null
+  },
+  {
+   "id": "mcp-registry-publish-limits",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "178f19df43c92d04",
+   "check": null
+  },
+  {
+   "id": "mcp-registry-pypi-command-name",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "2fecd91b45df45a8",
+   "check": [
+    "pytest -q tests/test_scaffold.py::test_registry_entry_starts_the_server_it_lists",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "merge-needs-resolved-threads",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "83102220436e8a62",
+   "check": null
+  },
+  {
+   "id": "n_041a066035b2",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "7fbb3da9badd800a",
+   "check": [
+    "python3 -m pytest -q -k 'applies_to or off_stack'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_09ba6adf0fdc",
+   "class": "unchecked",
+   "type": "Decision",
+   "scope": "org",
+   "sha": "8b1d6c3b47632eba",
+   "check": null
+  },
+  {
+   "id": "n_0e6928348b1d",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "6b13b50fdb68a753",
+   "check": [
+    "python3 -m pytest -q -k 'self_declared_proposal or dedup_never'",
+    "2 passed"
+   ]
+  },
+  {
+   "id": "n_110bb4fb7112",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "35af05977a5b7994",
+   "check": [
+    "python3 -m pytest -q -k 'mirror_files_identical'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_119528a07fa5",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "495845f56fc82fb6",
+   "check": [
+    "python3 -m pytest -q -k 'off_series_instrument'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_132265e9a9b5",
+   "class": "unchecked",
+   "type": "Decision",
+   "scope": "repo:okl",
+   "sha": "87d15b10cbd54691",
+   "check": null
+  },
+  {
+   "id": "n_1b3190127af3",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "763c7a00acba816b",
+   "check": null
+  },
+  {
+   "id": "n_1eaf9a5f24e2",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "f5b7071fd9b7b448",
+   "check": null
+  },
+  {
+   "id": "n_1fe5ef1aaca5",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "05f869c14797e75c",
+   "check": [
+    "python3 -m pytest -q -k 'mirror_files_identical'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_221da2fec863",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "7e808dbb7eae3767",
+   "check": null
+  },
+  {
+   "id": "n_22ad98216e87",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "fb6da0121825b60d",
+   "check": [
+    "python3 -m pytest -q -k 'seed_node_without_repo_stays_unattributed'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_2c95128f307d",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "37ff8843904c1c5a",
+   "check": null
+  },
+  {
+   "id": "n_31bde92d9003",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "d47d15c61cde1aa2",
+   "check": [
+    "python3 -m pytest -q -k 'verify_stamps_only_from_evidence or cmd_verify_runs_the_check_first'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_37ea04a8a0ac",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "d61aad4ed7cbc1e3",
+   "check": null
+  },
+  {
+   "id": "n_3dac3a1d8fba",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "7b1d461653bfedc0",
+   "check": [
+    "python3 -m pytest -q -k 'tags_are_searchable'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_428707b5e596",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "aec3944c474d54cf",
+   "check": [
+    "python3 -m pytest -q -k 'scaffold_stamps_both_hooks'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_473aec369b25",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "18c6fc5a867a6ac1",
+   "check": [
+    "python3 -m pytest -q -k 'off_series_instrument'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_48fd7d3e6c65",
+   "class": "unchecked",
+   "type": "Decision",
+   "scope": "repo:okl",
+   "sha": "37c4f35ce8c96a83",
+   "check": null
+  },
+  {
+   "id": "n_4a398f2f8095",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "a020652f9a8481fb",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_okl.py -k standard_library_at_module_level",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "n_50f0ddf7ea19",
+   "class": "unchecked",
+   "type": "Decision",
+   "scope": "repo:okl",
+   "sha": "86d0f34142bbdc98",
+   "check": null
+  },
+  {
+   "id": "n_58119d0a63d9",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "412a6a84d48056bb",
+   "check": null
+  },
+  {
+   "id": "n_5a9589af345f",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "53200e6dfed5181c",
+   "check": [
+    "python3 -m pytest -q -k 'cli_check_fails_closed_when_the_service_refuses_it'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_5db37b759b1e",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "8125769b7fd7b1e8",
+   "check": [
+    "python3 -m pytest -q -k 'client_resolves_the_shared_layer_from_the_environment'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_5f36600f6c51",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "33b573d3b95e68b6",
+   "check": null
+  },
+  {
+   "id": "n_69244bb71160",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "18d0bc08147c6412",
+   "check": [
+    "python3 -m pytest -q -k 'token_also_takes_down_the_openapi_spec'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_69f673496137",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "b6f42cf047795260",
+   "check": null
+  },
+  {
+   "id": "n_6b65aa35593c",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "067d64444dc64346",
+   "check": [
+    "python3 -m pytest -q -k 'pipeline_diagram_is_current'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_710e8dc6b757",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "498a486a92a04b33",
+   "check": null
+  },
+  {
+   "id": "n_713b8c104f12",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "0694cb7f7cb20309",
+   "check": [
+    "python3 -m pytest -q -k 'search_scope_refuses'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_7e292a18d45d",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "bea3107738f71f8c",
+   "check": null
+  },
+  {
+   "id": "n_805cf67e5cc5",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "2c007f0ef290adb7",
+   "check": [
+    "pytest -q tests/test_okl.py::test_drift_compares_the_commit_a_check_passed_at_not_the_clock",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "n_849a5b0425ef",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "d0a89d8724be33b5",
+   "check": [
+    "python3 -m pytest -q -k 'applies_to or off_stack'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_8519bf0f71c6",
+   "class": "checked",
+   "type": "Gate",
+   "scope": "org",
+   "sha": "eb1bc21bd197da25",
+   "check": [
+    "python3 -m pytest -q -k 'encode_hook_loop_guard or stamps_both_hooks'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_8a6e1abce5cc",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "444ac582f85d0c81",
+   "check": [
+    "python3 -m pytest -q -k 'off_series_instrument'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_8b3345b90621",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "33216b24ef900920",
+   "check": null
+  },
+  {
+   "id": "n_90066f354f1e",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "c00d521b1bf035cd",
+   "check": null
+  },
+  {
+   "id": "n_916330f61994",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "81df35e66a89a1a2",
+   "check": null
+  },
+  {
+   "id": "n_93f96eae7359",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "0ba6915a2d666cc5",
+   "check": [
+    "python3 -m pytest -q -k 'symptom_and_fix_are_searchable or index_built_before_symptom'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_9464023070dd",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "ec7d943f7453fcda",
+   "check": null
+  },
+  {
+   "id": "n_967ef9825472",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "b88f6e23aa29d465",
+   "check": [
+    "python3 -m pytest -q -k 'no_clobber or dry_run_writes_nothing or seed_is_idempotent'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_991d07b0549e",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "76b83701abf6fe36",
+   "check": [
+    "python3 -m pytest -q -k 'asgi_entrypoint_resolves'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_a5520510b99c",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "8ac2784816ebfc7f",
+   "check": null
+  },
+  {
+   "id": "n_a7634ef53a8f",
+   "class": "unchecked",
+   "type": "Decision",
+   "scope": "org",
+   "sha": "64dc2d519a952bb5",
+   "check": null
+  },
+  {
+   "id": "n_b0457b37c65a",
+   "class": "checked",
+   "type": "Decision",
+   "scope": "org",
+   "sha": "e8e39b4140191dd4",
+   "check": [
+    "python3 -m pytest -q -k 'declare_its_own_tags'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_b4050b826687",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "19efdf02bc5a5012",
+   "check": [
+    "./ci/check-diagram-figures.sh",
+    "DIAGRAM_FIGURES_RECEIPTED"
+   ]
+  },
+  {
+   "id": "n_b40a468119f6",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "72a6ada71f532765",
+   "check": [
+    "python3 -m pytest -q -k 'pack_fits_only or empty_store_guidance'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_b550ba9c5c8a",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "1e0b20507e48783c",
+   "check": [
+    "./ci/check-diagram-figures.sh",
+    "DIAGRAM_FIGURES_RECEIPTED"
+   ]
+  },
+  {
+   "id": "n_b578addf6269",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "bd0b6ab17c208066",
+   "check": null
+  },
+  {
+   "id": "n_b6cc6890ba26",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "48f68f6021bfdf18",
+   "check": [
+    "python3 -m pytest -q -k 'review_agent_soft_passes'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_b83c550a0ca4",
+   "class": "unchecked",
+   "type": "Decision",
+   "scope": "repo:okl",
+   "sha": "ac04e22794367971",
+   "check": null
+  },
+  {
+   "id": "n_c95bdc056620",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "3540d5af22b4dde6",
+   "check": [
+    "python3 -m pytest -q -k 'shipped_workflows_are_hardened'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_ce6a27cc432f",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "61e97a6494ebec57",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_okl.py -k no_store_named",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "n_d8166465591e",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "259237e9639c8abb",
+   "check": null
+  },
+  {
+   "id": "n_d8e5ee92ad8f",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "b379370274353a8a",
+   "check": [
+    "python3 -m pytest -q -k 'encode_hook_loop_guard or encode_hook_resolver'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_dc7429065f5d",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "repo:okl",
+   "sha": "08c617cca38699b1",
+   "check": [
+    "python3 -m pytest tests/test_okl.py -q -k 'actions_format or empty_store'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_e49be14d6207",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "5f5925b015103f63",
+   "check": null
+  },
+  {
+   "id": "n_e8b039f47ee1",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "02ad4c2cc5500754",
+   "check": null
+  },
+  {
+   "id": "n_ea7633cd748c",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "bc1479e9cae9d1d9",
+   "check": null
+  },
+  {
+   "id": "n_ec568941f68a",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "e75c84e47f8bcf0c",
+   "check": [
+    "python3 -m pytest -q -k 'naming_a_store_by_env_var'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_ed7e782d12fd",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "520e1ab383db5f18",
+   "check": [
+    "python3 -m pytest -q -k 'service_token_gates_reads_as_well_as_writes'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_f6d01e368155",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "4079b1e67f5a7ddf",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_scaffold.py -k detects_okls_checkout",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "n_fe26d1897041",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "c8751051fdf39407",
+   "check": [
+    "python3 -m pytest -q -k 'off_series_instrument'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_fe4ced54e60f",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "67659041f5b74f88",
+   "check": null
+  },
+  {
+   "id": "novelty-claims-expire",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "52e3b43aff26edcc",
+   "check": null
+  },
+  {
+   "id": "one-verb-owns-a-transition",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "de3841e8a409bfd1",
+   "check": [
+    "env -u OKL_DATABASE_URL python3 -m pytest -q tests/test_retire.py -k update_and_record_cannot_set_or_clear_a_retirement",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "optional-feature-shipped-text",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "de7d95642aa0e9e6",
+   "check": null
+  },
+  {
+   "id": "order-from-log-not-edges",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "c0ad9bd25532b70c",
+   "check": [
+    "env -u OKL_DATABASE_URL python3 -m pytest -q tests/test_retire.py -k latest_replacement_through_a_chain",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "piped-python-output-reorders",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "3f27872010b640c8",
+   "check": null
+  },
+  {
+   "id": "pipeline-hides-test-status",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "99a496b23a193377",
+   "check": null
+  },
+  {
+   "id": "pooled-receipts-miss-report-corrections",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "7c2621d1dd1a0d19",
+   "check": null
+  },
+  {
+   "id": "pretooluse-additionalcontext",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "ef9df096341787c7",
+   "check": null
+  },
+  {
+   "id": "readonly-agents-side-effects",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "07c39936466aa2e8",
+   "check": null
+  },
+  {
+   "id": "refusal-offers-no-destructive-shortcut",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "4eac048905653a77",
+   "check": [
+    "env -u OKL_DATABASE_URL python3 -m pytest -q tests/test_addressable_lessons.py -k points_only_to_update",
+    "passed"
+   ]
+  },
+  {
+   "id": "remote-timeout-not-a-deadline",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "b5dc0c86a53f24eb",
+   "check": [
+    "env -u OKL_DATABASE_URL python3 -m pytest -q tests/test_remote_failures.py",
+    "passed"
+   ]
+  },
+  {
+   "id": "rerank-ships-off",
+   "class": "unchecked",
+   "type": "Decision",
+   "scope": "repo:okl",
+   "sha": "debc409fa1795f68",
+   "check": null
+  },
+  {
+   "id": "research-cited-products-not-named",
+   "class": "unchecked",
+   "type": "Decision",
+   "scope": "repo:okl",
+   "sha": "fac403b8a6d76949",
+   "check": null
+  },
+  {
+   "id": "review-bot-watch-matches-wrong-comment",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "717144abe93538e9",
+   "check": null
+  },
+  {
+   "id": "scope-literature-gap-claims",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "4444ab99df54b04c",
+   "check": null
+  },
+  {
+   "id": "stacked-pr-retarget-runs-no-ci",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "857991fc4f0b39ac",
+   "check": null
+  },
+  {
+   "id": "synthesis-copies-original-proposals",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "2df6eab95d78c5b6",
+   "check": null
+  },
+  {
+   "id": "tall-sheet-screenshot-tiles",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "d97cafd6987ccc9e",
+   "check": null
+  },
+  {
+   "id": "typed-closed-request-models",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "794caaeb68954130",
+   "check": [
+    "env -u OKL_DATABASE_URL python3 -m pytest -q tests/test_addressable_lessons.py -k wrong_type",
+    "passed"
+   ]
+  },
+  {
+   "id": "unclosed-sqlite-in-test-pr154",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "repo:okl",
+   "sha": "8963f1949a44e075",
+   "check": null
+  },
+  {
+   "id": "watch-what-the-rule-depends-on",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "38253541aef4de25",
+   "check": null
+  },
+  {
+   "id": "onnx-memory-after-first-inference",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "7cbe188703ea24b5",
+   "check": null
+  },
+  {
+   "id": "model-server-warm-up-before-serving",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "1c700ae1e6b9bfcc",
+   "check": null
+  },
+  {
+   "id": "dev-code-migrates-live-store",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "repo:okl",
+   "sha": "4198cbf449a14314",
+   "check": null
+  },
+  {
+   "id": "commit-wip-in-tmp-worktrees",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "bdb2b909725e5abe",
+   "check": null
+  },
+  {
+   "id": "gh-pr-needs-repo-in-scripts",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "b7c324b399d7bdfa",
+   "check": null
+  },
+  {
+   "id": "n_9a8b5215da32",
+   "class": "unchecked",
+   "type": "Claim",
+   "scope": "org",
+   "sha": "8e4284937f034e64",
+   "check": null
+  },
+  {
+   "id": "threshold-transfer-is-a-hypothesis",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "5508ea099cceb2af",
+   "check": null
+  },
+  {
+   "id": "git-path-history-drops-merges",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "7a17f97451a23251",
+   "check": null
+  },
+  {
+   "id": "fix-the-class-not-the-instance",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "84528d1deb92d8f7",
+   "check": null
+  },
+  {
+   "id": "n_4c203faa7014",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "b07dd34dadba9560",
+   "check": null
+  },
+  {
+   "id": "n_71c09abf3f37",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "c79c2368b497aa26",
+   "check": [
+    "lint-imports",
+    "1 kept, 0 broken"
+   ]
+  },
+  {
+   "id": "n_b74bad29fd87",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "c1df721130fdcdaf",
+   "check": [
+    "python3 -m pytest -q -k 'backend_conformance'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_be9f13d587b1",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "7bc1b3d86e95422b",
+   "check": [
+    "python3 -m pytest -q -k 'postgres_search_is_ranked_fulltext or backend_conformance or tsvector_covers_tags'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_e635fd921086",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "be95ae18eeac9ad0",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_scaffold.py -k old_distribution_name",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "n_0b43d18cdb1d",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "d7f92b63fe785c38",
+   "check": null
+  },
+  {
+   "id": "n_85b9d0a7823d",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "014c43e6a036b64f",
+   "check": null
+  },
+  {
+   "id": "probe-revert-with-checkout-loses-work",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "7f8a762a0a6169d3",
+   "check": null
+  },
+  {
+   "id": "ci-rerun-reuses-event-payload",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "55f17fdfb326dc58",
+   "check": null
+  },
+  {
+   "id": "editable-install-follows-last-pip-e",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "7cde2b14f77a8043",
+   "check": null
+  },
+  {
+   "id": "owned-file-features-check-the-kept-copy",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "e5df281bdbdd6ab4",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_scaffold.py -k does_not_read_it",
+    "2 passed"
+   ]
+  },
+  {
+   "id": "n_02aa43137a2e",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "9c5dbbfe3f40f5cb",
+   "check": null
+  },
+  {
+   "id": "n_e99ea322dee5",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "811493e156e4692e",
+   "check": null
+  },
+  {
+   "id": "n_a4b40c96ede4",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "a6273dbaaf55ac05",
+   "check": null
+  },
+  {
+   "id": "measure-the-population-not-the-slice",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "eed58c9b4bbe9578",
+   "check": null
+  },
+  {
+   "id": "verification-scope-is-the-thesis",
+   "class": "unchecked",
+   "type": "Decision",
+   "scope": "repo:okl",
+   "sha": "24810eaee1b1e658",
+   "check": null
+  },
+  {
+   "id": "n_92398fae87c0",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "51c6264dd416d9f3",
+   "check": null
+  },
+  {
+   "id": "n_696a70084e1a",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "97f3d84ea6a611ca",
+   "check": [
+    "python3 -m pytest -q -k drift_snapshot_gives_ci_a_store",
+    "passed"
+   ]
+  },
+  {
+   "id": "briefing-hides-unproven-lessons",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "repo:okl",
+   "sha": "a9a34e6c3abc58a7",
+   "check": [
+    "python3 -m pytest -q tests/test_okl.py -k 'no_observed_check_backs_is_marked_unchecked or persons_line_counts_unchecked'",
+    "2 passed"
+   ]
+  },
+  {
+   "id": "judge-reads-the-experiment-too",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "720c9e1f1ab7f442",
+   "check": null
+  },
+  {
+   "id": "passing-check-not-current-control",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "94610a6efc0b978e",
+   "check": null
+  },
+  {
+   "id": "n_57cc4b427f05",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "eeb6c99d8c3ae233",
+   "check": [
+    "python3 -m pytest -q tests/test_scaffold.py -k committed_tree",
+    "3 passed"
+   ]
+  },
+  {
+   "id": "bash-double-brackets",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "3f2c8a026b78175e",
+   "check": [
+    "python3 -m pytest -q tests/test_scaffold.py -k 'double_brackets or canon_size_gate or shrinks_the_briefing'",
+    "3 passed"
+   ]
+  },
+  {
+   "id": "hook-context-is-weighed-not-obeyed",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "0e536e07de71cbe8",
+   "check": [
+    "python3 -c \"import json; d=json.load(open('evals/results/e2e-read-briefing-20261103-0209-replies.json')); c=d['counts']; assert c['names_the_canary']==5 and c['module_missing']==5; print('REPLIES MATCH')\"",
+    "REPLIES MATCH"
+   ]
+  },
+  {
+   "id": "model-reply-parse-fails-open-loudly",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "7cd10615da21987d",
+   "check": [
+    "python3 -m pytest -q tests/test_scaffold.py -k finds_the_review",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_f215b68b925c",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "repo:okl",
+   "sha": "14eeefa6f3e582fb",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_okl.py -k test_init_rerun_keeps_the_configured_repo_name",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "guard-fixture-own-monkeypatch",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "58dd9201273e4c0e",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_okl.py -k test_a_tests_own_undo_keeps_the_suite_deaf_to_a_real_store",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "stub-the-module-the-code-imports",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "764c8514e2578221",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_okl.py -k test_serve_with_the_opt_in_reaches_the_server_on_the_host_asked",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "fail-closed-at-every-entry-point",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "90918a0b6812bf2e",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_okl.py -k test_the_asgi_entrypoint_refuses_an_open_store_unless_told",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "empty-secret-is-unset",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "b3fb0548a59a632c",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_okl.py -k test_a_service_built_with_no_token_says_its_routes_are_open",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "stale-pyc-after-probe",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "1c84c2eea224f092",
+   "check": [
+    "python3 -c \"import os,subprocess,sys,tempfile,pathlib; d=pathlib.Path(tempfile.mkdtemp()); m=d/\\\"m.py\\\"; m.write_text(\\\"X = 1\\n\\\"); st=m.stat(); subprocess.run([sys.executable,\\\"-c\\\",\\\"import m\\\"],cwd=d,check=True); m.write_text(\\\"X = 2\\n\\\"); os.utime(m,(st.st_atime,st.st_mtime)); out=subprocess.run([sys.executable,\\\"-c\\\",\\\"import m; print(m.X)\\\"],cwd=d,capture_output=True,text=True).stdout.strip(); print(\\\"STALE PYC SERVED\\\" if out==\\\"1\\\" else \\\"cache refreshed: \\\"+out)\"",
+    "STALE PYC SERVED"
+   ]
+  },
+  {
+   "id": "is-file-raises-in-unreadable-dir",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "824b57c45ecf6b23",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_okl.py -k cannot_read",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "report-commands-use-briefable-set",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "444165803971b663",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_retire.py -k dedup",
+    "3 passed"
+   ]
+  },
+  {
+   "id": "eval-scripts-no-exposure",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "9d4b936d117a323e",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_intake.py -k 'not_logged or logs_no_briefing'",
+    "2 passed"
+   ]
+  },
+  {
+   "id": "e2e-on-real-data-before-done",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "4a75dea157189f55",
+   "check": null
+  },
+  {
+   "id": "holdout-seen-by-diagnostic",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "2ff88d0b577a2e50",
+   "check": null
+  },
+  {
+   "id": "decision-rule-judges-arms-jointly",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "0d183f300af041a3",
+   "check": null
+  },
+  {
+   "id": "tracked-audits-miss-unstaged-files",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "dad4a48745562744",
+   "check": null
+  },
+  {
+   "id": "model-echoed-ids-get-shortened",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "6cc3b99f1f4bf0d2",
+   "check": null
+  },
+  {
+   "id": "review-key-asks-what-review-answers",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "f8073e366e0743ec",
+   "check": null
+  },
+  {
+   "id": "judge-sees-less-than-the-arm",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "974ecae7cf17ed22",
+   "check": null
+  },
+  {
+   "id": "stacked-base-delete-closes-next-pr",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "680ce989a191ad4b",
+   "check": null
+  },
+  {
+   "id": "secret-scan-reads-every-branch",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "c09606b345d116de",
+   "check": null
+  },
+  {
+   "id": "eval-run-stop-at-usage-limit",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "3f3b6d8a5fe367cf",
+   "check": null
+  },
+  {
+   "id": "stale-editor-tab-overwrites-after-branch-switch",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "a65c69eabf4c4677",
+   "check": null
+  },
+  {
+   "id": "second-look-only-on-unsure",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "b071f0c73c433108",
+   "check": null
+  },
+  {
+   "id": "n_e7988ff536fb",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "041dd5b924fa5d8f",
+   "check": [
+    "python3 -m pytest -q -k 'fails_closed or empty_store_is_never_reported or search_scope_refuses or never_reports_clean or test_exit_codes'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_5ddb0776a863",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "f69d0cdf081f1bf3",
+   "check": [
+    "python3 -m pytest -q -k 'never_reports_clean or drift_step_warns or test_exit_codes'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_02cc84da158d",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "2b9ad9e7a9c37da0",
+   "check": [
+    "python3 -m pytest -q -k 'naming_a_store_by_env_var or client_resolves_the_shared_layer or test_store_resolution'",
+    "passed"
+   ]
+  },
+  {
+   "id": "harness-reads-a-moving-working-tree",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "repo:okl",
+   "sha": "2e2f9c6554537955",
+   "check": [
+    "python3 -m pytest -q tests/test_eval_guard.py",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_0637c92c032f",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "411f6d3a7de34007",
+   "check": [
+    "python3 -m pytest -q tests/test_architecture.py::test_a_render_that_disagrees_with_its_source_fails",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "remote-path-test-through-client",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "3b5e7725f695d003",
+   "check": [
+    "python3 -m pytest -q tests/test_client_service_contract.py",
+    "2 passed"
+   ]
+  },
+  {
+   "id": "falsifier-relative-to-control",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "d78ec6ef4396e315",
+   "check": null
+  },
+  {
+   "id": "n_00985805cdbb",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "f9cb955f12fcf953",
+   "check": [
+    "python3 -m pytest -q -k 'token_out_of_git or safety_property'",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "doc-claim-governs-doc-and-code",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "5a3a77b1c4c39b3b",
+   "check": null
+  },
+  {
+   "id": "eval-core-check-skips-config",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "repo:okl",
+   "sha": "a47ea6eb79c83384",
+   "check": null
+  },
+  {
+   "id": "replay-grader-fails-on-missing-name",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "fcbc3d02e4c48e40",
+   "check": null
+  },
+  {
+   "id": "agreement-on-disputed-cases",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "7fdebc5fc5db20f0",
+   "check": null
+  },
+  {
+   "id": "review-one-lesson-per-context",
+   "class": "unchecked",
+   "type": "Decision",
+   "scope": "repo:okl",
+   "sha": "dea66664f4b51106",
+   "check": null
+  },
+  {
+   "id": "n_adea7f2c7373",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "6688133be872ec24",
+   "check": [
+    "python3 -m pytest -q -k 'stored_data_never_reaches_a_shell'",
+    "passed"
+   ]
+  },
+  {
+   "id": "thesis-maintain-anything",
+   "class": "unchecked",
+   "type": "Decision",
+   "scope": "repo:okl",
+   "sha": "22faffc2e58c792e",
+   "check": null
+  },
+  {
+   "id": "n_ee5a49712ff3",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "f833fac70a19122f",
+   "check": null
+  },
+  {
+   "id": "review-budget-one-push-per-round",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "70b93934ab16f122",
+   "check": null
+  },
+  {
+   "id": "per-task-estimate-across-sittings",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "229479e8e10ff987",
+   "check": null
+  },
+  {
+   "id": "closing-keyword-anywhere-closes",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "5afdd8107b56ff40",
+   "check": null
+  },
+  {
+   "id": "hook-timeout-register-own",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "81989b1c70508e43",
+   "check": null
+  },
+  {
+   "id": "process-group-kill-costs-interrupts",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "489bf22043ee1636",
+   "check": [
+    "python3 -m pytest -q tests/test_check_runner.py",
+    " passed"
+   ]
+  },
+  {
+   "id": "approval-display-escapes-control-chars",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "7313489ff7976aef",
+   "check": [
+    "python3 -m pytest -q tests/test_check_runner.py tests/test_on_edit.py -k 'nothing_shown or could_hide'",
+    " passed"
+   ]
+  },
+  {
+   "id": "n_9ba48d85ed19",
+   "class": "watched",
+   "type": "Gate",
+   "scope": "org",
+   "sha": "343d3e5aab8c38e0",
+   "check": [
+    "python3 evals/preflight.py",
+    "PRE-FLIGHT OK"
+   ]
+  },
+  {
+   "id": "n_aa3e45a2ecd6",
+   "class": "watched",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "804c7f48c84f3d2d",
+   "check": [
+    "python3 evals/preflight.py && python3 -m pytest -q tests/test_ab_harness.py",
+    "passed"
+   ]
+  },
+  {
+   "id": "power-sim-effect-on-posterior-means",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "efabe51e88c55dc4",
+   "check": null
+  },
+  {
+   "id": "list-in-turn-checks-shallowly",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "ea0a149ac8c7d205",
+   "check": null
+  },
+  {
+   "id": "review-on-by-default",
+   "class": "unchecked",
+   "type": "Decision",
+   "scope": "repo:okl",
+   "sha": "40dcbdc21b0fa5e4",
+   "check": null
+  },
+  {
+   "id": "worktree-symlink-committed-by-add-all",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "ca526198523d33ed",
+   "check": null
+  },
+  {
+   "id": "eval-only-what-you-claim",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "e279413877256090",
+   "check": null
+  },
+  {
+   "id": "probe-cd-fails-into-real-repo",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "6cd3025f497bbc07",
+   "check": null
+  },
+  {
+   "id": "worktree-no-store-reverify",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "a26bf68640807b75",
+   "check": [
+    "env -u OKL_DATABASE_URL PYTHONPATH=src python3 -m pytest -q -p no:cacheprovider tests/test_store_resolution.py -k worktree",
+    "2 passed"
+   ]
+  },
+  {
+   "id": "worktree-store-vs-repo-root",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "c68bfca002886b55",
+   "check": [
+    "env -u OKL_DATABASE_URL PYTHONPATH=src python3 -m pytest -q -p no:cacheprovider tests/test_store_resolution.py -k worktree",
+    "2 passed"
+   ]
+  },
+  {
+   "id": "test-names-driver-error-kind",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "2c99075f2c16abef",
+   "check": null
+  },
+  {
+   "id": "remembered-token-follows-its-target",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "134f29834ccd3aeb",
+   "check": null
+  },
+  {
+   "id": "git-option-echoed-by-older-git",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "7f67116a26108ee6",
+   "check": null
+  },
+  {
+   "id": "mutation-check-needs-a-green-baseline",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "e0b071c77676572a",
+   "check": null
+  },
+  {
+   "id": "pre-command-hook-reads-state-the-command-changes",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "7696d63fc19b1890",
+   "check": [
+    "python3 -m pytest -q tests/test_pr_review.py -k agent_hook",
+    "passed"
+   ]
+  },
+  {
+   "id": "cli-review-before-the-pr",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "903cff581ed866cd",
+   "check": [
+    "python3 -m pytest -q tests/test_pr_review.py",
+    "passed"
+   ]
+  },
+  {
+   "id": "exemption-test-needs-an-input-the-check-would-refuse",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "1c3d74933a49e189",
+   "check": [
+    "python3 -m pytest -q tests/test_pr_review.py -k lets_through",
+    "passed"
+   ]
+  },
+  {
+   "id": "local-first-not-a-shared-service",
+   "class": "unchecked",
+   "type": "Decision",
+   "scope": "repo:okl",
+   "sha": "9824b38d51fcba2e",
+   "check": null
+  },
+  {
+   "id": "recall-first-a-missed-lesson-is-worse",
+   "class": "unchecked",
+   "type": "Decision",
+   "scope": "repo:okl",
+   "sha": "a526589d32ae1376",
+   "check": null
+  },
+  {
+   "id": "evals-held-to-evaluation-md",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "8e180a358089e326",
+   "check": null
+  },
+  {
+   "id": "thesis-prs-merged-by-the-maintainer",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "79f307785731b1b3",
+   "check": null
+  },
+  {
+   "id": "research-two-credible-sources-that-agree",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "805995f083ff3ed6",
+   "check": null
+  },
+  {
+   "id": "public-text-says-i-not-we",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "f646cb3db6ad2ffd",
+   "check": null
+  },
+  {
+   "id": "devto-cross-posts-are-snapshots",
+   "class": "unchecked",
+   "type": "Decision",
+   "scope": "repo:okl",
+   "sha": "a6357e548a5d553e",
+   "check": null
+  },
+  {
+   "id": "omission-drift-uncaught",
+   "class": "checked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "b7a6137fe8fa85e9",
+   "check": [
+    "python3 -m pytest -q tests/test_docs.py -k 'every_command_and_flag or coverage_check or sheets_name or sheet_coverage'",
+    "passed"
+   ]
+  },
+  {
+   "id": "n_ead8e0a2b43d",
+   "class": "watched",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "d4def3ac03a4949f",
+   "check": [
+    "gh api repos/emeraldleaf/okl --jq 'if .allow_squash_merge or .allow_rebase_merge then error(\"squash or rebase enabled\") else \"MERGE COMMITS ONLY\" end'",
+    "MERGE COMMITS ONLY"
+   ]
+  },
+  {
+   "id": "n_07faa4565128",
+   "class": "watched",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "863611416c9d3327",
+   "check": [
+    "python3 ci/check-portable-ungated.py",
+    "PORTABLE RECORDS UNGATED"
+   ]
+  },
+  {
+   "id": "free-text-line-split-by-grammar",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "4df2a8cd49ec22bd",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_check_log.py -k 'read_back_whole or signal_holds_the_text or kept_under'",
+    "passed"
+   ]
+  },
+  {
+   "id": "prereg-rule-held-by-the-script",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "144127887cc50cb3",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_pick_pages.py -k 'one_more_try or second_try or three_unanswered'",
+    "3 passed"
+   ]
+  },
+  {
+   "id": "cut-diff-keeps-the-file-under-test",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "1af10b92bf2885d8",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_pick_order.py -k 'starts_inside_the_cut or code_comes_before or moves_no_text'",
+    "3 passed"
+   ]
+  },
+  {
+   "id": "paid-call-cost-and-answer-kept",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "5be8e49adc120aea",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_pick_order.py -k 'keeps'",
+    "2 passed"
+   ]
+  },
+  {
+   "id": "held-out-pair-checked-four-ways",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "ae2840d21566d1f0",
+   "check": null
+  },
+  {
+   "id": "reading-rule-not-on-the-smallest-step",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "2287138d03a8a592",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_lesson_rule.py -k 'one_lesson_carries'",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "eval-plan-read-before-the-first-call",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "51cf7ede29cb8ddd",
+   "check": null
+  },
+  {
+   "id": "limit-between-answers-counts-as-tries",
+   "class": "unchecked",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "eda5bb39a7836634",
+   "check": null
+  },
+  {
+   "id": "temp-marker-keyed-by-scope",
+   "class": "watched",
+   "type": "Defect",
+   "scope": "repo:okl",
+   "sha": "bd27011b81a4f991",
+   "check": [
+    "env -u OKL_DATABASE_URL python3 -m pytest -q tests/test_check_paths.py -k once_per_session",
+    "1 passed"
+   ]
+  },
+  {
+   "id": "n_bf6a2aee2f12",
+   "class": "watched",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "196ed347c3d59961",
+   "check": [
+    "awk '/^## Releasing/{r=1;next} r&&/^(## |2\\. )/{exit} r&&/^1\\. /{s=1} s{print}' docs/DEVELOPING.md | tr '\\n' ' ' | grep -o 'dependabot/alerts?state=open.*code-scanning/alerts?state=open.*--jq length.*should print 0'",
+    "should print 0"
+   ]
+  },
+  {
+   "id": "doc-install-name",
+   "class": "watched",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "09c3884e565d07a6",
+   "check": [
+    "python3 -c \"import tomllib,sys; n=tomllib.load(open(\\\"pyproject.toml\\\",\\\"rb\\\"))[\\\"project\\\"][\\\"name\\\"]; line=\\\"pipx install '\\\"+n+\\\"[mcp]'\\\"; bad=[f for f in (\\\"README.md\\\",\\\"docs/GETTING-STARTED.md\\\") if line not in open(f).read()]; sys.exit(\\\"install line missing in %s\\\" % bad) if bad else print(\\\"INSTALL LINE MATCHES\\\", n)\"",
+    "INSTALL LINE MATCHES"
+   ]
+  },
+  {
+   "id": "doc-verified-refused",
+   "class": "watched",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "702e2eb63f9d7984",
+   "check": [
+    "R=$PWD; d=$(mktemp -d) && cd $d && git init -q && env -u OKL_DATABASE_URL -u OKL_SERVICE_URL PYTHONPATH=$R/src python3 -m okl init --repo z --no-claude >/dev/null 2>&1; env -u OKL_DATABASE_URL -u OKL_SERVICE_URL PYTHONPATH=$R/src python3 -m okl record --type Rule --scope repo --title x --verified >/dev/null 2>&1; rc=$?; cd $R; rm -rf $d; [ $rc -eq 2 ] && python3 -c \"import sys; t=lambda f: \\\" \\\".join(open(f).read().split()); sys.exit(0 if \\\"exits 2\\\" in t(\\\"README.md\\\") and \\\"okl record --verified\\` is refused\\\" in t(\\\"docs/GETTING-STARTED.md\\\") else 1)\" && echo VERIFIED FLAG REFUSED",
+    "VERIFIED FLAG REFUSED"
+   ]
+  },
+  {
+   "id": "doc-init-flags",
+   "class": "watched",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "90d976cf425eddf7",
+   "check": [
+    "PYTHONPATH=src python3 ci/check-init-flags.py",
+    "INIT FLAGS EXIST"
+   ]
+  },
+  {
+   "id": "doc-check-defaults",
+   "class": "watched",
+   "type": "Rule",
+   "scope": "repo:okl",
+   "sha": "1e3c17276215bcf3",
+   "check": [
+    "python3 ci/check-check-defaults.py",
+    "CHECK DEFAULTS MATCH"
+   ]
+  },
+  {
+   "id": "docs-agent-neutral",
+   "class": "watched",
+   "type": "Decision",
+   "scope": "repo:okl",
+   "sha": "d352c4d2eb9a2507",
+   "check": [
+    "python3 ci/check-agent-neutral.py",
+    "AGENT NEUTRAL"
+   ]
+  },
+  {
+   "id": "n_d45d7bf64896",
+   "class": "watched",
+   "type": "Decision",
+   "scope": "repo:okl",
+   "sha": "d8a7ffcaf5d4f12d",
+   "check": [
+    "python3 ci/check-positioning.py",
+    "POSITIONING OK"
+   ]
+  },
+  {
+   "id": "worktree-holds-only-copy-of-ignored-data",
+   "class": "unchecked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "3ee0e1658571729a",
+   "check": null
+  },
+  {
+   "id": "n_7e50e3588bcd",
+   "class": "watched",
+   "type": "Defect",
+   "scope": "org",
+   "sha": "5b624338705f2065",
+   "check": [
+    "python3 ci/check-test-imports.py",
+    "NO UNDECLARED IMPORT"
+   ]
+  },
+  {
+   "id": "integrity-check-in-the-shared-reader",
+   "class": "checked",
+   "type": "Rule",
+   "scope": "org",
+   "sha": "1d5c74ef480c852b",
+   "check": [
+    "python3 -m pytest -q -p no:cacheprovider tests/test_review_graded.py -k 'no_reader_gets_round or every_reader_of_the_graded or change_under_it'",
+    "3 passed"
+   ]
+  }
+ ]
+}

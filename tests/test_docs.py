@@ -501,6 +501,10 @@ def _thesis_figures() -> dict[str, str]:
     c, n = census["classes"], census["store"]["recorded"]
     latest = load("lesson-census-20261102-2119.json")
     c2, n2 = latest["classes"], latest["store"]["recorded"]
+    today = load("lesson-census-20261205-0325.json")
+    c3, n3 = today["classes"], today["store"]["recorded"]
+    graded = load("review-graded-20261116-0321.json")
+    one_check = load("lesson-finding-20261117-0441.json")["pick_then_check"]["pick 10, sonnet-paths"]["rate"]
     ep = load("drift-replay-20261101-0143.json")["summary"]["event_precision"]
     first, rerun = load("drift-mutate-20261031-1522.json"), load("drift-mutate-20261101-1935.json")
     m1, m2 = first["summary"], rerun["summary"]
@@ -546,7 +550,12 @@ def _thesis_figures() -> dict[str, str]:
         f"as breaks, and drift caught {k1['caught']} of them": "drift-mutate-20261031-1522.json",
         f"it caught {k2['caught']} of {k2['breaks']} on the {_WORDS[len(rerun['lessons'])]} whose check runs "
         "from the commit": "drift-mutate-20261101-1935.json",
-        f"{c2['watched'] + c2['checked']} of {n2} lessons have a check": "lesson-census-20261102-2119.json",
+        f"{c3['watched'] + c3['checked']} of {n3} lessons have a check": "lesson-census-20261205-0325.json",
+        f"{c3['watched']} / {c3['checked']} / {c3['unchecked']} of {n3}": "lesson-census-20261205-0325.json",
+        f"with the review, {graded['pass_rate']['review']} of sessions redoing past changes passed their graders, "
+        f"against {graded['pass_rate']['none']} without, over {graded['done_per_arm']['review']} sessions an arm":
+            "review-graded-20261116-0321.json (§4bj)",
+        f"one check catches {one_check} of the lessons a change broke": "lesson-finding-20261117-0441.json (§4bl)",
         f"{c2['watched']} / {c2['checked']} / {c2['unchecked']} of {n2}": "lesson-census-20261102-2119.json",
         f"{c['watched']} / {c['checked']} / {c['unchecked']} of {n}; all {census['checks_at_rev']['pass']} "
         f"CI-left checks pass at {census['rev'][:7]}": "lesson-census-20261031-1409.json",
