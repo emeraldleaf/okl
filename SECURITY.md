@@ -40,7 +40,8 @@ The write routes trust the caller as far as the token does. `POST /verify` recor
 whatever evidence string it is sent (nothing is executed server-side), and
 `POST /record` accepts `verified: true` so imports can carry their stamps. `POST /sync` writes
 whole rows as `okl push` sends them, stamps and status included, replacing the lesson with the
-same id. On a shared deployment without a token, anyone who can reach the port can mark any rule
+same id. Only a service served as a copy (`okl serve --copy`) takes it, and a copy refuses every
+other write. On a shared deployment without a token, anyone who can reach the port can mark any rule
 verified, or replace any lesson.
 
 `okl push` sends every lesson in the local store, and its edges, to the service you name: they

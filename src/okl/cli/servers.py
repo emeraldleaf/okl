@@ -60,6 +60,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
         print("OKL: okl serve needs uvicorn: install 'observed-knowledge-ledger[service]'",
               file=sys.stderr)
         return 2
+    if args.copy:
+        os.environ["OKL_SERVICE_COPY"] = "1"    # read by create_app, as the token is
     run(host=args.host, port=args.port)
     return 0
 

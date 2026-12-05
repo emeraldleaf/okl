@@ -161,13 +161,19 @@ okl push --to https://okl.internal --token "$TOKEN"             # send it, and r
 okl push                                                        # later: only what changed
 ```
 
-In CI, give the job `OKL_SERVICE_URL` and `OKL_TOKEN` as secrets; the kit's `method-gates.yml`
-reads them. What to know:
+Serve the copy with `okl serve --copy`, or `OKL_SERVICE_COPY=1` where something else starts it. In
+CI, give the job `OKL_SERVICE_URL` and `OKL_TOKEN` as secrets; the kit's `method-gates.yml` reads
+them. What to know:
 
 - **The local store stays the source of truth.** Work on the machine needs no network, nothing
   is read back from the service, and the copy is as current as the last push.
+- **A copy decides nothing itself.** It takes the push and refuses every other write (recording,
+  updating, retiring, linking, verifying a lesson, logging a check) with a 409 that says to
+  change the lesson in the local store and push again, since a push would overwrite whatever was
+  decided on the copy. A service that is not a copy refuses the push, for the same reason.
 - **Each lesson arrives whole**, with its id, times, status and proof, and only rows that differ
-  are sent. Nothing is deleted, since okl has no delete: a retired lesson's status is copied.
+  are sent. Nothing is deleted, since okl has no delete: a retired lesson's status is copied, with
+  the record of why it was retired. A lesson the copy holds live cannot arrive retired without one.
 - **It copies lessons and edges.** Briefing logs, review logs, check runs and embeddings stay
   on the machine that made them.
 - **One store pushes to one copy.** A second repo pushing to the same service overwrites any

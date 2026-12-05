@@ -89,6 +89,12 @@
   a row with a missing required field or a time that is not epoch milliseconds (400), instead of
   failing or storing it. `okl push` and `okl connect` run from a subfolder update the repo's
   config instead of starting a second one there.
+  The copy is a pure mirror, at the maintainer's direction: serve it with `okl serve --copy` (or
+  `OKL_SERVICE_COPY=1`), and it takes the push and refuses every other write with a 409, since a
+  push would overwrite anything decided there; a service that is not a copy refuses the push. A
+  retired lesson arrives with the record of why, and a lesson the copy holds live cannot arrive
+  retired without one. An edge of the wrong types is refused like a lesson, and a target that
+  answers like no okl service is a refusal (exit 2), not a traceback.
 
 - **The two store backends now agree in the places they differed, and a store that cannot be
   opened is exit 2, not a traceback** (#125). Found while okl's own stores were all SQLite; they

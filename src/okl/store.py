@@ -42,6 +42,8 @@ VALID_STATUS = {
 # briefings, while a retracted one is briefed as AVOID. "resolved" is not here: a fixed
 # defect keeps briefing against its return.
 RETIRED_STATUSES = frozenset({"retracted", "obsolete", "superseded"})
+# The kinds a Retirement records (core.retire): wrong, obsolete, or superseded by another lesson.
+RETIREMENT_KINDS = frozenset({"wrong", "obsolete", "superseded"})
 
 # Records that are never advice: a withdrawn claim, a retired identifier, a tag declaration. Kept
 # here, below drift and core, because both ask it and neither may import the other: drift for
@@ -378,7 +380,14 @@ class Edge:
     created_at: int = field(default_factory=_now_ms)
 
     def validate(self) -> None:
-        """Raise ValueError if `rel` is not one of EDGE_RELS."""
+        """Raise ValueError if a field has the wrong type or `rel` is not one of EDGE_RELS. Only the
+        relation was checked, so a synced edge with "created_at": "yesterday" was stored as text in
+        an INTEGER column (lesson typed-closed-request-models, review of #505)."""
+        for name in ("src", "rel", "dst"):
+            if not isinstance(getattr(self, name), str) or not getattr(self, name):
+                raise ValueError(f"an edge's {name} must be text, got {getattr(self, name)!r}")
+        if isinstance(self.created_at, bool) or not isinstance(self.created_at, int):
+            raise ValueError(f"an edge's created_at must be epoch milliseconds, got {self.created_at!r}")
         if self.rel not in EDGE_RELS:
             raise ValueError(f"unknown edge relation {self.rel!r}; valid: {sorted(EDGE_RELS)}")
 
@@ -605,6 +614,14 @@ class Store:
     def retirements(self, node_id: str) -> list[Retirement]:
         """Every retirement logged for `node_id`, oldest first."""
         return self._impl.retirements(node_id)
+
+    def copy_retirement(self, retirement: Retirement) -> bool:
+        """Log a retirement as another store recorded it, time and all (`okl push`), unless it is
+        logged here already. True when it was written."""
+        if retirement in self.retirements(retirement.node_id):
+            return False
+        self._impl.log_retirement(retirement)
+        return True
 
     # -- check runs (okl review R3) ---------------------------------------------
     def log_check(self, node_id: str, passed: bool, command: str, outcome: str, *,

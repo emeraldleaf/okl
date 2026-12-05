@@ -28,7 +28,7 @@ def deployed(tmp_path, monkeypatch, serve_in_process):
     from okl.service import create_app
     monkeypatch.setenv("OKL_TOKEN", "s3cret")
     copy = Store("sqlite:///:memory:")
-    seen = serve_in_process(create_app(store=copy))
+    seen = serve_in_process(create_app(store=copy, copy=True))     # a copy, as CI reads
     monkeypatch.delenv("OKL_TOKEN")
     repo = tmp_path / "repo"
     (repo / ".okl").mkdir(parents=True)
@@ -156,7 +156,7 @@ def test_a_new_target_never_gets_the_last_targets_token(deployed, serve_in_proce
     from okl.service import create_app
     _fill(Client())
     assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
-    other = serve_in_process(create_app(store=Store("sqlite:///:memory:")),     # another service, with no token
+    other = serve_in_process(create_app(store=Store("sqlite:///:memory:"), copy=True),     # another copy, with no token
                              origin="https://other.test")
     assert main(["push", "--to", "https://other.test"]) == 0
     assert other.headers and all("authorization" not in h for h in other.headers)
@@ -190,7 +190,7 @@ def test_a_push_that_stops_part_way_says_what_was_written(deployed, monkeypatch,
         store.add_node(Node(id=f"a-{i:03d}", type="Rule", title=f"lesson {i}", scope="org"))
     real, calls = core.import_rows, []
 
-    def fails_on_the_second(s, nodes, edges):
+    def fails_on_the_second(s, nodes, edges, retirements=None):
         calls.append(len(nodes))
         if len(calls) == 2:
             raise ValueError("the database went away")
@@ -265,7 +265,7 @@ def test_the_service_refuses_a_malformed_row_and_names_it(deployed):
     """An import validates as any write does, and says which row it would not take."""
     store = deployed.copy
     good = asdict(Node(id="ok", type="Rule", title="t", scope="org"))
-    assert core.import_rows(store, [{**good, "a_field_from_a_newer_okl": 1}], []) == {"nodes": 1, "edges": 0}
+    assert core.import_rows(store, [{**good, "a_field_from_a_newer_okl": 1}], []) == {"nodes": 1, "edges": 0, "retirements": 0}
     for bad, reason in (({**good, "id": ""}, "has no id"), ({**good, "id": "x", "tags": "not-a-tag"}, "'x'"),
                         ({"id": "y", "scope": "org"}, "'y' is not a whole row")):
         with pytest.raises(ValueError, match=reason):
@@ -318,7 +318,8 @@ def test_the_token_never_follows_a_redirect(tmp_path, monkeypatch, method):
     class Redirecting(BaseHTTPRequestHandler):
         def _answer(self):
             self.send_response(302)
-            self.send_header("Location", f"http://127.0.0.1:{elsewhere.server_port}{self.path}")
+            # a fixed path: one built from the request's own path is a header made of input (CodeQL)
+            self.send_header("Location", f"http://127.0.0.1:{elsewhere.server_port}/answer")
             self.send_header("Content-Length", "0"); self.end_headers()
         do_GET = do_POST = _answer   # noqa: N815 - http.server's names
 
@@ -356,3 +357,72 @@ def test_push_and_connect_from_a_subfolder_update_the_repos_config(deployed, mon
     cfg = json.loads((deployed.repo / ".okl" / "config.json").read_text())
     assert cfg["push_url"] == TARGET and cfg["service_url"] == "https://reads.test"
     assert cfg["repo"]                                        # the repo's own config, not a new one
+
+
+def test_a_copy_takes_the_push_and_decides_nothing_itself(deployed, serve_in_process, capsys):
+    """The maintainer's choice (2026-12-04): the copy CI reads is a pure mirror. It takes /sync and
+    refuses every other write, since a push would overwrite whatever was decided there (lesson
+    importer-keeps-local-decision); a service that is not a copy refuses the push."""
+    from okl.service import create_app
+    ids = _fill(Client())
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    auth = {"Authorization": "Bearer s3cret"}
+    for path, body in (("/record", {"type": "Rule", "title": "t", "scope": "org"}),
+                       ("/retire", {"id": ids["tagged"], "reason": "decided on the copy"}),
+                       ("/update", {"id": ids["tagged"], "fields": {"fix": "something else"}}),
+                       ("/link", {"src": ids["tagged"], "rel": "SUPERSEDES", "dst": "proven"}),
+                       ("/verify", {"id": "proven", "evidence": "`true` exit 0"}),
+                       ("/check-run", {"id": "proven", "passed": True, "command": "true", "outcome": "exit 0"})):
+        r = deployed.api.post(path, json=body, headers=auth)
+        assert r.status_code == 409 and "change the lesson in that store and push again" in r.json()["detail"], (path, r.text)
+    assert deployed.copy.get_node(ids["tagged"]).status is None          # nothing was decided on the copy
+    shared_store = Store("sqlite:///:memory:")
+    serve_in_process(create_app(store=shared_store), origin="https://shared.test")
+    capsys.readouterr()
+    assert main(["push", "--to", "https://shared.test"]) == 2
+    assert "not a copy, so it refuses okl push" in capsys.readouterr().err
+    assert shared_store.all_nodes() == []                                # it wrote nothing
+
+
+def test_a_retired_lesson_reaches_the_copy_with_why(deployed):
+    """A status changes only with its reason (lesson one-verb-owns-a-transition): a push carries each
+    retired lesson's retirement, and a lesson the copy holds live cannot arrive retired without one."""
+    ids = _fill(Client())
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    (why,) = deployed.copy.retirements(ids["wrong"])
+    assert why.reason == "it retried a payment" and deployed.copy.get_node(ids["wrong"]).status == "retracted"
+    core.retire(Client()._local_store(), ids["tagged"], "the client closes it now", obsolete=True)
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0           # pushed again: retired, with why
+    assert [r.reason for r in deployed.copy.retirements(ids["tagged"])] == ["the client closes it now"]
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0           # nothing new: logged once
+    assert len(deployed.copy.retirements(ids["tagged"])) == 1
+    live = {**asdict(deployed.copy.get_node("proven")), "status": "obsolete"}  # retired with no reason
+    r = deployed.api.post("/sync", json={"nodes": [live]}, headers={"Authorization": "Bearer s3cret"})
+    assert r.status_code == 400 and "no record of why" in r.json()["detail"]
+    assert deployed.copy.get_node("proven").status is None
+
+
+def test_an_edge_of_the_wrong_types_is_refused(deployed):
+    """Only an edge's relation was checked, so "created_at": "yesterday" was stored as text in an
+    INTEGER column (lesson typed-closed-request-models, review of #505)."""
+    auth = {"Authorization": "Bearer s3cret"}
+    for edge in ({"src": "a", "rel": "SUPERSEDES", "dst": "b", "created_at": "yesterday"},
+                 {"src": None, "rel": "SUPERSEDES", "dst": "b", "created_at": 1},
+                 {"src": "a", "rel": "SUPERSEDES", "dst": "b", "created_at": True}):
+        r = deployed.api.post("/sync", json={"edges": [edge]}, headers=auth)
+        assert r.status_code == 400 and "imported edge" in r.json()["detail"], (edge, r.text)
+    assert deployed.copy.edges(["SUPERSEDES"]) == []
+
+
+@pytest.mark.parametrize("answer", [{"status": "ok"}, [], {"nodes": "none"}, {"nodes": [{"no_id": 1}]}])
+def test_a_target_that_is_not_an_okl_service_is_refused_not_crashed(deployed, serve_in_process, capsys, answer):
+    """A target answering 200 with JSON that is not okl's made the push die with a traceback, exit 1,
+    which says "findings"; it could not run, which is 2 (lesson n_e7988ff536fb, review of #505)."""
+    from fastapi import FastAPI
+    gateway = FastAPI()
+    gateway.get("/nodes")(lambda: answer)
+    serve_in_process(gateway, origin="https://gateway.test")
+    _fill(Client())
+    assert main(["push", "--to", "https://gateway.test", "--dry-run"]) == 2
+    said = capsys.readouterr()
+    assert said.out == "" and "is the URL an okl service?" in said.err

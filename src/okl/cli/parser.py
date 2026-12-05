@@ -561,6 +561,9 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     pv.add_argument("--allow-no-token", action="store_true",
                     help="serve off loopback with no OKL_TOKEN, every route open (a proxy in front "
                          "authenticates); OKL_ALLOW_NO_TOKEN=1 does the same")
+    pv.add_argument("--copy", action="store_true",
+                    help="serve a copy that okl push keeps from a local store, for CI to read: it takes "
+                         "the push and refuses every other write; OKL_SERVICE_COPY=1 does the same")
     pv.set_defaults(func=cmd_serve)
 
     pmcp = sub.add_parser("mcp", help="run the MCP server (stdio) for agent tools")

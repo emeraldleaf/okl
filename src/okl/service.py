@@ -163,6 +163,7 @@ class SyncReq(BaseModel):
 
     nodes: list[dict[str, Any]] = Field(default_factory=list)
     edges: list[dict[str, Any]] = Field(default_factory=list)
+    retirements: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class CheckRunReq(BaseModel):
@@ -188,7 +189,7 @@ class VerifyReq(BaseModel):
     commit: str | None = None   # git HEAD the check passed at; drift diffs against it (#102)
 
 
-def create_app(store: Store | None = None) -> FastAPI:  # noqa: C901, PLR0915 - a declarative route table, see pyproject
+def create_app(store: Store | None = None, copy: bool | None = None) -> FastAPI:  # noqa: C901, PLR0915 - a declarative route table, see pyproject
     """Build the HTTP app over `store`, or over the one okl resolves here: the store
     OKL_DATABASE_URL names, else the one of the repo this runs in (`client.store_url`).
 
@@ -197,6 +198,11 @@ def create_app(store: Store | None = None) -> FastAPI:  # noqa: C901, PLR0915 - 
     a new, empty file. When OKL_TOKEN is set, every route except /health
     needs it as a bearer token and the API docs routes (/openapi.json, /docs, /redoc)
     are switched off.
+
+    `copy` (default: OKL_SERVICE_COPY=1, which `okl serve --copy` sets) serves a copy that `okl
+    push` keeps from a local store, the one CI reads: it takes POST /sync and refuses every other
+    write, since the local store is the source of truth and a push would overwrite anything
+    decided here. A service that is not a copy refuses /sync, for the same reason.
     """
     # Optional shared-secret gate. If OKL_TOKEN is set it covers READS as well as
     # writes. Reads used to be open while writes were gated, which meant a deployed
@@ -247,6 +253,17 @@ def create_app(store: Store | None = None) -> FastAPI:  # noqa: C901, PLR0915 - 
         if token and not hmac.compare_digest((authorization or "").encode(), f"Bearer {token}".encode()):
             raise HTTPException(status_code=401, detail="missing or bad bearer token")
 
+    # A copy that okl push keeps decides nothing itself: the local store is the source of truth (the
+    # maintainer's choice, 2026-12-04), and a push would overwrite whatever was decided here
+    # (lesson importer-keeps-local-decision, review of #505).
+    is_copy = os.environ.get("OKL_SERVICE_COPY") == "1" if copy is None else copy
+
+    def _writable(what: str) -> None:
+        if is_copy:
+            raise HTTPException(status_code=409, detail=(
+                f"this service is a copy that okl push keeps from a local store, so {what} is refused here: "
+                "change the lesson in that store and push again"))
+
     @app.get("/health")
     def health() -> dict[str, Any]:
         # Deliberately open even when a token is set: schedulers and load balancers
@@ -277,6 +294,7 @@ def create_app(store: Store | None = None) -> FastAPI:  # noqa: C901, PLR0915 - 
     @app.post("/record")
     def record(req: RecordReq, authorization: str | None = Header(default=None)) -> dict[str, str]:
         _auth(authorization)
+        _writable("POST /record")
         try:
             with _write:
                 node_id = core.record(_store, **req.model_dump())
@@ -294,6 +312,7 @@ def create_app(store: Store | None = None) -> FastAPI:  # noqa: C901, PLR0915 - 
     @app.post("/link")
     def link(req: LinkReq, authorization: str | None = Header(default=None)) -> dict[str, bool]:
         _auth(authorization)
+        _writable("POST /link")
         try:
             core.link(_store, req.src, req.rel, req.dst)
         except ValueError as e:
@@ -305,6 +324,7 @@ def create_app(store: Store | None = None) -> FastAPI:  # noqa: C901, PLR0915 - 
     @app.post("/update")
     def update(req: UpdateReq, authorization: str | None = Header(default=None)) -> dict[str, Any]:
         _auth(authorization)
+        _writable("POST /update")
         try:
             with _write:
                 return core.update(_store, req.id, repo=req.repo,
@@ -324,6 +344,7 @@ def create_app(store: Store | None = None) -> FastAPI:  # noqa: C901, PLR0915 - 
     @app.post("/retire")
     def retire(req: RetireReq, authorization: str | None = Header(default=None)) -> dict[str, Any]:
         _auth(authorization)
+        _writable("POST /retire")
         try:
             with _write:
                 return core.retire(_store, req.id, req.reason, by=req.by, obsolete=req.obsolete)
@@ -333,6 +354,7 @@ def create_app(store: Store | None = None) -> FastAPI:  # noqa: C901, PLR0915 - 
     @app.post("/check-run")
     def check_run(req: CheckRunReq, authorization: str | None = Header(default=None)) -> dict[str, Any]:
         _auth(authorization)
+        _writable("POST /check-run")
         try:
             with _write:
                 core.log_check(_store, req.id, passed=req.passed, command=req.command,
@@ -345,6 +367,7 @@ def create_app(store: Store | None = None) -> FastAPI:  # noqa: C901, PLR0915 - 
     @app.post("/verify")
     def verify(req: VerifyReq, authorization: str | None = Header(default=None)) -> dict[str, Any]:
         _auth(authorization)
+        _writable("POST /verify")
         try:
             with _write:
                 return core.verify(_store, req.id, req.evidence, req.commit)
@@ -398,9 +421,13 @@ def create_app(store: Store | None = None) -> FastAPI:  # noqa: C901, PLR0915 - 
     @app.post("/sync")
     def sync(req: SyncReq, authorization: str | None = Header(default=None)) -> dict[str, int]:
         _auth(authorization)
+        if not is_copy:
+            raise HTTPException(status_code=409, detail=(
+                "this service is not a copy, so it refuses okl push: a push would overwrite what was decided "
+                "here. Serve a copy for CI with `okl serve --copy` (or OKL_SERVICE_COPY=1)"))
         try:
             with _write:
-                return core.import_rows(_store, req.nodes, req.edges)
+                return core.import_rows(_store, req.nodes, req.edges, req.retirements)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
 

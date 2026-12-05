@@ -32,8 +32,10 @@ from .store import (
     EDGE_RELS,
     NOT_ADVICE,
     RETIRED_STATUSES,
+    RETIREMENT_KINDS,
     Edge,
     Node,
+    Retirement,
     Store,
     _now_ms,
     claimed_cover,
@@ -1442,7 +1444,22 @@ def link(store: Store, src: str, rel: str, dst: str) -> None:
 IMPORT_MAX_ROWS = 500
 
 
-def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> dict[str, int]:
+def _imported_retirements(rows: list[dict[str, Any]]) -> list[Retirement]:
+    """Each retirement row of an import as a Retirement, or ValueError naming the malformed one."""
+    out = []
+    for row in rows:
+        at, node_id, kind, reason, by = (row.get(k) for k in ("at", "node_id", "kind", "reason", "by"))
+        if (isinstance(at, bool) or not isinstance(at, int) or not isinstance(node_id, str) or not node_id
+                or kind not in RETIREMENT_KINDS or not isinstance(reason, str) or not reason.strip()
+                or not (by is None or isinstance(by, str))):
+            raise ValueError(f"an imported retirement is not whole: {row!r}; it needs at (epoch ms), node_id, "
+                             f"kind (one of {sorted(RETIREMENT_KINDS)}), reason and by (a lesson id, or null)")
+        out.append(Retirement(at=at, node_id=node_id, kind=kind, reason=reason, by=by))
+    return out
+
+
+def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str, Any]],
+                retirements: list[dict[str, Any]] | None = None) -> dict[str, int]:
     """Write whole lessons and edges as another store holds them, replacing each by its id
     (`okl push`). Not `record`: that makes a new lesson and stamps it now, while a copy must keep
     each row's id, times, status and proof as its own store has them.
@@ -1450,8 +1467,14 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
     A declaration of a tag (a Vocabulary row) is written before the lessons that carry the tag,
     and every row is validated as any write is. A field this okl does not know is left out, so
     a newer client can push to an older service. Raises ValueError naming the row that is
-    malformed; the rows before it are written, and sending the batch again is harmless."""
-    if len(nodes) > IMPORT_MAX_ROWS or len(edges) > IMPORT_MAX_ROWS:
+    malformed; the rows before it are written, and sending the batch again is harmless.
+
+    A lesson's status changes only with its reason: one this copy holds live arrives retired only
+    with the retirement that says why, sent beside it or logged here already. /sync setting the
+    status alone retired a lesson with nothing logged (lesson one-verb-owns-a-transition, review
+    of #505)."""
+    why = _imported_retirements(retirements or [])
+    if len(nodes) > IMPORT_MAX_ROWS or len(edges) > IMPORT_MAX_ROWS or len(why) > IMPORT_MAX_ROWS:
         raise ValueError(f"an import takes at most {IMPORT_MAX_ROWS} lessons and {IMPORT_MAX_ROWS} edges at a time")
     known = set(Node.__dataclass_fields__)
     for row in sorted(nodes, key=lambda r: r.get("type") != "Vocabulary"):
@@ -1461,6 +1484,12 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
             node = Node(**{k: v for k, v in row.items() if k in known})
         except TypeError as e:
             raise ValueError(f"imported lesson {row['id']!r} is not a whole row: {e}") from e
+        if node.status in RETIRED_STATUSES:
+            held = store.get_node(node.id)
+            if (held is not None and held.status not in RETIRED_STATUSES
+                    and not any(r.node_id == node.id for r in why) and not store.retirements(node.id)):
+                raise ValueError(f"imported lesson {node.id!r} arrives {node.status} with no record of why: "
+                                 "send its retirement with it, as okl push does")
         try:
             store.add_node(node)
         except ValueError as e:
@@ -1470,8 +1499,13 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
             edge = Edge(**{k: row[k] for k in ("src", "rel", "dst", "created_at")})
         except KeyError as e:
             raise ValueError(f"an imported edge has no {e.args[0]}: {row!r}") from e
-        store.add_edge(edge)
-    return {"nodes": len(nodes), "edges": len(edges)}
+        try:
+            store.add_edge(edge)
+        except ValueError as e:
+            raise ValueError(f"imported edge {row!r}: {e}") from e
+    for retirement in why:
+        store.copy_retirement(retirement)
+    return {"nodes": len(nodes), "edges": len(edges), "retirements": len(why)}
 
 
 def all_edges(store: Store) -> list[dict[str, Any]]:

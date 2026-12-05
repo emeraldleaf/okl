@@ -20,7 +20,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 
 from . import core, decide, drift, warm
-from .store import Node, Store
+from .store import RETIRED_STATUSES, Node, Store
 
 CONFIG_DIR = ".okl"
 CONFIG_FILE = "config.json"
@@ -889,7 +889,7 @@ class Client:
                              "no local store to push")
         store = self._local_store()      # before any request: with no store there is nothing to send
         try:
-            there = {r.get("id"): r for r in target._get("/nodes")["nodes"]}
+            there = {r["id"]: r for r in _okl_rows(target._get("/nodes"), "nodes", ("id",), "GET /nodes")}
             edges_there = {(e["src"], e["rel"], e["dst"], e["created_at"]) for e in target._all_edges()}
         except OKLRejectedError as e:
             if e.status != 404:
@@ -901,7 +901,13 @@ class Client:
         edges = [e for e in core.all_edges(store)
                  if (e["src"], e["rel"], e["dst"], e["created_at"]) not in edges_there]
         if not dry_run:
-            batches = [{"nodes": nodes[i:i + _PUSH_ROWS], "edges": []} for i in range(0, len(nodes), _PUSH_ROWS)] \
+            # A retired lesson goes with the record of why, in the same batch: the copy refuses a
+            # lesson it holds live arriving retired without one (core.import_rows).
+            def why(batch: list[dict[str, Any]]) -> list[dict[str, Any]]:
+                return [asdict(r) for row in batch if row.get("status") in RETIRED_STATUSES
+                        for r in store.retirements(row["id"])]
+            batches = [{"nodes": nodes[i:i + _PUSH_ROWS], "edges": [], "retirements": why(nodes[i:i + _PUSH_ROWS])}
+                       for i in range(0, len(nodes), _PUSH_ROWS)] \
                 + [{"nodes": [], "edges": edges[i:i + _PUSH_ROWS]} for i in range(0, len(edges), _PUSH_ROWS)]
             done = 0
             for batch in batches:
@@ -918,13 +924,14 @@ class Client:
                 done += len(batch["nodes"]) + len(batch["edges"])
         return {"nodes": len(nodes), "edges": len(edges), "unchanged": len(mine) - len(nodes)}
 
-    def _all_edges(self) -> list[dict[str, Any]]:
+    def _all_edges(self) -> list[dict[str, Any]]:  # the rows are checked by _okl_rows
         """Every edge the service holds, read a page at a time: the service caps a page."""
         out: list[dict[str, Any]] = []
         while True:
             page = self._get(f"/edges?{urlencode({'offset': len(out)})}")
-            out += page["edges"]
-            if not page["edges"] or len(out) >= page.get("count", 0):
+            rows = _okl_rows(page, "edges", ("src", "rel", "dst", "created_at"), "GET /edges")
+            out += rows
+            if not rows or len(out) >= page.get("count", 0):
                 return out
 
     def all_nodes(self) -> list[Node]:
@@ -1032,6 +1039,18 @@ def _refuses_field(detail: Any, field: str) -> bool:
     an error whose `loc` ends with it."""
     return isinstance(detail, list) and any(
         isinstance(d, dict) and isinstance(d.get("loc"), list) and d["loc"][-1:] == [field] for d in detail)
+
+
+def _okl_rows(answer: Any, key: str, fields: tuple[str, ...], what: str) -> list[dict[str, Any]]:
+    """The rows under `key` in a service's answer to `what`, each a dict holding `fields`, or
+    OKLRejectedError when the answer is not an okl service's. A target answering 200 with other JSON
+    (a gateway's {"status": "ok"}, a list) failed `okl push` with a traceback, exit 1, where it
+    could not run, which is 2 (lesson n_e7988ff536fb, review of #505)."""
+    rows = answer.get(key) if isinstance(answer, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(r, dict) and all(f in r for f in fields) for r in rows):
+        raise OKLRejectedError(f"the push target answered {what} with something that is not an okl service's "
+                               f"(no list of {key}, each with {', '.join(fields)}): is the URL an okl service?")
+    return rows
 
 
 class OKLRejectedError(ValueError):
