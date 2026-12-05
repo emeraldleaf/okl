@@ -21,7 +21,7 @@ import time
 import uuid
 import weakref
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Protocol, runtime_checkable
 
 # Node types and edge relations are closed vocabularies (design doc §3.2).
@@ -42,6 +42,21 @@ VALID_STATUS = {
 # briefings, while a retracted one is briefed as AVOID. "resolved" is not here: a fixed
 # defect keeps briefing against its return.
 RETIRED_STATUSES = frozenset({"retracted", "obsolete", "superseded"})
+# The kinds a Retirement records (core.retire): wrong, obsolete, or superseded by another lesson.
+RETIREMENT_KINDS = frozenset({"wrong", "obsolete", "superseded"})
+# What the columns hold. ttl_days is a 32-bit INTEGER on Postgres and the times are BIGINT, so a number past
+# these refuses the write there (a 500 from a service) and, past 64 bits, on SQLite too; a negative one is no
+# count of days or epoch time at all. Text may not hold a NUL: Postgres refuses it, SQLite keeps it.
+MAX_TTL_DAYS = 2**31 - 1
+MIN_TTL_DAYS = -(2**31)        # the column's own floor: a store from before this check may hold one below 0
+# The last millisecond of 9999-12-31: a datetime can say no later time, and `okl show` formats these
+# (a synced verified_at near 2**63 - 1 crashed it; CodeRabbit CLI review of #505).
+MAX_EPOCH_MS = 253_402_300_799_999
+
+
+def in_range(value: Any, high: int, low: int = 0) -> bool:
+    """Whether `value` is a whole number from `low` to `high`: a bool is not one, nor is a float."""
+    return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
 
 # Records that are never advice: a withdrawn claim, a retired identifier, a tag declaration. Kept
 # here, below drift and core, because both ask it and neither may import the other: drift for
@@ -295,6 +310,28 @@ class Node:
     id: str = field(default_factory=lambda: new_id("n"))
     created_at: int = field(default_factory=_now_ms)
 
+    def _check_field_types(self) -> None:
+        """Reject a field of the wrong type, before validate reads any of them."""
+        # Required text may not be None: a row sent to POST /sync with "scope": null reached
+        # validate's scope.startswith and failed as a 500, not a refusal (CodeRabbit CLI review, #505).
+        for name in ("id", "type", "title", "scope"):
+            if not isinstance(getattr(self, name), str):
+                raise ValueError(f"{name} is required text, got {getattr(self, name)!r}")
+        for name in ("id", *self._TEXT_FIELDS):
+            value = getattr(self, name)
+            if value is not None and "\x00" in value:
+                raise ValueError(f"{name} holds a NUL character, which a Postgres store cannot keep")
+        if self.ttl_days is not None and not in_range(self.ttl_days, MAX_TTL_DAYS, MIN_TTL_DAYS):
+            raise ValueError(f"ttl_days must be a whole number of days from {MIN_TTL_DAYS} to {MAX_TTL_DAYS}, "
+                             f"got {self.ttl_days!r}")
+        # Times are epoch milliseconds. SQLite keeps text it cannot read as a number in an INTEGER
+        # column, so a synced "verified_at": "not-a-time" was stored and broke is_stale on every
+        # later read of that row (CodeRabbit CLI review, #505).
+        for name, value in (("verified_at", self.verified_at), ("created_at", self.created_at)):
+            if (value is not None or name == "created_at") and not in_range(value, MAX_EPOCH_MS):
+                raise ValueError(f"{name} must be epoch milliseconds (a whole number from 0 to {MAX_EPOCH_MS}), "
+                                 f"got {value!r}")
+
     def validate(self, known_tags: set[str] | None = None) -> None:
         """Reject a malformed node. `known_tags` widens the tag vocabulary beyond the
         package floor; Store.add_node supplies the store's declared additions."""
@@ -302,9 +339,7 @@ class Node:
             value = getattr(self, name)
             if value is not None and not isinstance(value, str):
                 raise ValueError(f"{name} must be text, got {type(value).__name__}")
-        if self.ttl_days is not None and (isinstance(self.ttl_days, bool)
-                                          or not isinstance(self.ttl_days, int)):
-            raise ValueError(f"ttl_days must be a whole number of days, got {self.ttl_days!r}")
+        self._check_field_types()
         if self.type not in NODE_TYPES:
             raise ValueError(f"unknown node type {self.type!r}; valid: {sorted(NODE_TYPES)}")
         if self.status not in VALID_STATUS:
@@ -363,7 +398,16 @@ class Edge:
     created_at: int = field(default_factory=_now_ms)
 
     def validate(self) -> None:
-        """Raise ValueError if `rel` is not one of EDGE_RELS."""
+        """Raise ValueError if a field has the wrong type or `rel` is not one of EDGE_RELS. Only the
+        relation was checked, so a synced edge with "created_at": "yesterday" was stored as text in
+        an INTEGER column (lesson typed-closed-request-models, review of #505)."""
+        for name in ("src", "rel", "dst"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value or "\x00" in value:
+                raise ValueError(f"an edge's {name} must be text with no NUL character, got {value!r}")
+        if not in_range(self.created_at, MAX_EPOCH_MS):
+            raise ValueError(f"an edge's created_at must be epoch milliseconds (a whole number from 0 to "
+                             f"{MAX_EPOCH_MS}), got {self.created_at!r}")
         if self.rel not in EDGE_RELS:
             raise ValueError(f"unknown edge relation {self.rel!r}; valid: {sorted(EDGE_RELS)}")
 
@@ -401,6 +445,10 @@ class Retirement:
     kind: str                  # "wrong", "obsolete" or "superseded"
     reason: str
     by: str | None = None      # the replacement, for "superseded"
+
+
+# A retirement's fields in order, as `okl push` sends them and /sync reads them.
+RETIREMENT_FIELDS = tuple(f.name for f in fields(Retirement))
 
 
 @dataclass(frozen=True)
@@ -590,6 +638,14 @@ class Store:
     def retirements(self, node_id: str) -> list[Retirement]:
         """Every retirement logged for `node_id`, oldest first."""
         return self._impl.retirements(node_id)
+
+    def copy_retirement(self, retirement: Retirement) -> bool:
+        """Log a retirement as another store recorded it, time and all (`okl push`), unless it is
+        logged here already. True when it was written."""
+        if retirement in self.retirements(retirement.node_id):
+            return False
+        self._impl.log_retirement(retirement)
+        return True
 
     # -- check runs (okl review R3) ---------------------------------------------
     def log_check(self, node_id: str, passed: bool, command: str, outcome: str, *,

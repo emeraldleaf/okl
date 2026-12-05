@@ -103,8 +103,9 @@ jobs:
           REVIEW_PR_TITLE: ${{ github.event.pull_request.title }}
           REVIEW_PR_BODY: ${{ github.event.pull_request.body }}
           LESSON_REVIEW_BLOCKING: ${{ vars.LESSON_REVIEW_BLOCKING }}
-          # Your shared store, if you run one. Without it the review reads okl's bundled packs:
-          # the lessons you record stay in your gitignored .okl/.
+          # Your shared store, or a copy of your lessons that `okl push` keeps (okl's docs/DEPLOY.md),
+          # if you run one. Without it the review reads okl's bundled packs: the lessons you record
+          # stay in your gitignored .okl/.
           OKL_SERVICE_URL: ${{ secrets.OKL_SERVICE_URL }}
           OKL_TOKEN: ${{ secrets.OKL_TOKEN }}
         run: |
@@ -121,5 +122,5 @@ jobs:
           fi
           bash ci/lesson-review.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
-  # Optional: emit VERIFIED_ON receipts to the org knowledge layer when gates pass.
-  # See okl README + ci/okl-verify.yml.
+  # Optional: emit VERIFIED_ON receipts to the org knowledge layer when gates pass. A copy that
+  # `okl push` keeps refuses them. See okl README + ci/okl-verify.yml.

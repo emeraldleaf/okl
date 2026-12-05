@@ -29,10 +29,15 @@ from . import decide, semantic, warm
 from . import rerank as rerank_stage
 from .store import (
     COVERS,
+    EDGE_RELS,
+    MAX_EPOCH_MS,
     NOT_ADVICE,
     RETIRED_STATUSES,
+    RETIREMENT_FIELDS,
+    RETIREMENT_KINDS,
     Edge,
     Node,
+    Retirement,
     Store,
     _now_ms,
     claimed_cover,
@@ -1434,6 +1439,145 @@ def same_files(a: str | None, b: str | None) -> bool:
 def link(store: Store, src: str, rel: str, dst: str) -> None:
     """Join two records with a typed edge, validating the relation."""
     store.add_edge(Edge(src=src, rel=rel, dst=dst))
+
+
+# The most rows one import takes. `okl push` sends fewer per request; the cap is the service's
+# guard against a body that holds the whole store, or anything else, in one request.
+IMPORT_MAX_ROWS = 500
+
+
+def _imported_retirements(rows: list[dict[str, Any]]) -> list[Retirement]:
+    """Each retirement row of an import as a Retirement, or ValueError naming the malformed one."""
+    out = []
+    for row in rows:
+        at, node_id, kind, reason, by = (row.get(k) for k in RETIREMENT_FIELDS)
+        # `kind` is checked as text first: a list or object is unhashable, and `in` on a set raises.
+        if (isinstance(at, bool) or not isinstance(at, int) or not 0 <= at <= MAX_EPOCH_MS
+                or not isinstance(node_id, str) or not node_id
+                or not isinstance(kind, str) or kind not in RETIREMENT_KINDS
+                or not isinstance(reason, str) or not reason.strip()
+                or not (by is None or isinstance(by, str))
+                or any("\x00" in v for v in (node_id, reason, by) if v is not None)):
+            raise ValueError(f"an imported retirement is not whole: {row!r}; it needs at (epoch ms), node_id, "
+                             f"kind (one of {sorted(RETIREMENT_KINDS)}), reason and by (a lesson id, or null), "
+                             "and no text may hold a NUL character")
+        # As `retire` writes one: a replacement is named by a superseded retirement, and by it alone.
+        if (kind == "superseded") != bool(by) or by == node_id:
+            raise ValueError(f"an imported retirement names a replacement only when it is superseded, and never "
+                             f"the lesson itself: {row!r}")
+        out.append(Retirement(at=at, node_id=node_id, kind=kind, reason=reason, by=by))
+    return out
+
+
+def _check_imported_keys(row: dict[str, Any]) -> None:
+    """Raise ValueError unless a lesson row names its id, scope and creation time. Node defaults the
+    last two, which `record` wants and a copy does not: a row without them would arrive in the wrong
+    scope ("repo:unknown") or stamped as created now, and keep that."""
+    if not isinstance(row.get("id"), str) or not row["id"].strip():
+        raise ValueError("an imported lesson has no id, so it cannot replace the row it copies")
+    if lacking := [k for k in ("scope", "created_at") if k not in row]:
+        raise ValueError(f"imported lesson {row['id']!r} is not a whole row: it has no {', '.join(lacking)}")
+
+
+def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str, Any]],
+                retirements: list[dict[str, Any]] | None = None) -> dict[str, int]:
+    """Write whole lessons and edges as another store holds them, replacing each by its id
+    (`okl push`). Not `record`: that makes a new lesson and stamps it now, while a copy must keep
+    each row's id, times, status and proof as its own store has them.
+
+    A declaration of a tag (a Vocabulary row) is written before the lessons that carry the tag,
+    and every row is validated as any write is. A field this okl does not know is left out, so
+    a newer client can push to an older service. Raises ValueError naming the row that is
+    malformed; the rows before it are written, and sending the batch again is harmless.
+
+    A lesson's status changes only as its verb changes it, with the reason (lesson
+    one-verb-owns-a-transition, review of #505). Here a change INTO a retired status needs a
+    retirement whose kind says that status (sent beside the lesson or logged here already), and
+    a superseded one names a replacement the copy holds; a retired lesson is never taken back to
+    live, which `okl update`, `okl record` and `okl seed` refuse too. Only a lesson new to the
+    copy may arrive retracted with no record, as `record` takes one (a seed pack's retraction).
+    A lesson's reason is written before the lesson, as `retire` does: a batch that stops part-way
+    never leaves a retired lesson with nothing logged, which a later push would not resend.
+    """
+    why = _imported_retirements(retirements or [])
+    if len(nodes) > IMPORT_MAX_ROWS or len(edges) > IMPORT_MAX_ROWS or len(why) > IMPORT_MAX_ROWS:
+        raise ValueError(f"an import takes at most {IMPORT_MAX_ROWS} lessons and {IMPORT_MAX_ROWS} edges at a time")
+    known = set(Node.__dataclass_fields__)
+    sent: dict[str, list[Retirement]] = {}
+    for r in why:
+        sent.setdefault(r.node_id, []).append(r)
+    # A live tag declaration first, so the lessons that carry its tag validate; otherwise the order sent,
+    # which okl push sets so a replacement comes before the lesson it replaces (sorted() is stable).
+    for row in sorted(nodes, key=lambda r: r.get("type") != "Vocabulary" or r.get("status") in RETIRED_STATUSES):
+        _check_imported_keys(row)
+        try:
+            node = Node(**{k: v for k, v in row.items() if k in known})
+        except TypeError as e:
+            raise ValueError(f"imported lesson {row['id']!r} is not a whole row: {e}") from e
+        try:     # before its reason is written: a lesson refused here leaves no retirement behind
+            node.validate(set() if node.type == "Vocabulary" else store.declared_tags())
+        except ValueError as e:
+            raise ValueError(f"imported lesson {row['id']!r}: {e}") from e
+        _check_status_change(store, store.get_node(node.id), node, sent.get(node.id, []))
+        for retirement in sent.pop(node.id, []):
+            store.copy_retirement(retirement)
+        try:
+            store.add_node(node)
+        except ValueError as e:
+            raise ValueError(f"imported lesson {row['id']!r}: {e}") from e
+    _import_edges(store, edges)
+    for node_id, rest in sent.items():       # a retirement of a lesson this request did not carry
+        if store.get_node(node_id) is None:
+            raise ValueError(f"an imported retirement is of {node_id!r}, a lesson this copy does not hold")
+        for retirement in rest:
+            store.copy_retirement(retirement)
+    return {"nodes": len(nodes), "edges": len(edges), "retirements": len(why)}
+
+
+def _import_edges(store: Store, edges: list[dict[str, Any]]) -> None:
+    """Write each edge of an import as another store holds it, or ValueError naming the bad one."""
+    for row in edges:
+        try:
+            edge = Edge(**{k: row[k] for k in ("src", "rel", "dst", "created_at")})
+        except KeyError as e:
+            raise ValueError(f"an imported edge has no {e.args[0]}: {row!r}") from e
+        try:
+            store.add_edge(edge)
+        except ValueError as e:
+            raise ValueError(f"imported edge {row!r}: {e}") from e
+
+
+def _check_status_change(store: Store, held: Node | None, node: Node, sent: list[Retirement]) -> None:
+    """Raise ValueError unless `node` may replace `held` (what the copy has, or None) as its status
+    says: the transitions `record`, `update`, `retire` and `seed` allow locally, and no others."""
+    was = held.status if held is not None else None
+    if node.status == was or (node.status not in RETIRED_STATUSES and was not in RETIRED_STATUSES):
+        return
+    if node.status not in RETIRED_STATUSES:
+        raise ValueError(f"imported lesson {node.id!r} arrives live, but this copy holds it {was}: no command "
+                         "brings a retired lesson back, so a push does not either")
+    logged = store.retirements(node.id)
+    trail = sorted(logged + [r for r in sent if r not in logged], key=lambda r: r.at)
+    if not trail:
+        if held is None and node.status == "retracted":
+            return      # a new lesson may arrive retracted with no record: a seed pack's retraction
+        raise ValueError(f"imported lesson {node.id!r} arrives {node.status} with no record of why: send its "
+                         "retirement with it, as okl push does (`okl retire` writes one for a lesson retired "
+                         "before it logged any)")
+    last = trail[-1]
+    if _RETIRED_AS[last.kind] != node.status:
+        raise ValueError(f"imported lesson {node.id!r} arrives {node.status}, but the latest record of why "
+                         f"says it was retired as {last.kind}")
+    if node.status == "superseded" and (last.by is None or store.get_node(last.by) is None):
+        raise ValueError(f"imported lesson {node.id!r} arrives superseded by {last.by!r}, which this copy does "
+                         "not hold: send the replacement first")
+
+
+def all_edges(store: Store) -> list[dict[str, Any]]:
+    """Every edge in the store, as rows in one fixed order (source, relation, target), so a
+    reader can take them a page at a time: what `okl push` compares its own against."""
+    return sorted((asdict(e) for e in store.edges(sorted(EDGE_RELS))),
+                  key=lambda e: (e["src"], e["rel"], e["dst"]))
 
 
 def verify(store: Store, node_id: str, evidence: str, commit: str | None = None) -> dict[str, Any]:

@@ -12,6 +12,7 @@ import http.client
 import json
 import os
 import tempfile
+from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 from urllib import request as _req
@@ -19,7 +20,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 
 from . import core, decide, drift, warm
-from .store import Node, Store
+from .store import RETIRED_STATUSES, RETIREMENT_FIELDS, Edge, Node, Store
 
 CONFIG_DIR = ".okl"
 CONFIG_FILE = "config.json"
@@ -31,6 +32,7 @@ CONFIG_FILE = "config.json"
 CONFIG_KEYS = frozenset({
     "repo", "interests", "okl_bin", "ci", "git_hook", "review_after_writing", "owner", "owned",  # okl init
     "service_url", "token",                                    # okl connect
+    "push_url", "push_token",                                  # okl push
     "standing", "on_edit",                                     # okl standing, okl on-edit
     "review_before_push", "review_cmd",                        # okl init --review-before-push; the pre-push hook reads them
     "decision", "warm", "hybrid", "rerank", "review_log",      # set by hand
@@ -44,6 +46,17 @@ CONFIG_KEYS = frozenset({
 # hook now retries only a quick failure, and tests/test_remote_failures.py keeps its
 # worst case, two stalled addresses included, under that limit.
 _HTTP_TIMEOUT_S = 5
+# Rows per request of a push: each request must finish inside the timeout above, on a service
+# whose database is a network hop away, and stay under core.IMPORT_MAX_ROWS.
+_PUSH_ROWS = 100
+# The fields of a retirement, as the service answers them and as a push compares them.
+
+
+def _same_row(mine: dict[str, Any], theirs: dict[str, Any] | None) -> bool:
+    """Whether the service already holds this lesson as the local store does, by the fields both
+    know. A service one release older or newer has a column more or fewer, and a comparison of
+    whole rows then called every lesson changed and sent the whole store on every push."""
+    return theirs is not None and all(theirs[k] == v for k, v in mine.items() if k in theirs)
 
 
 REVIEW_UNREAD = "review-unread.md"
@@ -204,10 +217,11 @@ def save_config(data: dict[str, Any], root: Path | None = None) -> Path:
         gitignore.write_text("# okl: machine-local config, credentials and local store\n*\n")
     path = d / CONFIG_FILE
     text = json.dumps(data, indent=2) + "\n"
-    if not data.get("token"):
+    if not (data.get("token") or data.get("push_token")):
         path.write_text(text)
         return path
-    # A config holding the service token is a credential file, so it is owner-only (#98):
+    # A config holding a service's token (the one this repo reads, or the one `okl push` copies
+    # to) is a credential file, so it is owner-only (#98):
     # written with default permissions, every local user could read it. The token goes
     # into a NEW file that replaces the old one, never into the old one: chmod does not
     # revoke a handle another user already opened on a world-readable config, and the
@@ -391,6 +405,17 @@ class Client:
         self.review_after_writing = review_setting(os.environ.get("OKL_REVIEW_AFTER_WRITING"),
                                                    self.config.get("review_after_writing"), set_up)
         self._store: Store | None = None
+        self._named_target = False   # see for_service
+
+    @classmethod
+    def for_service(cls, url: str, token: str | None = None) -> Client:
+        """A client of the service at `url`, with `token`, whatever the environment names:
+        the target `okl push` copies to. OKL_SERVICE_URL and OKL_TOKEN belong to the service a
+        repo reads, and a push that honoured them would send one service's token to another."""
+        client = cls({"service_url": url, **({"token": token} if token else {})})
+        client.service_url = url
+        client._named_target = True
+        return client
 
     @property
     def review_log(self) -> bool:
@@ -467,9 +492,13 @@ class Client:
         every GET started 401-ing and surfaced as "unreachable" — an outage, for a
         credential problem.
         """
-        token = os.environ.get("OKL_TOKEN") or self.config.get("token")
+        token = self.config.get("token") if self._named_target else \
+            os.environ.get("OKL_TOKEN") or self.config.get("token")
         if token:
-            req.add_header("Authorization", f"Bearer {token}")
+            # Unredirected: urllib copies ordinary headers onto a redirect, to any host and over
+            # plain http, so a service answering 302 to another place would hand that place the
+            # token (found by the CodeRabbit CLI review of okl push, #505).
+            req.add_unredirected_header("Authorization", f"Bearer {token}")
 
     # -- HTTP helper (stdlib only; fails CLOSED — raises, never returns empty) --
     def _post(self, path: str, payload: dict) -> dict:
@@ -847,6 +876,49 @@ class Client:
             return self._get("/metric/recurrence")["recurrence_after_arming"]
         return core.recurrence_rows(core.recurrence_report(self._local_store()))
 
+    def push_to(self, target: Client, *, dry_run: bool = False) -> dict[str, int]:
+        """Copy this repo's local lessons and edges to the service `target` names, one way, and
+        say how many were sent and how many were already there unchanged (`okl push`).
+
+        The local store stays the source of truth: nothing is read back into it, and nothing on
+        the service is deleted, since okl has no delete (a retired lesson's status is copied).
+        Only rows that differ from the service's are sent, so a push with nothing new writes
+        nothing: it reads the lessons, the edges, and the record of each retired lesson. With
+        `dry_run` nothing is sent. Raises ValueError where this repo has no local
+        store, and OKLRejectedError where the service is too old to take a push."""
+        if self.mode == "remote":
+            raise ValueError("this repo reads a shared service (OKL_SERVICE_URL or `okl connect`), so it has "
+                             "no local store to push")
+        store = self._local_store()      # before any request: with no store there is nothing to send
+        try:
+            there = {r["id"]: r for r in _okl_rows(target._get("/nodes"), "nodes", ("id",), "GET /nodes")}
+            edges_there = {(e["src"], e["rel"], e["dst"], e["created_at"]) for e in target._all_edges()}
+        except OKLRejectedError as e:
+            if e.status != 404:
+                raise
+            raise OKLRejectedError(_TOO_OLD.format(what="takes a push (/edges and /sync)"), status=404) from e
+        mine = [asdict(n) for n in store.all_nodes()]
+        nodes = _lessons_to_push(store, target, mine, there)
+        edges, skipped = _edges_to_push(store, edges_there)
+        if not dry_run:
+            _send(target, _batches(store, nodes, edges), len(nodes) + len(edges))
+        return {"nodes": len(nodes), "edges": len(edges), "unchanged": len(mine) - len(nodes),
+                "skipped_edges": skipped}
+
+    def _all_edges(self) -> list[dict[str, Any]]:  # the rows are checked by _okl_rows
+        """Every edge the service holds, read a page at a time: the service caps a page."""
+        out: list[dict[str, Any]] = []
+        while True:
+            page = self._get(f"/edges?{urlencode({'offset': len(out)})}")
+            rows = _okl_rows(page, "edges", ("src", "rel", "dst", "created_at"), "GET /edges")
+            count = page.get("count")
+            if isinstance(count, bool) or not isinstance(count, int):    # compared below: a text died as a TypeError
+                raise OKLRejectedError("the push target answered GET /edges with something that is not an okl "
+                                       f"service's (count is {count!r}, not a whole number): is the URL an okl service?")
+            out += rows
+            if not rows or len(out) >= count:
+                return out
+
     def all_nodes(self) -> list[Node]:
         """Return every node in the store, unfiltered (local store, or /nodes on a remote service).
 
@@ -874,9 +946,14 @@ class Client:
         except HTTPError as e:
             e.close()   # it owns the response and its socket; see _post
             if 400 <= e.code < 500:
+                # A push target takes only the token named for it (for_service), never OKL_TOKEN,
+                # so its 401 advice names --token (review of #505: the hint sent people to a
+                # variable the push ignores).
+                hint = ("If this is 401, give the push its token: okl push --token <token>."
+                        if self._named_target else
+                        "If this is 401, set OKL_TOKEN or add \"token\" to .okl/config.json.")
                 raise OKLRejectedError(
-                    f"OKL service rejected the request ({e.code} {e.reason}). "
-                    "If this is 401, set OKL_TOKEN or add \"token\" to .okl/config.json.",
+                    f"OKL service rejected the request ({e.code} {e.reason}). {hint}",
                     status=e.code) from e
             raise OKLUnreachableError(f"OKL service error at {url}: {e.code} {e.reason}") from e
         except URLError as e:
@@ -952,6 +1029,114 @@ def _refuses_field(detail: Any, field: str) -> bool:
     an error whose `loc` ends with it."""
     return isinstance(detail, list) and any(
         isinstance(d, dict) and isinstance(d.get("loc"), list) and d["loc"][-1:] == [field] for d in detail)
+
+
+def _lessons_to_push(store: Store, target: Client, mine: list[dict[str, Any]],
+                     there: dict[str, Any]) -> list[dict[str, Any]]:
+    """The local lessons the copy lacks or holds otherwise, in the order the copy can take them."""
+    # A lesson goes after the replacement its retirement names: the copy refuses a superseded
+    # lesson whose replacement it does not hold, as `okl retire` does (core.import_rows).
+    named = {r["id"]: past[-1].by for r in mine if r.get("status") == "superseded"
+             and (past := store.retirements(r["id"])) and past[-1].by}
+
+    def depth(node_id: str, seen: frozenset[str] = frozenset()) -> int:
+        by = named.get(node_id)
+        return 0 if by is None or node_id in seen else 1 + depth(by, seen | {node_id})
+
+    def lacks_why(row: dict[str, Any]) -> bool:
+        # `okl retire` again on a lesson already retired, with another reason or replacement, logs a
+        # new retirement and leaves the lesson's own row as it was: the comparison of rows calls it
+        # unchanged, and the copy kept the old record for good. The lesson goes again, with its
+        # retirements; the copy logs each once (core.import_rows, Store.copy_retirement).
+        if row["status"] not in RETIRED_STATUSES or not (ours := store.retirements(row["id"])):
+            return False
+        answer: Any = target._get(f"/node/{quote(row['id'], safe='')}")      # not necessarily okl's
+        held = _okl_rows(answer.get("node") if isinstance(answer, dict) else None, "retirements",
+                         RETIREMENT_FIELDS, "GET /node")
+        kept = {tuple(r[f] for f in RETIREMENT_FIELDS) for r in held}
+        return any(tuple(getattr(r, f) for f in RETIREMENT_FIELDS) not in kept for r in ours)
+    return sorted((row for row in mine if not _same_row(row, there.get(row["id"])) or lacks_why(row)),
+                  # A live tag declaration first; then by depth, so a replacement comes before what it
+                  # replaces, a retired declaration included (CodeRabbit CLI review of #505).
+                  key=lambda r: (r["type"] != "Vocabulary" or r.get("status") in RETIRED_STATUSES,
+                                 depth(r["id"]), r["id"]))
+
+
+def _edges_to_push(store: Store, edges_there: set[tuple[Any, ...]]) -> tuple[list[dict[str, Any]], int]:
+    """The local edges the copy lacks, and how many were left out as ones the copy would refuse."""
+    edges, skipped = [], 0
+    for e in core.all_edges(store):
+        if (e["src"], e["rel"], e["dst"], e["created_at"]) in edges_there:
+            continue
+        try:
+            Edge(**e).validate()
+        except ValueError:
+            skipped += 1      # an edge an older okl kept (an empty end) that the copy would refuse, every
+            continue          # push again: it is left out and counted, not allowed to block the rest
+        edges.append(e)
+    return edges, skipped
+
+
+def _batches(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The /sync requests: at most _PUSH_ROWS lessons each, with the retirements of the retired ones
+    (the copy refuses a lesson it holds live arriving retired without one) under the copy's cap on a
+    request, then the edges."""
+    batches: list[dict[str, Any]] = []
+    for row in nodes:
+        reasons = ([asdict(r) for r in store.retirements(row["id"])]
+                   if row.get("status") in RETIRED_STATUSES else [])
+        last = batches[-1] if batches else None
+        if (last is None or len(last["nodes"]) >= _PUSH_ROWS
+                or len(last["retirements"]) + len(reasons) > core.IMPORT_MAX_ROWS):
+            last = {"nodes": [], "edges": [], "retirements": []}
+            batches.append(last)
+        last["nodes"].append(row)
+        last["retirements"] += reasons
+    return batches + [{"nodes": [], "edges": edges[i:i + _PUSH_ROWS]} for i in range(0, len(edges), _PUSH_ROWS)]
+
+
+def _send(target: Client, batches: list[dict[str, Any]], total: int) -> None:
+    """POST each batch to the copy's /sync, saying how far a push got when one is refused."""
+    done = 0
+    for batch in batches:
+        try:
+            _okl_synced(target._post("/sync", batch), batch)
+        except (OKLRejectedError, OKLUnreachableError) as e:
+            # A push that stops part-way has written the batches before this one. Say so: exit 2
+            # alone read as "nothing was pushed", and the copy was half new. "At least": a refused
+            # batch writes its rows before the bad one (core.import_rows).
+            partly = (f"{e} (at least {done} of {total} row(s) were written before this; "
+                      "`okl push` again sends only the rest)")
+            if isinstance(e, OKLRejectedError):
+                raise OKLRejectedError(partly, status=e.status, detail=e.detail) from e
+            raise type(e)(partly) from e
+        done += len(batch["nodes"]) + len(batch["edges"])
+
+
+def _okl_rows(answer: Any, key: str, fields: tuple[str, ...], what: str) -> list[dict[str, Any]]:
+    """The rows under `key` in a service's answer to `what`, each a dict holding `fields`, or
+    OKLRejectedError when the answer is not an okl service's. A target answering 200 with other JSON
+    (a gateway's {"status": "ok"}, a list) failed `okl push` with a traceback, exit 1, where it
+    could not run, which is 2 (lesson n_e7988ff536fb, review of #505)."""
+    rows = answer.get(key) if isinstance(answer, dict) else None
+    # Each named field a plain value: the push keys sets and dicts by them, and a list there died
+    # as "unhashable type", a traceback and exit 1 (lesson n_e7988ff536fb).
+    if not isinstance(rows, list) or not all(
+            isinstance(r, dict) and all(f in r and isinstance(r[f], (str, int, float, type(None))) for f in fields)
+            for r in rows):
+        raise OKLRejectedError(f"the push target answered {what} with something that is not an okl service's "
+                               f"(no list of {key}, each with {', '.join(fields)}): is the URL an okl service?")
+    return rows
+
+
+def _okl_synced(answer: Any, batch: dict[str, Any]) -> None:
+    """Raise OKLRejectedError unless `answer` is an okl service's count of the rows of `batch` it took.
+    A 200 with other JSON (a gateway's {"status": "ok"}) said nothing of the rows, and the push
+    went on to print "pushed" and exit 0 for a copy that may hold none of them (lesson n_e7988ff536fb)."""
+    if not (isinstance(answer, dict) and answer.get("nodes") == len(batch["nodes"])
+            and answer.get("edges") == len(batch["edges"])):
+        raise OKLRejectedError("the push target answered POST /sync with something that is not an okl service's "
+                               f"count of the rows it took ({answer!r}): is the URL an okl service?")
 
 
 class OKLRejectedError(ValueError):

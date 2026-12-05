@@ -310,12 +310,26 @@ okl seed <pack> --strict
                      #   warnings and the import runs
 okl connect https://okl.internal --token "$OKL_TOKEN"
                      # point this repo at a shared okl service: writes the URL as service_url,
-                     #   and with --token the token, to .okl/config.json in the current
-                     #   directory, keeping the rest of the config. The .gitignore okl writes
+                     #   and with --token the token, to the .okl/config.json okl reads from
+                     #   here (the current directory's when there is none), keeping the rest
+                     #   of the config. A new URL without --token drops the token kept for the
+                     #   old one, so it never goes to another host. The .gitignore okl writes
                      #   in .okl/ keeps that file out of git, and on macOS and Linux a config
                      #   that holds a token is readable by its owner only. In CI and on shared
                      #   machines, give the token as OKL_TOKEN instead. `okl init --service <url>`
                      #   writes the same URL, with no token. Running the service: docs/DEPLOY.md.
+okl push --to https://okl.example --token "$TOKEN"
+                     # copy this repo's lessons, edges and the record of each retirement to an
+                     #   okl service served as a copy (`okl serve --copy`), one way:
+                     #   the copy CI reads, since a runner cannot see the gitignored local store.
+                     #   The local store stays the source of truth. Each lesson arrives whole
+                     #   (id, times, status, proof), only rows that differ are sent, and nothing
+                     #   is deleted. --to and --token are remembered in .okl/config.json as
+                     #   push_url and push_token, so a bare `okl push` repeats it; --dry-run says
+                     #   what would be sent, and sends and remembers nothing. http:// is taken
+                     #   only for a service on this machine. Exit 2 with no target, no local
+                     #   store, or a service that refused, is not a copy, is too old, answers
+                     #   like no okl service, or cannot be reached.
 okl serve            # run the shared HTTP service (needs the `service` extra); --host (default
                      #   0.0.0.0) and --port (default 8080). With OKL_TOKEN set, every route but
                      #   /health needs it. Without it, off loopback, serve refuses to start (exit
@@ -323,7 +337,9 @@ okl serve            # run the shared HTTP service (needs the `service` extra); 
                      #   OKL_ALLOW_NO_TOKEN=1, starts it anyway, for a proxy in front that
                      #   authenticates. Exit 2 as well when FastAPI or uvicorn is missing.
                      #   It serves the store OKL_DATABASE_URL names, else the one of the repo it
-                     #   starts in, and exits 2 when nothing names one.
+                     #   starts in, and exits 2 when nothing names one. --copy (or
+                     #   OKL_SERVICE_COPY=1) serves a copy that `okl push` keeps, for CI to read:
+                     #   it takes the push and refuses every other change to its lessons with a 409.
 okl mcp              # serve okl's MCP tools over stdio, for any agent that speaks MCP (needs the
                      #   `mcp` extra): okl_check, okl_search, okl_get, okl_record, okl_update and
                      #   okl_retire, on the same store as the CLI. The agent's MCP config starts

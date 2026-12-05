@@ -45,13 +45,14 @@ def test_each_core_function_behind_the_service_has_a_field_for_every_keyword():
     from okl import service
     for fn, model in ((core.record, service.RecordReq), (core.retire, service.RetireReq),
                       (core.log_check, service.CheckRunReq), (core.search, service.SearchReq),
-                      (core.link, service.LinkReq), (core.verify, service.VerifyReq)):
+                      (core.link, service.LinkReq), (core.verify, service.VerifyReq),
+                      (core.import_rows, service.SyncReq)):
         takes = {RENAMED.get(p, p) for p in inspect.signature(fn).parameters} - {"store"}
         assert takes == set(model.model_fields), (fn.__name__, sorted(takes ^ set(model.model_fields)))
     assert set(core.UPDATABLE_FIELDS) == set(service.UpdateFields.model_fields)
 
 
-def test_every_field_the_real_client_posts_is_one_the_service_reads(remote):
+def test_every_field_the_real_client_posts_is_one_the_service_reads(remote, serve_in_process):
     """Each client call that posts, with every optional argument given, through the real app."""
     from okl.client import Client
     c = Client()
@@ -67,13 +68,23 @@ def test_every_field_the_real_client_posts_is_one_the_service_reads(remote):
     c.log_check(first, passed=True, command="true", outcome="exit 0", expect="ok", commit="abc1234")
     c.verify(first, evidence="`true` exit 0", commit="abc1234")
     c.retire(second, "wrong", by=None, obsolete=False)
+    # `okl push`: a repo with a local store of its own copies it to a service served as a copy,
+    # which takes the push and no other write (the maintainer's choice, 2026-12-04).
+    from okl.service import create_app
+    from okl.store import Store
+    copy = serve_in_process(create_app(Store("sqlite:///:memory:"), copy=True), origin="http://copy.test")
+    local = Client({"repo": "r"})
+    a = local.record(type="Rule", title="Pushed from a local store", scope="org", fix="f")
+    local.link(a, "SUPERSEDES", "an-older-lesson")
+    assert local.push_to(Client.for_service("http://copy.test")) == {"nodes": 1, "edges": 1, "unchanged": 0, "skipped_edges": 0}
+    sent = [*remote.sent, *copy.sent]
 
     bound = models()
-    for path, body in remote.sent:
+    for path, body in sent:
         fields = set(bound[path].model_fields)
         assert set(body) <= fields, (path, sorted(set(body) - fields))
         if path == "/update":
             from okl.service import UpdateFields
             assert set(body["fields"]) <= set(UpdateFields.model_fields), sorted(body["fields"])
-    assert posted_paths() <= {path for path, _ in remote.sent}, \
-        f"a path the client posts to is not exercised here: {sorted(posted_paths() - {p for p, _ in remote.sent})}"
+    assert posted_paths() <= {path for path, _ in sent}, \
+        f"a path the client posts to is not exercised here: {sorted(posted_paths() - {p for p, _ in sent})}"

@@ -148,6 +148,44 @@ Note the scope. `--scope org` is what makes a lesson cross repo boundaries; `--s
 keeps it local to the repo that recorded it. Getting this wrong is the most common way a
 shared store disappoints: everything is recorded, nothing propagates.
 
+### Or keep the local store, and push a copy for CI
+
+A repo that is not connected keeps its lessons in `.okl/okl.db`, which git ignores, so a CI
+runner cannot see them: the review on a pull request (`ci/lesson-review.sh`) then reads okl's
+bundled packs alone. `okl push` copies the local store to a service, one way, and CI reads the
+copy:
+
+```bash
+okl push --to https://okl.internal --token "$TOKEN" --dry-run   # what would be sent
+okl push --to https://okl.internal --token "$TOKEN"             # send it, and remember the target
+okl push                                                        # later: only what changed
+```
+
+Serve the copy with `okl serve --copy`, or `OKL_SERVICE_COPY=1` where something else starts it. In
+CI, give the job `OKL_SERVICE_URL` and `OKL_TOKEN` as secrets; the kit's `method-gates.yml` reads
+them. What to know:
+
+- **The local store stays the source of truth.** Work on the machine needs no network, nothing
+  is read back from the service, and the copy is as current as the last push.
+- **A copy decides nothing itself.** It takes the push and refuses every other change to its lessons (recording,
+  updating, retiring, linking, verifying a lesson, logging a check) with a 409 that says to
+  change the lesson in the local store and push again, since a push would overwrite whatever was
+  decided on the copy. A service that is not a copy refuses the push, for the same reason. A copy
+  still logs the briefings it answers, as any service does: those are a record of what was asked,
+  not a lesson, and a push never touches them.
+- **Each lesson arrives whole**, with its id, times, status and proof, and only rows that differ
+  are sent. Nothing is deleted, since okl has no delete: a retired lesson's status is copied, with
+  the record of why it was retired. A status changes on the copy only as it does locally: into
+  obsolete or superseded only with a retirement that says so (a superseded one naming a lesson the
+  copy holds, which the push sends first), never from retired back to live, and a lesson new to
+  the copy may arrive retracted with no record, as a seed pack's retraction does.
+- **It copies lessons and edges.** Briefing logs, review logs, check runs and embeddings stay
+  on the machine that made them.
+- **One store pushes to one copy.** A second repo pushing to the same service overwrites any
+  lesson both hold, the bundled packs' included, with its own version.
+- **Plain `http://` is refused** except for a service on the same machine: a push sends every
+  lesson, and the token with them.
+
 ## 5. What failure looks like
 
 The service being unreachable, or refusing your token, must never be reported as "no

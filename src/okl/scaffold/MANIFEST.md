@@ -86,5 +86,6 @@ fresh call per lesson checks it, asked to list and check every path the lesson's
 first. Eleven calls a run, so the kit's workflow runs it only when **both** `REVIEW_CMD` and the
 `LESSON_REVIEW` repository variable (set to `on`) are set. It reports in the job summary and as
 annotations, and blocks nothing unless `LESSON_REVIEW_BLOCKING` is `1`. In CI it reads okl's
-bundled packs, or your shared store if `OKL_SERVICE_URL` is set: the lessons you record stay in
-your gitignored `.okl/` and do not reach the runner.
+bundled packs: the lessons you record stay in your gitignored `.okl/` and do not reach the runner.
+If `OKL_SERVICE_URL` is set it reads that service instead: your shared store, or a copy of your
+lessons that `okl push` keeps (docs/DEPLOY.md in okl's repo).
