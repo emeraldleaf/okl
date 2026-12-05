@@ -1204,6 +1204,8 @@ OPEN_QUESTIONS = {
         "lesson-review-ci-false-alarms",
     ("docs/COSTS-AND-KNOBS.md", "How often it raises one is not measured yet"):
         "lesson-review-before-push-false-alarms",
+    ("docs/COSTS-AND-KNOBS.md", "how often the checker reports a lesson broken that holds is not measured yet"):
+        "lesson-review-before-push-false-alarms",
     ("src/okl/recap.py", "how often it raises a false alarm is not measured"):
         "lesson-review-before-push-false-alarms",
     ("docs/ACROSS-AN-ORG.md", "Reporting the rate per pack rather than per store is still open in #252"):

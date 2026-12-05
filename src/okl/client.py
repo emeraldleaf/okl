@@ -36,6 +36,7 @@ CONFIG_KEYS = frozenset({
     "standing", "on_edit",                                     # okl standing, okl on-edit
     "review_before_push", "review_cmd",                        # okl init --review-before-push; the pre-push hook reads them
     "decision", "warm", "hybrid", "rerank", "review_log",      # set by hand
+    "review_status",                                           # set by hand; the pre-push hook reads it (#547)
 })
 
 # How long to wait on the shared service. It is not a limit on the whole call: urllib

@@ -130,6 +130,12 @@ BACKGROUND = BEFORE_PUSH and not HOLD and hasattr(os, "fork")
 # Once per change: a change already reviewed is not reviewed again. Always so before a push; elsewhere
 # on request, so a review run by hand before the push counts for it.
 ONCE = BEFORE_PUSH or ENV.get("LESSON_REVIEW_ONCE") == "1"
+# The result as a commit status on the pushed commit, where the repo asks for it ("review_status" in
+# .okl/config.json, LESSON_REVIEW_STATUS=1 here). Only this review reads the whole store, since a
+# repo's own lessons stay on the machine that recorded them, and its report reached the terminal and
+# the agent but never the pull request: there, CI's review of the seed packs was all anyone saw (#547).
+STATUS = BEFORE_PUSH and ENV.get("LESSON_REVIEW_STATUS") == "1"
+STATUS_CONTEXT = "okl/lessons"
 VERDICTS = ("breaks", "holds", "no bearing")
 
 
@@ -194,12 +200,14 @@ TELL = False      # whether the report has something a person or an agent must b
 WHOSE = ""        # which branch a report kept for later is about
 
 
-def finish(report, code, after=None):
+def finish(report, code, after=None, status=None):
     """Print the report, keep it where asked, remember the change where a review was made, say
     `after` below the report, and end with `code`. The change is remembered last: one whose report
     never reached anyone must not count as reviewed, or its next push would go unheld and unread.
     Before a push the report is also kept in the state folder, and, when it has something to tell,
-    where the next push and okl's next briefing look for one nobody has read."""
+    where the next push and okl's next briefing look for one nobody has read. `status` is the commit
+    status this ending sets, as (state, description), where the repo asks for one: none for a push
+    held here (1), which sends no commit to set it on."""
     print(report, flush=True)
     out = ENV.get("LESSON_REVIEW_REPORT")
     if out:
@@ -244,6 +252,8 @@ def finish(report, code, after=None):
             os.unlink(RUNNING)
         except OSError:
             pass
+    if STATUS and status and code != 1:
+        sign(*status)
     if after:
         print("\nlesson-review: " + after, file=sys.stderr, flush=True)
     sys.exit(code)
@@ -316,10 +326,94 @@ def read_json(path):
         return None
 
 
-def no_review(why):
+def github_repo(url):
+    """(host, "owner/name") of the repository on GitHub that git is pushing to, read from the URL git
+    hands its pre-push hook, or None: a path, another host, or a URL with no owner and name. Another
+    host counts where gh is pointed at it (GH_HOST, for GitHub Enterprise)."""
+    for form in (r"(?:https?|ssh|git)://(?:[^@/]+@)?([^/:@]+)(?::\d+)?/([^/]+)/([^/]+?)(?:\.git)?/?",
+                 r"(?:[^@/:]+@)?([^/:@]+):([^/]+)/([^/]+?)(?:\.git)?/?"):
+        m = re.fullmatch(form, url or "")
+        if m and m[1].lower() in ("github.com", (ENV.get("GH_HOST") or "github.com").lower()):
+            return m[1], "%s/%s" % (m[2], m[3])
+    return None
+
+
+def status_note(line):
+    """Add a line to status.log in the state folder: what became of a commit status, which a process
+    nobody watches sets, so its outcome is read there and not lost."""
+    common = git_common_dir()
+    if not common:
+        return
+    try:
+        folder = os.path.join(common, "okl-lesson-review")
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "status.log"), "a", encoding="utf-8") as f:
+            f.write("%s %s %s\n" % (time.strftime("%Y-%m-%d %H:%MZ", time.gmtime()), TIP[:12] or "-", line))
+    except OSError:
+        pass
+
+
+def sign(state, description):
+    """Set this review's outcome as the `okl/lessons` commit status of the commit pushed, with gh,
+    signed in as whoever pushes. Before the push ends the commit is not on GitHub, and git has no
+    hook after a push, so a process of its own asks GitHub for the commit until it is there, for
+    LESSON_REVIEW_STATUS_WAIT seconds (600 unless set), and then sets it. The status says the review
+    ran and what it found: a broken lesson does not fail it, since how often the checker reports a
+    lesson broken that holds is not measured yet. What happened is kept in status.log."""
+    remote = ENV.get("LESSON_REVIEW_REMOTE") or ""
+    where = github_repo(remote)
+    gh = shutil.which("gh")
+    why = ("no commit was named" if not TIP else
+           "the push is not to a repository on GitHub (%s)" % (remote or "git named no remote") if not where else
+           "gh is not on PATH" if gh is None else
+           "this system cannot start a process to wait for the push" if not hasattr(os, "fork") else "")
+    if why:
+        warn("no commit status: " + why)
+        status_note("not set: " + why)
+        return
+    description = " ".join(str(description).split())
+    if len(description) > 140:            # GitHub refuses a longer one
+        description = description[:139] + "…"
+    sys.stdout.flush()
+    sys.stderr.flush()
+    if os.fork() > 0:
+        return
+    # Its own session, with nothing open on the terminal or the pipes the push came from: a hook's
+    # caller waits for those to close.
+    try:
+        os.setsid()
+        null = os.open(os.devnull, os.O_RDWR)
+        for fd in (0, 1, 2):
+            os.dup2(null, fd)
+        host, repo = where
+        end = time.monotonic() + number("LESSON_REVIEW_STATUS_WAIT", 600)
+        while True:
+            there = run([gh, "api", "--hostname", host, "repos/%s/commits/%s" % (repo, TIP), "--jq", ".sha"])
+            if there.returncode == 0 and there.stdout.strip() == TIP:
+                break
+            left = end - time.monotonic()
+            if left <= 0:
+                status_note("not set: %s had no commit %s when the wait ended (%s)" % (
+                    repo, TIP[:12], last_line(there.stderr) or "gh exited %d" % there.returncode))
+                return
+            time.sleep(min(10.0, left))
+        # -f sends each value as text: a description that starts with @ is not read as a file to send.
+        put = run([gh, "api", "--hostname", host, "-X", "POST", "repos/%s/statuses/%s" % (repo, TIP),
+                   "-f", "state=" + state, "-f", "context=" + STATUS_CONTEXT, "-f", "description=" + description])
+        status_note("%s: %s" % (state, description) if put.returncode == 0 else
+                    "not set (%s): %s" % (state, last_line(put.stderr) or "gh exited %d" % put.returncode))
+    except Exception as e:     # nobody sees this process: what stopped it goes to the log
+        status_note("not set: %r" % e)
+    finally:
+        os._exit(0)
+
+
+def no_review(why, public):
     """Nothing was checked. Said in the log, as an annotation, and in the report, since a comment left
     by an earlier run would otherwise stand as this one's; and where the review blocks, exit 2, never
-    a pass: a gate that inspected nothing has not passed (lesson n_5ddb0776a863)."""
+    a pass: a gate that inspected nothing has not passed (lesson n_5ddb0776a863). `public` is the
+    reason a commit status gives, fixed text: `why` can hold a model's reply, okl's own error output
+    or a lesson's id, and a status is read by anyone who can read the pull request."""
     global TELL
     TELL = BEFORE_PUSH
     warn("no lesson review: " + why)
@@ -328,7 +422,23 @@ def no_review(why):
     # as everywhere else in okl: the hook holds a push on 1 alone.
     finish("%s\n\nNo review: %s.%s" % (HEAD, cell(why, 800), "\n\n" + cell(STORE_NOTE, 1000) if STORE_NOTE else ""),
            2 if BLOCKING or BEFORE_PUSH else 0,
-           "LESSONS NOT REVIEWED (reason above). Pushing anyway." if BEFORE_PUSH else None)
+           "LESSONS NOT REVIEWED (reason above). Pushing anyway." if BEFORE_PUSH else None,
+           ("error", "Not reviewed: " + public))
+
+
+# The commit under review, read once, before anything else: the files, the diff, what is remembered
+# about the branch and the commit status all name this one. Read again at the end, a branch rebased
+# while a review ran in the background was remembered at a commit no check had seen, and its next
+# push was not reviewed. git's hook names the commit and branch it is pushing (LESSON_REVIEW_TIP,
+# LESSON_REVIEW_BRANCH): the hook matched that commit to the checked-out one, and read here a second
+# time, a commit made in between was the one reviewed and remembered while git pushed the other.
+TIP = ""
+if BEFORE_PUSH:
+    named = ENV.get("LESSON_REVIEW_TIP") or ""
+    if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", named) and run(["git", "cat-file", "-e", named + "^{commit}"]).returncode == 0:
+        TIP = named
+    else:
+        TIP = run(["git", "rev-parse", "HEAD"]).stdout.strip()
 
 # --- 1. The change and every lesson in scope, from okl --------------------------------------------
 for what, words in (("REVIEW_CMD", CMD), ("okl", OKL)):
@@ -339,24 +449,29 @@ for what, words in (("REVIEW_CMD", CMD), ("okl", OKL)):
             file=sys.stderr, flush=True)
         if BEFORE_PUSH:
             print("lesson-review: LESSONS NOT REVIEWED (above). Pushing anyway.", file=sys.stderr, flush=True)
+        if STATUS:
+            sign("error", "Not reviewed: %s is not on PATH" % ("the reviewer" if what == "REVIEW_CMD" else "okl"))
         if BLOCKING and not BEFORE_PUSH:
             print("lesson-review: asked to block (LESSON_REVIEW_BLOCKING=1) and the review did not run (above): "
                   "exit 2.", file=sys.stderr, flush=True)
         sys.exit(2 if BEFORE_PUSH or BLOCKING else 0)
 got = run([*OKL, "check", "--change=" + BASE, "--format", "json"])
 if got.returncode != 0:
-    no_review("okl could not list the change and its lessons (%s)" % last_line(got.stderr))
+    no_review("okl could not list the change and its lessons (%s)" % last_line(got.stderr),
+              "okl could not list the change and its lessons")
 try:
     change = json.loads(got.stdout)
 except ValueError:
-    no_review("okl's answer was not JSON (%s)" % last_line(got.stdout))
+    no_review("okl's answer was not JSON (%s)" % last_line(got.stdout), "okl's answer was not JSON")
 files = change.get("files") or []
 lessons = change.get("lessons") or []
 governing = set(change.get("governing") or [])
 if not files:
-    finish("%s\n\nNothing changed since %s, so there was nothing to review." % (HEAD, cell(BASE, 200)), 0)
+    finish("%s\n\nNothing changed since %s, so there was nothing to review." % (HEAD, cell(BASE, 200)), 0,
+           status=("success", "Nothing changed since %s, so there was nothing to review" % BASE))
 if not lessons:
-    no_review("no lesson in this store applies to this repository, so there was nothing to check the change against")
+    no_review("no lesson in this store applies to this repository, so there was nothing to check the change against",
+              "no lesson in this store applies to this repository")
 
 # The change as a diff against where it started, committed or not, as okl listed it. Data files are
 # left out, as ci/review-agent.sh leaves them, code is put ahead of prose and drawn files, and a diff
@@ -365,26 +480,14 @@ if not lessons:
 exclude = (ENV.get("REVIEW_EXCLUDE") or
            "*.lock **/*.lock package-lock.json **/package-lock.json yarn.lock pnpm-lock.yaml").split()
 start = change.get("merge_base") or BASE
-# The commit under review, read once, before the diff: the files, the diff and what is remembered
-# about the branch all name this one. Read again at the end, a branch rebased while a review ran in
-# the background was remembered at a commit no check had seen, and its next push was not reviewed.
-# git's hook names the commit and branch it is pushing (LESSON_REVIEW_TIP, LESSON_REVIEW_BRANCH): the
-# hook matched that commit to the checked-out one, and read here a second time, a commit made in
-# between was the one reviewed and remembered while git pushed the other.
-TIP = ""
-if BEFORE_PUSH:
-    named = ENV.get("LESSON_REVIEW_TIP") or ""
-    if re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", named) and run(["git", "cat-file", "-e", named + "^{commit}"]).returncode == 0:
-        TIP = named
-    else:
-        TIP = run(["git", "rev-parse", "HEAD"]).stdout.strip()
 if BEFORE_PUSH:
     # A push carries commits. Reviewed with the work in progress, as the review after writing is, an
     # uncommitted edit or a scratch file decided whether the push was held, and changed what counted
     # as the same change (lesson n_57cc4b427f05: a verdict on what ships reads what is committed).
     files = [f for f in run(["git", "diff", "--name-only", "-z", "--no-ext-diff", start, TIP or "HEAD", "--"]).stdout.split("\0") if f]
     if not files:
-        finish("%s\n\nNothing is committed since %s, so there was nothing to review." % (HEAD, cell(BASE, 200)), 0)
+        finish("%s\n\nNothing is committed since %s, so there was nothing to review." % (HEAD, cell(BASE, 200)), 0,
+               status=("success", "Nothing is committed since %s, so there was nothing to review" % BASE))
     # Which lessons govern the change was counted by okl with the work in progress. Where that holds a
     # file the commits do not, a scratch file would move its lessons to the head of what the pick
     # reads, so none is put first: every lesson is still in the list, in id order. Not asked of okl a
@@ -496,7 +599,10 @@ if MARKER and os.path.isfile(MARKER):
         finish("%s\n\nThis change was reviewed %s: %s broken, %s held, %s with no bearing%s. The same change "
                "is reviewed once, so it was not reviewed again." % (
                    HEAD, cell(seen.get("at", "earlier"), 40), seen.get("breaks", 0), seen.get("holds", 0),
-                   seen.get("no bearing", 0), " (reported broken: %s)" % was if was else ""), 0)
+                   seen.get("no bearing", 0), " (reported broken: %s)" % was if was else ""), 0,
+               status=("success", "The same change was reviewed %s: %s broken, %s held, %s with no bearing" % (
+                   cell(seen.get("at", "earlier"), 40), seen.get("breaks", 0), seen.get("holds", 0),
+                   seen.get("no bearing", 0))))
 # A branch is reviewed in full at its first push. A later push of it checks again the lessons that
 # review reported broken or left with no verdict, and no others: the same branch, grown from the same
 # place, on top of the commit that was reviewed. Anything else is a new change: a branch started
@@ -528,7 +634,9 @@ if BEFORE_PUSH and MARKER:
             if RECHECK is not None and not RECHECK:
                 finish("%s\n\nThis branch was reviewed at its first push (%s) and nothing is left that it reported "
                        "broken, so this push adds no review. `bash ci/lesson-review.sh` reviews the whole change "
-                       "again." % (HEAD, cell(was.get("at", "earlier"), 40)), 0)
+                       "again." % (HEAD, cell(was.get("at", "earlier"), 40)), 0,
+                       status=("success", "No new review: the branch was reviewed at its first push (%s), and "
+                                          "nothing it reported broken is left" % cell(was.get("at", "earlier"), 40)))
     # A review of this change that is under way: the file holds its process, and counts only while
     # that process lives and the run's deadline has not passed, so one that was killed holds nothing up.
     under_way = MARKER[:-len(".json")] + ".running"
@@ -536,6 +644,8 @@ if BEFORE_PUSH and MARKER:
         with open(under_way, encoding="utf-8") as f:
             os.kill(int(f.read().strip() or 0), 0)
         if time.time() - os.path.getmtime(under_way) < DEADLINE + 120:
+            # No status from here: the review under way sets its own when it ends, and a "pending" set
+            # now could land after it and stand in its place.
             finish("%s\n\nA review of this change is already running; its report will be shown when it ends." % HEAD, 0)
     except (OSError, ValueError):
         pass
@@ -666,7 +776,8 @@ picked_reply = last_json(reply, lambda o: isinstance(o.get("picked"), list))
 if picked_reply is None:
     no_review("the call that picks which lessons to check gave no pick, since %s. Re-run the job before reading "
               "this change as checked against the lessons"
-              % (failed or "its reply held no pick (a JSON object with a \"picked\" list)"))
+              % (failed or "its reply held no pick (a JSON object with a \"picked\" list)"),
+              "the call that picks the lessons to check gave no pick")
 in_scope = {e["id"]: e for e in lessons}
 
 
@@ -693,7 +804,8 @@ picked = picked[:PICK]
 if not picked:
     no_review("the call that picks which lessons to check named no lesson in scope (it named %s). Re-run the job "
               "before reading this change as checked against the lessons"
-              % (", ".join(cell(u, 80) for u in unknown[:20]) or "nothing"))
+              % (", ".join(cell(u, 80) for u in unknown[:20]) or "nothing"),
+              "the call that picks the lessons to check named no lesson in scope")
 explanation = picked_reply.get("explanation") or []
 if isinstance(explanation, str):
     explanation = [explanation]
@@ -817,7 +929,15 @@ if BEFORE_PUSH:
     # A lesson with no verdict is told too: in the background nobody saw the report that names it.
     TELL = bool(broken) or not done or bool(unfinished)
     if not done:
-        finish(report, 2, "LESSONS NOT REVIEWED (no lesson got a verdict, above). Pushing anyway.")
+        finish(report, 2, "LESSONS NOT REVIEWED (no lesson got a verdict, above). Pushing anyway.",
+               ("error", "Not reviewed: no lesson picked for this change got a verdict"))
+    found = "%d broken, %d held, %d with no bearing%s" % (
+        count["breaks"], count["holds"], count["no bearing"],
+        ", %d not checked" % (len(picked) - len(done)) if len(done) < len(picked) else "")
+    signed = ("success", "Checked again %d lesson(s) %s: %s" % (
+                  len(done), "reported broken or not checked earlier" if LEFT else "reported broken earlier", found)
+              if RECHECK is not None else
+              "%d lessons checked, picked from %d: %s" % (len(done), len(lessons), found))
     if broken and HOLD:
         finish(report, 1, "%d lesson(s) reported broken (above), so this push is held. Fix them and push again; "
                           "or push again as it is: %s `git push --no-verify` skips the review." % (
@@ -825,7 +945,7 @@ if BEFORE_PUSH:
                               "what is reported here does not hold it twice, and the %d lesson(s) not checked are "
                               "checked then." % len(unfinished) if unfinished else
                               "this change is now reviewed, and the same change is not held twice."))
-    finish(report, 0)
+    finish(report, 0, status=signed)
 # Blocking, a broken lesson fails the run (1), and a run that checked none of its lessons did not
 # run (2), never a pass.
 finish(report, (1 if broken else 2 if not done else 0) if BLOCKING else 0)

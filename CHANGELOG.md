@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **The review before a push can put its outcome on the pull request** (#547). On a pull request,
+  CI's review reads only okl's bundled packs: a repo's own lessons stay in its gitignored store,
+  on the machine that recorded them. The review before a push reads them all, and its report went
+  to the terminal and the agent, never to the pull request. With `"review_status": true` in
+  `.okl/config.json`, it now sets the `okl/lessons` commit status of the commit pushed, on GitHub,
+  with `gh` signed in as you: `success` when the review ran, with its counts, and `error` when it
+  could not run or checked nothing. A broken lesson does not fail it, since the checker's false
+  alarms are not measured yet. The commit is on GitHub only once the push ends, so a process of its
+  own waits for it (`LESSON_REVIEW_STATUS_WAIT`, 600 seconds) and keeps what happened in
+  `status.log`. A status carries the state, the counts or a fixed reason, and never a lesson's text,
+  its id or a model's reply. Require `okl/lessons` in the branch's protection rules and a push that
+  skipped the hook leaves its pull request waiting. It is a claim made from your machine: for one
+  author that is enough, and for a team the copy of the store CI can read (#504) still matters.
+  `OKL_REVIEW_STATUS=0` or `=1` decides one push.
+
 - **The thesis catches up with okl** (`docs/THESIS.md`). The review after writing, the step
   measured to make code follow the lessons (REPORT §4bj), joins the claim and the table, with
   its measured help and its limit: on a pull request it reads only okl's bundled packs unless CI

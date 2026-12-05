@@ -85,6 +85,12 @@ whenever your agent runs; the one after an edit runs the commands you approved w
 executes the okl named by `OKL_BIN` or `.okl/config.json`. Read them before installing, the same as any other hook, and
 review changes to them the same way you would review CI configuration.
 
+Where `"review_status"` is true in `.okl/config.json`, the review before a push writes to GitHub as
+you: it runs `gh`, signed in as whoever pushes, to set the `okl/lessons` commit status of the commit
+pushed. A status is public wherever the repository is, so it carries the state, the review's counts
+or a fixed reason, and never a lesson's text, its id, a model's reply or the change. It is a claim
+made from your machine, not a check GitHub ran: anyone who can push can set the same status by hand.
+
 In Claude Code, the Stop hook also **reads your session transcripts**. At a later stop it runs
 `okl recap --log-review`, which opens the session's transcript and each sub-agent's under
 `~/.claude/projects` (they hold everything the session said and ran) and writes one row derived from
