@@ -111,18 +111,24 @@ def issue_numbers(task: dict[str, Any]) -> list[int]:
             if json.loads(gh("issue", "view", str(n), "-R", GH_REPO, "--json", "title"))["title"] in titles]
 
 
-def first_filed(number: int) -> dict[str, Any]:
-    """An issue's title and body as first filed: where it was edited, the entry of its edit history dated
-    at its creation (lesson case_text_from_the_time)."""
+def first_filed(number: int) -> dict[str, Any] | None:
+    """An issue's title and body as first filed (lesson case_text_from_the_time), or None when that text
+    cannot be had. The body: where it was edited, the entry of its edit history dated at its creation; an
+    edited issue with no such entry is left out, since its body now may hold what was learned while the
+    code was written. The title: before its first rename, where it was renamed."""
     owner, name = GH_REPO.split("/")
     query = ("query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){issue(number:$i){title createdAt "
-             "body userContentEdits(first:100){nodes{editedAt diff}}}}}")
+             "body userContentEdits(first:100){nodes{editedAt diff}} "
+             "timelineItems(itemTypes:[RENAMED_TITLE_EVENT],first:1){nodes{... on RenamedTitleEvent{previousTitle}}}}}}")
     got = json.loads(gh("api", "graphql", "-f", f"query={query}", "-F", f"o={owner}", "-F", f"n={name}",
                         "-F", f"i={number}"))["data"]["repository"]["issue"]
     edits = got["userContentEdits"]["nodes"]
     first = [e for e in edits if e["editedAt"] == got["createdAt"]]
-    return {"number": number, "title": got["title"], "edited": bool(edits),
-            "body": first[0]["diff"] if first else got["body"] or ""}
+    if edits and not first:
+        return None
+    renames = got["timelineItems"]["nodes"]
+    return {"number": number, "title": renames[0]["previousTitle"] if renames else got["title"],
+            "edited": bool(edits), "renamed": bool(renames), "body": first[0]["diff"] if first else got["body"] or ""}
 
 
 def content_words(text: str) -> set[str]:
@@ -171,27 +177,35 @@ def ask(job: dict[str, Any], room: Path) -> dict[str, Any]:
 
 
 def call_all(jobs: list[dict[str, Any]]) -> int:
-    """Every job not yet answered, WORKERS at a time; stops when STOP_AFTER_EMPTY in a row give nothing."""
+    """Every job not yet answered, WORKERS at a time; stops when STOP_AFTER_EMPTY in a row give nothing.
+    Stopping keeps the answers of calls already under way: one cannot be cancelled, leaving the pool
+    waits for it, and thrown away, its answer was paid for again by the next run."""
     have = cached()
     todo = [j for j in jobs if (j["id"], j["source"], j["sha"]) not in have]
     print(f"{len(todo)} of {len(jobs)} calls to run", flush=True)
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    empty = 0
+    empty, seen = 0, set()
+
+    def keep(row: dict[str, Any]) -> None:
+        if row["mechanisms"]:
+            with OUT.open("a") as out:
+                out.write(json.dumps(row) + "\n")
+
     with tempfile.TemporaryDirectory(prefix="okl-497-") as room, ThreadPoolExecutor(WORKERS) as pool:
         futures = {pool.submit(ask, j, Path(room)): j for j in todo}
         for n, f in enumerate(as_completed(futures), 1):
+            seen.add(f)
             row = f.result()
             empty = 0 if row["mechanisms"] else empty + 1
-            if row["mechanisms"]:
-                with OUT.open("a") as out:
-                    out.write(json.dumps(row) + "\n")
+            keep(row)
             print(f"  [{n}/{len(todo)}] {row['id']} {row['source']}: "
                   f"{len(row['mechanisms'] or [])} mechanisms{' ERROR ' + str(row['error'])[:80] if row['error'] else ''}"
                   + ("" if row["mechanisms"] else f"\n      said: {' '.join(row['said'].split())[-240:]}"), flush=True)
             if empty >= STOP_AFTER_EMPTY:
                 print("three calls in a row gave no mechanisms: stopping (a usage limit looks like this)")
                 for other in futures:
-                    other.cancel()
+                    if other not in seen and not other.cancel():
+                        keep(other.result())       # under way or just ended: waited for, and kept
                 return 2
     return 0
 
@@ -247,10 +261,16 @@ def main() -> int:
         text = lf.diff(t)
         jobs.append({"id": t["id"], "source": "diff", "prompt": prompt("diff", text)})
         if t["issues"]:
-            filed = [first_filed(n) for n in issue_numbers(t)]
+            numbers = issue_numbers(t)
+            found = {n: first_filed(n) for n in numbers}
+            filed = [i for i in found.values() if i is not None]
+            unknown = [n for n, i in found.items() if i is None]
+            issues[t["id"]] = {"numbers": numbers, "edited": [i["number"] for i in filed if i["edited"]],
+                               "renamed": [i["number"] for i in filed if i["renamed"]], "left_out": unknown}
+            if not filed:          # no issue whose text as filed is known: reported, not queried
+                continue
             query, removed, near = issue_text(t, filed)
-            issues[t["id"]] = {"numbers": [i["number"] for i in filed], "edited": [i["number"] for i in filed if i["edited"]],
-                               "removed": removed, "near_defect": near}
+            issues[t["id"]] |= {"removed": removed, "near_defect": near}
             jobs.append({"id": t["id"], "source": "issue", "prompt": prompt("issue", query)})
     for j in jobs:
         j["sha"] = hashlib.sha256(j["prompt"].encode()).hexdigest()[:16]
