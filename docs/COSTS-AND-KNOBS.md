@@ -59,7 +59,13 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   It applies to a local store's calibrated and tiered checks,
   not to a shared service or `--decision floor`. When the model does not answer, the briefing is
   the usual one; `--format json` says why in `warm_unavailable`
-  ([REPORT §4z](../evals/REPORT.md)).
+  ([REPORT §4z](../evals/REPORT.md)). In Claude Code the status line under the prompt says so too. Where
+  `"warm": true` turns it on, the okl your hooks run lacks the extra and no warm server is
+  answering, `okl doctor` exits 1 and names that okl (found as the hooks find it: `OKL_BIN`, the
+  pinned okl, `okl` on PATH, then `python3 -m okl`), and `okl init` says it as it pins one: left
+  unsaid, every briefing there used word search alone. While a server another okl started is
+  answering, doctor says the pinned okl cannot start one again, and exits 0; it also says when the
+  model is on and was stopped with `okl warm stop`.
 - **The Claude Code prompt hook takes two of these from the environment**: `OKL_BRIEFING_LIMIT=N`
   becomes `--limit N`, and `OKL_BRIEFING_COMPACT=1` sends only the action list. They are
   for a model with a small context window; see
@@ -244,6 +250,62 @@ Run on your machine, from the checkout or one of its worktrees, it reads your wh
 ```bash
 REVIEW_CMD="claude -p --model sonnet" bash ci/lesson-review.sh
 ```
+
+## Lesson review before a push (off by default)
+
+The same review, where the work is: from git's pre-push hook, on the machine that holds your
+whole store. In Claude Code, a session's Stop hook asks for the review once, however many changes
+the session makes; a push is once per change, whatever wrote it. Turn it on with the command that
+reviews, which reads a prompt on stdin:
+
+```bash
+okl init --review-before-push "claude -p --model sonnet"
+```
+
+init records it (`"review_before_push": true` and `"review_cmd"` in `.okl/config.json`), installs
+the pre-push hook, and puts `ci/lesson-review.sh` in the repo when it has none; it says when a
+hook or a script already there cannot run the review. `okl init --no-review-before-push` turns
+it off. A pre-push hook of another tool runs it with one line, which holds the push on exit 1 alone:
+`REVIEW_CMD="..." bash ci/lesson-review.sh --before-push || [ $? -ne 1 ] || exit 1`.
+
+- **It runs in the background, and the push goes at once.** Held for the review, every push of a
+  new change waited about five minutes. The report is kept (`last-report.md` in the repository's
+  git directory). When it reports a broken lesson, or could not check one, it is also shown at
+  your next push, and okl adds it to your agent's next briefing, once. A report not yet read is
+  never written over: the next one is added under it, each under its branch's name. It is never
+  written, read or shown through a symlink: a repo can commit a link where the report goes.
+- **A branch is reviewed in full once.** Its first push costs one call to pick and one per lesson
+  picked, ten unless `LESSON_REVIEW_PICK` says otherwise, so about eleven calls, four checks at a
+  time (`LESSON_REVIEW_PARALLEL`). A later push of the same branch checks again only the lessons that review reported broken
+  or could not check: a call each, and none once nothing is left. `bash ci/lesson-review.sh` reviews the whole
+  change again whenever you ask. New code in a later push is not picked over again; CI's review
+  still reads every push.
+- **It reviews what is pushed:** the commits since the base, never an uncommitted edit or a
+  scratch file. A push of some commit other than the checked-out one is not reviewed.
+- **Once per change.** A change already reviewed is not reviewed again, and a second push while a
+  review of it is running starts nothing. A change counts as reviewed only when every lesson
+  picked for it got a verdict and the report was kept or shown: a lesson whose check failed or
+  timed out is checked at the branch's next push, and pushed again as it is, the change is
+  checked for those lessons alone. What it remembers is kept in the repository's git
+  directory, shared by its worktrees.
+- **What it has reported can be read back.** `okl recap --reviews` ends with a tally from those
+  records: the changes reviewed in full in this clone, the second looks, how many reviews reported
+  a lesson broken, and the lessons reported broken most often, each marked where no check of its
+  own proves it. That list is where to look for the next lesson worth a scripted check. A lesson
+  counts once per change reviewed in full, and a count is the checker's verdict, not a confirmed
+  break. The records are this clone's: another clone, and the review in CI, keep their own.
+- **It can hold the push, if you ask.** `okl init --review-before-push "<reviewer>"
+  --review-holds-push` (`"review_before_push": "hold"`) runs it in the foreground: the push waits,
+  and is refused once when a lesson is reported broken. Fix it and push, or push again as it is:
+  the same change is never held twice, so a false alarm costs one push and no flag. It stops after
+  480 seconds (`LESSON_REVIEW_DEADLINE`), so the push returns. How often it raises one is not
+  measured yet.
+- **It never holds a push it could not review.** No reviewer, no script, a model that does not
+  answer, or a fault in the review itself: it says LESSONS NOT REVIEWED, exits 2 ("did not run"),
+  and the push goes. okl's hook hands it the okl it resolved, so it runs from a git client that
+  has no `okl` on its PATH.
+- **One push:** `OKL_REVIEW_BEFORE_PUSH=0 git push` skips it, `=1` runs it in the background and
+  `=hold` in the foreground, whatever the config says, and `git push --no-verify` skips the whole hook.
 
 ## The semantic arm (`--hybrid`), off by default
 

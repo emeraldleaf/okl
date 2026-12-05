@@ -2,6 +2,74 @@
 
 ## Unreleased
 
+- **The thesis catches up with okl** (`docs/THESIS.md`). The review after writing, the step
+  measured to make code follow the lessons (REPORT §4bj), joins the claim and the table, with
+  its measured help and its limit: on a pull request it reads only okl's bundled packs unless CI
+  is pointed at a copy of the store (#504). The first rule now says where a model may run, since
+  the review before a push runs one when you turn it on and name it. A third rule: your lessons
+  stay where you keep them. The baseline gains a census of 2026-12-05: 102 of the 233 lessons
+  recorded here have a check, the same share as on 2026-11-02.
+
+- **The lesson review shows a long change code first, so its cut drops docs before code** (#533).
+  `ci/lesson-review.sh` gives each call at most `REVIEW_MAX_LINES` of the diff (4,000 unless
+  set), and it cut in git's path order, where `docs/` comes before `src/`: on a long change the
+  cut fell in the prose and the code the change was about went unseen. In okl's graded set the
+  file holding the defect was past the cut on 11 of 43 tasks, and with the code first the pick
+  held the right lesson on 22 of 33 calls against 14 (REPORT §4bo; single prompts, not
+  sessions). The diff is now ordered code, then prose (Markdown and `docs/`), then drawings and
+  data (images, JSON, CSV, snapshots, lockfiles), git's order kept within each; any other file
+  counts as code, in any language. A change under the limit reaches the model whole, as before, in
+  the new order. Each file past the cut is named by git's grammar (its `+++`, `---` or `rename to`
+  line, unquoted), so a path holding a quote, a space or ` b/` is named whole. The comment that said
+  the cut fell at a file's start is gone: it never did.
+
+- **`okl recap --reviews` says which lessons the review at a push reported broken most often**
+  (#537). That review keeps a record of each change it reviewed, in the repository's git
+  directory, and nothing read them back: the report was shown once and the only count of broken
+  lessons was a month old. The review log now ends with a tally from those records: the changes
+  reviewed in full in this clone, the second looks, how many reviews reported a lesson broken, how
+  long a review took, and the lessons reported broken most often, each with when last and whether
+  a check of its own proves it. A lesson counts once per change reviewed in full, since a second
+  look checks only what the first reported. `--since` and `--limit` apply, and `--format json`
+  carries it as `"at_a_push"`, null where that review has never run. It reads and writes nothing
+  new: no table, no setting, and `ci/lesson-review.sh` is unchanged. A count is the checker's
+  verdict on a change, not a confirmed break, and it covers one clone.
+
+- **The review after writing can run at a push, in the background, a branch in full once**
+  (`ci/lesson-review.sh --before-push`, from git's pre-push hook). A session's Stop hook asks for the review once per
+  session, and on okl's own repo a session that opened five pull requests ran it for none of
+  them; CI's review reads the bundled packs alone, since a runner cannot see the store. Before
+  a push it runs on the machine that holds every lesson, publishes nothing and needs nothing
+  hosted. `okl init --review-before-push "<reviewer>"` turns it on: it records the setting and the
+  reviewer (`"review_before_push"` and `"review_cmd"`), installs the pre-push hook, and puts
+  `ci/lesson-review.sh` in the repo when it has none; `--no-review-before-push` turns it off. It runs in the background and the push goes at once: held for the review, every push of a
+  new change waited about five minutes, and a fix pushed three times waited three times. A
+  report with a broken lesson in it is shown at the next push and added to the agent's next
+  briefing, once. A branch is reviewed in full at its first push; a later
+  push checks again only the lessons that review reported broken or could not check, a call each,
+  so a branch costs one review and not one a push. A lesson whose check failed or timed out is
+  never dropped: the change is not remembered as reviewed until every picked lesson has a verdict.
+  The unread report is never written, read or shown through a symlink. With
+  `LESSON_REVIEW_BLOCKING=1`, a review that could not run (no reviewer, no okl, no python3) now
+  exits 2, "did not run": it exited 0, which a blocking job read as a pass. A change already reviewed is not reviewed again (the change's
+  diff is remembered in the repository's git directory, shared by its worktrees, and only once
+  its report is out), and a push made while its review runs starts no second one.
+  `--review-holds-push` (`"review_before_push": "hold"`) runs it in the foreground and holds the
+  push once when a lesson is reported broken: pushed again as it is, the same change goes, so a
+  false alarm costs one push and no flag. A review that could not run never
+  holds a push: it says LESSONS NOT REVIEWED and exits 2, "did not run" (no reviewer, no script,
+  no verdict, or a fault in the script itself, which exited 1 and would have read as a hold). It
+  reviews what is pushed, the commits and never the work in progress, and not a push of some
+  other commit than the checked-out one. The hook names the commit and branch git is pushing, so a
+  commit made while the hook runs is not the one reviewed. Two reviews of one branch that overlap
+  join their records, whichever ends last, so neither loses a lesson the other reported broken or
+  could not check. It stops after 480 seconds unless
+  `LESSON_REVIEW_DEADLINE` says otherwise. `LESSON_REVIEW_ONCE=1` makes a review run by hand
+  count for the push. `OKL_REVIEW_BEFORE_PUSH=0` or `1` decides one push. okl's hook hands the
+  script the okl it resolved, and the script reads it and the reviewer as command lines, so a
+  program in a folder with a space in its name is found. `okl init` says when the setting is on
+  and a hook or a script already there cannot run it.
+
 - **`okl push` copies a repo's lessons to a deployed okl service, so CI can read them** (#504).
   The review on a pull request read okl's bundled packs alone in CI, since a runner cannot see
   the gitignored local store. `okl push --to <https url> --token <token>` copies the local
@@ -39,7 +107,9 @@
     SQLite ran an empty full-text query and found nothing; Postgres matched title and body only;
     and a search for `%` matched every row.
   - **An SQLite built without FTS5** matches any word of the query and ranks by the same field
-    weights. It searched for the whole query as one phrase, unranked.
+    weights. It searched for the whole query as one phrase, unranked. A word found only in a lesson's tags finds it there too, after
+    the lessons that say the word: the fallback read no tags, so a tag-only match the index and
+    Postgres return was missing from it.
   - **`Store.edges([])`** returns nothing, as documented: its list names what to return, where
     the lists in `neighbors` and `search` are filters and empty means all. The contract test now
     runs one body against SQLite, SQLite without FTS5 and Postgres.
@@ -57,6 +127,51 @@
   Where `okl` is not a command in the session's shell, the hook now names the command it resolved,
   quoted for a shell, and the skill says what to run in that case, allows `python3 -m okl`, and has
   the agent say so when no okl command starts (#501).
+- **In a git worktree, okl's hooks no longer switch themselves off under a git older than 2.31.**
+  Since 0.20.0 each hook finds the main checkout's `.okl/config.json` from a worktree by asking git
+  with `--path-format=absolute`. A git before 2.31 does not know that option and prints it back as
+  a line of its answer, so the hook read two lines, found no config and stepped aside as if okl had
+  never been set up: no briefing, no question at the stop, no checks at a read or an edit, and no
+  okl tools from the launcher. The five hooks now ask for the plain value and make it absolute
+  themselves. `okl init` (or `okl init --force` over an edited hook) installs the fixed scripts.
+  The main checkout was never affected (#510).
+- **A lesson's proof now says whether its check covers code that does not exist yet.** A check
+  that passed says the rule was true of the code then. On 43 real changes that each broke a
+  lesson, 20 of the 28 lessons broken had a passing check, and the briefing showed them like any
+  other proven lesson (REPORT §4bm). `okl verify <id> --run … --covers new-code` records your
+  claim that the check reads every file the rule applies to, new ones included (a lint rule, a
+  contract, a test that sweeps every file). The briefing marks that lesson *COVERS NEW CODE*
+  and leaves one checked once unmarked; `okl show` says which a lesson is; and `okl metric`
+  counts the lessons in scope by kind: claimed to cover new code, watched by drift, checked
+  once, or with no check. The claim is kept with the run in the check log, so `okl reverify`
+  and an older okl keep it, a different check command starts with none, and `--covers instance`
+  takes it back. "Verified" still means a check you chose ran and passed, and a check of one
+  instance still clears *UNCHECKED*. okl cannot prove the claim (#524).
+- **`okl doctor` says when the warm model is on and the okl your hooks run cannot load it.** A
+  repo can set `"warm": true` while the okl its config pins for the hooks was installed without
+  the `warm` extra. Every briefing then used word search alone, and the only sign was the end of
+  the status line under each prompt; on okl's own repo that lasted six days. `okl doctor` now
+  finds the okl your hooks run the way they find it (`OKL_BIN`, the pinned okl, `okl` on PATH,
+  then `python3 -m okl`), asks its interpreter, names that okl and the install line, and exits 1.
+  `okl init` says the same as it pins an okl. Left to its default the model is used only where
+  it loads, so nothing is said there. While a warm server another okl started is answering,
+  doctor says the pinned okl cannot start one again and exits 0; a model stopped with
+  `okl warm stop` is said too; a repo a shared service briefs is not asked (#522).
+- **For people working on okl itself: two of its own checks now do what they say.** Neither is
+  installed by `okl init`.
+  - **The review before a pull request is recorded and checked.** The developer guide asks for a
+    CodeRabbit CLI review before a pull request, and twelve in a row were opened without one,
+    since nothing looked. `ci/review-before-pr.sh` runs it and records the commit it read, only
+    when the review finished: the CLI exits 0 when the allowance refused it. `--check` says at a
+    push when a branch has no recorded review, and in Claude Code a committed hook
+    (`.claude/hooks/pretooluse-review-before-pr.py`) stops `gh pr create` until one is recorded
+    (#514, #515).
+  - **The guard check no longer passes on tests that fail anyway.** `ci/check-guard-mutations.py`
+    counts a guard as caught when pytest exits 1 with it switched off. A test that failed with
+    nothing switched off gave that exit for every guard, so on a machine where one test could not
+    pass it reported every guard caught. It now runs its tests once with every guard on and exits
+    2, naming the failing test, when they do not pass; `--deselect` leaves out a test by name and
+    the result says so; and its runs write no bytecode (#512).
 
 ## 0.20.0
 

@@ -1,0 +1,93 @@
+{
+ "section": "4bp",
+ "asked_characters": 200,
+ "cap": 240,
+ "model": "sonnet",
+ "effort": "medium",
+ "written_at_commit": [
+  "9dfe364"
+ ],
+ "api_priced_usd": 0.21,
+ "calls_with_no_answer": {
+  "used_a_try": 0,
+  "in_a_stop": 0
+ },
+ "lines": {
+  "t03": {
+   "one-case": "When a command or error path ends because the check could not run (unconfigured, unreachable, rejected credentials, invalid input), it must exit 2 with the reason on stderr and empty stdout, never 0 or 1.",
+   "two-case": "Any code path where a check could not run (unconfigured, unreachable, rejected, invalid input) must exit 2 with the reason on stderr, not 0 or 1, and callers must propagate 2 rather than downgrade it."
+  },
+  "t05": {
+   "one-case": "When results are filtered after a fixed-size top-k fetch, widen the fetch by the number dropped (or filter in the query) so excluded items ranked above a live match can't empty the results.",
+   "two-case": "When results are filtered (retired, hidden, already shown) after a fixed-size top-k fetch, widen the fetch by the number dropped or filter in the query, so a small limit never returns empty while live matches exist."
+  },
+  "t09": {
+   "one-case": "Test each remote endpoint through the real client wired to the in-process server, with an input the client trims, encodes or empties, so client encoding and defaults meet server validation.",
+   "two-case": "When code calls a remote service through a client, test each endpoint through the real client against the in-process app, using input shapes the client emits (nulls, lists, encoded ids), not hand-posted JSON."
+  },
+  "t10": {
+   "one-case": "When a command or error path ends because the check could not run (unconfigured, unreachable, rejected credentials, invalid input), it must exit 2 with the reason on stderr and empty stdout, never 0 or 1.",
+   "two-case": "When a CLI command hits a condition meaning the check could not run (bad config, unreachable, rejected credentials, malformed input, uncaught exception), exit 2 with reason on stderr, never 0 or 1."
+  },
+  "t11": {
+   "one-case": "A network call with per-socket timeouts must have a total worst-case bound under the caller's limit and fail closed on post-send errors; a failed write is 'maybe recorded', retried only idempotently.",
+   "two-case": "When code calls a remote service under a time limit, budget the worst case for the whole call (not per socket), and treat a failure or timeout after the request was sent as 'maybe happened', never 'not running' or 'not written'."
+  },
+  "t14": {
+   "one-case": "When code that wraps an external tool passes it a new flag or format, it must detect an older version's rejection of that argument and fall back to the prior behavior, so a version mismatch never blocks the user.",
+   "two-case": "When a fail-closed hook or client sends a new flag, format, or field value to a separately updated tool or service, it must detect an old-version refusal and fall back to prior behavior, not block."
+  },
+  "t21": {
+   "one-case": "When a command or error path ends because the check could not run (unconfigured, unreachable, rejected credentials, invalid input), it must exit 2 with the reason on stderr and empty stdout, never 0 or 1.",
+   "two-case": "When a command can't complete its check (unconfigured, unreachable, bad credentials, malformed input, uncaught exception), exit with a distinct refusal code, not the clean or findings code, reason on stderr."
+  },
+  "t24": {
+   "one-case": "When code calls a remote service through a client, test each endpoint through the real client wired to the in-process server, including inputs the client filters, trims, encodes, or empties, not just direct requests.",
+   "two-case": "When a client calls a remote service endpoint, test it through the real client routed to the in-process app, including inputs the client filters, trims or encodes (down to empty), not only by posting to the service."
+  },
+  "t25": {
+   "one-case": "When tests build a client via the normal config resolver, strip every env var that selects the storage location for all tests, so fixtures can't write to a real store inherited from the developer's shell.",
+   "two-case": "Code that writes throwaway data via the normal client resolver must name its target explicitly and ignore ambient env vars and cwd-discovered config, so it cannot reach a real or remote store."
+  },
+  "t26": {
+   "two-case": "When results are filtered after a fixed-size top-k fetch, widen the fetch (bounded retries) or filter in the query until enough survive, so live matches just beyond the window aren't dropped as 'no match'.",
+   "one-case": "When results are filtered after a fixed-size top-k fetch, widen the fetch by the number dropped (or filter in the query) so excluded items ranked above a live match can't empty the result."
+  },
+  "t27": {
+   "one-case": "When a hook passes a new flag or format to a separately-installed CLI that may be older, it must detect the CLI's argument-rejection error and fall back to prior behavior rather than fail closed.",
+   "two-case": "A hook that shells out to a separately installed CLI must handle that CLI being older or unable to start (rejected new argument, exit 126/127) by falling back to prior behavior or the next candidate, not blocking."
+  },
+  "t30": {
+   "one-case": "When a command or error path ends because the check could not run (unconfigured, unreachable, rejected credentials, invalid input), it must exit 2 with the reason on stderr and empty stdout, never 0 or 1.",
+   "two-case": "When a command cannot complete its check (unconfigured, unreachable, bad credentials, malformed input, uncaught exception), exit with a distinct refused code and stderr reason, never the clean or findings code."
+  },
+  "t32": {
+   "two-case": "Before an experiment or measurement run, verify the component under test actually executed in the harness's real configuration, and abort naming the reason if it was disabled, skipped, or fell back.",
+   "one-case": "Before an A/B of a retrieval or filter change, verify by a query with the harness's exact flags that the change alters what the harness fetches; a disabled or unset filter yields null results."
+  },
+  "t33": {
+   "one-case": "Before running an experiment to measure a retrieval or filter change, deterministically verify with the harness's exact settings that the change alters what it fetches, as missing data or empty parameters can nullify it.",
+   "two-case": "Before reporting an experiment or grid result as measuring a change or arm, check deterministically that it actually ran in that run's configuration, and stop with the reason if it was bypassed or fell back."
+  },
+  "t35": {
+   "one-case": "Tests that create a client or open storage via the normal resolver must have every storage-location env var stripped automatically, so an exported variable can't redirect fixtures into the real store.",
+   "two-case": "Test or tooling code that makes a throwaway client must pin its own isolated store, not inherit ambient env vars, cwd-discovered config or service URLs that can point it at the real store."
+  },
+  "t38": {
+   "one-case": "When a query command takes a filter value, validate its form and refuse a malformed one with a usage error (exit 2); a well-formed but unseen value should still run, warning and listing existing values.",
+   "two-case": "When a query or check takes a filter or input list, a malformed or empty value must be refused as invalid input, not answered with an empty result that looks like a clean finding; a well-formed unseen value runs with a warning."
+  },
+  "t39": {
+   "one-case": "When tests build a client or datastore through the normal config resolver, clear every env var that selects the storage location for every test, so an exported value can't send fixtures to the real store.",
+   "two-case": "Any test or script that builds a throwaway store must use an explicit local-only config, ignore inherited storage/service env vars and config, and refuse to run if the client resolves to a real or remote store."
+  },
+  "t43": {
+   "one-case": "When a network call must finish within a caller's time limit or a write is retried, bound the whole call's worst case, fail closed on post-send errors, and treat a failed write as maybe-recorded so retries are idempotent.",
+   "two-case": "A remote call with a per-socket timeout or retry must stay under the caller's deadline and fail closed on post-send errors; a write that may have landed is 'maybe recorded', and an identical retry must write nothing new."
+  },
+  "t45": {
+   "one-case": "A query filtered by a user-supplied value must refuse a malformed value with a usage error (exit 2), not empty success; a well-formed but unseen value still runs, warning and listing existing values.",
+   "two-case": "When a command takes a filter or revision argument, validate its form and stop with an error before counting or writing if malformed, so a typo never looks like an empty result or a clean pass."
+  }
+ }
+}

@@ -1,0 +1,43 @@
+{
+ "section": "4br-power",
+ "at": "2026-12-02T04:10Z",
+ "from": "lesson-finding-20261117-0441.json",
+ "tasks": 30,
+ "changes": 24,
+ "lessons": 19,
+ "catch_on_sonnet_assumed": 0.233,
+ "bar": 0.15,
+ "clear": 0.05,
+ "draws": 1000,
+ "boot": 1000,
+ "for_a_gain_of": {
+  "0.0": {
+   "better": 0.007,
+   "no better": 0.21,
+   "inconclusive": 0.783
+  },
+  "0.15": {
+   "better": 0.098,
+   "no better": 0.019,
+   "inconclusive": 0.883
+  },
+  "0.25": {
+   "better": 0.285,
+   "no better": 0.002,
+   "inconclusive": 0.713
+  },
+  "0.35": {
+   "better": 0.58,
+   "no better": 0.0,
+   "inconclusive": 0.42
+  },
+  "0.45": {
+   "better": 0.807,
+   "no better": 0.0,
+   "inconclusive": 0.193
+  }
+ },
+ "script_sha256": "8dc2790c9d43a7562dd5473e2e76da9a91133ca0656ee0207e2aa372a6e3478f",
+ "okl_commit_at_start": "84732c0",
+ "okl_commit": "84732c0"
+}

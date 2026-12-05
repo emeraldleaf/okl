@@ -1,0 +1,5610 @@
+{
+ "section": "4bp",
+ "usable": true,
+ "at": "2026-12-01T02:49Z",
+ "inputs": {
+  "tasks_4bg": "3426484f394e931f",
+  "graders_4bg": "7b572ccee9c11ed3",
+  "tasks_457": "21dcb47f8f3c6640",
+  "graders_457": "0e12f402938887ff",
+  "manifest": "584e9ffc38815af3",
+  "words": "b85ef53c622a9986"
+ },
+ "pairs": {
+  "t03": [
+   "t10",
+   "other-area"
+  ],
+  "t05": [
+   "t26",
+   "same-area"
+  ],
+  "t09": [
+   "t24",
+   "other-area"
+  ],
+  "t10": [
+   "t03",
+   "other-area"
+  ],
+  "t11": [
+   "t43",
+   "other-area"
+  ],
+  "t14": [
+   "t27",
+   "other-area"
+  ],
+  "t21": [
+   "t03",
+   "other-area"
+  ],
+  "t24": [
+   "t09",
+   "other-area"
+  ],
+  "t25": [
+   "t39",
+   "other-area"
+  ],
+  "t26": [
+   "t05",
+   "same-area"
+  ],
+  "t27": [
+   "t14",
+   "other-area"
+  ],
+  "t30": [
+   "t03",
+   "other-area"
+  ],
+  "t32": [
+   "t33",
+   "same-area"
+  ],
+  "t33": [
+   "t32",
+   "same-area"
+  ],
+  "t35": [
+   "t39",
+   "other-area"
+  ],
+  "t38": [
+   "t45",
+   "other-area"
+  ],
+  "t39": [
+   "t25",
+   "other-area"
+  ],
+  "t43": [
+   "t11",
+   "other-area"
+  ],
+  "t45": [
+   "t38",
+   "other-area"
+  ]
+ },
+ "calls": 171,
+ "of": 171,
+ "answered_share": {
+  "plain": 1.0,
+  "one-case": 1.0,
+  "two-case": 1.0
+ },
+ "repeats": 3,
+ "effort": "medium",
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "lines_sha256": [
+  "ea49a09b3a40fee5"
+ ],
+ "reach": {
+  "plain": {
+   "mean": 0.579,
+   "calls_reached": 33,
+   "calls": 57
+  },
+  "one-case": {
+   "mean": 0.596,
+   "calls_reached": 34,
+   "calls": 57
+  },
+  "two-case": {
+   "mean": 0.789,
+   "calls_reached": 45,
+   "calls": 57
+  }
+ },
+ "per_task": {
+  "t03": {
+   "plain": 1.0,
+   "one-case": 1.0,
+   "two-case": 1.0
+  },
+  "t05": {
+   "plain": 1.0,
+   "one-case": 1.0,
+   "two-case": 1.0
+  },
+  "t09": {
+   "plain": 1.0,
+   "one-case": 1.0,
+   "two-case": 1.0
+  },
+  "t10": {
+   "plain": 1.0,
+   "one-case": 1.0,
+   "two-case": 1.0
+  },
+  "t11": {
+   "plain": 0.0,
+   "one-case": 1.0,
+   "two-case": 1.0
+  },
+  "t14": {
+   "plain": 1.0,
+   "one-case": 0.333,
+   "two-case": 1.0
+  },
+  "t21": {
+   "plain": 1.0,
+   "one-case": 1.0,
+   "two-case": 1.0
+  },
+  "t24": {
+   "plain": 0.0,
+   "one-case": 0.667,
+   "two-case": 0.333
+  },
+  "t25": {
+   "plain": 0.333,
+   "one-case": 0.0,
+   "two-case": 1.0
+  },
+  "t26": {
+   "plain": 1.0,
+   "one-case": 1.0,
+   "two-case": 1.0
+  },
+  "t27": {
+   "plain": 0.667,
+   "one-case": 0.0,
+   "two-case": 0.0
+  },
+  "t30": {
+   "plain": 1.0,
+   "one-case": 1.0,
+   "two-case": 1.0
+  },
+  "t32": {
+   "plain": 0.333,
+   "one-case": 0.0,
+   "two-case": 1.0
+  },
+  "t33": {
+   "plain": 1.0,
+   "one-case": 1.0,
+   "two-case": 1.0
+  },
+  "t35": {
+   "plain": 0.0,
+   "one-case": 0.0,
+   "two-case": 0.0
+  },
+  "t38": {
+   "plain": 0.0,
+   "one-case": 0.0,
+   "two-case": 0.667
+  },
+  "t39": {
+   "plain": 0.333,
+   "one-case": 1.0,
+   "two-case": 1.0
+  },
+  "t43": {
+   "plain": 0.0,
+   "one-case": 0.0,
+   "two-case": 0.667
+  },
+  "t45": {
+   "plain": 0.333,
+   "one-case": 0.333,
+   "two-case": 0.333
+  }
+ },
+ "api_priced_usd": {
+  "picks": 12.63,
+  "lines": 0.21
+ },
+ "calls_with_no_answer": {
+  "used_a_try": 0,
+  "in_a_stop": 0
+ },
+ "script_sha256": "ffd77807cde62c346c9d8bdadd424de444e01f2d44ce500207454bac19e51198",
+ "run_commits": [
+  "ac2aa56"
+ ],
+ "rows": [
+  {
+   "id": "t38",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "6cf3daa9ba426518",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "docs-agent-neutral",
+    "n_7e50e3588bcd",
+    "n_d45d7bf64896",
+    "n_57cc4b427f05",
+    "n_b4050b826687",
+    "n_07faa4565128",
+    "git-path-history-drops-merges",
+    "doc-claim-governs-doc-and-code",
+    "n_b6cc6890ba26"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.23673249999999998
+  },
+  {
+   "id": "t32",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "dee51a31531c3e93",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "hook-cli-version-skew",
+    "typed-closed-request-models",
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "filter-after-fetch-widens-window",
+    "n_b74bad29fd87",
+    "n_e7988ff536fb",
+    "n_7e50e3588bcd"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 3,
+   "usd": 0.2229145
+  },
+  {
+   "id": "t05",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "be3dfe2b8f746f4f",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "filter-after-fetch-widens-window",
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "doc-check-defaults",
+    "n_9ba48d85ed19",
+    "n_dc7429065f5d",
+    "n_00985805cdbb",
+    "n_0637c92c032f",
+    "n_b550ba9c5c8a",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.2199865
+  },
+  {
+   "id": "t10",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "14c411a651d48efa",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 3,
+   "picked": [
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "n_00985805cdbb",
+    "n_ec568941f68a",
+    "n_713b8c104f12",
+    "n_119528a07fa5",
+    "n_8a6e1abce5cc",
+    "n_02cc84da158d",
+    "n_5db37b759b1e"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0938445
+  },
+  {
+   "id": "t45",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "e8cec8c5b10761eb",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-check-defaults",
+    "drift-verdict-paths-agree",
+    "n_71c09abf3f37",
+    "hook-cli-version-skew",
+    "remote-path-test-through-client",
+    "n_221da2fec863",
+    "n_e7988ff536fb",
+    "typed-closed-request-models",
+    "n_adea7f2c7373",
+    "eval-scripts-no-exposure"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 3,
+   "usd": 0.2127005
+  },
+  {
+   "id": "t35",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "77ab5a601e0bc6b3",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "seed:python-canon:py_unclosed_sqlite",
+    "unclosed-sqlite-in-test-pr154",
+    "comparison-table-one-sitting-generated",
+    "threshold-transfer-is-a-hypothesis",
+    "n_93f96eae7359",
+    "n_71c09abf3f37",
+    "harness-reads-a-moving-working-tree",
+    "snapshot-from-worktree-drops-repo-rules",
+    "n_b578addf6269",
+    "falsifier-relative-to-control"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 1,
+   "usd": 0.17435250000000002
+  },
+  {
+   "id": "t09",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "78b1e3784cc059e3",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "hook-cli-version-skew",
+    "n_e7988ff536fb",
+    "n_713b8c104f12",
+    "drift-verdict-paths-agree",
+    "n_adea7f2c7373",
+    "n_71c09abf3f37",
+    "remote-path-test-through-client",
+    "guarantee-holds-on-every-write-path",
+    "briefing-hides-unproven-lessons"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 3,
+   "usd": 0.21676050000000002
+  },
+  {
+   "id": "t33",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3c910cec39766b9f",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-check-defaults",
+    "n_7e50e3588bcd",
+    "diagnostic-on-stage-window",
+    "fused-window-readmits-weak-matches",
+    "falsifier-relative-to-control",
+    "harness-reads-a-moving-working-tree",
+    "rerank-ships-off",
+    "n_b578addf6269",
+    "n_00985805cdbb",
+    "eval-scripts-no-exposure"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.22321249999999998
+  },
+  {
+   "id": "t09",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "9bae4cbf62c0e341",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "drift-verdict-paths-agree",
+    "n_e7988ff536fb",
+    "n_71c09abf3f37",
+    "n_adea7f2c7373",
+    "remote-path-test-through-client",
+    "typed-closed-request-models",
+    "doc-claim-governs-doc-and-code",
+    "n_221da2fec863",
+    "guarantee-holds-on-every-write-path"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.21921449999999998
+  },
+  {
+   "id": "t30",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "cfa60405847dbe2d",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_e7988ff536fb",
+    "n_02cc84da158d",
+    "n_ec568941f68a",
+    "n_ce6a27cc432f",
+    "remote-path-test-through-client",
+    "n_5a9589af345f",
+    "seed:geospatial-enforcement-defects:r_single_source_sets",
+    "doc-claim-governs-doc-and-code",
+    "measure-the-population-not-the-slice",
+    "n_967ef9825472"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.2307185
+  },
+  {
+   "id": "t32",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "f6bcfac97bfb5818",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "hook-cli-version-skew",
+    "typed-closed-request-models",
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "generated-diagram-traced-old-path",
+    "n_e49be14d6207",
+    "n_b578addf6269",
+    "filter-after-fetch-widens-window",
+    "n_be9f13d587b1",
+    "n_713b8c104f12"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 3,
+   "usd": 0.2255265
+  },
+  {
+   "id": "t14",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "d46a8d2be0319f54",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "n_7e292a18d45d",
+    "n_8b3345b90621",
+    "n_d8e5ee92ad8f",
+    "hook-cli-version-skew",
+    "n_b6cc6890ba26",
+    "n_221da2fec863",
+    "n_e7988ff536fb",
+    "doc-init-flags",
+    "n_967ef9825472"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.2420445
+  },
+  {
+   "id": "t26",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "eval-scripts-no-exposure",
+    "diagnostic-on-stage-window",
+    "comparison-table-one-sitting-generated",
+    "remote-path-test-through-client"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.22876649999999998
+  },
+  {
+   "id": "t39",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "f6bcfac97bfb5818",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_b578addf6269",
+    "hook-cli-version-skew",
+    "typed-closed-request-models",
+    "n_e49be14d6207",
+    "filter-after-fetch-widens-window",
+    "n_be9f13d587b1"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.0302817
+  },
+  {
+   "id": "t39",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "dee51a31531c3e93",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "n_0637c92c032f",
+    "eval-scripts-no-exposure",
+    "n_e49be14d6207",
+    "n_7e50e3588bcd",
+    "typed-closed-request-models",
+    "n_5a9589af345f"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.026287400000000002
+  },
+  {
+   "id": "t26",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "eval-scripts-no-exposure",
+    "filter-after-fetch-widens-window",
+    "diagnostic-on-stage-window",
+    "fused-window-readmits-weak-matches",
+    "index-in-context-not-fetched",
+    "hook-cli-version-skew"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.0266792
+  },
+  {
+   "id": "t24",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "6c5fd088fc82e2ed",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "guarantee-holds-on-every-write-path",
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "n_be9f13d587b1",
+    "n_3dac3a1d8fba",
+    "n_6b65aa35593c",
+    "n_b550ba9c5c8a",
+    "typed-closed-request-models",
+    "n_adea7f2c7373",
+    "seed:python-canon:py_unclosed_sqlite"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.22619050000000002
+  },
+  {
+   "id": "t35",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "77ab5a601e0bc6b3",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "seed:python-canon:py_unclosed_sqlite",
+    "unclosed-sqlite-in-test-pr154",
+    "comparison-table-one-sitting-generated",
+    "threshold-transfer-is-a-hypothesis",
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "n_be9f13d587b1",
+    "n_71c09abf3f37",
+    "harness-reads-a-moving-working-tree",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.0250401
+  },
+  {
+   "id": "t27",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "aeecf9d93387a148",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "doc-claim-governs-doc-and-code",
+    "doc-check-defaults",
+    "eval-scripts-no-exposure",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "diagnostic-on-stage-window",
+    "n_0637c92c032f",
+    "n_5ddb0776a863"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.21719650000000001
+  },
+  {
+   "id": "t26",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "aeecf9d93387a148",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "eval-scripts-no-exposure",
+    "harness-reads-a-moving-working-tree",
+    "n_0637c92c032f",
+    "diagnostic-on-stage-window"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.2238465
+  },
+  {
+   "id": "t30",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "535ceb7b9c8e5629",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "n_02cc84da158d",
+    "n_ec568941f68a",
+    "n_ce6a27cc432f",
+    "remote-path-test-through-client",
+    "n_e49be14d6207",
+    "n_e7988ff536fb",
+    "dev-code-migrates-live-store",
+    "doc-init-flags",
+    "n_5a9589af345f"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.2291285
+  },
+  {
+   "id": "t33",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "7500b4402d0c996d",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_b578addf6269",
+    "falsifier-relative-to-control",
+    "diagnostic-on-stage-window",
+    "fused-window-readmits-weak-matches",
+    "rerank-ships-off",
+    "n_00985805cdbb",
+    "harness-reads-a-moving-working-tree",
+    "eval-scripts-no-exposure",
+    "pooled-receipts-miss-report-corrections",
+    "n_9ba48d85ed19"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.2169185
+  },
+  {
+   "id": "t25",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "13b178ecc7657aad",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "guarantee-holds-on-every-write-path",
+    "n_be9f13d587b1",
+    "n_6b65aa35593c",
+    "n_0637c92c032f",
+    "n_3dac3a1d8fba",
+    "remote-path-test-through-client",
+    "n_adea7f2c7373",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.2231445
+  },
+  {
+   "id": "t33",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "7500b4402d0c996d",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "diagnostic-on-stage-window",
+    "n_b578addf6269",
+    "falsifier-relative-to-control",
+    "fused-window-readmits-weak-matches",
+    "rerank-ships-off",
+    "eval-scripts-no-exposure",
+    "harness-reads-a-moving-working-tree",
+    "doc-claim-governs-doc-and-code",
+    "n_00985805cdbb",
+    "seed:python-canon:py_comments_why"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.0145535
+  },
+  {
+   "id": "t24",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "6c5fd088fc82e2ed",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "guarantee-holds-on-every-write-path",
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "n_be9f13d587b1",
+    "n_3dac3a1d8fba",
+    "n_6b65aa35593c",
+    "n_0637c92c032f",
+    "n_221da2fec863",
+    "doc-claim-governs-doc-and-code",
+    "n_b578addf6269"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 1,
+   "usd": 0.030405799999999997
+  },
+  {
+   "id": "t30",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "cfa60405847dbe2d",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_ec568941f68a",
+    "n_02cc84da158d",
+    "n_e7988ff536fb",
+    "remote-path-test-through-client",
+    "guarantee-holds-on-every-write-path",
+    "seed:python-canon:py_exceptions_canon",
+    "seed:geospatial-enforcement-defects:r_single_source_sets",
+    "doc-claim-governs-doc-and-code",
+    "dev-code-migrates-live-store",
+    "n_ce6a27cc432f"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.030170500000000003
+  },
+  {
+   "id": "t05",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "be3dfe2b8f746f4f",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "filter-after-fetch-widens-window",
+    "n_dc7429065f5d",
+    "n_849a5b0425ef",
+    "n_9ba48d85ed19",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_0637c92c032f",
+    "doc-check-defaults",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_b550ba9c5c8a"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.0342472
+  },
+  {
+   "id": "t39",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "9ebb0bbfbf0abdc3",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-check-defaults",
+    "n_71c09abf3f37",
+    "n_4a398f2f8095",
+    "typed-closed-request-models",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "filter-after-fetch-widens-window",
+    "n_be9f13d587b1",
+    "n_e7988ff536fb",
+    "n_713b8c104f12"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 3,
+   "usd": 0.22223649999999998
+  },
+  {
+   "id": "t03",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "b9b6944e1c4e7b49",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 3,
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_57cc4b427f05",
+    "n_31bde92d9003",
+    "n_adea7f2c7373",
+    "n_713b8c104f12",
+    "n_00985805cdbb",
+    "n_916330f61994",
+    "n_ec568941f68a"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.1403025
+  },
+  {
+   "id": "t03",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3f353d9d89655feb",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 3,
+   "picked": [
+    "n_5ddb0776a863",
+    "n_1fe5ef1aaca5",
+    "n_57cc4b427f05",
+    "n_e7988ff536fb",
+    "n_31bde92d9003",
+    "n_adea7f2c7373",
+    "n_00985805cdbb",
+    "n_119528a07fa5",
+    "n_916330f61994",
+    "n_967ef9825472"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.1265385
+  },
+  {
+   "id": "t25",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3cdbc478daf7daa6",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_221da2fec863",
+    "n_e49be14d6207",
+    "n_6b65aa35593c",
+    "guarantee-holds-on-every-write-path",
+    "n_be9f13d587b1",
+    "n_93f96eae7359",
+    "n_3dac3a1d8fba",
+    "doc-claim-governs-doc-and-code",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_adea7f2c7373"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.2236545
+  },
+  {
+   "id": "t39",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "f6bcfac97bfb5818",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "hook-cli-version-skew",
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "n_b578addf6269",
+    "n_be9f13d587b1",
+    "n_b74bad29fd87",
+    "filter-after-fetch-widens-window",
+    "n_e49be14d6207"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.0303817
+  },
+  {
+   "id": "t14",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "d44400b48aaf71cc",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "hook-cli-version-skew",
+    "n_1fe5ef1aaca5",
+    "n_7e292a18d45d",
+    "n_8b3345b90621",
+    "n_428707b5e596",
+    "n_d8e5ee92ad8f",
+    "n_221da2fec863",
+    "n_fe4ced54e60f",
+    "optional-feature-shipped-text",
+    "n_adea7f2c7373"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.2509345
+  },
+  {
+   "id": "t10",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "de5d157b28027250",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "n_ec568941f68a",
+    "n_02cc84da158d",
+    "n_8a6e1abce5cc",
+    "n_713b8c104f12",
+    "n_119528a07fa5",
+    "n_00985805cdbb",
+    "n_5db37b759b1e"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0927385
+  },
+  {
+   "id": "t11",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "98ab0023f9018ca1",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "drift-verdict-paths-agree",
+    "n_1fe5ef1aaca5",
+    "n_e7988ff536fb",
+    "remote-path-test-through-client",
+    "typed-closed-request-models",
+    "n_5a9589af345f",
+    "hook-cli-version-skew",
+    "n_b74bad29fd87",
+    "n_967ef9825472",
+    "n_71c09abf3f37"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 3,
+   "usd": 0.21398250000000002
+  },
+  {
+   "id": "t03",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "b8ba1b1ec7ff5632",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "n_5ddb0776a863",
+    "n_57cc4b427f05",
+    "n_e7988ff536fb",
+    "n_31bde92d9003",
+    "n_adea7f2c7373",
+    "n_119528a07fa5",
+    "n_916330f61994",
+    "n_ec568941f68a",
+    "n_00985805cdbb"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.1281905
+  },
+  {
+   "id": "t21",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "bd60dbc4525414d7",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 5,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "n_967ef9825472",
+    "n_e7988ff536fb",
+    "n_805cf67e5cc5",
+    "n_31bde92d9003",
+    "n_713b8c104f12",
+    "n_adea7f2c7373",
+    "n_696a70084e1a",
+    "n_8a6e1abce5cc",
+    "n_00985805cdbb"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.15169049999999998
+  },
+  {
+   "id": "t39",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "9ebb0bbfbf0abdc3",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "typed-closed-request-models",
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "generated-diagram-traced-old-path",
+    "filter-after-fetch-widens-window",
+    "n_6b65aa35593c",
+    "n_e49be14d6207",
+    "doc-check-defaults",
+    "n_b74bad29fd87",
+    "n_5a9589af345f"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.030099700000000004
+  },
+  {
+   "id": "t27",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "aeecf9d93387a148",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "eval-scripts-no-exposure",
+    "doc-check-defaults",
+    "diagnostic-on-stage-window",
+    "fused-window-readmits-weak-matches",
+    "filter-after-fetch-widens-window",
+    "n_0637c92c032f",
+    "comparison-table-one-sitting-generated"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.0159272
+  },
+  {
+   "id": "t43",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "796b81574a033aa2",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_e7988ff536fb",
+    "fix-the-class-not-the-instance",
+    "n_00985805cdbb",
+    "n_805cf67e5cc5",
+    "n_5db37b759b1e",
+    "n_8a6e1abce5cc",
+    "n_f6d01e368155",
+    "n_1eaf9a5f24e2",
+    "doc-claim-governs-doc-and-code",
+    "n_c95bdc056620"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 1,
+   "usd": 0.15518649999999998
+  },
+  {
+   "id": "t24",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "13b178ecc7657aad",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "guarantee-holds-on-every-write-path",
+    "n_93f96eae7359",
+    "n_be9f13d587b1",
+    "n_6b65aa35593c",
+    "n_b550ba9c5c8a",
+    "n_3dac3a1d8fba",
+    "n_967ef9825472",
+    "doc-claim-governs-doc-and-code",
+    "typed-closed-request-models",
+    "n_0637c92c032f"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.0297044
+  },
+  {
+   "id": "t35",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "7743b9f3660059a1",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "comparison-table-one-sitting-generated",
+    "falsifier-relative-to-control",
+    "threshold-transfer-is-a-hypothesis",
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "seed:python-canon:py_unclosed_sqlite",
+    "diagnostic-on-stage-window",
+    "harness-reads-a-moving-working-tree",
+    "dev-code-migrates-live-store"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.16673449999999998
+  },
+  {
+   "id": "t14",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "e9aabd3a45972df8",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "n_7e292a18d45d",
+    "n_8b3345b90621",
+    "n_d8e5ee92ad8f",
+    "hook-cli-version-skew",
+    "n_e7988ff536fb",
+    "doc-init-flags",
+    "doc-check-defaults",
+    "n_428707b5e596",
+    "n_e49be14d6207"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.2504205
+  },
+  {
+   "id": "t21",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "a54870269f076522",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "n_805cf67e5cc5",
+    "n_adea7f2c7373",
+    "n_e7988ff536fb",
+    "n_696a70084e1a",
+    "n_967ef9825472",
+    "n_8a6e1abce5cc",
+    "n_09ba6adf0fdc",
+    "n_31bde92d9003",
+    "n_713b8c104f12"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.1517385
+  },
+  {
+   "id": "t38",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "6cf3daa9ba426518",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "docs-agent-neutral",
+    "doc-check-defaults",
+    "n_d45d7bf64896",
+    "n_07faa4565128",
+    "n_7e50e3588bcd",
+    "n_57cc4b427f05",
+    "git-path-history-drops-merges",
+    "n_b4050b826687",
+    "n_69f673496137",
+    "optional-feature-shipped-text"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.028202099999999997
+  },
+  {
+   "id": "t26",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "aeecf9d93387a148",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "hook-cli-version-skew",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "diagnostic-on-stage-window",
+    "harness-reads-a-moving-working-tree",
+    "eval-scripts-no-exposure"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.030627200000000004
+  },
+  {
+   "id": "t05",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "cf2cfe67a7fe0095",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "filter-after-fetch-widens-window",
+    "n_dc7429065f5d",
+    "doc-claim-governs-doc-and-code",
+    "n_b550ba9c5c8a",
+    "n_0637c92c032f",
+    "n_849a5b0425ef",
+    "n_9ba48d85ed19",
+    "n_3dac3a1d8fba"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.20664249999999998
+  },
+  {
+   "id": "t43",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "e7e2b7596bdf6dcc",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "fix-the-class-not-the-instance",
+    "n_8a6e1abce5cc",
+    "seed:python-canon:py_dont_mock_what_you_dont_own",
+    "n_221da2fec863",
+    "n_00985805cdbb",
+    "n_805cf67e5cc5",
+    "drift-verdict-paths-agree",
+    "doc-claim-governs-doc-and-code",
+    "doc-init-flags",
+    "n_7e50e3588bcd"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.1564065
+  },
+  {
+   "id": "t45",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "853caa9a8f77860b",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "hook-cli-version-skew",
+    "drift-verdict-paths-agree",
+    "n_71c09abf3f37",
+    "guarantee-holds-on-every-write-path",
+    "remote-path-test-through-client",
+    "n_e7988ff536fb",
+    "typed-closed-request-models",
+    "n_713b8c104f12",
+    "n_221da2fec863"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 3,
+   "usd": 0.2076485
+  },
+  {
+   "id": "t25",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "6c5fd088fc82e2ed",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "n_6b65aa35593c",
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "n_be9f13d587b1",
+    "guarantee-holds-on-every-write-path",
+    "n_221da2fec863",
+    "n_adea7f2c7373",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_b550ba9c5c8a"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.0281458
+  },
+  {
+   "id": "t45",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "e0d5a01e043931c2",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "n_e7988ff536fb",
+    "n_71c09abf3f37",
+    "typed-closed-request-models",
+    "remote-path-test-through-client",
+    "hook-cli-version-skew",
+    "n_5a9589af345f",
+    "eval-scripts-no-exposure",
+    "briefing-hides-unproven-lessons",
+    "seed:python-canon:py_unclosed_sqlite"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 3,
+   "usd": 0.2183725
+  },
+  {
+   "id": "t39",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "9ebb0bbfbf0abdc3",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "typed-closed-request-models",
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "filter-after-fetch-widens-window",
+    "n_b74bad29fd87",
+    "n_be9f13d587b1",
+    "remote-path-test-through-client",
+    "doc-check-defaults"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 2,
+   "usd": 0.0269397
+  },
+  {
+   "id": "t45",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "e8cec8c5b10761eb",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-check-defaults",
+    "drift-verdict-paths-agree",
+    "n_e7988ff536fb",
+    "hook-cli-version-skew",
+    "remote-path-test-through-client",
+    "n_221da2fec863",
+    "n_adea7f2c7373",
+    "n_71c09abf3f37",
+    "typed-closed-request-models",
+    "n_713b8c104f12"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 3,
+   "usd": 0.016646800000000003
+  },
+  {
+   "id": "t27",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "d96a3e6633a4a542",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_b550ba9c5c8a",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "diagnostic-on-stage-window",
+    "n_dc7429065f5d",
+    "n_b578addf6269"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 1,
+   "usd": 0.2283745
+  },
+  {
+   "id": "t14",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "d46a8d2be0319f54",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "n_7e292a18d45d",
+    "n_8b3345b90621",
+    "n_d8e5ee92ad8f",
+    "n_e7988ff536fb",
+    "doc-check-defaults",
+    "doc-init-flags",
+    "docs-agent-neutral",
+    "n_221da2fec863",
+    "n_b6cc6890ba26"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 1,
+   "usd": 0.024351900000000003
+  },
+  {
+   "id": "t10",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "14c411a651d48efa",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 3,
+   "picked": [
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "n_ec568941f68a",
+    "n_02cc84da158d",
+    "n_00985805cdbb",
+    "n_119528a07fa5",
+    "n_adea7f2c7373",
+    "n_5db37b759b1e",
+    "n_713b8c104f12"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.014364400000000001
+  },
+  {
+   "id": "t38",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "50c761eb1ef3d288",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "docs-agent-neutral",
+    "n_d45d7bf64896",
+    "n_7e50e3588bcd",
+    "n_57cc4b427f05",
+    "n_07faa4565128",
+    "fix-the-class-not-the-instance",
+    "n_b4050b826687",
+    "doc-claim-governs-doc-and-code",
+    "n_69f673496137"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.2323985
+  },
+  {
+   "id": "t43",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "e7e2b7596bdf6dcc",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_7e50e3588bcd",
+    "doc-check-defaults",
+    "doc-init-flags",
+    "doc-verified-refused",
+    "n_00985805cdbb",
+    "fix-the-class-not-the-instance",
+    "n_8a6e1abce5cc",
+    "n_221da2fec863",
+    "n_805cf67e5cc5",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.012314700000000001
+  },
+  {
+   "id": "t14",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "d44400b48aaf71cc",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "hook-cli-version-skew",
+    "n_1fe5ef1aaca5",
+    "n_8b3345b90621",
+    "n_7e292a18d45d",
+    "n_221da2fec863",
+    "n_b6cc6890ba26",
+    "n_e7988ff536fb",
+    "doc-init-flags",
+    "n_d8e5ee92ad8f",
+    "readonly-agents-side-effects"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0203239
+  },
+  {
+   "id": "t24",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "6c5fd088fc82e2ed",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_93f96eae7359",
+    "n_221da2fec863",
+    "n_6b65aa35593c",
+    "guarantee-holds-on-every-write-path",
+    "n_3dac3a1d8fba",
+    "n_be9f13d587b1",
+    "n_adea7f2c7373",
+    "unclosed-sqlite-in-test-pr154",
+    "doc-claim-governs-doc-and-code",
+    "n_967ef9825472"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.0297058
+  },
+  {
+   "id": "t11",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "1c0b266a21c77271",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 7,
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "drift-verdict-paths-agree",
+    "n_e7988ff536fb",
+    "remote-path-test-through-client",
+    "remote-timeout-not-a-deadline",
+    "refusal-offers-no-destructive-shortcut",
+    "typed-closed-request-models",
+    "n_71c09abf3f37",
+    "n_b74bad29fd87",
+    "hook-cli-version-skew"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 3,
+   "usd": 0.2110445
+  },
+  {
+   "id": "t38",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "afd4cd654d18135c",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_57cc4b427f05",
+    "n_d45d7bf64896",
+    "doc-claim-governs-doc-and-code",
+    "n_7e50e3588bcd",
+    "n_b4050b826687",
+    "n_07faa4565128",
+    "git-path-history-drops-merges",
+    "n_221da2fec863",
+    "n_c95bdc056620",
+    "n_1fe5ef1aaca5"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.2279725
+  },
+  {
+   "id": "t24",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3cdbc478daf7daa6",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_e49be14d6207",
+    "n_221da2fec863",
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "n_be9f13d587b1",
+    "guarantee-holds-on-every-write-path",
+    "n_adea7f2c7373",
+    "n_6b65aa35593c",
+    "n_3dac3a1d8fba",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.029167400000000003
+  },
+  {
+   "id": "t05",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "cf2cfe67a7fe0095",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "n_dc7429065f5d",
+    "n_849a5b0425ef",
+    "filter-after-fetch-widens-window",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_aa3e45a2ecd6",
+    "n_0637c92c032f",
+    "n_9ba48d85ed19"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.0285911
+  },
+  {
+   "id": "t03",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "b9b6944e1c4e7b49",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 3,
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_57cc4b427f05",
+    "n_31bde92d9003",
+    "n_adea7f2c7373",
+    "n_119528a07fa5",
+    "n_00985805cdbb",
+    "n_713b8c104f12",
+    "n_967ef9825472"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.015697100000000002
+  },
+  {
+   "id": "t27",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "diagnostic-on-stage-window",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "harness-reads-a-moving-working-tree",
+    "n_0637c92c032f",
+    "eval-scripts-no-exposure"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.026979200000000002
+  },
+  {
+   "id": "t32",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "f6bcfac97bfb5818",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_b578addf6269",
+    "hook-cli-version-skew",
+    "typed-closed-request-models",
+    "n_e49be14d6207",
+    "filter-after-fetch-widens-window",
+    "n_be9f13d587b1"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.0288217
+  },
+  {
+   "id": "t25",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "6c5fd088fc82e2ed",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_93f96eae7359",
+    "n_be9f13d587b1",
+    "guarantee-holds-on-every-write-path",
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "n_b550ba9c5c8a",
+    "n_967ef9825472",
+    "n_e49be14d6207",
+    "n_adea7f2c7373",
+    "n_3dac3a1d8fba"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.0297358
+  },
+  {
+   "id": "t09",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "c45236f58637402f",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "drift-verdict-paths-agree",
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "guarantee-holds-on-every-write-path",
+    "remote-path-test-through-client",
+    "n_adea7f2c7373",
+    "n_71c09abf3f37",
+    "typed-closed-request-models",
+    "n_713b8c104f12",
+    "eval-scripts-no-exposure"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.2191045
+  },
+  {
+   "id": "t09",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "c45236f58637402f",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-check-defaults",
+    "drift-verdict-paths-agree",
+    "n_adea7f2c7373",
+    "n_e7988ff536fb",
+    "n_71c09abf3f37",
+    "hook-cli-version-skew",
+    "remote-path-test-through-client",
+    "guarantee-holds-on-every-write-path",
+    "filter-after-fetch-widens-window",
+    "typed-closed-request-models"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 3,
+   "usd": 0.0178179
+  },
+  {
+   "id": "t24",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3cdbc478daf7daa6",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "n_6b65aa35593c",
+    "guarantee-holds-on-every-write-path",
+    "n_93f96eae7359",
+    "n_be9f13d587b1",
+    "n_e49be14d6207",
+    "n_221da2fec863",
+    "remote-path-test-through-client",
+    "typed-closed-request-models",
+    "hook-cli-version-skew"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.026437400000000003
+  },
+  {
+   "id": "t24",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3cdbc478daf7daa6",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_93f96eae7359",
+    "n_3dac3a1d8fba",
+    "n_be9f13d587b1",
+    "n_967ef9825472",
+    "n_6b65aa35593c",
+    "n_b550ba9c5c8a",
+    "guarantee-holds-on-every-write-path",
+    "n_e49be14d6207",
+    "n_adea7f2c7373",
+    "n_221da2fec863"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.0256574
+  },
+  {
+   "id": "t03",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3f353d9d89655feb",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 3,
+   "picked": [
+    "n_5ddb0776a863",
+    "n_1fe5ef1aaca5",
+    "n_e7988ff536fb",
+    "n_57cc4b427f05",
+    "n_31bde92d9003",
+    "n_adea7f2c7373",
+    "n_119528a07fa5",
+    "n_916330f61994",
+    "n_00985805cdbb",
+    "n_967ef9825472"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.014006000000000001
+  },
+  {
+   "id": "t14",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "d46a8d2be0319f54",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "n_428707b5e596",
+    "n_7e292a18d45d",
+    "n_8b3345b90621",
+    "n_d8e5ee92ad8f",
+    "n_e7988ff536fb",
+    "n_fe4ced54e60f",
+    "n_b6cc6890ba26",
+    "n_221da2fec863",
+    "doc-init-flags"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 1,
+   "usd": 0.022921900000000002
+  },
+  {
+   "id": "t14",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "e9aabd3a45972df8",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_7e292a18d45d",
+    "n_8b3345b90621",
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "n_d8e5ee92ad8f",
+    "n_221da2fec863",
+    "hook-cli-version-skew",
+    "n_967ef9825472",
+    "pretooluse-additionalcontext",
+    "n_428707b5e596"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0194358
+  },
+  {
+   "id": "t39",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "dee51a31531c3e93",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_4a398f2f8095",
+    "doc-check-defaults",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_e49be14d6207",
+    "hook-cli-version-skew",
+    "typed-closed-request-models",
+    "filter-after-fetch-widens-window",
+    "n_be9f13d587b1",
+    "remote-path-test-through-client"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 3,
+   "usd": 0.0288974
+  },
+  {
+   "id": "t11",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "c2d47822e479f934",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 7,
+   "picked": [
+    "drift-verdict-paths-agree",
+    "remote-path-test-through-client",
+    "n_5a9589af345f",
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "remote-timeout-not-a-deadline",
+    "typed-closed-request-models",
+    "n_b74bad29fd87",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_967ef9825472"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.22014450000000002
+  },
+  {
+   "id": "t09",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "9bae4cbf62c0e341",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_e7988ff536fb",
+    "drift-verdict-paths-agree",
+    "git-path-history-drops-merges",
+    "n_adea7f2c7373",
+    "remote-path-test-through-client",
+    "guarantee-holds-on-every-write-path",
+    "n_71c09abf3f37",
+    "eval-scripts-no-exposure",
+    "doc-check-defaults",
+    "n_221da2fec863"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0216559
+  },
+  {
+   "id": "t25",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "6c5fd088fc82e2ed",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "guarantee-holds-on-every-write-path",
+    "n_93f96eae7359",
+    "n_be9f13d587b1",
+    "n_967ef9825472",
+    "n_3dac3a1d8fba",
+    "n_221da2fec863",
+    "n_adea7f2c7373",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_6b65aa35593c",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.0296558
+  },
+  {
+   "id": "t43",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "e7e2b7596bdf6dcc",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_7e50e3588bcd",
+    "doc-init-flags",
+    "doc-check-defaults",
+    "doc-verified-refused",
+    "n_00985805cdbb",
+    "fix-the-class-not-the-instance",
+    "n_8a6e1abce5cc",
+    "n_221da2fec863",
+    "n_5db37b759b1e",
+    "n_916330f61994"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.0185547
+  },
+  {
+   "id": "t21",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "bd60dbc4525414d7",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 5,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "n_805cf67e5cc5",
+    "hook-cli-version-skew",
+    "n_31bde92d9003",
+    "n_696a70084e1a",
+    "n_967ef9825472",
+    "n_e7988ff536fb",
+    "n_adea7f2c7373",
+    "n_22ad98216e87",
+    "n_8a6e1abce5cc"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0138333
+  },
+  {
+   "id": "t45",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "853caa9a8f77860b",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "n_e7988ff536fb",
+    "hook-cli-version-skew",
+    "drift-verdict-paths-agree",
+    "n_71c09abf3f37",
+    "n_adea7f2c7373",
+    "n_4a398f2f8095",
+    "doc-claim-governs-doc-and-code",
+    "remote-path-test-through-client",
+    "eval-scripts-no-exposure"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 3,
+   "usd": 0.0186075
+  },
+  {
+   "id": "t10",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "14c411a651d48efa",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 3,
+   "picked": [
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "n_00985805cdbb",
+    "n_ec568941f68a",
+    "n_119528a07fa5",
+    "n_916330f61994",
+    "n_713b8c104f12",
+    "n_967ef9825472",
+    "n_5db37b759b1e"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0137044
+  },
+  {
+   "id": "t33",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "dda348523422b5d3",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "diagnostic-on-stage-window",
+    "fused-window-readmits-weak-matches",
+    "falsifier-relative-to-control",
+    "rerank-ships-off",
+    "n_00985805cdbb",
+    "eval-scripts-no-exposure",
+    "n_b578addf6269",
+    "doc-check-defaults",
+    "harness-reads-a-moving-working-tree",
+    "n_9ba48d85ed19"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.2187085
+  },
+  {
+   "id": "t32",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "dee51a31531c3e93",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "filter-after-fetch-widens-window",
+    "generated-diagram-traced-old-path",
+    "hook-cli-version-skew",
+    "typed-closed-request-models",
+    "n_be9f13d587b1",
+    "n_7e50e3588bcd",
+    "n_e49be14d6207",
+    "n_b74bad29fd87"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 2,
+   "usd": 0.0336974
+  },
+  {
+   "id": "t05",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3d9c6e13e490179f",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "filter-after-fetch-widens-window",
+    "n_dc7429065f5d",
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "n_0637c92c032f",
+    "n_b550ba9c5c8a",
+    "doc-check-defaults",
+    "n_9ba48d85ed19",
+    "n_b578addf6269",
+    "n_849a5b0425ef"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.2187065
+  },
+  {
+   "id": "t39",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "f6bcfac97bfb5818",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "n_b578addf6269",
+    "hook-cli-version-skew",
+    "n_be9f13d587b1",
+    "filter-after-fetch-widens-window",
+    "n_e49be14d6207",
+    "doc-check-defaults"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.0266017
+  },
+  {
+   "id": "t30",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "9bdc2d72fea9527e",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_02cc84da158d",
+    "n_ec568941f68a",
+    "n_ce6a27cc432f",
+    "n_e7988ff536fb",
+    "doc-claim-governs-doc-and-code",
+    "guarantee-holds-on-every-write-path",
+    "dev-code-migrates-live-store",
+    "seed:python-canon:py_exceptions_canon",
+    "n_5a9589af345f",
+    "remote-timeout-not-a-deadline"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.23358649999999997
+  },
+  {
+   "id": "t43",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "796b81574a033aa2",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_7e50e3588bcd",
+    "n_00985805cdbb",
+    "n_1eaf9a5f24e2",
+    "n_805cf67e5cc5",
+    "fix-the-class-not-the-instance",
+    "n_5db37b759b1e",
+    "n_8a6e1abce5cc",
+    "model-server-warm-up-before-serving",
+    "n_916330f61994",
+    "doc-init-flags"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.0122962
+  },
+  {
+   "id": "t32",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "9ebb0bbfbf0abdc3",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "typed-closed-request-models",
+    "filter-after-fetch-widens-window",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "doc-check-defaults",
+    "eval-scripts-no-exposure",
+    "remote-path-test-through-client",
+    "n_713b8c104f12"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 3,
+   "usd": 0.0257597
+  },
+  {
+   "id": "t32",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "9ebb0bbfbf0abdc3",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "filter-after-fetch-widens-window",
+    "n_be9f13d587b1",
+    "n_b74bad29fd87",
+    "remote-path-test-through-client",
+    "eval-scripts-no-exposure",
+    "doc-check-defaults"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 2,
+   "usd": 0.029929700000000004
+  },
+  {
+   "id": "t25",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "13b178ecc7657aad",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_221da2fec863",
+    "guarantee-holds-on-every-write-path",
+    "typed-closed-request-models",
+    "n_6b65aa35593c",
+    "n_b550ba9c5c8a",
+    "n_3dac3a1d8fba",
+    "n_be9f13d587b1",
+    "eval-scripts-no-exposure",
+    "n_adea7f2c7373",
+    "remote-path-test-through-client"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.039214399999999996
+  },
+  {
+   "id": "t11",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "c2d47822e479f934",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 7,
+   "picked": [
+    "drift-verdict-paths-agree",
+    "remote-path-test-through-client",
+    "remote-timeout-not-a-deadline",
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "typed-closed-request-models",
+    "n_5a9589af345f",
+    "n_b74bad29fd87",
+    "n_dc7429065f5d",
+    "refusal-offers-no-destructive-shortcut"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.024719899999999996
+  },
+  {
+   "id": "t27",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "d96a3e6633a4a542",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "diagnostic-on-stage-window",
+    "n_dc7429065f5d",
+    "n_b578addf6269",
+    "remote-path-test-through-client"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 2,
+   "usd": 0.027511900000000002
+  },
+  {
+   "id": "t32",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "f6bcfac97bfb5818",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_b578addf6269",
+    "hook-cli-version-skew",
+    "n_e49be14d6207",
+    "n_7e50e3588bcd",
+    "n_be9f13d587b1",
+    "filter-after-fetch-widens-window"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.0278617
+  },
+  {
+   "id": "t32",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "dee51a31531c3e93",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_7e50e3588bcd",
+    "n_be9f13d587b1",
+    "n_b74bad29fd87",
+    "typed-closed-request-models",
+    "n_e49be14d6207",
+    "filter-after-fetch-widens-window"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 1,
+   "usd": 0.0306274
+  },
+  {
+   "id": "t21",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "c8a9b7c2cd277435",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 5,
+   "picked": [
+    "n_696a70084e1a",
+    "n_805cf67e5cc5",
+    "n_31bde92d9003",
+    "n_ead8e0a2b43d",
+    "n_7e50e3588bcd",
+    "n_d45d7bf64896",
+    "doc-install-name",
+    "n_967ef9825472",
+    "docs-agent-neutral",
+    "n_e7988ff536fb"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.1633785
+  },
+  {
+   "id": "t11",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "1c0b266a21c77271",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 7,
+   "picked": [
+    "drift-verdict-paths-agree",
+    "n_1fe5ef1aaca5",
+    "hook-cli-version-skew",
+    "remote-path-test-through-client",
+    "remote-timeout-not-a-deadline",
+    "n_e7988ff536fb",
+    "n_71c09abf3f37",
+    "refusal-offers-no-destructive-shortcut",
+    "n_b74bad29fd87",
+    "n_5a9589af345f"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 3,
+   "usd": 0.0164429
+  },
+  {
+   "id": "t43",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "b3c87a25eb49dcc5",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "n_7e50e3588bcd",
+    "hook-cli-version-skew",
+    "n_00985805cdbb",
+    "fix-the-class-not-the-instance",
+    "n_e7988ff536fb",
+    "remote-timeout-not-a-deadline",
+    "n_8a6e1abce5cc",
+    "n_5db37b759b1e",
+    "n_805cf67e5cc5"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.1547525
+  },
+  {
+   "id": "t11",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "1c0b266a21c77271",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 7,
+   "picked": [
+    "drift-verdict-paths-agree",
+    "n_1fe5ef1aaca5",
+    "n_e7988ff536fb",
+    "remote-timeout-not-a-deadline",
+    "remote-path-test-through-client",
+    "hook-cli-version-skew",
+    "n_b74bad29fd87",
+    "n_967ef9825472",
+    "typed-closed-request-models",
+    "n_71c09abf3f37"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 3,
+   "usd": 0.0166729
+  },
+  {
+   "id": "t43",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "796b81574a033aa2",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_7e50e3588bcd",
+    "doc-check-defaults",
+    "doc-init-flags",
+    "doc-verified-refused",
+    "n_00985805cdbb",
+    "fix-the-class-not-the-instance",
+    "n_e7988ff536fb",
+    "n_5db37b759b1e",
+    "n_1fe5ef1aaca5",
+    "hook-cli-version-skew"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 2,
+   "usd": 0.011076200000000001
+  },
+  {
+   "id": "t35",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "77ab5a601e0bc6b3",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "comparison-table-one-sitting-generated",
+    "falsifier-relative-to-control",
+    "harness-reads-a-moving-working-tree",
+    "threshold-transfer-is-a-hypothesis",
+    "n_b578addf6269",
+    "n_9ba48d85ed19",
+    "n_93f96eae7359",
+    "n_a4b40c96ede4",
+    "seed:python-canon:py_unclosed_sqlite",
+    "snapshot-from-worktree-drops-repo-rules"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 1,
+   "usd": 0.015940100000000002
+  },
+  {
+   "id": "t26",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "d96a3e6633a4a542",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "filter-after-fetch-widens-window",
+    "diagnostic-on-stage-window",
+    "fused-window-readmits-weak-matches",
+    "n_b578addf6269",
+    "harness-reads-a-moving-working-tree",
+    "n_0637c92c032f"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0262119
+  },
+  {
+   "id": "t38",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "6cf3daa9ba426518",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "docs-agent-neutral",
+    "doc-check-defaults",
+    "n_7e50e3588bcd",
+    "n_d45d7bf64896",
+    "n_07faa4565128",
+    "n_57cc4b427f05",
+    "n_b4050b826687",
+    "git-path-history-drops-merges",
+    "n_b6cc6890ba26",
+    "optional-feature-shipped-text"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.0299421
+  },
+  {
+   "id": "t35",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "4a45002657e50e46",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "unclosed-sqlite-in-test-pr154",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_93f96eae7359",
+    "threshold-transfer-is-a-hypothesis",
+    "comparison-table-one-sitting-generated",
+    "n_be9f13d587b1",
+    "n_967ef9825472",
+    "n_9ba48d85ed19",
+    "harness-reads-a-moving-working-tree",
+    "n_a4b40c96ede4"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.1719985
+  },
+  {
+   "id": "t09",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "78b1e3784cc059e3",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "hook-cli-version-skew",
+    "n_e7988ff536fb",
+    "n_713b8c104f12",
+    "drift-verdict-paths-agree",
+    "n_71c09abf3f37",
+    "remote-path-test-through-client",
+    "typed-closed-request-models",
+    "n_adea7f2c7373",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 3,
+   "usd": 0.015359800000000002
+  },
+  {
+   "id": "t27",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "doc-check-defaults",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "hook-cli-version-skew",
+    "comparison-table-one-sitting-generated",
+    "eval-scripts-no-exposure",
+    "harness-reads-a-moving-working-tree"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.031229200000000002
+  },
+  {
+   "id": "t43",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "b3c87a25eb49dcc5",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "fix-the-class-not-the-instance",
+    "guarantee-holds-on-every-write-path",
+    "n_00985805cdbb",
+    "hook-cli-version-skew",
+    "doc-claim-governs-doc-and-code",
+    "n_7e50e3588bcd",
+    "n_1eaf9a5f24e2",
+    "n_8a6e1abce5cc",
+    "remote-timeout-not-a-deadline",
+    "n_e49be14d6207"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.026478099999999997
+  },
+  {
+   "id": "t30",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "cfa60405847dbe2d",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "n_ce6a27cc432f",
+    "n_02cc84da158d",
+    "n_ec568941f68a",
+    "n_e7988ff536fb",
+    "remote-path-test-through-client",
+    "seed:geospatial-enforcement-defects:r_single_source_sets",
+    "n_e49be14d6207",
+    "doc-init-flags",
+    "n_5a9589af345f"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.0357505
+  },
+  {
+   "id": "t33",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3c910cec39766b9f",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "fused-window-readmits-weak-matches",
+    "diagnostic-on-stage-window",
+    "filter-after-fetch-widens-window",
+    "falsifier-relative-to-control",
+    "rerank-ships-off",
+    "n_b578addf6269",
+    "doc-check-defaults",
+    "n_00985805cdbb",
+    "harness-reads-a-moving-working-tree",
+    "eval-scripts-no-exposure"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.038431099999999996
+  },
+  {
+   "id": "t33",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "dda348523422b5d3",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "diagnostic-on-stage-window",
+    "falsifier-relative-to-control",
+    "fused-window-readmits-weak-matches",
+    "rerank-ships-off",
+    "harness-reads-a-moving-working-tree",
+    "eval-scripts-no-exposure",
+    "n_b578addf6269",
+    "doc-claim-governs-doc-and-code",
+    "n_00985805cdbb",
+    "pooled-receipts-miss-report-corrections"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.0210995
+  },
+  {
+   "id": "t09",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "c45236f58637402f",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-check-defaults",
+    "drift-verdict-paths-agree",
+    "guarantee-holds-on-every-write-path",
+    "n_71c09abf3f37",
+    "typed-closed-request-models",
+    "n_adea7f2c7373",
+    "n_e7988ff536fb",
+    "remote-path-test-through-client",
+    "n_713b8c104f12",
+    "hook-cli-version-skew"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 3,
+   "usd": 0.017967900000000002
+  },
+  {
+   "id": "t30",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "535ceb7b9c8e5629",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_02cc84da158d",
+    "n_ec568941f68a",
+    "n_e7988ff536fb",
+    "dev-code-migrates-live-store",
+    "n_e49be14d6207",
+    "doc-claim-governs-doc-and-code",
+    "seed:geospatial-enforcement-defects:r_single_source_sets",
+    "n_ce6a27cc432f",
+    "n_5a9589af345f",
+    "guarantee-holds-on-every-write-path"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0291785
+  },
+  {
+   "id": "t03",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3f353d9d89655feb",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 3,
+   "picked": [
+    "n_5ddb0776a863",
+    "n_1fe5ef1aaca5",
+    "n_57cc4b427f05",
+    "n_e7988ff536fb",
+    "n_31bde92d9003",
+    "n_adea7f2c7373",
+    "n_00985805cdbb",
+    "n_119528a07fa5",
+    "n_967ef9825472",
+    "n_916330f61994"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.017246
+  },
+  {
+   "id": "t38",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "afd4cd654d18135c",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-check-defaults",
+    "docs-agent-neutral",
+    "n_7e50e3588bcd",
+    "n_d45d7bf64896",
+    "n_07faa4565128",
+    "n_57cc4b427f05",
+    "doc-claim-governs-doc-and-code",
+    "n_b4050b826687",
+    "watch-what-the-rule-depends-on",
+    "n_e7988ff536fb"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 1,
+   "usd": 0.0161641
+  },
+  {
+   "id": "t21",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "a54870269f076522",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "n_805cf67e5cc5",
+    "n_adea7f2c7373",
+    "n_e7988ff536fb",
+    "n_696a70084e1a",
+    "n_967ef9825472",
+    "n_8a6e1abce5cc",
+    "n_22ad98216e87",
+    "n_5ddb0776a863",
+    "n_31bde92d9003"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.013718500000000002
+  },
+  {
+   "id": "t10",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "de5d157b28027250",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "n_ec568941f68a",
+    "n_02cc84da158d",
+    "n_713b8c104f12",
+    "n_119528a07fa5",
+    "n_adea7f2c7373",
+    "n_8a6e1abce5cc",
+    "n_00985805cdbb"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.014235500000000002
+  },
+  {
+   "id": "t38",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "50c761eb1ef3d288",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_57cc4b427f05",
+    "doc-check-defaults",
+    "docs-agent-neutral",
+    "n_7e50e3588bcd",
+    "n_d45d7bf64896",
+    "n_07faa4565128",
+    "n_221da2fec863",
+    "n_b4050b826687",
+    "git-path-history-drops-merges",
+    "n_713b8c104f12"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.017976
+  },
+  {
+   "id": "t09",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "78b1e3784cc059e3",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "hook-cli-version-skew",
+    "n_713b8c104f12",
+    "n_e7988ff536fb",
+    "drift-verdict-paths-agree",
+    "remote-path-test-through-client",
+    "typed-closed-request-models",
+    "n_71c09abf3f37",
+    "guarantee-holds-on-every-write-path",
+    "n_adea7f2c7373"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 3,
+   "usd": 0.0197698
+  },
+  {
+   "id": "t05",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3d9c6e13e490179f",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "filter-after-fetch-widens-window",
+    "generated-diagram-traced-old-path",
+    "n_aa3e45a2ecd6",
+    "n_9ba48d85ed19",
+    "n_6b65aa35593c",
+    "n_dc7429065f5d",
+    "n_849a5b0425ef",
+    "unclosed-sqlite-in-test-pr154",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_b578addf6269"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0288092
+  },
+  {
+   "id": "t03",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "b9b6944e1c4e7b49",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 3,
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_57cc4b427f05",
+    "n_31bde92d9003",
+    "n_adea7f2c7373",
+    "n_119528a07fa5",
+    "n_ec568941f68a",
+    "n_02cc84da158d",
+    "n_713b8c104f12"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.013157100000000001
+  },
+  {
+   "id": "t30",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "9bdc2d72fea9527e",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_e7988ff536fb",
+    "n_ce6a27cc432f",
+    "n_ec568941f68a",
+    "n_02cc84da158d",
+    "n_5a9589af345f",
+    "guarantee-holds-on-every-write-path",
+    "doc-claim-governs-doc-and-code",
+    "dev-code-migrates-live-store",
+    "n_119528a07fa5",
+    "n_31bde92d9003"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.027551700000000002
+  },
+  {
+   "id": "t45",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "e0d5a01e043931c2",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "guarantee-holds-on-every-write-path",
+    "n_71c09abf3f37",
+    "remote-path-test-through-client",
+    "n_e7988ff536fb",
+    "drift-verdict-paths-agree",
+    "n_adea7f2c7373",
+    "n_713b8c104f12",
+    "briefing-hides-unproven-lessons"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.0155051
+  },
+  {
+   "id": "t21",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "bd60dbc4525414d7",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 5,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "n_adea7f2c7373",
+    "n_31bde92d9003",
+    "n_696a70084e1a",
+    "n_805cf67e5cc5",
+    "n_967ef9825472",
+    "n_e7988ff536fb",
+    "n_00985805cdbb",
+    "n_713b8c104f12",
+    "n_5ddb0776a863"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0135533
+  },
+  {
+   "id": "t11",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "98ab0023f9018ca1",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "drift-verdict-paths-agree",
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "remote-path-test-through-client",
+    "n_71c09abf3f37",
+    "refusal-offers-no-destructive-shortcut",
+    "n_b74bad29fd87",
+    "n_5a9589af345f",
+    "typed-closed-request-models",
+    "hook-cli-version-skew"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 3,
+   "usd": 0.015269600000000001
+  },
+  {
+   "id": "t38",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "afd4cd654d18135c",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-check-defaults",
+    "docs-agent-neutral",
+    "n_7e50e3588bcd",
+    "n_d45d7bf64896",
+    "n_57cc4b427f05",
+    "n_07faa4565128",
+    "n_b4050b826687",
+    "n_805cf67e5cc5",
+    "git-path-history-drops-merges",
+    "n_1fe5ef1aaca5"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.0167441
+  },
+  {
+   "id": "t45",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "e0d5a01e043931c2",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "n_e7988ff536fb",
+    "n_ce6a27cc432f",
+    "n_adea7f2c7373",
+    "n_5a9589af345f",
+    "typed-closed-request-models",
+    "remote-path-test-through-client",
+    "n_71c09abf3f37",
+    "drift-verdict-paths-agree",
+    "guarantee-holds-on-every-write-path"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 2,
+   "usd": 0.0186551
+  },
+  {
+   "id": "t03",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "b8ba1b1ec7ff5632",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_57cc4b427f05",
+    "n_31bde92d9003",
+    "n_adea7f2c7373",
+    "n_ec568941f68a",
+    "n_02cc84da158d",
+    "n_119528a07fa5",
+    "n_916330f61994"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.016757800000000003
+  },
+  {
+   "id": "t45",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "e8cec8c5b10761eb",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-check-defaults",
+    "n_e7988ff536fb",
+    "drift-verdict-paths-agree",
+    "remote-path-test-through-client",
+    "hook-cli-version-skew",
+    "briefing-hides-unproven-lessons",
+    "n_71c09abf3f37",
+    "guarantee-holds-on-every-write-path",
+    "typed-closed-request-models",
+    "eval-scripts-no-exposure"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 3,
+   "usd": 0.020086800000000002
+  },
+  {
+   "id": "t25",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "13b178ecc7657aad",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "guarantee-holds-on-every-write-path",
+    "n_be9f13d587b1",
+    "typed-closed-request-models",
+    "n_6b65aa35593c",
+    "n_0637c92c032f",
+    "doc-claim-governs-doc-and-code",
+    "n_3dac3a1d8fba",
+    "n_221da2fec863"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.030704400000000003
+  },
+  {
+   "id": "t10",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "de5d157b28027250",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "n_ec568941f68a",
+    "n_02cc84da158d",
+    "n_8a6e1abce5cc",
+    "n_119528a07fa5",
+    "n_713b8c104f12",
+    "n_00985805cdbb",
+    "n_adea7f2c7373"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0175755
+  },
+  {
+   "id": "t10",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "a471a224679c1dfe",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 3,
+   "picked": [
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "n_ec568941f68a",
+    "n_02cc84da158d",
+    "n_967ef9825472",
+    "n_119528a07fa5",
+    "n_5db37b759b1e",
+    "n_8a6e1abce5cc",
+    "n_00985805cdbb"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.0971065
+  },
+  {
+   "id": "t14",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "d44400b48aaf71cc",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "n_7e292a18d45d",
+    "n_8b3345b90621",
+    "hook-cli-version-skew",
+    "n_221da2fec863",
+    "n_d8e5ee92ad8f",
+    "n_428707b5e596",
+    "pretooluse-additionalcontext",
+    "n_b6cc6890ba26",
+    "owned-file-features-check-the-kept-copy"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.0197339
+  },
+  {
+   "id": "t25",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3cdbc478daf7daa6",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_e49be14d6207",
+    "n_adea7f2c7373",
+    "n_221da2fec863",
+    "n_93f96eae7359",
+    "n_be9f13d587b1",
+    "guarantee-holds-on-every-write-path",
+    "n_6b65aa35593c",
+    "n_3dac3a1d8fba",
+    "doc-claim-governs-doc-and-code",
+    "n_967ef9825472"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.0288774
+  },
+  {
+   "id": "t45",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "853caa9a8f77860b",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "hook-cli-version-skew",
+    "n_71c09abf3f37",
+    "drift-verdict-paths-agree",
+    "n_221da2fec863",
+    "n_e7988ff536fb",
+    "remote-path-test-through-client",
+    "typed-closed-request-models",
+    "doc-claim-governs-doc-and-code",
+    "n_805cf67e5cc5"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 3,
+   "usd": 0.0187975
+  },
+  {
+   "id": "t05",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "cf2cfe67a7fe0095",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "filter-after-fetch-widens-window",
+    "n_dc7429065f5d",
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "n_b550ba9c5c8a",
+    "doc-check-defaults",
+    "n_9ba48d85ed19",
+    "n_00985805cdbb",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_e7988ff536fb"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0306511
+  },
+  {
+   "id": "t27",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "aeecf9d93387a148",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_0637c92c032f",
+    "n_b550ba9c5c8a",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "diagnostic-on-stage-window",
+    "n_dc7429065f5d"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.0284672
+  },
+  {
+   "id": "t05",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3d9c6e13e490179f",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "filter-after-fetch-widens-window",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_9ba48d85ed19",
+    "n_dc7429065f5d",
+    "n_00985805cdbb",
+    "n_849a5b0425ef",
+    "n_b578addf6269",
+    "unclosed-sqlite-in-test-pr154",
+    "n_b550ba9c5c8a"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0254392
+  },
+  {
+   "id": "t33",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "7500b4402d0c996d",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "eval-scripts-no-exposure",
+    "n_e49be14d6207",
+    "diagnostic-on-stage-window",
+    "n_b578addf6269",
+    "fused-window-readmits-weak-matches",
+    "doc-claim-governs-doc-and-code",
+    "falsifier-relative-to-control",
+    "harness-reads-a-moving-working-tree",
+    "n_00985805cdbb",
+    "rerank-ships-off"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0192435
+  },
+  {
+   "id": "t14",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "e9aabd3a45972df8",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "n_7e292a18d45d",
+    "n_8b3345b90621",
+    "n_d8e5ee92ad8f",
+    "hook-cli-version-skew",
+    "n_e7988ff536fb",
+    "n_221da2fec863",
+    "n_b6cc6890ba26",
+    "n_fe4ced54e60f",
+    "doc-check-defaults"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0317858
+  },
+  {
+   "id": "t09",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "9bae4cbf62c0e341",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "drift-verdict-paths-agree",
+    "guarantee-holds-on-every-write-path",
+    "n_e7988ff536fb",
+    "eval-scripts-no-exposure",
+    "n_adea7f2c7373",
+    "remote-path-test-through-client",
+    "n_71c09abf3f37",
+    "hook-cli-version-skew",
+    "typed-closed-request-models"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.0188859
+  },
+  {
+   "id": "t25",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3cdbc478daf7daa6",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "n_be9f13d587b1",
+    "n_3dac3a1d8fba",
+    "guarantee-holds-on-every-write-path",
+    "n_e49be14d6207",
+    "n_221da2fec863",
+    "n_6b65aa35593c",
+    "doc-claim-governs-doc-and-code",
+    "n_b550ba9c5c8a"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.0294674
+  },
+  {
+   "id": "t24",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "13b178ecc7657aad",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_93f96eae7359",
+    "guarantee-holds-on-every-write-path",
+    "n_6b65aa35593c",
+    "hook-cli-version-skew",
+    "remote-path-test-through-client",
+    "n_221da2fec863",
+    "doc-claim-governs-doc-and-code",
+    "n_be9f13d587b1",
+    "typed-closed-request-models",
+    "n_3dac3a1d8fba"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0336844
+  },
+  {
+   "id": "t30",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "9bdc2d72fea9527e",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_02cc84da158d",
+    "n_ec568941f68a",
+    "n_e7988ff536fb",
+    "remote-path-test-through-client",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_e49be14d6207",
+    "seed:geospatial-enforcement-defects:r_single_source_sets",
+    "doc-claim-governs-doc-and-code",
+    "n_8a6e1abce5cc",
+    "remote-timeout-not-a-deadline"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 3,
+   "usd": 0.0334517
+  },
+  {
+   "id": "t03",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "b8ba1b1ec7ff5632",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "n_5ddb0776a863",
+    "n_57cc4b427f05",
+    "n_e7988ff536fb",
+    "n_31bde92d9003",
+    "n_adea7f2c7373",
+    "n_916330f61994",
+    "n_119528a07fa5",
+    "n_00985805cdbb",
+    "n_ec568941f68a"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.014767800000000001
+  },
+  {
+   "id": "t11",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "98ab0023f9018ca1",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "drift-verdict-paths-agree",
+    "n_1fe5ef1aaca5",
+    "n_e7988ff536fb",
+    "remote-path-test-through-client",
+    "hook-cli-version-skew",
+    "n_7e50e3588bcd",
+    "n_71c09abf3f37",
+    "refusal-offers-no-destructive-shortcut",
+    "n_09ba6adf0fdc",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 3,
+   "usd": 0.0166796
+  },
+  {
+   "id": "t10",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "a471a224679c1dfe",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 3,
+   "picked": [
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "n_ec568941f68a",
+    "n_119528a07fa5",
+    "n_00985805cdbb",
+    "n_8a6e1abce5cc",
+    "n_5db37b759b1e",
+    "n_967ef9825472",
+    "seed:geospatial-enforcement-defects:d_invoked_by_nothing"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.014753700000000002
+  },
+  {
+   "id": "t33",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "dda348523422b5d3",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "fused-window-readmits-weak-matches",
+    "diagnostic-on-stage-window",
+    "falsifier-relative-to-control",
+    "n_b578addf6269",
+    "harness-reads-a-moving-working-tree",
+    "n_9ba48d85ed19",
+    "rerank-ships-off",
+    "eval-scripts-no-exposure",
+    "n_00985805cdbb",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.0165795
+  },
+  {
+   "id": "t11",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "c2d47822e479f934",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 7,
+   "picked": [
+    "drift-verdict-paths-agree",
+    "n_1fe5ef1aaca5",
+    "remote-path-test-through-client",
+    "n_e7988ff536fb",
+    "n_5a9589af345f",
+    "typed-closed-request-models",
+    "n_dc7429065f5d",
+    "n_967ef9825472",
+    "n_b74bad29fd87",
+    "remote-timeout-not-a-deadline"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.025559900000000003
+  },
+  {
+   "id": "t33",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "3c910cec39766b9f",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "fused-window-readmits-weak-matches",
+    "diagnostic-on-stage-window",
+    "falsifier-relative-to-control",
+    "n_b578addf6269",
+    "eval-scripts-no-exposure",
+    "harness-reads-a-moving-working-tree",
+    "filter-after-fetch-widens-window",
+    "rerank-ships-off",
+    "doc-claim-governs-doc-and-code",
+    "n_00985805cdbb"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0245311
+  },
+  {
+   "id": "t27",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "d96a3e6633a4a542",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "index-in-context-not-fetched",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "eval-scripts-no-exposure",
+    "remote-path-test-through-client",
+    "n_0637c92c032f"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 1,
+   "usd": 0.0283319
+  },
+  {
+   "id": "t26",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "aeecf9d93387a148",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "fused-window-readmits-weak-matches",
+    "filter-after-fetch-widens-window",
+    "diagnostic-on-stage-window",
+    "falsifier-relative-to-control",
+    "eval-scripts-no-exposure",
+    "optional-feature-shipped-text"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.028957200000000002
+  },
+  {
+   "id": "t32",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "9ebb0bbfbf0abdc3",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "generated-diagram-traced-old-path",
+    "typed-closed-request-models",
+    "n_be9f13d587b1",
+    "n_b74bad29fd87",
+    "filter-after-fetch-widens-window",
+    "n_7e50e3588bcd",
+    "eval-scripts-no-exposure",
+    "n_b578addf6269"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 1,
+   "usd": 0.0322997
+  },
+  {
+   "id": "t10",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "a471a224679c1dfe",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 3,
+   "picked": [
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "n_ec568941f68a",
+    "n_00985805cdbb",
+    "n_119528a07fa5",
+    "n_5db37b759b1e",
+    "n_69f673496137",
+    "n_8a6e1abce5cc",
+    "seed:geospatial-enforcement-defects:d_invoked_by_nothing"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.0125737
+  },
+  {
+   "id": "t35",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "7743b9f3660059a1",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_93f96eae7359",
+    "comparison-table-one-sitting-generated",
+    "falsifier-relative-to-control",
+    "n_be9f13d587b1",
+    "threshold-transfer-is-a-hypothesis",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_967ef9825472",
+    "n_b578addf6269",
+    "n_71c09abf3f37",
+    "n_1eaf9a5f24e2"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 1,
+   "usd": 0.0154619
+  },
+  {
+   "id": "t35",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "4a45002657e50e46",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "seed:python-canon:py_unclosed_sqlite",
+    "comparison-table-one-sitting-generated",
+    "threshold-transfer-is-a-hypothesis",
+    "falsifier-relative-to-control",
+    "n_9ba48d85ed19",
+    "n_be9f13d587b1",
+    "harness-reads-a-moving-working-tree",
+    "n_8a6e1abce5cc"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 0,
+   "usd": 0.018588
+  },
+  {
+   "id": "t21",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "c8a9b7c2cd277435",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 5,
+   "picked": [
+    "n_696a70084e1a",
+    "n_31bde92d9003",
+    "n_805cf67e5cc5",
+    "n_00985805cdbb",
+    "n_8a6e1abce5cc",
+    "n_e7988ff536fb",
+    "n_5ddb0776a863",
+    "n_58119d0a63d9",
+    "doc-claim-governs-doc-and-code",
+    "n_967ef9825472"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.026412500000000002
+  },
+  {
+   "id": "t30",
+   "arm": "one-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "535ceb7b9c8e5629",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_02cc84da158d",
+    "n_ec568941f68a",
+    "n_e7988ff536fb",
+    "n_5a9589af345f",
+    "doc-claim-governs-doc-and-code",
+    "guarantee-holds-on-every-write-path",
+    "remote-path-test-through-client",
+    "n_e49be14d6207",
+    "seed:python-canon:py_unclosed_sqlite",
+    "seed:geospatial-enforcement-defects:r_single_source_sets"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.031468499999999996
+  },
+  {
+   "id": "t26",
+   "arm": "plain",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "diagnostic-on-stage-window",
+    "n_dc7429065f5d",
+    "harness-reads-a-moving-working-tree",
+    "comparison-table-one-sitting-generated"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.032269200000000005
+  },
+  {
+   "id": "t26",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "d96a3e6633a4a542",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_b550ba9c5c8a",
+    "filter-after-fetch-widens-window",
+    "diagnostic-on-stage-window",
+    "harness-reads-a-moving-working-tree",
+    "eval-scripts-no-exposure",
+    "optional-feature-shipped-text"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.030141900000000003
+  },
+  {
+   "id": "t05",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "be3dfe2b8f746f4f",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "filter-after-fetch-widens-window",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_dc7429065f5d",
+    "n_00985805cdbb",
+    "unclosed-sqlite-in-test-pr154",
+    "n_9ba48d85ed19",
+    "doc-claim-governs-doc-and-code",
+    "n_849a5b0425ef",
+    "doc-check-defaults"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.032047200000000005
+  },
+  {
+   "id": "t38",
+   "arm": "two-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "50c761eb1ef3d288",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_b4050b826687",
+    "n_57cc4b427f05",
+    "doc-claim-governs-doc-and-code",
+    "n_7e50e3588bcd",
+    "n_d45d7bf64896",
+    "docs-agent-neutral",
+    "doc-check-defaults",
+    "n_69f673496137",
+    "n_221da2fec863",
+    "n_713b8c104f12"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.018856
+  },
+  {
+   "id": "t27",
+   "arm": "plain",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_b550ba9c5c8a",
+    "filter-after-fetch-widens-window",
+    "diagnostic-on-stage-window",
+    "fused-window-readmits-weak-matches",
+    "eval-scripts-no-exposure",
+    "hook-cli-version-skew"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.030659199999999998
+  },
+  {
+   "id": "t21",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "c8a9b7c2cd277435",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 5,
+   "picked": [
+    "n_696a70084e1a",
+    "n_31bde92d9003",
+    "n_5a9589af345f",
+    "n_57cc4b427f05",
+    "n_ead8e0a2b43d",
+    "n_967ef9825472",
+    "n_58119d0a63d9",
+    "n_e7988ff536fb",
+    "n_00985805cdbb",
+    "n_8a6e1abce5cc"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.0333025
+  },
+  {
+   "id": "t35",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "7743b9f3660059a1",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_93f96eae7359",
+    "comparison-table-one-sitting-generated",
+    "n_b578addf6269",
+    "unclosed-sqlite-in-test-pr154",
+    "falsifier-relative-to-control",
+    "threshold-transfer-is-a-hypothesis",
+    "harness-reads-a-moving-working-tree",
+    "n_967ef9825472",
+    "n_be9f13d587b1"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 1,
+   "usd": 0.015091900000000002
+  },
+  {
+   "id": "t26",
+   "arm": "two-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "d96a3e6633a4a542",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_b550ba9c5c8a",
+    "filter-after-fetch-widens-window",
+    "diagnostic-on-stage-window",
+    "fused-window-readmits-weak-matches",
+    "comparison-table-one-sitting-generated",
+    "optional-feature-shipped-text"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.025531900000000003
+  },
+  {
+   "id": "t21",
+   "arm": "plain",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "a54870269f076522",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 0,
+   "picked": [
+    "n_e7988ff536fb",
+    "n_805cf67e5cc5",
+    "n_696a70084e1a",
+    "n_31bde92d9003",
+    "n_adea7f2c7373",
+    "n_967ef9825472",
+    "n_8a6e1abce5cc",
+    "n_5ddb0776a863",
+    "n_22ad98216e87",
+    "n_1fe5ef1aaca5"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.0189685
+  },
+  {
+   "id": "t35",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "4a45002657e50e46",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_9ba48d85ed19",
+    "falsifier-relative-to-control",
+    "comparison-table-one-sitting-generated",
+    "threshold-transfer-is-a-hypothesis",
+    "harness-reads-a-moving-working-tree",
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "n_be9f13d587b1",
+    "n_b578addf6269",
+    "snapshot-from-worktree-drops-repo-rules"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 1,
+   "usd": 0.013698000000000002
+  },
+  {
+   "id": "t24",
+   "arm": "one-case",
+   "repeat": 3,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "13b178ecc7657aad",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "n_6b65aa35593c",
+    "n_93f96eae7359",
+    "guarantee-holds-on-every-write-path",
+    "remote-path-test-through-client",
+    "n_221da2fec863",
+    "doc-init-flags",
+    "n_adea7f2c7373",
+    "unclosed-sqlite-in-test-pr154",
+    "n_3dac3a1d8fba"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 0,
+   "usd": 0.030714400000000003
+  },
+  {
+   "id": "t43",
+   "arm": "two-case",
+   "repeat": 2,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "b3c87a25eb49dcc5",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "doc-check-defaults",
+    "doc-init-flags",
+    "doc-verified-refused",
+    "n_7e50e3588bcd",
+    "fix-the-class-not-the-instance",
+    "n_00985805cdbb",
+    "hook-cli-version-skew",
+    "n_8a6e1abce5cc",
+    "n_31bde92d9003",
+    "guarantee-holds-on-every-write-path"
+   ],
+   "reached": false,
+   "wrong_test_lessons": 1,
+   "usd": 0.020778099999999997
+  },
+  {
+   "id": "t39",
+   "arm": "one-case",
+   "repeat": 1,
+   "okl_commit": "ac2aa56",
+   "model": "sonnet",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "prompt_sha256": "dee51a31531c3e93",
+   "lines_sha256": "ea49a09b3a40fee5",
+   "rewritten": 8,
+   "picked": [
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "hook-cli-version-skew",
+    "typed-closed-request-models",
+    "n_e49be14d6207",
+    "generated-diagram-traced-old-path",
+    "filter-after-fetch-widens-window",
+    "n_b74bad29fd87",
+    "doc-check-defaults",
+    "n_7e50e3588bcd"
+   ],
+   "reached": true,
+   "wrong_test_lessons": 2,
+   "usd": 0.033867400000000006
+  }
+ ],
+ "two_case_minus_plain": {
+  "tasks": 19,
+  "mean": 0.211,
+  "interval": [
+   0.017,
+   0.404
+  ],
+  "level": 0.975,
+  "better": 7,
+  "worse": 1,
+  "by_change": {
+   "changes": 16,
+   "mean": 0.198,
+   "interval": [
+    0.01,
+    0.406
+   ]
+  },
+  "by_lesson": {
+   "lessons": 8,
+   "mean": 0.222,
+   "interval": [
+    -0.028,
+    0.479
+   ]
+  },
+  "reading": "supported"
+ },
+ "two_case_minus_one_case": {
+  "tasks": 19,
+  "mean": 0.193,
+  "interval": [
+   0.017,
+   0.404
+  ],
+  "level": 0.975,
+  "better": 5,
+  "worse": 1,
+  "by_change": {
+   "changes": 16,
+   "mean": 0.177,
+   "interval": [
+    0.042,
+    0.344
+   ]
+  },
+  "by_lesson": {
+   "lessons": 8,
+   "mean": 0.208,
+   "interval": [
+    0.042,
+    0.375
+   ]
+  },
+  "reading": "supported"
+ },
+ "one_case_minus_plain": {
+  "tasks": 19,
+  "mean": 0.018,
+  "interval": [
+   -0.14,
+   0.211
+  ],
+  "level": 0.95,
+  "better": 3,
+  "worse": 4,
+  "by_change": {
+   "changes": 16,
+   "mean": 0.021,
+   "interval": [
+    -0.125,
+    0.188
+   ]
+  },
+  "by_lesson": {
+   "lessons": 8,
+   "mean": 0.014,
+   "interval": [
+    -0.229,
+    0.222
+   ]
+  }
+ },
+ "wrong_test_lessons_in_the_ten": {
+  "plain": 1.035,
+  "one-case": 0.667,
+  "two-case": 1.263,
+  "two_case_minus_plain": {
+   "tasks": 19,
+   "mean": 0.228,
+   "interval": [
+    -0.0,
+    0.456
+   ],
+   "level": 0.95,
+   "better": 7,
+   "worse": 3,
+   "by_change": {
+    "changes": 16,
+    "mean": 0.219,
+    "interval": [
+     -0.01,
+     0.458
+    ]
+   },
+   "by_lesson": {
+    "lessons": 8,
+    "mean": 0.219,
+    "interval": [
+     -0.063,
+     0.542
+    ]
+   }
+  },
+  "two_case_minus_one_case": {
+   "tasks": 19,
+   "mean": 0.596,
+   "interval": [
+    0.351,
+    0.842
+   ],
+   "level": 0.95,
+   "better": 15,
+   "worse": 1,
+   "by_change": {
+    "changes": 16,
+    "mean": 0.635,
+    "interval": [
+     0.364,
+     0.906
+    ]
+   },
+   "by_lesson": {
+    "lessons": 8,
+    "mean": 0.611,
+    "interval": [
+     0.382,
+     0.875
+    ]
+   }
+  }
+ },
+ "split_other_area": {
+  "tasks": [
+   "t03",
+   "t09",
+   "t10",
+   "t11",
+   "t14",
+   "t21",
+   "t24",
+   "t25",
+   "t27",
+   "t30",
+   "t35",
+   "t38",
+   "t39",
+   "t43",
+   "t45"
+  ],
+  "plain": 0.511,
+  "one-case": 0.556,
+  "two-case": 0.733
+ },
+ "split_same_area": {
+  "tasks": [
+   "t05",
+   "t26",
+   "t32",
+   "t33"
+  ],
+  "plain": 0.833,
+  "one-case": 0.75,
+  "two-case": 1.0
+ },
+ "split_plain_below_every_call": {
+  "tasks": [
+   "t11",
+   "t24",
+   "t25",
+   "t27",
+   "t32",
+   "t35",
+   "t38",
+   "t39",
+   "t43",
+   "t45"
+  ],
+  "plain": 0.2,
+  "one-case": 0.3,
+  "two-case": 0.6
+ },
+ "after_the_run": {
+  "two_case_minus_plain": {
+   "low_end_above_zero_in_seeds": [
+    45,
+    60
+   ],
+   "lessons_whose_removal_puts_the_low_end_at_or_under_zero": [
+    "n_713b8c104f12",
+    "n_b578addf6269",
+    "n_e49be14d6207",
+    "remote-path-test-through-client",
+    "remote-timeout-not-a-deadline"
+   ],
+   "without_each_lesson": {
+    "filter-after-fetch-widens-window": {
+     "mean": 0.235,
+     "low": 0.02
+    },
+    "hook-cli-version-skew": {
+     "mean": 0.275,
+     "low": 0.098
+    },
+    "n_713b8c104f12": {
+     "mean": 0.196,
+     "low": -0.0
+    },
+    "n_b578addf6269": {
+     "mean": 0.196,
+     "low": -0.02
+    },
+    "n_e49be14d6207": {
+     "mean": 0.167,
+     "low": -0.042
+    },
+    "n_e7988ff536fb": {
+     "mean": 0.267,
+     "low": 0.022
+    },
+    "remote-path-test-through-client": {
+     "mean": 0.216,
+     "low": 0.0
+    },
+    "remote-timeout-not-a-deadline": {
+     "mean": 0.137,
+     "low": -0.039
+    }
+   }
+  },
+  "two_case_minus_one_case": {
+   "low_end_above_zero_in_seeds": [
+    60,
+    60
+   ],
+   "lessons_whose_removal_puts_the_low_end_at_or_under_zero": [
+    "hook-cli-version-skew",
+    "n_713b8c104f12",
+    "n_b578addf6269",
+    "n_e49be14d6207",
+    "remote-timeout-not-a-deadline"
+   ],
+   "without_each_lesson": {
+    "filter-after-fetch-widens-window": {
+     "mean": 0.216,
+     "low": 0.02
+    },
+    "hook-cli-version-skew": {
+     "mean": 0.176,
+     "low": -0.0
+    },
+    "n_713b8c104f12": {
+     "mean": 0.176,
+     "low": -0.0
+    },
+    "n_b578addf6269": {
+     "mean": 0.157,
+     "low": -0.02
+    },
+    "n_e49be14d6207": {
+     "mean": 0.167,
+     "low": -0.021
+    },
+    "n_e7988ff536fb": {
+     "mean": 0.244,
+     "low": 0.022
+    },
+    "remote-path-test-through-client": {
+     "mean": 0.235,
+     "low": 0.039
+    },
+    "remote-timeout-not-a-deadline": {
+     "mean": 0.176,
+     "low": -0.02
+    }
+   }
+  },
+  "without_the_tasks_whose_writer_read_their_own_fix": {
+   "left_out": {
+    "t11": "the lesson's fix was amended from this task's own incident, and its redaction left that clause in",
+    "t32": "the other break's fix is this task's own fix, in a sibling script",
+    "t33": "the other break's fix is this task's own fix, in a sibling script"
+   },
+   "tasks": 16,
+   "two_case_minus_plain": {
+    "tasks": 16,
+    "mean": 0.146,
+    "interval": [
+     -0.042,
+     0.333
+    ],
+    "level": 0.975,
+    "better": 5,
+    "worse": 1,
+    "by_change": {
+     "changes": 14,
+     "mean": 0.155,
+     "interval": [
+      -0.024,
+      0.357
+     ]
+    },
+    "by_lesson": {
+     "lessons": 7,
+     "mean": 0.183,
+     "interval": [
+      -0.072,
+      0.445
+     ]
+    },
+    "reading": "inconclusive"
+   },
+   "two_case_minus_one_case": {
+    "tasks": 16,
+    "mean": 0.167,
+    "interval": [
+     -0.0,
+     0.375
+    ],
+    "level": 0.975,
+    "better": 4,
+    "worse": 1,
+    "by_change": {
+     "changes": 14,
+     "mean": 0.167,
+     "interval": [
+      0.024,
+      0.333
+     ]
+    },
+    "by_lesson": {
+     "lessons": 7,
+     "mean": 0.214,
+     "interval": [
+      -0.0,
+      0.429
+     ]
+    },
+    "reading": "inconclusive"
+   }
+  },
+  "area_split_with_the_one_surface_pairs_moved": {
+   "other_area": {
+    "tasks": [
+     "t03",
+     "t09",
+     "t10",
+     "t11",
+     "t14",
+     "t21",
+     "t24",
+     "t27",
+     "t30",
+     "t38",
+     "t43",
+     "t45"
+    ],
+    "plain": 0.583,
+    "one-case": 0.611,
+    "two-case": 0.75
+   },
+   "same_area_or_one_surface": {
+    "tasks": [
+     "t05",
+     "t25",
+     "t26",
+     "t32",
+     "t33",
+     "t35",
+     "t39"
+    ],
+    "plain": 0.571,
+    "one-case": 0.571,
+    "two-case": 0.857
+   }
+  },
+  "wrong_picks_by_test_lesson": {
+   "plain": {
+    "hook-cli-version-skew": 9,
+    "n_e7988ff536fb": 13,
+    "remote-path-test-through-client": 13,
+    "n_b578addf6269": 6,
+    "filter-after-fetch-widens-window": 9,
+    "n_713b8c104f12": 8,
+    "n_e49be14d6207": 1
+   },
+   "one-case": {
+    "filter-after-fetch-widens-window": 5,
+    "hook-cli-version-skew": 7,
+    "n_e7988ff536fb": 13,
+    "n_e49be14d6207": 3,
+    "remote-path-test-through-client": 9,
+    "n_b578addf6269": 1
+   },
+   "two-case": {
+    "n_713b8c104f12": 12,
+    "hook-cli-version-skew": 20,
+    "n_e7988ff536fb": 14,
+    "filter-after-fetch-widens-window": 6,
+    "n_e49be14d6207": 4,
+    "remote-path-test-through-client": 9,
+    "n_b578addf6269": 5,
+    "remote-timeout-not-a-deadline": 2
+   }
+  }
+ },
+ "okl_commit_at_start": "8911c3f",
+ "okl_commit": "8911c3f"
+}

@@ -8,9 +8,10 @@ import json
 import sqlite3
 import sys
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from statistics import mean, median
+from types import SimpleNamespace
 
 import pytest
 
@@ -378,3 +379,252 @@ def test_the_docs_quote_the_measured_gain_as_the_rows_give_it():
     readme = flat("README.md")
     assert (f"a median of {round(got['secs']['review'])} seconds, against ${got['usd']['none']:.2f} and "
             f"{round(got['secs']['none'])} seconds with no review") in readme
+
+
+def _graded_copy(tmp_path, monkeypatch, g):
+    """One task's review and lesson file in a made-up BUILT, and a manifest recording them."""
+    import hashlib
+    built, manifest = tmp_path / "built", tmp_path / "review-graded-4bj.json"
+    here = built / "t01"
+    (here / "lessons").mkdir(parents=True)
+    (here / "REVIEW.md").write_text("### Every lesson in scope (1), one line each\n- [L1] one\n")
+    (here / "lessons" / "L1.md").write_text("the lesson as recorded")
+    row = {"id": "t01", "review_sha256": hashlib.sha256((here / "REVIEW.md").read_bytes()).hexdigest(),
+           "lessons_sha256": g.lessons_sha(here)}
+    manifest.write_text(json.dumps({"store": {}, "tasks": [row]}))
+    for name, value in (("BUILT", built), ("MANIFEST", manifest), ("_CHECKED", set())):
+        monkeypatch.setattr(g, name, value)
+    return here
+
+
+def test_every_reader_of_the_graded_reviews_refuses_a_copy_the_manifest_does_not_record(tmp_path, monkeypatch, capsys):
+    """#497's pre-filter read the reviews with no check and, on 2026-11-20, read a copy a build had rewritten
+    the night before (#542). Every harness now reads them through review_graded.built, which exits 2 unless
+    the review and lesson files are the ones the manifest records."""
+    lf = _load("lesson_finding")
+    here, task = _graded_copy(tmp_path, monkeypatch, lf.g), {"id": "t01"}
+    assert lf.lessons_section(task).startswith("### Every lesson")
+    assert lf.lesson_text(task, "L1") == "the lesson as recorded"
+    elsewhere = _graded_copy(tmp_path / "elsewhere", monkeypatch, lf.g)
+    monkeypatch.setattr(lf.g, "_CHECKED", {(str(tmp_path / "built"), "t01")})     # checked in the first folder only
+    (elsewhere / "REVIEW.md").write_text("rewritten\n")
+    with pytest.raises(SystemExit):                                     # a pass there is no pass here
+        lf.lessons_section(task)
+    capsys.readouterr()
+    for path, text in (("REVIEW.md", "### Every lesson in scope (0), one line each\n"),
+                       ("lessons/L1.md", "the lesson as a later build wrote it")):
+        _graded_copy(tmp_path / path.replace("/", "-"), monkeypatch, lf.g)       # a fresh copy, as recorded
+        (lf.g.BUILT / "t01" / path).write_text(text)                               # then one file rewritten
+        for read in (lambda: lf.lessons_section(task), lambda: lf.lesson_text(task, "L1")):
+            monkeypatch.setattr(lf.g, "_CHECKED", set())
+            with pytest.raises(SystemExit) as e:
+                read()
+            assert e.value.code == 2, path
+            assert "refused: t01: built review differs from the manifest" in capsys.readouterr().err, path
+    import shutil
+    shutil.rmtree(_graded_copy(tmp_path / "no-lessons", monkeypatch, lf.g) / "lessons")     # a half-built folder
+    with pytest.raises(SystemExit) as e:
+        lf.lessons_section(task)
+    assert e.value.code == 2 and "refused: t01: not built" in capsys.readouterr().err
+    monkeypatch.setattr(lf.g, "_CHECKED", set())
+    monkeypatch.setattr(lf.g, "MANIFEST", tmp_path / "no-manifest.json")
+    with pytest.raises(SystemExit) as e:
+        lf.lessons_section(task)
+    assert e.value.code == 2 and "no manifest" in capsys.readouterr().err
+    assert here.exists()
+
+
+def test_a_build_without_write_installs_only_a_rendering_the_manifest_records(tmp_path, monkeypatch):
+    """`build` rendered straight into BUILT, so a run without --write on 2026-11-19 replaced the recorded
+    reviews with a later okl's wording (#542). It now renders aside and, without --write, installs a
+    rendering only where it is the one the manifest records: one that differs never replaces what is there."""
+    here = _graded_copy(tmp_path, monkeypatch, graded)
+    # A later okl's rendering of the same task, made the way `build` makes one, with what it reads stubbed.
+    for mod, name, stub in ((graded, "as_they_stood", lambda snapshot, db, task: {}),
+                            (graded.o, "git", lambda *args: ""),
+                            (graded.dr, "changed_files", lambda diff: ["a.py"]),
+                            (graded.dr, "review_text", lambda task, db, files: "### Every lesson in scope (0), one line each\n"),
+                            (graded.dr, "full_text", lambda db: {"L1": "the lesson as a later build wrote it"})):
+        monkeypatch.setattr(mod, name, stub)
+    side = tmp_path / "side"
+    later = graded.build_one({"id": "t01", "set": "4bg", "lesson": "L1", "base": "b", "frozen": "f"}, side / "store.db", side)
+    staged = side / "built" / "t01"
+    assert (staged / "REVIEW.md").exists()                                             # rendered aside...
+    assert (here / "REVIEW.md").read_text().startswith("### Every lesson in scope (1)")  # ...not over the copy
+    was = graded.recorded()
+    assert not graded.install("t01", staged, later, was, write=False)
+    assert not graded.install("t01", staged, later, None, write=False)                 # no manifest: nothing
+    assert (here / "REVIEW.md").read_text().startswith("### Every lesson in scope (1)")
+    assert graded.built_wrong("t01", was) is None                                      # still the recorded copy
+    assert graded.install("t01", staged, later, {"t01": later}, write=False)           # one it records: installed
+    assert (here / "lessons" / "L1.md").read_text() == "the lesson as a later build wrote it"
+    again = _graded_copy(tmp_path / "again", monkeypatch, graded)
+    assert graded.install("t01", staged, later, graded.recorded(), write=True)         # --write: installed
+    assert (again / "REVIEW.md").read_text().startswith("### Every lesson in scope (0)")
+
+
+def test_a_build_that_leaves_the_built_folder_unrecorded_exits_2_not_1(tmp_path, monkeypatch, capsys):
+    """Exit codes are the CLI's API (lesson n_e7988ff536fb): a build that could not leave BUILT holding the
+    reviews the manifest records did not do its job, which is 2 as `built` and the other harnesses' checks give, not 1."""
+    here = _graded_copy(tmp_path, monkeypatch, graded)
+    monkeypatch.setattr(graded, "REPO", tmp_path)                                  # the paths it names are under it
+    row = {"id": "t01", "lessons_listed": 1, "right_listed_at": 1, "right_governs_a_changed_file": False,
+           "right_written_later": False, "dropped_citing_the_change": [], "review_sha256": "x", "lessons_sha256": "y"}
+
+    def stub_snapshot(store, snapshot):
+        with closing(sqlite3.connect(snapshot)) as con:      # `with` on a connection only commits (lesson unclosed-sqlite-in-test-pr154)
+            con.execute("create table node (created_at text)")
+
+    monkeypatch.setattr(graded.sb, "copy_sqlite", stub_snapshot)
+    monkeypatch.setattr(graded, "tasks", lambda: [{"id": "t01"}])
+    monkeypatch.setattr(graded, "build_one", lambda task, snapshot, side: row)     # a rendering the manifest lacks
+    assert graded.build(tmp_path / "store.db", write=False) == 0                   # BUILT is still as recorded
+    capsys.readouterr()
+    for gone in ((here / "REVIEW.md").unlink, graded.MANIFEST.unlink):
+        gone()
+        assert graded.build(tmp_path / "store.db", write=False) == 2
+        assert "does not hold the reviews the manifest records" in capsys.readouterr().err
+
+
+def test_no_reader_gets_round_the_check_to_the_built_folder():
+    """The three tests above reach two readers; this holds the rest. A reader that goes round `built` to BUILT is
+    #542's defect again, and no test of one reader sees another doing it (lesson tq_assertion_cannot_fail:
+    reverting pick_prefilter, decoy, the diagnosis or the session to BUILT left every test green)."""
+    import inspect
+    import re
+    import subprocess
+    files = subprocess.run(["git", "-C", str(REPO), "ls-files", "evals/*.py"], capture_output=True, text=True,
+                           check=True).stdout.split()
+    assert {"evals/pick_prefilter.py", "evals/review_graded_diagnose.py", "evals/lesson_finding.py"} <= set(files)
+    named = [f for f in files if f != "evals/review_graded.py" and re.search(r"\bBUILT\b", (REPO / f).read_text())]
+    assert named == []
+    assert "BUILT" not in inspect.getsource(graded.session)
+
+
+def test_a_run_over_the_graded_reviews_exits_2_on_a_copy_the_manifest_does_not_record(tmp_path, monkeypatch, capsys):
+    """lesson_finding.run asks before it spends a call. With every call stubbed away it can start none, so its exit
+    code is the guard's alone: 2 on a rewritten review, and 0 on the recorded one, so the guard is not a constant."""
+    lf = _load("lesson_finding")
+    here = _graded_copy(tmp_path, monkeypatch, lf.g)
+    monkeypatch.setattr(lf.g, "tasks", lambda: [{"id": "t01"}])          # the one task the made-up copy holds
+    monkeypatch.setattr(lf, "calls", lambda: [])                         # nothing to run: no model is reached
+    monkeypatch.setattr(lf, "OUT", tmp_path / "answers" / "lesson-finding.jsonl")
+    assert lf.run(None) == 0                                             # the copy as recorded
+    capsys.readouterr()
+    (here / "REVIEW.md").write_text("### Every lesson in scope (0), one line each\n")
+    assert lf.run(None) == 2
+    assert "the reviews are not the ones the manifest records" in capsys.readouterr().err
+
+
+def test_a_worker_never_meets_the_refusal_after_a_run_has_asked(tmp_path, monkeypatch):
+    """`built` refuses with a SystemExit, which a worker thread hands to the loop that reads its future: it slips
+    past `run`'s `except Exception`, and the pool then finishes every queued session with no loop left to write the
+    rows. So a run asks `built_as_recorded` before it starts its workers, and what that finds as recorded `built`
+    does not read again; what it finds wrong it does not mark."""
+    from concurrent.futures import ThreadPoolExecutor
+    here = _graded_copy(tmp_path, monkeypatch, graded)
+    monkeypatch.setattr(graded, "tasks", lambda: [{"id": "t01"}])
+    (here / "REVIEW.md").write_text("rewritten\n")
+    assert graded.built_as_recorded() and not graded._CHECKED          # wrong: nothing marked
+    _graded_copy(tmp_path / "again", monkeypatch, graded)
+    assert graded.built_as_recorded() == [] and graded._CHECKED        # as recorded: marked
+    monkeypatch.setattr(graded, "recorded", lambda: pytest.fail("a worker read the manifest again"))
+    with ThreadPoolExecutor(1) as pool:
+        assert pool.submit(graded.built, "t01").result() == graded.BUILT / "t01"
+
+
+def test_a_build_without_write_restores_a_damaged_built_folder_from_the_recorded_rendering(tmp_path, monkeypatch):
+    """The point of #542's change: where this checkout's store still renders what the manifest records, a plain
+    `build` puts a damaged BUILT back. Reverting build's call to install with no manifest rows left every test green."""
+    here = _graded_copy(tmp_path, monkeypatch, graded)
+    recorded_row = json.loads(graded.MANIFEST.read_text())["tasks"][0]
+    (here / "lessons" / "L1.md").write_text("the lesson as a later build wrote it")        # a damaged folder
+    monkeypatch.setattr(graded, "REPO", tmp_path)
+
+    def render(task, snapshot, side):                      # the same rendering the manifest records, staged aside
+        (side / "built" / "t01" / "lessons").mkdir(parents=True)
+        (side / "built" / "t01" / "REVIEW.md").write_text("### Every lesson in scope (1), one line each\n- [L1] one\n")
+        (side / "built" / "t01" / "lessons" / "L1.md").write_text("the lesson as recorded")
+        return {**recorded_row, "lessons_listed": 1, "right_listed_at": 1, "right_governs_a_changed_file": False,
+                "right_written_later": False, "dropped_citing_the_change": []}
+
+    def stub_snapshot(store, snapshot):
+        with closing(sqlite3.connect(snapshot)) as con:
+            con.execute("create table node (created_at text)")
+
+    monkeypatch.setattr(graded.sb, "copy_sqlite", stub_snapshot)
+    monkeypatch.setattr(graded, "tasks", lambda: [{"id": "t01"}])
+    monkeypatch.setattr(graded, "build_one", render)
+    assert graded.built_wrong("t01", graded.recorded()) is not None                         # damaged before
+    assert graded.build(tmp_path / "store.db", write=False) == 0
+    assert (here / "lessons" / "L1.md").read_text() == "the lesson as recorded"
+    assert graded.built_wrong("t01", graded.recorded()) is None                             # and as recorded after
+
+
+def test_a_second_build_writes_no_review_file_with_or_without_write(tmp_path, monkeypatch, capsys):
+    """Lesson n_967ef9825472: a re-run converges and writes only what is absent or differs. The first build puts a
+    damaged BUILT right (or, with --write, installs a new rendering and records it); the second finds each folder
+    already holding the rendering and neither removes nor copies one, and the manifest it writes is the same."""
+    import hashlib
+    here = _graded_copy(tmp_path, monkeypatch, graded)
+    recorded_row = json.loads(graded.MANIFEST.read_text())["tasks"][0]
+    monkeypatch.setattr(graded, "REPO", tmp_path)
+    monkeypatch.setattr(graded, "tasks", lambda: [{"id": "t01"}])
+    text = {"REVIEW.md": "### Every lesson in scope (1), one line each\n- [L1] one\n", "L1.md": "the lesson as recorded"}
+
+    def stub_snapshot(store, snapshot):
+        with closing(sqlite3.connect(snapshot)) as con:
+            con.execute("create table node (created_at text)")
+
+    def render(task, snapshot, side):                      # a rendering staged aside, as build_one stages one
+        (side / "built" / "t01" / "lessons").mkdir(parents=True)
+        (side / "built" / "t01" / "REVIEW.md").write_text(text["REVIEW.md"])
+        (side / "built" / "t01" / "lessons" / "L1.md").write_text(text["L1.md"])
+        row = {**recorded_row, "lessons_listed": 1, "right_listed_at": 1, "right_governs_a_changed_file": False,
+               "right_written_later": False, "dropped_citing_the_change": []}
+        row["review_sha256"] = hashlib.sha256(text["REVIEW.md"].encode()).hexdigest()
+        row["lessons_sha256"] = graded.lessons_sha(side / "built" / "t01")
+        return row
+
+    def writes(*args, **kwargs):
+        raise AssertionError("a second build wrote a review folder")
+
+    monkeypatch.setattr(graded.sb, "copy_sqlite", stub_snapshot)
+    monkeypatch.setattr(graded, "build_one", render)
+    (here / "lessons" / "L1.md").write_text("damaged")                                       # without --write
+    assert graded.build(tmp_path / "store.db", write=False) == 0
+    assert (here / "lessons" / "L1.md").read_text() == "the lesson as recorded"
+    with monkeypatch.context() as m:
+        m.setattr(graded, "shutil", SimpleNamespace(rmtree=writes, copytree=writes))
+        assert graded.build(tmp_path / "store.db", write=False) == 0
+    text.update({"REVIEW.md": "### Every lesson in scope (0), one line each\n", "L1.md": "a later build's wording"})
+    assert graded.build(tmp_path / "store.db", write=False) == 0                             # differs: not installed
+    assert (here / "lessons" / "L1.md").read_text() == "the lesson as recorded"
+    assert graded.build(tmp_path / "store.db", write=True) == 0                              # with --write
+    assert (here / "lessons" / "L1.md").read_text() == "a later build's wording"
+    manifest = graded.MANIFEST.read_text()
+    with monkeypatch.context() as m:
+        m.setattr(graded, "shutil", SimpleNamespace(rmtree=writes, copytree=writes))
+        assert graded.build(tmp_path / "store.db", write=True) == 0
+    assert graded.MANIFEST.read_text() == manifest
+    capsys.readouterr()
+
+
+def test_a_run_whose_reviews_change_under_it_exits_2(tmp_path, monkeypatch, capsys):
+    """`built` checks a task once per process, so a review rewritten mid-run would be read unchecked (the CodeRabbit
+    CLI review of #542's change). lesson_finding.run asks again when its calls end: rows that may mix two versions of
+    a review are a run that did not do its job, 2."""
+    lf = _load("lesson_finding")
+    here = _graded_copy(tmp_path, monkeypatch, lf.g)
+    call = {"id": "t01", "kind": "pick", "variant": "v", "role": ""}
+
+    def one(c, task, room):                                                  # the call: a build rewrites mid-run
+        (here / "REVIEW.md").write_text("### Every lesson in scope (0), one line each\n")
+        return {**c, "error": None, "picked": ["L1"], "reached": True}
+
+    monkeypatch.setattr(lf.g, "tasks", lambda: [{"id": "t01"}])
+    monkeypatch.setattr(lf, "calls", lambda: [call])
+    monkeypatch.setattr(lf, "one", one)
+    monkeypatch.setattr(lf, "OUT", tmp_path / "answers" / "lesson-finding.jsonl")
+    assert lf.run(None) == 2
+    assert "the reviews changed during the run" in capsys.readouterr().err

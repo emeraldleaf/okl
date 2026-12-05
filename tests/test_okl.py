@@ -1661,6 +1661,16 @@ def _backend_conformance(store, label):
     assert any("pin every tool" in n.title for n in store.search("unpinned linter", limit=5)), \
         f"{label}: symptom is not searchable"
 
+    # ASSERT (3b) — a word found only in a record's tags finds it, after every record that says the
+    # word. The SQLite search with no FTS5 read no tags at all, so a lesson found by its tag with
+    # the index, and on Postgres, was not found without it.
+    core.record(store, type="Rule", title="page every list endpoint", scope="org", tags="messaging",
+                fix="return a cursor with each page")
+    core.record(store, type="Rule", title="messaging consumers are idempotent", scope="org", tags="method")
+    assert [n.title for n in store.search("messaging", limit=5)] == \
+        ["messaging consumers are idempotent", "page every list endpoint"], \
+        f"{label}: a tag-only match is found, after the content match"
+
     # ASSERT (4) — OR-permissive across terms. Postgres's websearch_to_tsquery ANDs by
     # default, which silently returns fewer results than SQLite for the same query.
     assert len(store.search("ownership unpinned", limit=5)) >= 2, \
@@ -1764,6 +1774,19 @@ def _backend_conformance(store, label):
         (True, "pytest -q", "exit 0", None, None, None)], f"{label}: checks (an untimed run reads back None, #467)"
     assert runs[0].at <= runs[1].at, f"{label}: checks not oldest first"
     assert [r.node_id for r in store.checks(b)] == [b], f"{label}: check filter"
+
+    # ASSERT (11b) — what a check is claimed to cover (#524): kept on the run, read back per lesson and
+    # command as the latest claim made on a passing run; a run that claims nothing changes none, and a
+    # failed run's claim does not count.
+    assert store.coverage_claims() == {}, f"{label}: no claim yet"
+    store.log_check(a, True, "pytest -q", "exit 0", covers="new-code")
+    store.log_check(a, True, "pytest -q", "exit 0")
+    store.log_check(a, False, "pytest -q", "exit 1", covers="instance")
+    store.log_check(b, True, "true", "exit 0", covers="instance")
+    assert store.coverage_claims() == {(a, "pytest -q"): "new-code", (b, "true"): "instance"}, f"{label}: claims"
+    assert [r.covers for r in store.checks(a)][-3:] == ["new-code", None, "instance"], f"{label}: covers reads back"
+    store.log_check(a, True, "pytest -q", "exit 0", covers="instance")
+    assert store.coverage_claims()[(a, "pytest -q")] == "instance", f"{label}: the latest claim stands"
 
     # ASSERT (12) — the review log keeps one row per (session, repo): logging the pair again replaces
     # it, the repo filter is exact, flags read back as bools, a count left out reads back None, and the

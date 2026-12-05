@@ -5,6 +5,7 @@ import argparse
 import math
 
 from .. import __version__, core, decide, semantic
+from ..store import COVERS
 from .changes import cmd_changes
 from .embed import cmd_embed
 from .health import cmd_coverage, cmd_doctor, cmd_metric
@@ -89,10 +90,22 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     pi.add_argument("--git-hook", dest="git_hook", action=argparse.BooleanOptionalAction,
                     default=None,
                     help="--git-hook installs a git pre-push hook that runs `okl drift --gate` and "
-                         "blocks a push only when lessons have drifted (core.hooksPath honoured; "
+                         "holds a push when lessons have drifted (core.hooksPath honoured; "
                          "another tool's pre-push hook is never replaced); --no-git-hook skips it. "
                          "Default: installed wherever okl's GitHub workflow is not. Recorded in "
                          ".okl/config.json so later runs upgrade it")
+    pi.add_argument("--review-before-push", dest="review_before_push", metavar="REVIEWER",
+                    help="run the review after writing before each push, once per change, from git's pre-push hook, "
+                         "on this machine and against every lesson in its store. REVIEWER is a command that reads a "
+                         "prompt on stdin, e.g. \"claude -p --model sonnet\". init installs the pre-push hook and "
+                         "ci/lesson-review.sh for it. A branch's first push is reviewed in full, about eleven calls "
+                         "to the reviewer, in the background, so the push is not held; a later push checks again "
+                         "only the lessons that review reported broken or could not check. Default: off")
+    pi.add_argument("--review-holds-push", dest="review_holds_push", action="store_true",
+                    help="with --review-before-push: run the review in the foreground and hold the push, once per "
+                         "change, when a lesson is reported broken. It makes each such push wait a few minutes")
+    pi.add_argument("--no-review-before-push", dest="no_review_before_push", action="store_true",
+                    help="turn the review before a push off; the reviewer it named stays recorded")
     pi.add_argument("--review-after-writing", dest="review_after_writing", action=argparse.BooleanOptionalAction,
                     default=None,
                     help="--review-after-writing has the Stop hook ask the agent, before it finishes, to "
@@ -334,7 +347,9 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                      help="the review log: how often the review was asked for and run, how many paged "
                           "reviews read every page, lessons checked per review, how often a check was followed by an edit, what it cost, and per lesson "
                           "how often it was checked and acted on. Claude Code sessions only; --since limits "
-                          "it, --limit sets how many lessons are listed (#464)")
+                          "it, --limit sets how many lessons are listed (#464). It ends with the review at a "
+                          "push: the changes it reviewed in this clone and the lessons it reported broken most "
+                          "often, from the records that review keeps (#537)")
     prc.add_argument("--format", choices=["text", "json"], default="text",
                      help="with --report or --reviews: Markdown (default) or JSON")
     prc.set_defaults(func=cmd_recap)
@@ -350,6 +365,11 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     pvf.add_argument("--expect", help="substring that must appear in the output — a positive success "
                      "signal, so exit 0 alone can't self-certify (the exit-0-zero-files lesson)")
     pvf.add_argument("--timeout", type=int, default=600, help="seconds before the check is killed (default 600)")
+    pvf.add_argument("--covers", choices=COVERS,
+                     help="what this check covers, as you claim it: new-code when it reads every file the rule "
+                          "could apply to, ones not yet written included (a lint rule, a contract, a sweep); "
+                          "instance when it tests the code as it stands. okl cannot tell which, so it records "
+                          "your claim; without it an earlier claim for this command stands")
     pvf.set_defaults(func=cmd_verify)
 
     prv = sub.add_parser("reverify", help="re-run the stored check of every drifted lesson, and of any last checked on another branch, and re-stamp the passes")

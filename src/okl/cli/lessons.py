@@ -20,12 +20,15 @@ from typing import Any
 
 from .. import changes, core
 from ..client import (
+    REVIEW_NOTE,
     Client,
     OKLNoAnswerError,
     OKLNotConfiguredError,
     OKLRejectedError,
     OKLUnreachableError,
     _find_config,
+    mark_review_read,
+    unread_review,
 )
 from ..store import backend_errors
 from .common import _print_json
@@ -125,7 +128,7 @@ def cmd_check(args: argparse.Namespace) -> int:
         # compact: the imperative list only, for small-context callers (subagents, CI)
         print(core.render_actions_only(result, limit=args.limit))
     else:
-        print(_briefing_text(result, args))
+        _print_briefing(result, args)
     # stdout is what the UserPromptSubmit hook hands the agent; setup advice is for the
     # person, so it goes to stderr and never enters the agent's context. Skipped for json,
     # whose consumers parse the output.
@@ -188,6 +191,26 @@ def _review_after_writing(client: Client, args: argparse.Namespace) -> int:
     else:
         print(text, end="")
     return 0
+
+
+def _print_briefing(result: dict[str, Any], args: argparse.Namespace) -> None:
+    """The briefing as text, with the last push's review after it where there is one to show. The
+    report is marked read only when it was shown: a file's briefing shows none, and marked it read
+    anyway, so it was lost unshown."""
+    review = _review_of_the_last_push(args)
+    print(_briefing_text(result, args) + review)
+    if review:
+        mark_review_read()
+
+
+def _review_of_the_last_push(args: argparse.Namespace) -> str:
+    """What a task's briefing adds when the last push's review reported something and nobody has
+    read it: the report, under a line that says what it is. Nothing for a file's briefing, which
+    arrives beside a file the agent read and is about that file. The caller marks it read."""
+    if getattr(args, "path", None):
+        return ""
+    report = unread_review()
+    return f"\n\n{REVIEW_NOTE}{report}" if report else ""
 
 
 def _review_flags_refused(args: argparse.Namespace) -> str | None:
@@ -259,14 +282,20 @@ def _once_per_session(result: dict[str, Any], session: str, where: str) -> None:
 def _print_prompt_hook(result: dict[str, Any], args: argparse.Namespace) -> None:
     """What a Claude Code UserPromptSubmit hook prints: the briefing into the model's context,
     and one line the person can see. OKL_QUIET=1 keeps the line out."""
+    # The last push's review goes inside the context, with the briefing: printed after this object it
+    # made the hook's output two things and no longer JSON, and a host that cannot parse the output
+    # drops the briefing with it (found by CI's review of the change that added it).
+    review = _review_of_the_last_push(args)
     out: dict[str, Any] = {"hookSpecificOutput": {
         "hookEventName": getattr(args, "hook_event", None) or "UserPromptSubmit",
-        "additionalContext": _briefing_text(result, args)}}
+        "additionalContext": _briefing_text(result, args) + review}}
     quiet = os.environ.get("OKL_QUIET") == "1"
     lines = [] if quiet else [x for x in (core.briefing_notice(result), *_person_notes(result)) if x]
     if lines:
         out["systemMessage"] = " · ".join(lines)
     print(json.dumps(out))
+    if review:
+        mark_review_read()      # once it is out, and not before
 
 
 def _print_file_hook(result: dict[str, Any], args: argparse.Namespace) -> None:
@@ -633,8 +662,11 @@ def _recap_reviews(client: Client, repo_dir: str, args: argparse.Namespace) -> i
         if writing:
             _log_step(client, args, repo_dir)
         if args.reviews:
-            data = recap.reviews_report(client._local_store(), client.repo, since_ms=since, top=args.limit)
-            print(json.dumps(data, indent=2) if args.format == "json" else recap.render_reviews(data), end="")
+            store = client._local_store()
+            data = recap.reviews_report(store, client.repo, since_ms=since, top=args.limit)
+            data["at_a_push"] = recap.push_reviews_report(store, repo_dir, since_ms=since, top=args.limit)
+            print(json.dumps(data, indent=2) if args.format == "json" else
+                  recap.render_reviews(data) + recap.render_push_reviews(data["at_a_push"]), end="")
     except backend_errors() + (OSError, OKLNotConfiguredError) as e:
         print(f"okl recap: the review log cannot be used: {e}", file=sys.stderr)
         return 2
@@ -721,6 +753,12 @@ def _render_lesson(n: dict[str, Any]) -> str:
         evidence = n.get("verified_by") or "(no evidence recorded)"
         stale = " (STALE — past its ttl; re-verify)" if n.get("stale") else ""
         out.append(f"  verified {day(n['verified_at'])}{on}: {evidence}{stale}")
+        # What that proof reaches (#524). A check that passed says the rule was true of the code
+        # then; said or not, only one that reads every file says anything about code written later.
+        out.append("  its check is claimed to cover new code: every file the rule applies to, ones not yet written included"
+                   if n.get("covers") == "new-code" else
+                   "  its check covers the code as it stood: nothing says it reads code written since "
+                   f"(if it does: okl verify {n['id']} --run \"<check>\" --covers new-code)")
     elif n.get("verified_by"):
         out.append(f"  not proven for its current files; its stored check: {n['verified_by']}"
                    " (okl reverify re-runs it)")

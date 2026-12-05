@@ -1,0 +1,7459 @@
+{
+ "section": "4bs",
+ "usable": true,
+ "at": "2026-12-03T03:36Z",
+ "inputs": {
+  "tasks_4bg": "3426484f394e931f",
+  "graders_4bg": "7b572ccee9c11ed3",
+  "tasks_457": "21dcb47f8f3c6640",
+  "graders_457": "0e12f402938887ff",
+  "manifest": "584e9ffc38815af3",
+  "words": "b85ef53c622a9986"
+ },
+ "asked_for": {
+  "sonnet": "claude-sonnet-5-5",
+  "opus": "claude-opus-5-5"
+ },
+ "output_tokens_on_answered_calls": {
+  "sonnet": {
+   "claude-sonnet-5-5": 176382
+  },
+  "opus": {
+   "claude-opus-5-5": 714592
+  }
+ },
+ "effort": "medium",
+ "calls": 257,
+ "of": 258,
+ "answered_share": {
+  "sonnet pick": 1.0,
+  "sonnet check right": 1.0,
+  "sonnet check decoy": 1.0,
+  "opus pick": 1.0,
+  "opus check right": 0.977,
+  "opus check decoy": 1.0
+ },
+ "same_prompts": true,
+ "left_out_of_the_reading": {
+  "t01": "the lesson's text names an okl intake run, this task's own defect",
+  "t09": "the lesson's fix was amended from this task's incident, and the clause is left in",
+  "t11": "the lesson's fix was amended from this task's incident, and the clause is left in",
+  "t12": "the lesson was written from this task's incident",
+  "t13": "the lesson was written from this task's incident",
+  "t19": "the lesson's text states this task's own fix",
+  "t22": "the lesson names this task's fix, and the defect's file is not in the change",
+  "t29": "the lesson names this task's fix, and the defect's file is not in the change",
+  "t34": "the change itself names the lesson's id",
+  "t40": "the lesson names this task's fix",
+  "t41": "the lesson was written from this task's incident",
+  "t42": "the lesson was written from this task's incident",
+  "t46": "the lesson was written from this task's incident"
+ },
+ "counts_on_the_clean_tasks": {
+  "sonnet": {
+   "picked": [
+    21,
+    30
+   ],
+   "flagged": [
+    9,
+    30
+   ],
+   "caught": [
+    8,
+    30
+   ],
+   "decoy": [
+    0,
+    30
+   ]
+  },
+  "opus": {
+   "picked": [
+    20,
+    30
+   ],
+   "flagged": [
+    14,
+    30
+   ],
+   "caught": [
+    11,
+    30
+   ],
+   "decoy": [
+    1,
+    30
+   ]
+  }
+ },
+ "counts_on_all_tasks": {
+  "sonnet": {
+   "picked": [
+    30,
+    43
+   ],
+   "flagged": [
+    20,
+    43
+   ],
+   "caught": [
+    16,
+    43
+   ],
+   "decoy": [
+    2,
+    43
+   ]
+  },
+  "opus": {
+   "picked": [
+    31,
+    43
+   ],
+   "flagged": [
+    25,
+    43
+   ],
+   "caught": [
+    20,
+    43
+   ],
+   "decoy": [
+    3,
+    43
+   ]
+  }
+ },
+ "api_priced_usd": {
+  "sonnet": {
+   "pick": 7.96,
+   "check": 13.71
+  },
+  "opus": {
+   "pick": 18.14,
+   "check": 47.35
+  }
+ },
+ "calls_with_no_answer": {
+  "used_a_try": 5,
+  "in_a_stop": 2
+ },
+ "script_sha256": "55b9515f04bc6ec0486cf570f65cc11c140f6d331204d9634e2898b6ce4d69d4",
+ "run_commits": [
+  "e29301c"
+ ],
+ "rows": [
+  {
+   "id": "t08",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-review-surfaces:rs_transport_removal_orphans",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 648
+   },
+   "effort": "medium",
+   "prompt_sha256": "c0af9d5baa00221c",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.17809049999999998
+  },
+  {
+   "id": "t47",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_5ddb0776a863",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1273
+   },
+   "effort": "medium",
+   "prompt_sha256": "8c31ba6ff40d7011",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.2056445
+  },
+  {
+   "id": "t12",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2177
+   },
+   "effort": "medium",
+   "prompt_sha256": "e7673aa6ec498788",
+   "picked": [
+    "temp-marker-keyed-by-scope",
+    "hook-cli-version-skew",
+    "n_1fe5ef1aaca5",
+    "n_8b3345b90621",
+    "n_7e292a18d45d",
+    "bash-double-brackets",
+    "n_d8e5ee92ad8f",
+    "n_e7988ff536fb",
+    "owned-file-features-check-the-kept-copy",
+    "doc-check-defaults"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.2485445
+  },
+  {
+   "id": "t19",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-defects:d19",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 746
+   },
+   "effort": "medium",
+   "prompt_sha256": "ffa3046c6df85ff5",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.0805545
+  },
+  {
+   "id": "t27",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2214
+   },
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_0637c92c032f",
+    "filter-after-fetch-widens-window",
+    "diagnostic-on-stage-window",
+    "hook-cli-version-skew",
+    "harness-reads-a-moving-working-tree",
+    "fused-window-readmits-weak-matches"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.2283305
+  },
+  {
+   "id": "t14",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "hook-cli-version-skew",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3717
+   },
+   "effort": "medium",
+   "prompt_sha256": "61ed5c3f1304d844",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.420649
+  },
+  {
+   "id": "t32",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_b578addf6269",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3256
+   },
+   "effort": "medium",
+   "prompt_sha256": "1d1d1ed19aa592d0",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.40166100000000005
+  },
+  {
+   "id": "t31",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "optional-feature-shipped-text",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 940
+   },
+   "effort": "medium",
+   "prompt_sha256": "41b55266176e585e",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.179397
+  },
+  {
+   "id": "t46",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:frontend-canon:rxc_query_keys",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 595
+   },
+   "effort": "medium",
+   "prompt_sha256": "8e4a2ac4a1a619d8",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.21457700000000002
+  },
+  {
+   "id": "t12",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "temp-marker-keyed-by-scope",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1703
+   },
+   "effort": "medium",
+   "prompt_sha256": "1d8bc516b29f0ba4",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.380257
+  },
+  {
+   "id": "t32",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_473aec369b25",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1019
+   },
+   "effort": "medium",
+   "prompt_sha256": "6a2d82a83f8b4f84",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1783005
+  },
+  {
+   "id": "t22",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "eval-scripts-no-exposure",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2981
+   },
+   "effort": "medium",
+   "prompt_sha256": "058f5439e028769f",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.381409
+  },
+  {
+   "id": "t11",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3983
+   },
+   "effort": "medium",
+   "prompt_sha256": "98ab0023f9018ca1",
+   "picked": [
+    "drift-verdict-paths-agree",
+    "n_1fe5ef1aaca5",
+    "n_e7988ff536fb",
+    "remote-path-test-through-client",
+    "n_5a9589af345f",
+    "typed-closed-request-models",
+    "n_b74bad29fd87",
+    "n_71c09abf3f37",
+    "unclosed-sqlite-in-test-pr154",
+    "refusal-offers-no-destructive-shortcut"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.472841
+  },
+  {
+   "id": "t08",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-review-surfaces:rs_transport_removal_orphans",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 918
+   },
+   "effort": "medium",
+   "prompt_sha256": "c0af9d5baa00221c",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.361549
+  },
+  {
+   "id": "t26",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4668
+   },
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "filter-after-fetch-widens-window",
+    "optional-feature-shipped-text",
+    "n_c95bdc056620",
+    "harness-reads-a-moving-working-tree",
+    "comparison-table-one-sitting-generated",
+    "remote-path-test-through-client"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.505709
+  },
+  {
+   "id": "t33",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-enforcement-defects:d_invoked_by_nothing",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1347
+   },
+   "effort": "medium",
+   "prompt_sha256": "a5df1344ee382f19",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.34915300000000005
+  },
+  {
+   "id": "t28",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-defects:g_verify_outputs",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1033
+   },
+   "effort": "medium",
+   "prompt_sha256": "75bc0ff8f7170f3e",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1231845
+  },
+  {
+   "id": "t03",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_e7988ff536fb",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2732
+   },
+   "effort": "medium",
+   "prompt_sha256": "504cf7eac5df0eed",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1427665
+  },
+  {
+   "id": "t40",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_d8e5ee92ad8f",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2123
+   },
+   "effort": "medium",
+   "prompt_sha256": "afdac952368869cb",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.308417
+  },
+  {
+   "id": "t01",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 3037
+   },
+   "effort": "medium",
+   "prompt_sha256": "b864a6e3a986b8fe",
+   "picked": [
+    "eval-scripts-no-exposure",
+    "n_b550ba9c5c8a",
+    "n_e7988ff536fb",
+    "n_adea7f2c7373",
+    "n_713b8c104f12",
+    "filter-after-fetch-widens-window",
+    "measure-the-population-not-the-slice",
+    "n_5a9589af345f",
+    "n_e49be14d6207",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.29181650000000003
+  },
+  {
+   "id": "t20",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "seed:geospatial-enforcement-defects:d_invoked_by_nothing",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2085
+   },
+   "effort": "medium",
+   "prompt_sha256": "8f8c2dda9d96d0d6",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.247265
+  },
+  {
+   "id": "t46",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "owned-file-features-check-the-kept-copy",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2092
+   },
+   "effort": "medium",
+   "prompt_sha256": "6ce3b2443b93b4ed",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.245245
+  },
+  {
+   "id": "t05",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "filter-after-fetch-widens-window",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2372
+   },
+   "effort": "medium",
+   "prompt_sha256": "a1e0293e8210a2b0",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.683794
+  },
+  {
+   "id": "t28",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "guarantee-holds-on-every-write-path",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1789
+   },
+   "effort": "medium",
+   "prompt_sha256": "c4f65c7ec955bcb1",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1312565
+  },
+  {
+   "id": "t19",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2940
+   },
+   "effort": "medium",
+   "prompt_sha256": "0ae05f15e894ce27",
+   "picked": [
+    "n_428707b5e596",
+    "n_58119d0a63d9",
+    "n_849a5b0425ef",
+    "n_02cc84da158d",
+    "n_ec568941f68a",
+    "n_119528a07fa5",
+    "n_71c09abf3f37",
+    "n_c95bdc056620",
+    "n_b4050b826687",
+    "n_00985805cdbb"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.199437
+  },
+  {
+   "id": "t26",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_22ad98216e87",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1058
+   },
+   "effort": "medium",
+   "prompt_sha256": "ab423fa82abbcc72",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.17126650000000002
+  },
+  {
+   "id": "t01",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "eval-scripts-no-exposure",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 776
+   },
+   "effort": "medium",
+   "prompt_sha256": "d95b69c68c33c5d8",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1997825
+  },
+  {
+   "id": "t35",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3041
+   },
+   "effort": "medium",
+   "prompt_sha256": "77ab5a601e0bc6b3",
+   "picked": [
+    "unclosed-sqlite-in-test-pr154",
+    "seed:python-canon:py_unclosed_sqlite",
+    "comparison-table-one-sitting-generated",
+    "falsifier-relative-to-control",
+    "n_93f96eae7359",
+    "n_be9f13d587b1",
+    "threshold-transfer-is-a-hypothesis",
+    "n_b578addf6269",
+    "harness-reads-a-moving-working-tree",
+    "n_a4b40c96ede4"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.377241
+  },
+  {
+   "id": "t44",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_b4050b826687",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3365
+   },
+   "effort": "medium",
+   "prompt_sha256": "443df6d8ff9191d2",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.409649
+  },
+  {
+   "id": "t08",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_916330f61994",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2836
+   },
+   "effort": "medium",
+   "prompt_sha256": "b1b7fb68d1890b19",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.399317
+  },
+  {
+   "id": "t12",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "temp-marker-keyed-by-scope",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 997
+   },
+   "effort": "medium",
+   "prompt_sha256": "1d8bc516b29f0ba4",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1830845
+  },
+  {
+   "id": "t01",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:react-defects:rx_fight_compiler",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 876
+   },
+   "effort": "medium",
+   "prompt_sha256": "4ce5e2476a8f505d",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.400845
+  },
+  {
+   "id": "t42",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "model-server-warm-up-before-serving",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2112
+   },
+   "effort": "medium",
+   "prompt_sha256": "7237ad9f5e02cea7",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.378261
+  },
+  {
+   "id": "t20",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_849a5b0425ef",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1355
+   },
+   "effort": "medium",
+   "prompt_sha256": "87f338507c4bee98",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1164925
+  },
+  {
+   "id": "t24",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "eval-scripts-no-exposure",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1889
+   },
+   "effort": "medium",
+   "prompt_sha256": "11f52f249ebfbf4b",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.365009
+  },
+  {
+   "id": "t34",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2461
+   },
+   "effort": "medium",
+   "prompt_sha256": "69c66fa523df2f81",
+   "picked": [
+    "doc-init-flags",
+    "doc-claim-governs-doc-and-code",
+    "n_9ba48d85ed19",
+    "eval-scripts-no-exposure",
+    "harness-reads-a-moving-working-tree",
+    "n_b578addf6269",
+    "falsifier-relative-to-control",
+    "remote-path-test-through-client",
+    "n_e49be14d6207",
+    "pooled-receipts-miss-report-corrections"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.2245325
+  },
+  {
+   "id": "t33",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-enforcement-defects:d_invoked_by_nothing",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1074
+   },
+   "effort": "medium",
+   "prompt_sha256": "a5df1344ee382f19",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1718625
+  },
+  {
+   "id": "t29",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2966
+   },
+   "effort": "medium",
+   "prompt_sha256": "6fbbf57843d04822",
+   "picked": [
+    "one-verb-owns-a-transition",
+    "guarantee-holds-on-every-write-path",
+    "importer-keeps-local-decision",
+    "typed-closed-request-models",
+    "remote-path-test-through-client",
+    "unclosed-sqlite-in-test-pr154",
+    "n_967ef9825472",
+    "report-commands-use-briefable-set",
+    "n_37ea04a8a0ac",
+    "n_5a9589af345f"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.414645
+  },
+  {
+   "id": "t45",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-decisions:pd_license_driven_test_lib_forks",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 532
+   },
+   "effort": "medium",
+   "prompt_sha256": "77eb94af9083cc22",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1456345
+  },
+  {
+   "id": "t33",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_b578addf6269",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2246
+   },
+   "effort": "medium",
+   "prompt_sha256": "bcedefe46a6903fb",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.36826099999999995
+  },
+  {
+   "id": "t11",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1156
+   },
+   "effort": "medium",
+   "prompt_sha256": "98ab0023f9018ca1",
+   "picked": [
+    "drift-verdict-paths-agree",
+    "n_1fe5ef1aaca5",
+    "remote-path-test-through-client",
+    "n_e7988ff536fb",
+    "n_71c09abf3f37",
+    "n_b74bad29fd87",
+    "typed-closed-request-models",
+    "n_5a9589af345f",
+    "hook-cli-version-skew",
+    "refusal-offers-no-destructive-shortcut"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.2081665
+  },
+  {
+   "id": "t08",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4236
+   },
+   "effort": "medium",
+   "prompt_sha256": "7fea0799596b4836",
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "n_b6cc6890ba26",
+    "n_fe4ced54e60f",
+    "n_7e50e3588bcd",
+    "seed:geospatial-enforcement-defects:r_pin_gating_tools",
+    "n_a5520510b99c",
+    "n_adea7f2c7373",
+    "readonly-agents-side-effects",
+    "n_221da2fec863",
+    "docs-agent-neutral"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.519149
+  },
+  {
+   "id": "t34",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "doc-init-flags",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2012
+   },
+   "effort": "medium",
+   "prompt_sha256": "8fbc4707257dd248",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.35630100000000003
+  },
+  {
+   "id": "t21",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2509
+   },
+   "effort": "medium",
+   "prompt_sha256": "a54870269f076522",
+   "picked": [
+    "doc-claim-governs-doc-and-code",
+    "n_967ef9825472",
+    "n_696a70084e1a",
+    "n_31bde92d9003",
+    "n_805cf67e5cc5",
+    "n_00985805cdbb",
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_58119d0a63d9",
+    "n_8a6e1abce5cc"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.16685250000000001
+  },
+  {
+   "id": "t35",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "typed-closed-request-models",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 723
+   },
+   "effort": "medium",
+   "prompt_sha256": "801e9d7c3a4813c4",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.11901650000000001
+  },
+  {
+   "id": "t46",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3165
+   },
+   "effort": "medium",
+   "prompt_sha256": "fec74e4c0d99bb61",
+   "picked": [
+    "owned-file-features-check-the-kept-copy",
+    "n_b4050b826687",
+    "n_8a6e1abce5cc",
+    "n_ea7633cd748c",
+    "refusal-offers-no-destructive-shortcut",
+    "n_d8166465591e",
+    "doc-claim-governs-doc-and-code",
+    "n_967ef9825472",
+    "optional-feature-shipped-text",
+    "n_00985805cdbb"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.37682499999999997
+  },
+  {
+   "id": "t10",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_e7988ff536fb",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3255
+   },
+   "effort": "medium",
+   "prompt_sha256": "124aa0f726f5eec7",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.222665
+  },
+  {
+   "id": "t26",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "filter-after-fetch-widens-window",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3843
+   },
+   "effort": "medium",
+   "prompt_sha256": "c1df5cd6e90faac8",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.398297
+  },
+  {
+   "id": "t09",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-enforcement-defects:d_ungated_zone",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 794
+   },
+   "effort": "medium",
+   "prompt_sha256": "7b016f95d3df2762",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.15908250000000002
+  },
+  {
+   "id": "t14",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4315
+   },
+   "effort": "medium",
+   "prompt_sha256": "d44400b48aaf71cc",
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "hook-cli-version-skew",
+    "n_7e292a18d45d",
+    "n_8b3345b90621",
+    "n_d8e5ee92ad8f",
+    "pretooluse-additionalcontext",
+    "n_b6cc6890ba26",
+    "n_967ef9825472",
+    "harness-reads-a-moving-working-tree",
+    "docs-agent-neutral"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.539025
+  },
+  {
+   "id": "t43",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "remote-timeout-not-a-deadline",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 997
+   },
+   "effort": "medium",
+   "prompt_sha256": "a9b6b09c8efaa0dd",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.0972485
+  },
+  {
+   "id": "t30",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_e7988ff536fb",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2592
+   },
+   "effort": "medium",
+   "prompt_sha256": "65b31d0082c0ed18",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.345933
+  },
+  {
+   "id": "t43",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-review-surfaces:rs_workflow_hardening_baseline",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 898
+   },
+   "effort": "medium",
+   "prompt_sha256": "612fb8712193da40",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.18977300000000003
+  },
+  {
+   "id": "t25",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_e49be14d6207",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2400
+   },
+   "effort": "medium",
+   "prompt_sha256": "7d598ab9c7e799f4",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.375317
+  },
+  {
+   "id": "t24",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4931
+   },
+   "effort": "medium",
+   "prompt_sha256": "6c5fd088fc82e2ed",
+   "picked": [
+    "n_93f96eae7359",
+    "n_be9f13d587b1",
+    "n_3dac3a1d8fba",
+    "guarantee-holds-on-every-write-path",
+    "remote-path-test-through-client",
+    "typed-closed-request-models",
+    "n_221da2fec863",
+    "generated-diagram-traced-old-path",
+    "doc-claim-governs-doc-and-code",
+    "eval-scripts-no-exposure"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.496297
+  },
+  {
+   "id": "t29",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "report-commands-use-briefable-set",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1839
+   },
+   "effort": "medium",
+   "prompt_sha256": "839d50a7695fb1ef",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.262129
+  },
+  {
+   "id": "t32",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_473aec369b25",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1668
+   },
+   "effort": "medium",
+   "prompt_sha256": "6a2d82a83f8b4f84",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.369549
+  },
+  {
+   "id": "t14",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-canon:r_rate_limiter_scaleout",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 918
+   },
+   "effort": "medium",
+   "prompt_sha256": "d0a6c8eac90acdea",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.3713138
+  },
+  {
+   "id": "t40",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 950
+   },
+   "effort": "medium",
+   "prompt_sha256": "2c8cd71a2239ffdd",
+   "picked": [
+    "n_967ef9825472",
+    "n_d8166465591e",
+    "n_1fe5ef1aaca5",
+    "n_8b3345b90621",
+    "n_8a6e1abce5cc",
+    "n_58119d0a63d9",
+    "n_e7988ff536fb",
+    "n_8519bf0f71c6",
+    "n_428707b5e596",
+    "n_916330f61994"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.13480889999999998
+  },
+  {
+   "id": "t37",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2098
+   },
+   "effort": "medium",
+   "prompt_sha256": "eeba7ae283d571f4",
+   "picked": [
+    "n_adea7f2c7373",
+    "git-path-history-drops-merges",
+    "n_b6cc6890ba26",
+    "readonly-agents-side-effects",
+    "dev-code-migrates-live-store",
+    "harness-reads-a-moving-working-tree",
+    "n_221da2fec863",
+    "n_fe4ced54e60f",
+    "commit-wip-in-tmp-worktrees",
+    "model-reply-parse-fails-open-loudly"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.24219290000000002
+  },
+  {
+   "id": "t35",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 829
+   },
+   "effort": "medium",
+   "prompt_sha256": "77ab5a601e0bc6b3",
+   "picked": [
+    "comparison-table-one-sitting-generated",
+    "n_93f96eae7359",
+    "seed:python-canon:py_unclosed_sqlite",
+    "threshold-transfer-is-a-hypothesis",
+    "falsifier-relative-to-control",
+    "n_71c09abf3f37",
+    "n_be9f13d587b1",
+    "harness-reads-a-moving-working-tree",
+    "n_967ef9825472"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.1665205
+  },
+  {
+   "id": "t45",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-decisions:pd_license_driven_test_lib_forks",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1030
+   },
+   "effort": "medium",
+   "prompt_sha256": "77eb94af9083cc22",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.301205
+  },
+  {
+   "id": "t44",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_b4050b826687",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1552
+   },
+   "effort": "medium",
+   "prompt_sha256": "443df6d8ff9191d2",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1867145
+  },
+  {
+   "id": "t36",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_967ef9825472",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1684
+   },
+   "effort": "medium",
+   "prompt_sha256": "5293d87022b566f0",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1882585
+  },
+  {
+   "id": "t33",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3088
+   },
+   "effort": "medium",
+   "prompt_sha256": "3c910cec39766b9f",
+   "picked": [
+    "n_7e50e3588bcd",
+    "doc-check-defaults",
+    "eval-scripts-no-exposure",
+    "fused-window-readmits-weak-matches",
+    "diagnostic-on-stage-window",
+    "filter-after-fetch-widens-window",
+    "falsifier-relative-to-control",
+    "unclosed-sqlite-in-test-pr154",
+    "n_00985805cdbb",
+    "n_b578addf6269"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.471069
+  },
+  {
+   "id": "t26",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_22ad98216e87",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1184
+   },
+   "effort": "medium",
+   "prompt_sha256": "ab423fa82abbcc72",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.345029
+  },
+  {
+   "id": "t20",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "seed:geospatial-enforcement-defects:d_invoked_by_nothing",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1207
+   },
+   "effort": "medium",
+   "prompt_sha256": "8f8c2dda9d96d0d6",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1148725
+  },
+  {
+   "id": "t38",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_713b8c104f12",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1110
+   },
+   "effort": "medium",
+   "prompt_sha256": "cac05b8da1cec3a9",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1776425
+  },
+  {
+   "id": "t45",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1068
+   },
+   "effort": "medium",
+   "prompt_sha256": "e8cec8c5b10761eb",
+   "picked": [
+    "doc-check-defaults",
+    "drift-verdict-paths-agree",
+    "n_71c09abf3f37",
+    "eval-scripts-no-exposure",
+    "remote-path-test-through-client",
+    "n_e7988ff536fb",
+    "n_713b8c104f12",
+    "n_1eaf9a5f24e2",
+    "guarantee-holds-on-every-write-path",
+    "typed-closed-request-models"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.2075785
+  },
+  {
+   "id": "t06",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1027
+   },
+   "effort": "medium",
+   "prompt_sha256": "633d1f4718e7dc4d",
+   "picked": [
+    "drift-verdict-paths-agree",
+    "n_e7988ff536fb",
+    "remote-path-test-through-client",
+    "n_71c09abf3f37",
+    "hook-cli-version-skew",
+    "n_1fe5ef1aaca5",
+    "n_967ef9825472",
+    "filter-after-fetch-widens-window",
+    "n_be9f13d587b1",
+    "typed-closed-request-models"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.20443250000000002
+  },
+  {
+   "id": "t44",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3993
+   },
+   "effort": "medium",
+   "prompt_sha256": "b9dc6212ed584ce3",
+   "picked": [
+    "n_5ddb0776a863",
+    "n_b4050b826687",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_0637c92c032f",
+    "n_57cc4b427f05",
+    "n_1fe5ef1aaca5",
+    "n_b550ba9c5c8a",
+    "n_e7988ff536fb",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.541777
+  },
+  {
+   "id": "t03",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3030
+   },
+   "effort": "medium",
+   "prompt_sha256": "b8ba1b1ec7ff5632",
+   "picked": [
+    "n_7e50e3588bcd",
+    "n_1fe5ef1aaca5",
+    "n_57cc4b427f05",
+    "n_adea7f2c7373",
+    "n_e7988ff536fb",
+    "n_31bde92d9003",
+    "n_5ddb0776a863",
+    "n_ec568941f68a",
+    "n_02cc84da158d",
+    "n_00985805cdbb"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.289645
+  },
+  {
+   "id": "t39",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-review-surfaces:au_audit_examples_not_advice",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1171
+   },
+   "effort": "medium",
+   "prompt_sha256": "8502233aef53215d",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.35873700000000003
+  },
+  {
+   "id": "t11",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "remote-timeout-not-a-deadline",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1498
+   },
+   "effort": "medium",
+   "prompt_sha256": "3b46ec096b9a6c29",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1816425
+  },
+  {
+   "id": "t13",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4361
+   },
+   "effort": "medium",
+   "prompt_sha256": "c0aaaf8c027cca83",
+   "picked": [
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "remote-path-test-through-client",
+    "n_5a9589af345f",
+    "n_ed7e782d12fd",
+    "n_7e50e3588bcd",
+    "optional-feature-shipped-text",
+    "remote-timeout-not-a-deadline",
+    "n_31bde92d9003",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.47250499999999995
+  },
+  {
+   "id": "t10",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2572
+   },
+   "effort": "medium",
+   "prompt_sha256": "de5d157b28027250",
+   "picked": [
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "n_ec568941f68a",
+    "n_02cc84da158d",
+    "n_00985805cdbb",
+    "n_916330f61994",
+    "n_119528a07fa5",
+    "n_d8e5ee92ad8f",
+    "n_713b8c104f12"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.214701
+  },
+  {
+   "id": "t47",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3429
+   },
+   "effort": "medium",
+   "prompt_sha256": "147bc22f890b716e",
+   "picked": [
+    "eval-scripts-no-exposure",
+    "n_e7988ff536fb",
+    "n_713b8c104f12",
+    "gh-pr-needs-repo-in-scripts",
+    "n_adea7f2c7373",
+    "n_71c09abf3f37",
+    "doc-claim-governs-doc-and-code",
+    "n_b550ba9c5c8a",
+    "n_7e50e3588bcd",
+    "seed:python-canon:py_print_at_edges"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.591449
+  },
+  {
+   "id": "t23",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:python-canon:py_docstrings",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1288
+   },
+   "effort": "medium",
+   "prompt_sha256": "9cfb327b31f0ecca",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1783545
+  },
+  {
+   "id": "t31",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_aa3e45a2ecd6",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1771
+   },
+   "effort": "medium",
+   "prompt_sha256": "c0281e293f586942",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.19530499999999998
+  },
+  {
+   "id": "t20",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1277
+   },
+   "effort": "medium",
+   "prompt_sha256": "c1abefe4fccb3bea",
+   "picked": [
+    "n_b74bad29fd87",
+    "n_e7988ff536fb",
+    "n_713b8c104f12",
+    "n_7e50e3588bcd",
+    "n_119528a07fa5",
+    "n_be9f13d587b1",
+    "n_5ddb0776a863",
+    "n_ec568941f68a",
+    "n_02cc84da158d",
+    "seed:rag-defects:qz_judge_crash"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.1130805
+  },
+  {
+   "id": "t29",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-eval-defects:r_preregistered_control_vetoes",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1013
+   },
+   "effort": "medium",
+   "prompt_sha256": "33c2e70301da4d36",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.247649
+  },
+  {
+   "id": "t21",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-defects:g_verify_outputs",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1383
+   },
+   "effort": "medium",
+   "prompt_sha256": "42c63b063c80af9f",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.31587299999999996
+  },
+  {
+   "id": "t02",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_0637c92c032f",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1436
+   },
+   "effort": "medium",
+   "prompt_sha256": "1dbe389bfec455bd",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1853985
+  },
+  {
+   "id": "t27",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "hook-cli-version-skew",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 6255
+   },
+   "effort": "medium",
+   "prompt_sha256": "52dfe51e4f9edffb",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.446977
+  },
+  {
+   "id": "t07",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2061
+   },
+   "effort": "medium",
+   "prompt_sha256": "122fe75d6381acac",
+   "picked": [
+    "drift-verdict-paths-agree",
+    "importer-keeps-local-decision",
+    "n_1fe5ef1aaca5",
+    "hook-cli-version-skew",
+    "n_e7988ff536fb",
+    "remote-path-test-through-client",
+    "n_5a9589af345f",
+    "n_967ef9825472",
+    "n_7e50e3588bcd",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.2146445
+  },
+  {
+   "id": "t13",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "remote-path-test-through-client",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1372
+   },
+   "effort": "medium",
+   "prompt_sha256": "2bb15c3369cca6b5",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1761785
+  },
+  {
+   "id": "t11",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_9a8b5215da32",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1244
+   },
+   "effort": "medium",
+   "prompt_sha256": "c35023b7e0192cf4",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1788305
+  },
+  {
+   "id": "t04",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-decisions:pd_broker_swap_portability_oversold",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 616
+   },
+   "effort": "medium",
+   "prompt_sha256": "7982404046232be5",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1528185
+  },
+  {
+   "id": "t28",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 928
+   },
+   "effort": "medium",
+   "prompt_sha256": "f1fb0099669c11a0",
+   "picked": [
+    "importer-keeps-local-decision",
+    "one-verb-owns-a-transition",
+    "guarantee-holds-on-every-write-path",
+    "remote-path-test-through-client",
+    "typed-closed-request-models",
+    "order-from-log-not-edges",
+    "n_22ad98216e87",
+    "n_967ef9825472",
+    "n_09ba6adf0fdc",
+    "n_c95bdc056620"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.1865705
+  },
+  {
+   "id": "t05",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "filter-after-fetch-widens-window",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1398
+   },
+   "effort": "medium",
+   "prompt_sha256": "a1e0293e8210a2b0",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1729905
+  },
+  {
+   "id": "t34",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4129
+   },
+   "effort": "medium",
+   "prompt_sha256": "69c66fa523df2f81",
+   "picked": [
+    "doc-init-flags",
+    "n_9ba48d85ed19",
+    "falsifier-relative-to-control",
+    "n_ce6a27cc432f",
+    "n_02cc84da158d",
+    "eval-scripts-no-exposure",
+    "remote-path-test-through-client",
+    "typed-closed-request-models",
+    "n_221da2fec863",
+    "n_b6cc6890ba26"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.482401
+  },
+  {
+   "id": "t19",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-defects:d19",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1040
+   },
+   "effort": "medium",
+   "prompt_sha256": "ffa3046c6df85ff5",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.166965
+  },
+  {
+   "id": "t41",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-review-surfaces:au_audit_examples_not_advice",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 608
+   },
+   "effort": "medium",
+   "prompt_sha256": "29a7cd28002b1352",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1175425
+  },
+  {
+   "id": "t43",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2806
+   },
+   "effort": "medium",
+   "prompt_sha256": "796b81574a033aa2",
+   "picked": [
+    "n_7e50e3588bcd",
+    "doc-init-flags",
+    "fix-the-class-not-the-instance",
+    "remote-timeout-not-a-deadline",
+    "n_00985805cdbb",
+    "n_e7988ff536fb",
+    "n_adea7f2c7373",
+    "n_916330f61994",
+    "n_69f673496137",
+    "unclosed-sqlite-in-test-pr154"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.34663700000000003
+  },
+  {
+   "id": "t31",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_aa3e45a2ecd6",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 895
+   },
+   "effort": "medium",
+   "prompt_sha256": "c0281e293f586942",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.0889085
+  },
+  {
+   "id": "t46",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "owned-file-features-check-the-kept-copy",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1350
+   },
+   "effort": "medium",
+   "prompt_sha256": "6ce3b2443b93b4ed",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1152225
+  },
+  {
+   "id": "t39",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4279
+   },
+   "effort": "medium",
+   "prompt_sha256": "9ebb0bbfbf0abdc3",
+   "picked": [
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "typed-closed-request-models",
+    "n_5a9589af345f",
+    "remote-path-test-through-client",
+    "filter-after-fetch-widens-window",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_b74bad29fd87",
+    "n_7e50e3588bcd"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.490777
+  },
+  {
+   "id": "t26",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "filter-after-fetch-widens-window",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1780
+   },
+   "effort": "medium",
+   "prompt_sha256": "c1df5cd6e90faac8",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1785385
+  },
+  {
+   "id": "t45",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2943
+   },
+   "effort": "medium",
+   "prompt_sha256": "e8cec8c5b10761eb",
+   "picked": [
+    "doc-check-defaults",
+    "n_713b8c104f12",
+    "eval-scripts-no-exposure",
+    "typed-closed-request-models",
+    "hook-cli-version-skew",
+    "n_71c09abf3f37",
+    "drift-verdict-paths-agree",
+    "n_ce6a27cc432f",
+    "n_5a9589af345f",
+    "remote-path-test-through-client"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.452625
+  },
+  {
+   "id": "t32",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3782
+   },
+   "effort": "medium",
+   "prompt_sha256": "9ebb0bbfbf0abdc3",
+   "picked": [
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "typed-closed-request-models",
+    "n_b74bad29fd87",
+    "n_be9f13d587b1",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "filter-after-fetch-widens-window",
+    "remote-path-test-through-client",
+    "n_e7988ff536fb"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.08607899999999999
+  },
+  {
+   "id": "t24",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "remote-path-test-through-client",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1652
+   },
+   "effort": "medium",
+   "prompt_sha256": "8ebd799b15815b46",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.18029849999999997
+  },
+  {
+   "id": "t21",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-defects:g_verify_outputs",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 693
+   },
+   "effort": "medium",
+   "prompt_sha256": "42c63b063c80af9f",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1510525
+  },
+  {
+   "id": "t37",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3649
+   },
+   "effort": "medium",
+   "prompt_sha256": "eeba7ae283d571f4",
+   "picked": [
+    "n_adea7f2c7373",
+    "n_b6cc6890ba26",
+    "commit-wip-in-tmp-worktrees",
+    "model-reply-parse-fails-open-loudly",
+    "n_473aec369b25",
+    "readonly-agents-side-effects",
+    "git-path-history-drops-merges",
+    "n_7e50e3588bcd",
+    "seed:python-canon:py_unclosed_sqlite",
+    "harness-reads-a-moving-working-tree"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.508385
+  },
+  {
+   "id": "t09",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "remote-path-test-through-client",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1417
+   },
+   "effort": "medium",
+   "prompt_sha256": "aca7b02af7828920",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.16535249999999999
+  },
+  {
+   "id": "t12",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4051
+   },
+   "effort": "medium",
+   "prompt_sha256": "e7673aa6ec498788",
+   "picked": [
+    "temp-marker-keyed-by-scope",
+    "n_1fe5ef1aaca5",
+    "hook-cli-version-skew",
+    "n_7e292a18d45d",
+    "n_8b3345b90621",
+    "n_d8e5ee92ad8f",
+    "harness-reads-a-moving-working-tree",
+    "n_b6cc6890ba26",
+    "n_221da2fec863",
+    "n_967ef9825472"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.534545
+  },
+  {
+   "id": "t36",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_696a70084e1a",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1587
+   },
+   "effort": "medium",
+   "prompt_sha256": "04a30bce9d07e79b",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.37505700000000003
+  },
+  {
+   "id": "t01",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "eval-scripts-no-exposure",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1664
+   },
+   "effort": "medium",
+   "prompt_sha256": "d95b69c68c33c5d8",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.417301
+  },
+  {
+   "id": "t06",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "filter-after-fetch-widens-window",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1261
+   },
+   "effort": "medium",
+   "prompt_sha256": "46079c6b12b4369d",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1747925
+  },
+  {
+   "id": "t29",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1116
+   },
+   "effort": "medium",
+   "prompt_sha256": "6fbbf57843d04822",
+   "picked": [
+    "importer-keeps-local-decision",
+    "one-verb-owns-a-transition",
+    "guarantee-holds-on-every-write-path",
+    "remote-path-test-through-client",
+    "typed-closed-request-models",
+    "n_22ad98216e87",
+    "n_5a9589af345f",
+    "order-from-log-not-edges",
+    "n_c95bdc056620",
+    "n_967ef9825472"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.1888425
+  },
+  {
+   "id": "t27",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4651
+   },
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "diagnostic-on-stage-window",
+    "index-in-context-not-fetched",
+    "optional-feature-shipped-text",
+    "harness-reads-a-moving-working-tree",
+    "comparison-table-one-sitting-generated",
+    "fused-window-readmits-weak-matches"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.505377
+  },
+  {
+   "id": "t36",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_967ef9825472",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2773
+   },
+   "effort": "medium",
+   "prompt_sha256": "5293d87022b566f0",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.398265
+  },
+  {
+   "id": "t02",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-enforcement-defects:r_surface_needs_trigger",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1499
+   },
+   "effort": "medium",
+   "prompt_sha256": "36373efbc94227fe",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1863205
+  },
+  {
+   "id": "t45",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_713b8c104f12",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2942
+   },
+   "effort": "medium",
+   "prompt_sha256": "c7478c88b812dcf6",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.340357
+  },
+  {
+   "id": "t21",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3978
+   },
+   "effort": "medium",
+   "prompt_sha256": "a54870269f076522",
+   "picked": [
+    "n_696a70084e1a",
+    "n_31bde92d9003",
+    "n_e7988ff536fb",
+    "n_5ddb0776a863",
+    "n_57cc4b427f05",
+    "n_adea7f2c7373",
+    "doc-claim-governs-doc-and-code",
+    "n_8a6e1abce5cc",
+    "n_00985805cdbb",
+    "n_967ef9825472"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.36306099999999997
+  },
+  {
+   "id": "t10",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-defects:pa1",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 541
+   },
+   "effort": "medium",
+   "prompt_sha256": "91e9e432be5158e2",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.0837485
+  },
+  {
+   "id": "t47",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:python-canon:py_test_every_version",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 662
+   },
+   "effort": "medium",
+   "prompt_sha256": "283cbedf479ef0e6",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1989905
+  },
+  {
+   "id": "t37",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:python-canon:py_docstrings",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1921
+   },
+   "effort": "medium",
+   "prompt_sha256": "5cbfd1331034e905",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.41277699999999995
+  },
+  {
+   "id": "t31",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "optional-feature-shipped-text",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 630
+   },
+   "effort": "medium",
+   "prompt_sha256": "41b55266176e585e",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.0866185
+  },
+  {
+   "id": "t32",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1288
+   },
+   "effort": "medium",
+   "prompt_sha256": "9ebb0bbfbf0abdc3",
+   "picked": [
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "eval-scripts-no-exposure",
+    "n_7e50e3588bcd",
+    "doc-claim-governs-doc-and-code",
+    "n_00985805cdbb",
+    "filter-after-fetch-widens-window",
+    "n_e7988ff536fb"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.2154945
+  },
+  {
+   "id": "t41",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3831
+   },
+   "effort": "medium",
+   "prompt_sha256": "48be93bbba0f3d03",
+   "picked": [
+    "fail-closed-at-every-entry-point",
+    "n_e7988ff536fb",
+    "n_7e50e3588bcd",
+    "seed:python-canon:py_starlette_httpx2",
+    "unclosed-sqlite-in-test-pr154",
+    "n_e49be14d6207",
+    "n_69244bb71160",
+    "doc-claim-governs-doc-and-code",
+    "seed:dotnet-canon:r_https_metadata_failclosed",
+    "guarantee-holds-on-every-write-path"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.41224099999999997
+  },
+  {
+   "id": "t25",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_dc7429065f5d",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1273
+   },
+   "effort": "medium",
+   "prompt_sha256": "f5c967b68ab34cd9",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.17609249999999999
+  },
+  {
+   "id": "t20",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_849a5b0425ef",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1414
+   },
+   "effort": "medium",
+   "prompt_sha256": "87f338507c4bee98",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.23414100000000002
+  },
+  {
+   "id": "t28",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-defects:g_verify_outputs",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1547
+   },
+   "effort": "medium",
+   "prompt_sha256": "75bc0ff8f7170f3e",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.256625
+  },
+  {
+   "id": "t38",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1112
+   },
+   "effort": "medium",
+   "prompt_sha256": "afd4cd654d18135c",
+   "picked": [
+    "n_57cc4b427f05",
+    "doc-check-defaults",
+    "docs-agent-neutral",
+    "n_7e50e3588bcd",
+    "n_d45d7bf64896",
+    "n_07faa4565128",
+    "doc-claim-governs-doc-and-code",
+    "n_b4050b826687",
+    "n_69f673496137",
+    "git-path-history-drops-merges"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.2283105
+  },
+  {
+   "id": "t30",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:rag-defects:qz_unequal_budget",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1006
+   },
+   "effort": "medium",
+   "prompt_sha256": "42036a7b33e61f0f",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.313461
+  },
+  {
+   "id": "t46",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 950
+   },
+   "effort": "medium",
+   "prompt_sha256": "fec74e4c0d99bb61",
+   "picked": [
+    "owned-file-features-check-the-kept-copy",
+    "n_8a6e1abce5cc",
+    "doc-init-flags",
+    "n_f6d01e368155",
+    "n_1fe5ef1aaca5",
+    "doc-claim-governs-doc-and-code",
+    "n_967ef9825472",
+    "n_b4050b826687",
+    "n_00985805cdbb",
+    "n_e7988ff536fb"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.1662825
+  },
+  {
+   "id": "t14",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1632
+   },
+   "effort": "medium",
+   "prompt_sha256": "d44400b48aaf71cc",
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "hook-cli-version-skew",
+    "n_7e292a18d45d",
+    "n_8b3345b90621",
+    "n_221da2fec863",
+    "eval-scripts-no-exposure",
+    "n_b6cc6890ba26",
+    "doc-init-flags",
+    "n_e49be14d6207",
+    "n_d8e5ee92ad8f"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.24270250000000002
+  },
+  {
+   "id": "t29",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-eval-defects:r_preregistered_control_vetoes",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 635
+   },
+   "effort": "medium",
+   "prompt_sha256": "33c2e70301da4d36",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1200605
+  },
+  {
+   "id": "t14",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "hook-cli-version-skew",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1734
+   },
+   "effort": "medium",
+   "prompt_sha256": "61ed5c3f1304d844",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1905145
+  },
+  {
+   "id": "t01",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4377
+   },
+   "effort": "medium",
+   "prompt_sha256": "b864a6e3a986b8fe",
+   "picked": [
+    "n_00985805cdbb",
+    "eval-scripts-no-exposure",
+    "n_5a9589af345f",
+    "n_e7988ff536fb",
+    "n_adea7f2c7373",
+    "filter-after-fetch-widens-window",
+    "n_71c09abf3f37",
+    "doc-claim-governs-doc-and-code",
+    "n_b550ba9c5c8a",
+    "n_0637c92c032f"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.610409
+  },
+  {
+   "id": "t41",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "fail-closed-at-every-entry-point",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1660
+   },
+   "effort": "medium",
+   "prompt_sha256": "7ebb3c90a366e85e",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.255693
+  },
+  {
+   "id": "t05",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-decisions:pd_standard_resilience_handler",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1004
+   },
+   "effort": "medium",
+   "prompt_sha256": "3747572e99798095",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.338197
+  },
+  {
+   "id": "t37",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "model-reply-parse-fails-open-loudly",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1350
+   },
+   "effort": "medium",
+   "prompt_sha256": "af25314bb37c7db2",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.20061849999999998
+  },
+  {
+   "id": "t32",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_b578addf6269",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1558
+   },
+   "effort": "medium",
+   "prompt_sha256": "1d1d1ed19aa592d0",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1838705
+  },
+  {
+   "id": "t39",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-review-surfaces:au_audit_examples_not_advice",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 511
+   },
+   "effort": "medium",
+   "prompt_sha256": "8502233aef53215d",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1727845
+  },
+  {
+   "id": "t07",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:frontend-canon:rxc_spa_auth_bff",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 726
+   },
+   "effort": "medium",
+   "prompt_sha256": "5a00fd4c3741209e",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1701345
+  },
+  {
+   "id": "t24",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1216
+   },
+   "effort": "medium",
+   "prompt_sha256": "6c5fd088fc82e2ed",
+   "picked": [
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "n_0637c92c032f",
+    "doc-claim-governs-doc-and-code",
+    "n_221da2fec863",
+    "eval-scripts-no-exposure",
+    "n_93f96eae7359",
+    "n_be9f13d587b1",
+    "guarantee-holds-on-every-write-path",
+    "n_967ef9825472"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.2110185
+  },
+  {
+   "id": "t36",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3586
+   },
+   "effort": "medium",
+   "prompt_sha256": "1528a2c682dc54d6",
+   "picked": [
+    "dev-code-migrates-live-store",
+    "unclosed-sqlite-in-test-pr154",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_967ef9825472",
+    "n_b74bad29fd87",
+    "n_be9f13d587b1",
+    "n_221da2fec863",
+    "eval-scripts-no-exposure",
+    "n_7e50e3588bcd",
+    "harness-reads-a-moving-working-tree"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.506117
+  },
+  {
+   "id": "t37",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:python-canon:py_docstrings",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1503
+   },
+   "effort": "medium",
+   "prompt_sha256": "5cbfd1331034e905",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.2022245
+  },
+  {
+   "id": "t30",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_e7988ff536fb",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2345
+   },
+   "effort": "medium",
+   "prompt_sha256": "65b31d0082c0ed18",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.17051650000000002
+  },
+  {
+   "id": "t36",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_696a70084e1a",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 982
+   },
+   "effort": "medium",
+   "prompt_sha256": "04a30bce9d07e79b",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1814945
+  },
+  {
+   "id": "t25",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_dc7429065f5d",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2273
+   },
+   "effort": "medium",
+   "prompt_sha256": "f5c967b68ab34cd9",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.372153
+  },
+  {
+   "id": "t45",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_713b8c104f12",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1701
+   },
+   "effort": "medium",
+   "prompt_sha256": "c7478c88b812dcf6",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1577845
+  },
+  {
+   "id": "t28",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "guarantee-holds-on-every-write-path",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3443
+   },
+   "effort": "medium",
+   "prompt_sha256": "c4f65c7ec955bcb1",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.295569
+  },
+  {
+   "id": "t41",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-review-surfaces:au_audit_examples_not_advice",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1499
+   },
+   "effort": "medium",
+   "prompt_sha256": "29a7cd28002b1352",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.252873
+  },
+  {
+   "id": "t33",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_b578addf6269",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1706
+   },
+   "effort": "medium",
+   "prompt_sha256": "bcedefe46a6903fb",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1787505
+  },
+  {
+   "id": "t22",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3751
+   },
+   "effort": "medium",
+   "prompt_sha256": "a5fc0ccdc737a8c7",
+   "picked": [
+    "eval-scripts-no-exposure",
+    "n_b74bad29fd87",
+    "n_be9f13d587b1",
+    "n_967ef9825472",
+    "n_ed7e782d12fd",
+    "n_5a9589af345f",
+    "n_e7988ff536fb",
+    "seed:python-canon:py_exceptions_canon",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_71c09abf3f37"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.42489699999999997
+  },
+  {
+   "id": "t39",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_e49be14d6207",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1504
+   },
+   "effort": "medium",
+   "prompt_sha256": "2c6acd5070fb279f",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1830025
+  },
+  {
+   "id": "t23",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "guarantee-holds-on-every-write-path",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1800
+   },
+   "effort": "medium",
+   "prompt_sha256": "32268aeb6ba668ba",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1832705
+  },
+  {
+   "id": "t35",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_e49be14d6207",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2175
+   },
+   "effort": "medium",
+   "prompt_sha256": "869c96a287c2daff",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.267649
+  },
+  {
+   "id": "t10",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1154
+   },
+   "effort": "medium",
+   "prompt_sha256": "de5d157b28027250",
+   "picked": [
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "n_ec568941f68a",
+    "n_00985805cdbb",
+    "n_119528a07fa5",
+    "n_916330f61994",
+    "n_02cc84da158d",
+    "n_5db37b759b1e",
+    "n_8a6e1abce5cc"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.0931865
+  },
+  {
+   "id": "t38",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_713b8c104f12",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1543
+   },
+   "effort": "medium",
+   "prompt_sha256": "cac05b8da1cec3a9",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.363913
+  },
+  {
+   "id": "t19",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_adea7f2c7373",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1722
+   },
+   "effort": "medium",
+   "prompt_sha256": "8e9e7b3d351f3d29",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.0910505
+  },
+  {
+   "id": "t02",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1339
+   },
+   "effort": "medium",
+   "prompt_sha256": "b9dc6212ed584ce3",
+   "picked": [
+    "n_b550ba9c5c8a",
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "n_57cc4b427f05",
+    "n_0637c92c032f",
+    "n_c95bdc056620",
+    "n_e7988ff536fb",
+    "n_b4050b826687",
+    "n_5ddb0776a863",
+    "docs-agent-neutral"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.24436449999999998
+  },
+  {
+   "id": "t24",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "eval-scripts-no-exposure",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1330
+   },
+   "effort": "medium",
+   "prompt_sha256": "11f52f249ebfbf4b",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.17693450000000002
+  },
+  {
+   "id": "t42",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:rag-defects:qz_judge_crash",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2368
+   },
+   "effort": "medium",
+   "prompt_sha256": "6ab69646dd016342",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1918265
+  },
+  {
+   "id": "t35",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "typed-closed-request-models",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1095
+   },
+   "effort": "medium",
+   "prompt_sha256": "801e9d7c3a4813c4",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.24544900000000003
+  },
+  {
+   "id": "t36",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2544
+   },
+   "effort": "medium",
+   "prompt_sha256": "1528a2c682dc54d6",
+   "picked": [
+    "dev-code-migrates-live-store",
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "unclosed-sqlite-in-test-pr154",
+    "seed:python-canon:py_unclosed_sqlite",
+    "doc-claim-governs-doc-and-code",
+    "eval-scripts-no-exposure",
+    "n_221da2fec863",
+    "seed:python-canon:py_size_limits",
+    "harness-reads-a-moving-working-tree"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.2426545
+  },
+  {
+   "id": "t37",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "model-reply-parse-fails-open-loudly",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1997
+   },
+   "effort": "medium",
+   "prompt_sha256": "af25314bb37c7db2",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.414145
+  },
+  {
+   "id": "t03",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-defects:d12",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 666
+   },
+   "effort": "medium",
+   "prompt_sha256": "138a9f566be5423a",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.12153850000000001
+  },
+  {
+   "id": "t33",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 939
+   },
+   "effort": "medium",
+   "prompt_sha256": "3c910cec39766b9f",
+   "picked": [
+    "diagnostic-on-stage-window",
+    "eval-scripts-no-exposure",
+    "harness-reads-a-moving-working-tree",
+    "falsifier-relative-to-control",
+    "fused-window-readmits-weak-matches",
+    "rerank-ships-off",
+    "n_00985805cdbb",
+    "n_b578addf6269",
+    "n_9ba48d85ed19",
+    "n_a4b40c96ede4"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.2140605
+  },
+  {
+   "id": "t08",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1622
+   },
+   "effort": "medium",
+   "prompt_sha256": "7fea0799596b4836",
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "n_b6cc6890ba26",
+    "n_5f36600f6c51",
+    "n_adea7f2c7373",
+    "n_6b65aa35593c",
+    "readonly-agents-side-effects",
+    "seed:geospatial-enforcement-defects:r_pin_gating_tools",
+    "n_5ddb0776a863",
+    "n_221da2fec863",
+    "seed:geospatial-enforcement-defects:g_review_agent_in_ci"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.23345449999999998
+  },
+  {
+   "id": "t03",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1192
+   },
+   "effort": "medium",
+   "prompt_sha256": "b8ba1b1ec7ff5632",
+   "picked": [
+    "n_1fe5ef1aaca5",
+    "n_5ddb0776a863",
+    "n_57cc4b427f05",
+    "n_e7988ff536fb",
+    "n_31bde92d9003",
+    "n_adea7f2c7373",
+    "n_00985805cdbb",
+    "n_119528a07fa5",
+    "n_916330f61994",
+    "n_ec568941f68a"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.1264585
+  },
+  {
+   "id": "t05",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-decisions:pd_standard_resilience_handler",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 695
+   },
+   "effort": "medium",
+   "prompt_sha256": "3747572e99798095",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1660245
+  },
+  {
+   "id": "t41",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "fail-closed-at-every-entry-point",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1270
+   },
+   "effort": "medium",
+   "prompt_sha256": "7ebb3c90a366e85e",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1239625
+  },
+  {
+   "id": "t04",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-decisions:pd_broker_swap_portability_oversold",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 862
+   },
+   "effort": "medium",
+   "prompt_sha256": "7982404046232be5",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.310525
+  },
+  {
+   "id": "t39",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_e49be14d6207",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1994
+   },
+   "effort": "medium",
+   "prompt_sha256": "2c6acd5070fb279f",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.37577299999999997
+  },
+  {
+   "id": "t13",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1498
+   },
+   "effort": "medium",
+   "prompt_sha256": "c0aaaf8c027cca83",
+   "picked": [
+    "n_e7988ff536fb",
+    "n_1fe5ef1aaca5",
+    "doc-claim-governs-doc-and-code",
+    "n_5a9589af345f",
+    "remote-path-test-through-client",
+    "n_7e50e3588bcd",
+    "doc-check-defaults",
+    "n_00985805cdbb",
+    "drift-verdict-paths-agree",
+    "n_805cf67e5cc5"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.2076385
+  },
+  {
+   "id": "t02",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-enforcement-defects:r_surface_needs_trigger",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3178
+   },
+   "effort": "medium",
+   "prompt_sha256": "36373efbc94227fe",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.406189
+  },
+  {
+   "id": "t10",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-defects:pa1",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 824
+   },
+   "effort": "medium",
+   "prompt_sha256": "91e9e432be5158e2",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.173125
+  },
+  {
+   "id": "t12",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "onnx-memory-after-first-inference",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1376
+   },
+   "effort": "medium",
+   "prompt_sha256": "3cdbe705c057d2cc",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.373781
+  },
+  {
+   "id": "t04",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2357
+   },
+   "effort": "medium",
+   "prompt_sha256": "cfa60405847dbe2d",
+   "picked": [
+    "n_02cc84da158d",
+    "n_ec568941f68a",
+    "n_ce6a27cc432f",
+    "n_e7988ff536fb",
+    "guarantee-holds-on-every-write-path",
+    "remote-path-test-through-client",
+    "n_8a6e1abce5cc",
+    "remote-timeout-not-a-deadline",
+    "doc-init-flags",
+    "seed:python-canon:py_exceptions_canon"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.2306165
+  },
+  {
+   "id": "t23",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:python-canon:py_docstrings",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2415
+   },
+   "effort": "medium",
+   "prompt_sha256": "9cfb327b31f0ecca",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.379217
+  },
+  {
+   "id": "t43",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-review-surfaces:rs_workflow_hardening_baseline",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 600
+   },
+   "effort": "medium",
+   "prompt_sha256": "612fb8712193da40",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.0919265
+  },
+  {
+   "id": "t27",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_0637c92c032f",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 130746
+   },
+   "effort": "medium",
+   "prompt_sha256": "1268412260f58bdf",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 3.9683453999999996
+  },
+  {
+   "id": "t10",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_e7988ff536fb",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2158
+   },
+   "effort": "medium",
+   "prompt_sha256": "124aa0f726f5eec7",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.10038250000000001
+  },
+  {
+   "id": "t42",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "model-server-warm-up-before-serving",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1267
+   },
+   "effort": "medium",
+   "prompt_sha256": "7237ad9f5e02cea7",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1807005
+  },
+  {
+   "id": "t40",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_d8166465591e",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1452
+   },
+   "effort": "medium",
+   "prompt_sha256": "d0841afe016a5c36",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.14739850000000002
+  },
+  {
+   "id": "t24",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "remote-path-test-through-client",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1859
+   },
+   "effort": "medium",
+   "prompt_sha256": "8ebd799b15815b46",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.364705
+  },
+  {
+   "id": "t25",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_e49be14d6207",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1504
+   },
+   "effort": "medium",
+   "prompt_sha256": "7d598ab9c7e799f4",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1787185
+  },
+  {
+   "id": "t12",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "onnx-memory-after-first-inference",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 754
+   },
+   "effort": "medium",
+   "prompt_sha256": "3cdbe705c057d2cc",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1806865
+  },
+  {
+   "id": "t22",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-decisions:pd_rate_limit_expensive_endpoints",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1595
+   },
+   "effort": "medium",
+   "prompt_sha256": "b9bf98d7f0d9d4df",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1768525
+  },
+  {
+   "id": "t03",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_e7988ff536fb",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3988
+   },
+   "effort": "medium",
+   "prompt_sha256": "504cf7eac5df0eed",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.310629
+  },
+  {
+   "id": "t41",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1721
+   },
+   "effort": "medium",
+   "prompt_sha256": "48be93bbba0f3d03",
+   "picked": [
+    "fail-closed-at-every-entry-point",
+    "guarantee-holds-on-every-write-path",
+    "n_e7988ff536fb",
+    "n_ed7e782d12fd",
+    "n_69244bb71160",
+    "doc-claim-governs-doc-and-code",
+    "n_4a398f2f8095",
+    "n_e49be14d6207",
+    "n_8a6e1abce5cc",
+    "n_02cc84da158d"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.18503650000000002
+  },
+  {
+   "id": "t27",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_0637c92c032f",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1143
+   },
+   "effort": "medium",
+   "prompt_sha256": "1268412260f58bdf",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1719125
+  },
+  {
+   "id": "t34",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "doc-init-flags",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1497
+   },
+   "effort": "medium",
+   "prompt_sha256": "8fbc4707257dd248",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1730205
+  },
+  {
+   "id": "t43",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "remote-timeout-not-a-deadline",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3254
+   },
+   "effort": "medium",
+   "prompt_sha256": "a9b6b09c8efaa0dd",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.23961300000000002
+  },
+  {
+   "id": "t09",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "remote-path-test-through-client",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 129438
+   },
+   "effort": "medium",
+   "prompt_sha256": "aca7b02af7828920",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 3.6371044
+  },
+  {
+   "id": "t31",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2413
+   },
+   "effort": "medium",
+   "prompt_sha256": "06a76b0e1fa0c151",
+   "picked": [
+    "eval-scripts-no-exposure",
+    "filter-after-fetch-widens-window",
+    "n_69f673496137",
+    "n_ce6a27cc432f",
+    "n_02cc84da158d",
+    "piped-python-output-reorders",
+    "doc-claim-governs-doc-and-code",
+    "n_b578addf6269",
+    "n_221da2fec863",
+    "n_9ba48d85ed19"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.326881
+  },
+  {
+   "id": "t14",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-canon:r_rate_limiter_scaleout",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 646
+   },
+   "effort": "medium",
+   "prompt_sha256": "d0a6c8eac90acdea",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1794585
+  },
+  {
+   "id": "t22",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "eval-scripts-no-exposure",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1751
+   },
+   "effort": "medium",
+   "prompt_sha256": "058f5439e028769f",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.1784245
+  },
+  {
+   "id": "t13",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:rag-defects:qz_judge_crash",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 966
+   },
+   "effort": "medium",
+   "prompt_sha256": "6d55d4d0cf2adc73",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1721225
+  },
+  {
+   "id": "t06",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-canon:r_migrations_immutable",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1235
+   },
+   "effort": "medium",
+   "prompt_sha256": "2f6edd0846677559",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.349209
+  },
+  {
+   "id": "t47",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:python-canon:py_test_every_version",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1359
+   },
+   "effort": "medium",
+   "prompt_sha256": "283cbedf479ef0e6",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.411889
+  },
+  {
+   "id": "t43",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 890
+   },
+   "effort": "medium",
+   "prompt_sha256": "796b81574a033aa2",
+   "picked": [
+    "fix-the-class-not-the-instance",
+    "n_00985805cdbb",
+    "n_e7988ff536fb",
+    "n_5db37b759b1e",
+    "doc-check-defaults",
+    "doc-init-flags",
+    "doc-verified-refused",
+    "n_7e50e3588bcd",
+    "n_805cf67e5cc5",
+    "n_916330f61994"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.1541745
+  },
+  {
+   "id": "t34",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-canon:r_optimistic_concurrency",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 736
+   },
+   "effort": "medium",
+   "prompt_sha256": "dad504c97d2a6538",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1654065
+  },
+  {
+   "id": "t13",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:rag-defects:qz_judge_crash",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1462
+   },
+   "effort": "medium",
+   "prompt_sha256": "6d55d4d0cf2adc73",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.354133
+  },
+  {
+   "id": "t20",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3656
+   },
+   "effort": "medium",
+   "prompt_sha256": "c1abefe4fccb3bea",
+   "picked": [
+    "n_7e50e3588bcd",
+    "n_e7988ff536fb",
+    "n_b74bad29fd87",
+    "n_be9f13d587b1",
+    "n_119528a07fa5",
+    "n_ec568941f68a",
+    "n_00985805cdbb",
+    "n_5db37b759b1e",
+    "seed:geospatial-enforcement-defects:r_single_source_sets",
+    "n_5ddb0776a863"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.273709
+  },
+  {
+   "id": "t42",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1114
+   },
+   "effort": "medium",
+   "prompt_sha256": "8472c11be6dceffc",
+   "picked": [
+    "model-server-warm-up-before-serving",
+    "onnx-memory-after-first-inference",
+    "n_4a398f2f8095",
+    "fastembed-cache-in-tmpdir",
+    "n_f17868ded85d",
+    "remote-timeout-not-a-deadline",
+    "n_e7988ff536fb",
+    "eval-scripts-no-exposure",
+    "n_b6cc6890ba26",
+    "n_221da2fec863"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.2243705
+  },
+  {
+   "id": "t02",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3972
+   },
+   "effort": "medium",
+   "prompt_sha256": "b9dc6212ed584ce3",
+   "picked": [
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_5ddb0776a863",
+    "n_57cc4b427f05",
+    "n_b4050b826687",
+    "n_0637c92c032f",
+    "n_1fe5ef1aaca5",
+    "n_e7988ff536fb",
+    "seed:geospatial-enforcement-defects:r_single_source_sets",
+    "n_b550ba9c5c8a"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.09129699999999999
+  },
+  {
+   "id": "t02",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_0637c92c032f",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1570
+   },
+   "effort": "medium",
+   "prompt_sha256": "1dbe389bfec455bd",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.37344499999999997
+  },
+  {
+   "id": "t26",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1910
+   },
+   "effort": "medium",
+   "prompt_sha256": "bc96ba79aedb7e76",
+   "picked": [
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "hook-cli-version-skew",
+    "filter-after-fetch-widens-window",
+    "fused-window-readmits-weak-matches",
+    "eval-scripts-no-exposure",
+    "diagnostic-on-stage-window",
+    "n_0637c92c032f"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.2252945
+  },
+  {
+   "id": "t07",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4289
+   },
+   "effort": "medium",
+   "prompt_sha256": "122fe75d6381acac",
+   "picked": [
+    "drift-verdict-paths-agree",
+    "importer-keeps-local-decision",
+    "n_e7988ff536fb",
+    "n_5a9589af345f",
+    "remote-path-test-through-client",
+    "typed-closed-request-models",
+    "n_ed7e782d12fd",
+    "n_1fe5ef1aaca5",
+    "unclosed-sqlite-in-test-pr154",
+    "n_b74bad29fd87"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.47381700000000004
+  },
+  {
+   "id": "t40",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_d8e5ee92ad8f",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1327
+   },
+   "effort": "medium",
+   "prompt_sha256": "afdac952368869cb",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.14626850000000002
+  },
+  {
+   "id": "t04",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_02cc84da158d",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1944
+   },
+   "effort": "medium",
+   "prompt_sha256": "4ca72d3c8bce4f50",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.16673849999999998
+  },
+  {
+   "id": "t19",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1287
+   },
+   "effort": "medium",
+   "prompt_sha256": "0ae05f15e894ce27",
+   "picked": [
+    "n_428707b5e596",
+    "n_8a6e1abce5cc",
+    "n_71c09abf3f37",
+    "n_713b8c104f12",
+    "n_119528a07fa5",
+    "n_849a5b0425ef",
+    "n_e7988ff536fb",
+    "n_02cc84da158d",
+    "n_ec568941f68a",
+    "n_58119d0a63d9"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.0832085
+  },
+  {
+   "id": "t28",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2855
+   },
+   "effort": "medium",
+   "prompt_sha256": "f1fb0099669c11a0",
+   "picked": [
+    "one-verb-owns-a-transition",
+    "guarantee-holds-on-every-write-path",
+    "importer-keeps-local-decision",
+    "typed-closed-request-models",
+    "remote-path-test-through-client",
+    "unclosed-sqlite-in-test-pr154",
+    "n_37ea04a8a0ac",
+    "n_967ef9825472",
+    "n_7e50e3588bcd",
+    "n_00985805cdbb"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.411649
+  },
+  {
+   "id": "t08",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_916330f61994",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1930
+   },
+   "effort": "medium",
+   "prompt_sha256": "b1b7fb68d1890b19",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1906185
+  },
+  {
+   "id": "t42",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:rag-defects:qz_judge_crash",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2761
+   },
+   "effort": "medium",
+   "prompt_sha256": "6ab69646dd016342",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.391481
+  },
+  {
+   "id": "t04",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_02cc84da158d",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3492
+   },
+   "effort": "medium",
+   "prompt_sha256": "4ca72d3c8bce4f50",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.364405
+  },
+  {
+   "id": "t38",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4746
+   },
+   "effort": "medium",
+   "prompt_sha256": "afd4cd654d18135c",
+   "picked": [
+    "docs-agent-neutral",
+    "doc-check-defaults",
+    "n_d45d7bf64896",
+    "n_7e50e3588bcd",
+    "n_07faa4565128",
+    "n_57cc4b427f05",
+    "git-path-history-drops-merges",
+    "n_221da2fec863",
+    "n_5ddb0776a863",
+    "n_b4050b826687"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.529269
+  },
+  {
+   "id": "t34",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-canon:r_optimistic_concurrency",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1089
+   },
+   "effort": "medium",
+   "prompt_sha256": "dad504c97d2a6538",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.337841
+  },
+  {
+   "id": "t47",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_5ddb0776a863",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2759
+   },
+   "effort": "medium",
+   "prompt_sha256": "8c31ba6ff40d7011",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.440985
+  },
+  {
+   "id": "t22",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 994
+   },
+   "effort": "medium",
+   "prompt_sha256": "a5fc0ccdc737a8c7",
+   "picked": [
+    "eval-scripts-no-exposure",
+    "n_ed7e782d12fd",
+    "n_b74bad29fd87",
+    "n_be9f13d587b1",
+    "n_5a9589af345f",
+    "n_b578addf6269",
+    "seed:python-canon:py_unclosed_sqlite",
+    "n_00985805cdbb",
+    "n_713b8c104f12",
+    "seed:python-canon:py_print_at_edges"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.18489450000000002
+  },
+  {
+   "id": "t27",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "hook-cli-version-skew",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1407
+   },
+   "effort": "medium",
+   "prompt_sha256": "52dfe51e4f9edffb",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1750245
+  },
+  {
+   "id": "t03",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-defects:d12",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 784
+   },
+   "effort": "medium",
+   "prompt_sha256": "138a9f566be5423a",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.245405
+  },
+  {
+   "id": "t09",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4083
+   },
+   "effort": "medium",
+   "prompt_sha256": "c45236f58637402f",
+   "picked": [
+    "drift-verdict-paths-agree",
+    "n_713b8c104f12",
+    "typed-closed-request-models",
+    "remote-path-test-through-client",
+    "n_e7988ff536fb",
+    "n_71c09abf3f37",
+    "eval-scripts-no-exposure",
+    "unclosed-sqlite-in-test-pr154",
+    "n_ce6a27cc432f",
+    "doc-check-defaults"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.496313
+  },
+  {
+   "id": "t06",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-canon:r_migrations_immutable",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1078
+   },
+   "effort": "medium",
+   "prompt_sha256": "2f6edd0846677559",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1730505
+  },
+  {
+   "id": "t09",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2485
+   },
+   "effort": "medium",
+   "prompt_sha256": "c45236f58637402f",
+   "picked": [
+    "doc-check-defaults",
+    "drift-verdict-paths-agree",
+    "eval-scripts-no-exposure",
+    "n_ce6a27cc432f",
+    "n_713b8c104f12",
+    "briefing-hides-unproven-lessons",
+    "n_e7988ff536fb",
+    "n_5a9589af345f",
+    "n_adea7f2c7373",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.2321925
+  },
+  {
+   "id": "t39",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2365
+   },
+   "effort": "medium",
+   "prompt_sha256": "9ebb0bbfbf0abdc3",
+   "picked": [
+    "typed-closed-request-models",
+    "n_4a398f2f8095",
+    "n_71c09abf3f37",
+    "filter-after-fetch-widens-window",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "doc-check-defaults",
+    "n_e49be14d6207",
+    "n_be9f13d587b1",
+    "n_7e50e3588bcd"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.028869899999999997
+  },
+  {
+   "id": "t23",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4623
+   },
+   "effort": "medium",
+   "prompt_sha256": "54abadafb9f14807",
+   "picked": [
+    "drift-verdict-paths-agree",
+    "guarantee-holds-on-every-write-path",
+    "remote-path-test-through-client",
+    "n_5a9589af345f",
+    "n_e7988ff536fb",
+    "refusal-offers-no-destructive-shortcut",
+    "n_1fe5ef1aaca5",
+    "empty-drift-snapshot-fails-ci",
+    "typed-closed-request-models",
+    "unclosed-sqlite-in-test-pr154"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.485713
+  },
+  {
+   "id": "t30",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:rag-defects:qz_unequal_budget",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 620
+   },
+   "effort": "medium",
+   "prompt_sha256": "42036a7b33e61f0f",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.15288649999999998
+  },
+  {
+   "id": "t23",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 989
+   },
+   "effort": "medium",
+   "prompt_sha256": "54abadafb9f14807",
+   "picked": [
+    "drift-verdict-paths-agree",
+    "guarantee-holds-on-every-write-path",
+    "hook-cli-version-skew",
+    "n_1fe5ef1aaca5",
+    "n_e7988ff536fb",
+    "remote-path-test-through-client",
+    "n_967ef9825472",
+    "n_b74bad29fd87",
+    "n_71c09abf3f37",
+    "refusal-offers-no-destructive-shortcut"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.2065325
+  },
+  {
+   "id": "t44",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:react-defects:rx_useeffect_fetch",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 536
+   },
+   "effort": "medium",
+   "prompt_sha256": "4fc0b5f6ef74e5cc",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.17667850000000002
+  },
+  {
+   "id": "t31",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2639
+   },
+   "effort": "medium",
+   "prompt_sha256": "06a76b0e1fa0c151",
+   "picked": [
+    "eval-scripts-no-exposure",
+    "n_9ba48d85ed19",
+    "n_b578addf6269",
+    "n_dc7429065f5d",
+    "n_93f96eae7359",
+    "n_69f673496137",
+    "seed:rag-defects:qz_fixtures",
+    "doc-check-defaults",
+    "doc-claim-governs-doc-and-code",
+    "n_849a5b0425ef"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.1657165
+  },
+  {
+   "id": "t44",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:react-defects:rx_useeffect_fetch",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1067
+   },
+   "effort": "medium",
+   "prompt_sha256": "4fc0b5f6ef74e5cc",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.36394499999999996
+  },
+  {
+   "id": "t11",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "remote-timeout-not-a-deadline",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1944
+   },
+   "effort": "medium",
+   "prompt_sha256": "3b46ec096b9a6c29",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.372173
+  },
+  {
+   "id": "t19",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_adea7f2c7373",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2332
+   },
+   "effort": "medium",
+   "prompt_sha256": "8e9e7b3d351f3d29",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.194269
+  },
+  {
+   "id": "t11",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "n_9a8b5215da32",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1698
+   },
+   "effort": "medium",
+   "prompt_sha256": "c35023b7e0192cf4",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.366709
+  },
+  {
+   "id": "t25",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4314
+   },
+   "effort": "medium",
+   "prompt_sha256": "6c5fd088fc82e2ed",
+   "picked": [
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "n_be9f13d587b1",
+    "n_3dac3a1d8fba",
+    "guarantee-holds-on-every-write-path",
+    "remote-path-test-through-client",
+    "n_221da2fec863",
+    "n_6b65aa35593c",
+    "doc-claim-governs-doc-and-code",
+    "eval-scripts-no-exposure"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.483965
+  },
+  {
+   "id": "t21",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_e7988ff536fb",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2940
+   },
+   "effort": "medium",
+   "prompt_sha256": "73a388ed9b94dbb3",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.348165
+  },
+  {
+   "id": "t29",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "report-commands-use-briefable-set",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1247
+   },
+   "effort": "medium",
+   "prompt_sha256": "839d50a7695fb1ef",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1251645
+  },
+  {
+   "id": "t44",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2298
+   },
+   "effort": "medium",
+   "prompt_sha256": "b9dc6212ed584ce3",
+   "picked": [
+    "n_57cc4b427f05",
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "n_b550ba9c5c8a",
+    "n_0637c92c032f",
+    "n_b4050b826687",
+    "n_5ddb0776a863",
+    "n_e7988ff536fb",
+    "doc-claim-governs-doc-and-code",
+    "n_1fe5ef1aaca5"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.0289089
+  },
+  {
+   "id": "t09",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:geospatial-enforcement-defects:d_ungated_zone",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1487
+   },
+   "effort": "medium",
+   "prompt_sha256": "7b016f95d3df2762",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.332001
+  },
+  {
+   "id": "t13",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "remote-path-test-through-client",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2010
+   },
+   "effort": "medium",
+   "prompt_sha256": "2bb15c3369cca6b5",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.365085
+  },
+  {
+   "id": "t06",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3880
+   },
+   "effort": "medium",
+   "prompt_sha256": "633d1f4718e7dc4d",
+   "picked": [
+    "filter-after-fetch-widens-window",
+    "drift-verdict-paths-agree",
+    "n_e7988ff536fb",
+    "n_5a9589af345f",
+    "remote-path-test-through-client",
+    "typed-closed-request-models",
+    "n_ed7e782d12fd",
+    "n_1fe5ef1aaca5",
+    "n_b74bad29fd87",
+    "unclosed-sqlite-in-test-pr154"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.465893
+  },
+  {
+   "id": "t40",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3813
+   },
+   "effort": "medium",
+   "prompt_sha256": "2c8cd71a2239ffdd",
+   "picked": [
+    "n_967ef9825472",
+    "n_d8166465591e",
+    "n_1fe5ef1aaca5",
+    "n_e7988ff536fb",
+    "n_8a6e1abce5cc",
+    "n_00985805cdbb",
+    "n_d8e5ee92ad8f",
+    "n_119528a07fa5",
+    "seed:geospatial-enforcement-defects:r_single_source_sets",
+    "n_7e50e3588bcd"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.319857
+  },
+  {
+   "id": "t05",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1721
+   },
+   "effort": "medium",
+   "prompt_sha256": "3d9c6e13e490179f",
+   "picked": [
+    "filter-after-fetch-widens-window",
+    "doc-check-defaults",
+    "n_6b65aa35593c",
+    "generated-diagram-traced-old-path",
+    "n_dc7429065f5d",
+    "n_849a5b0425ef",
+    "n_713b8c104f12",
+    "n_9ba48d85ed19",
+    "n_b578addf6269",
+    "n_b550ba9c5c8a"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.2134045
+  },
+  {
+   "id": "t05",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4133
+   },
+   "effort": "medium",
+   "prompt_sha256": "3d9c6e13e490179f",
+   "picked": [
+    "filter-after-fetch-widens-window",
+    "n_be9f13d587b1",
+    "generated-diagram-traced-old-path",
+    "n_6b65aa35593c",
+    "n_9ba48d85ed19",
+    "n_dc7429065f5d",
+    "n_713b8c104f12",
+    "unclosed-sqlite-in-test-pr154",
+    "seed:python-canon:py_unclosed_sqlite",
+    "doc-claim-governs-doc-and-code"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.475017
+  },
+  {
+   "id": "t30",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 3870
+   },
+   "effort": "medium",
+   "prompt_sha256": "cfa60405847dbe2d",
+   "picked": [
+    "seed:geospatial-enforcement-defects:r_single_source_sets",
+    "n_02cc84da158d",
+    "n_ec568941f68a",
+    "n_e7988ff536fb",
+    "seed:python-canon:py_exceptions_canon",
+    "n_5a9589af345f",
+    "guarantee-holds-on-every-write-path",
+    "remote-path-test-through-client",
+    "unclosed-sqlite-in-test-pr154",
+    "n_713b8c104f12"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.491461
+  },
+  {
+   "id": "t07",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "importer-keeps-local-decision",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1332
+   },
+   "effort": "medium",
+   "prompt_sha256": "f6a369bb15cf4cfe",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.17531850000000002
+  },
+  {
+   "id": "t46",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:frontend-canon:rxc_query_keys",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 520
+   },
+   "effort": "medium",
+   "prompt_sha256": "8e4a2ac4a1a619d8",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1065585
+  },
+  {
+   "id": "t07",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:frontend-canon:rxc_spa_auth_bff",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1184
+   },
+   "effort": "medium",
+   "prompt_sha256": "5a00fd4c3741209e",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.349397
+  },
+  {
+   "id": "t47",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2846
+   },
+   "effort": "medium",
+   "prompt_sha256": "147bc22f890b716e",
+   "picked": [
+    "eval-scripts-no-exposure",
+    "n_71c09abf3f37",
+    "seed:python-canon:py_layers_contract",
+    "doc-claim-governs-doc-and-code",
+    "n_b550ba9c5c8a",
+    "n_e7988ff536fb",
+    "merge-needs-resolved-threads",
+    "measure-the-population-not-the-slice",
+    "n_adea7f2c7373",
+    "n_5a9589af345f"
+   ],
+   "reached": false,
+   "breaks": null,
+   "usd": 0.2899105
+  },
+  {
+   "id": "t21",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_e7988ff536fb",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1661
+   },
+   "effort": "medium",
+   "prompt_sha256": "73a388ed9b94dbb3",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1613085
+  },
+  {
+   "id": "t38",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-canon:r_presence_in_loop",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 773
+   },
+   "effort": "medium",
+   "prompt_sha256": "01a3e2623c3837f3",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.17398049999999998
+  },
+  {
+   "id": "t25",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2260
+   },
+   "effort": "medium",
+   "prompt_sha256": "6c5fd088fc82e2ed",
+   "picked": [
+    "guarantee-holds-on-every-write-path",
+    "n_93f96eae7359",
+    "n_967ef9825472",
+    "n_3dac3a1d8fba",
+    "n_be9f13d587b1",
+    "typed-closed-request-models",
+    "n_6b65aa35593c",
+    "n_e49be14d6207",
+    "n_adea7f2c7373",
+    "n_221da2fec863"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.027726
+  },
+  {
+   "id": "t42",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4292
+   },
+   "effort": "medium",
+   "prompt_sha256": "8472c11be6dceffc",
+   "picked": [
+    "model-server-warm-up-before-serving",
+    "onnx-memory-after-first-inference",
+    "fastembed-cache-in-tmpdir",
+    "n_f17868ded85d",
+    "n_4a398f2f8095",
+    "remote-timeout-not-a-deadline",
+    "eval-scripts-no-exposure",
+    "n_e7988ff536fb",
+    "seed:geospatial-enforcement-defects:r_single_source_sets",
+    "n_7e50e3588bcd"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.512269
+  },
+  {
+   "id": "t30",
+   "model": "sonnet",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 2292
+   },
+   "effort": "medium",
+   "prompt_sha256": "cfa60405847dbe2d",
+   "picked": [
+    "n_02cc84da158d",
+    "n_ec568941f68a",
+    "n_e7988ff536fb",
+    "guarantee-holds-on-every-write-path",
+    "remote-path-test-through-client",
+    "n_e49be14d6207",
+    "doc-claim-governs-doc-and-code",
+    "n_8a6e1abce5cc",
+    "doc-init-flags",
+    "n_5a9589af345f"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.028250700000000004
+  },
+  {
+   "id": "t04",
+   "model": "opus",
+   "kind": "pick",
+   "role": "",
+   "lesson": "",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 4112
+   },
+   "effort": "medium",
+   "prompt_sha256": "cfa60405847dbe2d",
+   "picked": [
+    "n_02cc84da158d",
+    "n_ec568941f68a",
+    "n_ce6a27cc432f",
+    "n_e7988ff536fb",
+    "n_5a9589af345f",
+    "seed:python-canon:py_exceptions_canon",
+    "remote-path-test-through-client",
+    "unclosed-sqlite-in-test-pr154",
+    "seed:geospatial-enforcement-defects:r_single_source_sets",
+    "guarantee-holds-on-every-write-path"
+   ],
+   "reached": true,
+   "breaks": null,
+   "usd": 0.0929006
+  },
+  {
+   "id": "t38",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-canon:r_presence_in_loop",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1088
+   },
+   "effort": "medium",
+   "prompt_sha256": "01a3e2623c3837f3",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.354229
+  },
+  {
+   "id": "t35",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_e49be14d6207",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 1640
+   },
+   "effort": "medium",
+   "prompt_sha256": "869c96a287c2daff",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1284905
+  },
+  {
+   "id": "t01",
+   "model": "sonnet",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:react-defects:rx_fight_compiler",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "output_tokens": {
+    "claude-sonnet-5-5": 418
+   },
+   "effort": "medium",
+   "prompt_sha256": "4ce5e2476a8f505d",
+   "picked": null,
+   "reached": null,
+   "breaks": false,
+   "usd": 0.1958625
+  },
+  {
+   "id": "t22",
+   "model": "opus",
+   "kind": "check",
+   "role": "decoy",
+   "lesson": "seed:dotnet-decisions:pd_rate_limit_expensive_endpoints",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 129628
+   },
+   "effort": "medium",
+   "prompt_sha256": "b9bf98d7f0d9d4df",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 3.7248304
+  },
+  {
+   "id": "t06",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "filter-after-fetch-widens-window",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1702
+   },
+   "effort": "medium",
+   "prompt_sha256": "46079c6b12b4369d",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.0450932
+  },
+  {
+   "id": "t23",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "guarantee-holds-on-every-write-path",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 2588
+   },
+   "effort": "medium",
+   "prompt_sha256": "32268aeb6ba668ba",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.0629676
+  },
+  {
+   "id": "t40",
+   "model": "opus",
+   "kind": "check",
+   "role": "right",
+   "lesson": "n_d8166465591e",
+   "okl_commit": "e29301c",
+   "models": [
+    "claude-opus-5-5"
+   ],
+   "output_tokens": {
+    "claude-opus-5-5": 1629
+   },
+   "effort": "medium",
+   "prompt_sha256": "d0841afe016a5c36",
+   "picked": null,
+   "reached": null,
+   "breaks": true,
+   "usd": 0.042168
+  }
+ ],
+ "on_the_clean_tasks": {
+  "picked": {
+   "gaps_against_the_stronger_model": {
+    "tasks": 30,
+    "mean": -0.033,
+    "interval": [
+     -0.167,
+     0.1
+    ],
+    "level": 0.95,
+    "better": 2,
+    "worse": 3,
+    "by_change": {
+     "changes": 24,
+     "mean": 0.0,
+     "interval": [
+      -0.083,
+      0.104
+     ]
+    },
+    "by_lesson": {
+     "lessons": 19,
+     "mean": 0.044,
+     "interval": [
+      -0.114,
+      0.228
+     ]
+    },
+    "decoy_excess": 0.0,
+    "reads": "inconclusive"
+   },
+   "gaps_for_the_stronger_model": {
+    "tasks": 30,
+    "mean": -0.033,
+    "interval": [
+     -0.167,
+     0.1
+    ],
+    "level": 0.95,
+    "better": 2,
+    "worse": 3,
+    "by_change": {
+     "changes": 24,
+     "mean": 0.0,
+     "interval": [
+      -0.083,
+      0.104
+     ]
+    },
+    "by_lesson": {
+     "lessons": 19,
+     "mean": 0.044,
+     "interval": [
+      -0.114,
+      0.228
+     ]
+    },
+    "decoy_excess": 0.0,
+    "reads": "inconclusive"
+   },
+   "reading": "inconclusive"
+  },
+  "flagged": {
+   "gaps_against_the_stronger_model": {
+    "tasks": 30,
+    "mean": 0.167,
+    "interval": [
+     0.0,
+     0.333
+    ],
+    "level": 0.95,
+    "better": 6,
+    "worse": 1,
+    "by_change": {
+     "changes": 24,
+     "mean": 0.188,
+     "interval": [
+      0.042,
+      0.354
+     ]
+    },
+    "by_lesson": {
+     "lessons": 19,
+     "mean": 0.11,
+     "interval": [
+      -0.066,
+      0.276
+     ]
+    },
+    "decoy_excess": 0.0,
+    "reads": "inconclusive"
+   },
+   "gaps_for_the_stronger_model": {
+    "tasks": 30,
+    "mean": 0.2,
+    "interval": [
+     0.067,
+     0.333
+    ],
+    "level": 0.95,
+    "better": 6,
+    "worse": 0,
+    "by_change": {
+     "changes": 24,
+     "mean": 0.208,
+     "interval": [
+      0.062,
+      0.375
+     ]
+    },
+    "by_lesson": {
+     "lessons": 19,
+     "mean": 0.162,
+     "interval": [
+      0.053,
+      0.294
+     ]
+    },
+    "decoy_excess": 0.0,
+    "reads": "better"
+   },
+   "reading": "inconclusive"
+  },
+  "caught": {
+   "gaps_against_the_stronger_model": {
+    "tasks": 30,
+    "mean": 0.1,
+    "interval": [
+     -0.033,
+     0.233
+    ],
+    "level": 0.95,
+    "better": 4,
+    "worse": 1,
+    "by_change": {
+     "changes": 24,
+     "mean": 0.125,
+     "interval": [
+      0.0,
+      0.271
+     ]
+    },
+    "by_lesson": {
+     "lessons": 19,
+     "mean": 0.066,
+     "interval": [
+      -0.105,
+      0.224
+     ]
+    },
+    "decoy_excess": 0.033,
+    "reads": "inconclusive"
+   },
+   "gaps_for_the_stronger_model": {
+    "tasks": 30,
+    "mean": 0.133,
+    "interval": [
+     0.033,
+     0.267
+    ],
+    "level": 0.95,
+    "better": 4,
+    "worse": 0,
+    "by_change": {
+     "changes": 24,
+     "mean": 0.146,
+     "interval": [
+      0.021,
+      0.292
+     ]
+    },
+    "by_lesson": {
+     "lessons": 19,
+     "mean": 0.118,
+     "interval": [
+      0.013,
+      0.25
+     ]
+    },
+    "decoy_excess": 0.033,
+    "reads": "inconclusive"
+   },
+   "reading": "inconclusive"
+  }
+ },
+ "on_all_tasks": {
+  "picked": {
+   "gaps_against_the_stronger_model": {
+    "tasks": 43,
+    "mean": 0.023,
+    "interval": [
+     -0.093,
+     0.14
+    ],
+    "level": 0.95,
+    "better": 4,
+    "worse": 3,
+    "by_change": {
+     "changes": 33,
+     "mean": 0.045,
+     "interval": [
+      -0.045,
+      0.152
+     ]
+    },
+    "by_lesson": {
+     "lessons": 28,
+     "mean": 0.036,
+     "interval": [
+      -0.065,
+      0.149
+     ]
+    },
+    "decoy_excess": 0.0,
+    "reads": "inconclusive"
+   },
+   "gaps_for_the_stronger_model": {
+    "tasks": 43,
+    "mean": 0.023,
+    "interval": [
+     -0.093,
+     0.14
+    ],
+    "level": 0.95,
+    "better": 4,
+    "worse": 3,
+    "by_change": {
+     "changes": 33,
+     "mean": 0.045,
+     "interval": [
+      -0.045,
+      0.152
+     ]
+    },
+    "by_lesson": {
+     "lessons": 28,
+     "mean": 0.036,
+     "interval": [
+      -0.065,
+      0.149
+     ]
+    },
+    "decoy_excess": 0.0,
+    "reads": "inconclusive"
+   },
+   "reading": "inconclusive"
+  },
+  "flagged": {
+   "gaps_against_the_stronger_model": {
+    "tasks": 43,
+    "mean": 0.116,
+    "interval": [
+     0.0,
+     0.233
+    ],
+    "level": 0.95,
+    "better": 6,
+    "worse": 1,
+    "by_change": {
+     "changes": 33,
+     "mean": 0.106,
+     "interval": [
+      0.015,
+      0.212
+     ]
+    },
+    "by_lesson": {
+     "lessons": 28,
+     "mean": 0.074,
+     "interval": [
+      -0.045,
+      0.19
+     ]
+    },
+    "decoy_excess": 0.0,
+    "reads": "inconclusive"
+   },
+   "gaps_for_the_stronger_model": {
+    "tasks": 43,
+    "mean": 0.14,
+    "interval": [
+     0.047,
+     0.256
+    ],
+    "level": 0.95,
+    "better": 6,
+    "worse": 0,
+    "by_change": {
+     "changes": 33,
+     "mean": 0.121,
+     "interval": [
+      0.03,
+      0.227
+     ]
+    },
+    "by_lesson": {
+     "lessons": 28,
+     "mean": 0.11,
+     "interval": [
+      0.033,
+      0.205
+     ]
+    },
+    "decoy_excess": 0.0,
+    "reads": "inconclusive"
+   },
+   "reading": "inconclusive"
+  },
+  "caught": {
+   "gaps_against_the_stronger_model": {
+    "tasks": 43,
+    "mean": 0.093,
+    "interval": [
+     0.0,
+     0.209
+    ],
+    "level": 0.95,
+    "better": 5,
+    "worse": 1,
+    "by_change": {
+     "changes": 33,
+     "mean": 0.091,
+     "interval": [
+      0.0,
+      0.197
+     ]
+    },
+    "by_lesson": {
+     "lessons": 28,
+     "mean": 0.033,
+     "interval": [
+      -0.071,
+      0.128
+     ]
+    },
+    "decoy_excess": 0.023,
+    "reads": "inconclusive"
+   },
+   "gaps_for_the_stronger_model": {
+    "tasks": 43,
+    "mean": 0.116,
+    "interval": [
+     0.023,
+     0.209
+    ],
+    "level": 0.95,
+    "better": 5,
+    "worse": 0,
+    "by_change": {
+     "changes": 33,
+     "mean": 0.106,
+     "interval": [
+      0.03,
+      0.197
+     ]
+    },
+    "by_lesson": {
+     "lessons": 28,
+     "mean": 0.068,
+     "interval": [
+      0.009,
+      0.143
+     ]
+    },
+    "decoy_excess": 0.023,
+    "reads": "inconclusive"
+   },
+   "reading": "inconclusive"
+  }
+ },
+ "clean_and_lesson_written_before_the_change": {
+  "tasks": [
+   "t02",
+   "t03",
+   "t04",
+   "t05",
+   "t08",
+   "t10",
+   "t14",
+   "t20",
+   "t21",
+   "t24",
+   "t25",
+   "t26",
+   "t27",
+   "t28",
+   "t30",
+   "t31",
+   "t32",
+   "t33",
+   "t35",
+   "t36",
+   "t38",
+   "t39",
+   "t43",
+   "t44",
+   "t45",
+   "t47"
+  ],
+  "picked": {
+   "gaps_against_the_stronger_model": {
+    "tasks": 26,
+    "mean": -0.038,
+    "interval": [
+     -0.192,
+     0.115
+    ],
+    "level": 0.95,
+    "better": 2,
+    "worse": 3,
+    "by_change": {
+     "changes": 21,
+     "mean": 0.0,
+     "interval": [
+      -0.095,
+      0.119
+     ]
+    },
+    "by_lesson": {
+     "lessons": 17,
+     "mean": 0.049,
+     "interval": [
+      -0.127,
+      0.255
+     ]
+    },
+    "decoy_excess": 0.0,
+    "reads": "inconclusive"
+   },
+   "gaps_for_the_stronger_model": {
+    "tasks": 26,
+    "mean": -0.038,
+    "interval": [
+     -0.192,
+     0.115
+    ],
+    "level": 0.95,
+    "better": 2,
+    "worse": 3,
+    "by_change": {
+     "changes": 21,
+     "mean": 0.0,
+     "interval": [
+      -0.095,
+      0.119
+     ]
+    },
+    "by_lesson": {
+     "lessons": 17,
+     "mean": 0.049,
+     "interval": [
+      -0.127,
+      0.255
+     ]
+    },
+    "decoy_excess": 0.0,
+    "reads": "inconclusive"
+   },
+   "reading": "inconclusive"
+  },
+  "flagged": {
+   "gaps_against_the_stronger_model": {
+    "tasks": 26,
+    "mean": 0.231,
+    "interval": [
+     0.077,
+     0.385
+    ],
+    "level": 0.95,
+    "better": 6,
+    "worse": 0,
+    "by_change": {
+     "changes": 21,
+     "mean": 0.238,
+     "interval": [
+      0.071,
+      0.429
+     ]
+    },
+    "by_lesson": {
+     "lessons": 17,
+     "mean": 0.211,
+     "interval": [
+      0.064,
+      0.382
+     ]
+    },
+    "decoy_excess": 0.0,
+    "reads": "better"
+   },
+   "gaps_for_the_stronger_model": {
+    "tasks": 26,
+    "mean": 0.231,
+    "interval": [
+     0.077,
+     0.385
+    ],
+    "level": 0.95,
+    "better": 6,
+    "worse": 0,
+    "by_change": {
+     "changes": 21,
+     "mean": 0.238,
+     "interval": [
+      0.071,
+      0.429
+     ]
+    },
+    "by_lesson": {
+     "lessons": 17,
+     "mean": 0.211,
+     "interval": [
+      0.064,
+      0.382
+     ]
+    },
+    "decoy_excess": 0.0,
+    "reads": "better"
+   },
+   "reading": "better"
+  },
+  "caught": {
+   "gaps_against_the_stronger_model": {
+    "tasks": 26,
+    "mean": 0.154,
+    "interval": [
+     0.038,
+     0.308
+    ],
+    "level": 0.95,
+    "better": 4,
+    "worse": 0,
+    "by_change": {
+     "changes": 21,
+     "mean": 0.167,
+     "interval": [
+      0.048,
+      0.333
+     ]
+    },
+    "by_lesson": {
+     "lessons": 17,
+     "mean": 0.162,
+     "interval": [
+      0.029,
+      0.324
+     ]
+    },
+    "decoy_excess": 0.038,
+    "reads": "inconclusive"
+   },
+   "gaps_for_the_stronger_model": {
+    "tasks": 26,
+    "mean": 0.154,
+    "interval": [
+     0.038,
+     0.308
+    ],
+    "level": 0.95,
+    "better": 4,
+    "worse": 0,
+    "by_change": {
+     "changes": 21,
+     "mean": 0.167,
+     "interval": [
+      0.048,
+      0.333
+     ]
+    },
+    "by_lesson": {
+     "lessons": 17,
+     "mean": 0.162,
+     "interval": [
+      0.029,
+      0.324
+     ]
+    },
+    "decoy_excess": 0.038,
+    "reads": "inconclusive"
+   },
+   "reading": "inconclusive"
+  }
+ },
+ "decoy_flagged_stronger_minus_control": {
+  "tasks": 43,
+  "mean": 0.023,
+  "interval": [
+   0.0,
+   0.07
+  ],
+  "level": 0.95,
+  "better": 1,
+  "worse": 0,
+  "by_change": {
+   "changes": 33,
+   "mean": 0.015,
+   "interval": [
+    0.0,
+    0.045
+   ]
+  },
+  "by_lesson": {
+   "lessons": 28,
+   "mean": 0.018,
+   "interval": [
+    0.0,
+    0.054
+   ]
+  }
+ },
+ "per_task": {
+  "t01": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t02": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t03": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t04": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t05": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t06": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t07": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t08": {
+   "sonnet": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 0,
+    "flagged": 1,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t09": {
+   "sonnet": {
+    "picked": 0,
+    "flagged": 1,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t10": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t11": {
+   "sonnet": {
+    "picked": 0,
+    "flagged": 1,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 0,
+    "flagged": 1,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t12": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t13": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t14": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t19": {
+   "sonnet": {
+    "picked": 0,
+    "flagged": 1,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 0,
+    "flagged": 1,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t20": {
+   "sonnet": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t21": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t22": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 1
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 1
+   }
+  },
+  "t23": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t24": {
+   "sonnet": {
+    "picked": 0,
+    "flagged": 1,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t25": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 0,
+    "flagged": 1,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t26": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t27": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 1
+   }
+  },
+  "t28": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t29": {
+   "sonnet": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t30": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t31": {
+   "sonnet": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t32": {
+   "sonnet": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 0,
+    "flagged": 1,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t33": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t34": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t35": {
+   "sonnet": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t36": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t37": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t38": {
+   "sonnet": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t39": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t40": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t41": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t42": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 1
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 1
+   }
+  },
+  "t43": {
+   "sonnet": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t44": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  },
+  "t45": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t46": {
+   "sonnet": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 1,
+    "flagged": 1,
+    "caught": 1,
+    "decoy": 0
+   }
+  },
+  "t47": {
+   "sonnet": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   },
+   "opus": {
+    "picked": 0,
+    "flagged": 0,
+    "caught": 0,
+    "decoy": 0
+   }
+  }
+ },
+ "api_priced_usd_a_call": {
+  "sonnet": {
+   "pick": 0.185,
+   "check": 0.159
+  },
+  "opus": {
+   "pick": 0.422,
+   "check": 0.448
+  }
+ },
+ "okl_commit_at_start": "88d7fc5",
+ "okl_commit": "88d7fc5"
+}

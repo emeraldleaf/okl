@@ -56,7 +56,14 @@ src/okl/
                                      # .svg carries its source's text: reads HEAD,
                                      # so commit first, or pass the .excalidraw paths to check
                                      # the working copies (as tests/test_architecture.py does)
-   python3 ci/check-guard-mutations.py # each guard switched off must fail a test (commit first)
+   python3 ci/check-guard-mutations.py # each guard switched off must fail a test (commit first).
+                                     # It first runs its tests with every guard on and exits 2
+                                     # when they do not pass: a test that fails anyway would
+                                     # count every guard as caught. Where the installed okl is
+                                     # a release and not this checkout, the version test cannot
+                                     # pass: run `pip install -e .`, or leave that one test out
+                                     # by name and the result says so:
+                                     #   --deselect tests/test_scaffold.py::test_the_package_version_is_the_installed_distributions
    python3 ci/e2e.py --okl <installed okl> # okl end to end on a fresh repo, as CI's e2e job runs it
    ```
 
@@ -135,10 +142,34 @@ That is expected; see CONTRIBUTING.
   merging closes it. The roadmap is the
   [`loop-review` issues](https://github.com/emeraldleaf/okl/issues?q=is%3Aopen+label%3Aloop-review).
 - **Review before the PR, not after.** Run the CodeRabbit CLI on the branch's committed
-  changes, `coderabbit review --committed --base origin/main`, and fix what it finds in one
+  changes with `bash ci/review-before-pr.sh` (it runs
+  `coderabbit review --committed --base origin/main`), and fix what it finds in one
   push. The PR bot no longer reviews automatically (`.coderabbit.yaml`): every push spent a
   review, and the allowance fell to one an hour. Ask for a PR review with
   `@coderabbitai review` when a second look on the PR itself is worth the wait.
+  - The script records the commit it reviewed, in the repository's git directory, and only
+    when the review finished: the CLI exits 0 when the allowance refused it.
+  - `bash ci/review-before-pr.sh --check` exits 1 and names the branch when no review of it
+    is recorded. Put it in your pre-push hook as `bash ci/review-before-pr.sh --check || true`:
+    it reports at the push that precedes the pull request and holds nothing, since a
+    docs-only change can wait for the next sweep. Twelve pull requests in a row were opened
+    without the review while this rule was only a paragraph here (#500 to #511).
+  - It checks the branch that is checked out, not the refs git is pushing: `git push origin
+    other-branch` from somewhere else is not looked at. `--check <branch>` asks about a named
+    local branch instead.
+  - In Claude Code the rule holds at the step it names. `.claude/hooks/pretooluse-review-before-pr.py`
+    runs before every Bash call (a PreToolUse hook, registered in `.claude/settings.json`) and
+    stops `gh pr create` for a branch of this repository with no recorded review, saying how to
+    run one. The push-time line only reports, and an agent opened those twelve pull requests.
+    The hook reads the branch from `--head`, or from the folder the `cd`s in the same command
+    lead to, or from where the command runs. It runs before the command, so it stops what it
+    cannot tell: a branch checked out earlier in the same command with no `--head`
+    (`git checkout x && gh pr create`), and `--head owner:branch` for another owner. A
+    docs-only change says so in the command, where
+    whoever approves it reads it: `PR_REVIEW_WAIVED=docs-only gh pr create ...`. It reads the
+    command as text, so a `gh pr create` inside `bash -c '...'` is not seen; nor is a pull
+    request opened in the browser, or by an agent whose settings do not load this hook.
+  - The record is on your machine alone, so the check says nothing in CI.
 - **Sweep every few merges.** Changes that went in without a CLI review (docs, figures,
   small fixes) get one batched review on an up-to-date `main`:
   `coderabbit review --committed --base-commit <the commit the last sweep ended at>`. One
@@ -275,9 +306,9 @@ OKL_BRIEF_INTERESTS="python,method,security,agent-safety,retrieval-design,eval-i
 | `okl recap --transcript <path>` | The lessons a session was briefed on and those whose files it changed |
 | `okl recap --report [--since 6h]` | How the session went: briefings, lessons recorded and retired, checks run and failed, commits, and what is stale now, from the local store's logs (`--format json` for scripts) |
 | `okl recap --transcript <path> --log-review` | Writes one row about the session's review after writing to the store (Claude Code transcripts; the Stop hook runs it at a later stop; off with `OKL_REVIEW_LOG=0`) |
-| `okl recap --reviews` | The review log: reviews asked for and run, how many paged reviews read every page, lessons checked per review, checks followed by an edit, tokens and time per review, and per lesson how often it was checked and acted on |
+| `okl recap --reviews` | The review log: reviews asked for and run, how many paged reviews read every page, lessons checked per review, checks followed by an edit, tokens and time per review, and per lesson how often it was checked and acted on; then the review at a push, from its own records in the git directory: changes reviewed in full, second looks, and the lessons it reported broken most often |
 | `okl dedup` | Near-duplicate lessons a briefing can show, for review (superseded and obsolete ones are left out) |
-| `okl doctor` | Other agent-memory tools beside okl, how they collide, where drift is gated, after `okl init --owner` whether GitHub enforces the owner's approval, and which org lessons the interests keep out of briefings |
+| `okl doctor` | Other agent-memory tools beside okl, how they collide, where drift is gated, after `okl init --owner` whether GitHub enforces the owner's approval, whether the okl the hooks run can load a warm model the repo turned on, and which org lessons the interests keep out of briefings |
 | `okl coverage` | How much of the code the store's lessons govern |
 
 `metric`, `show`, `drift` and `coverage` also take `--format json`. Not built yet: which

@@ -11,6 +11,12 @@ okl verify <id> --run "pytest -q" --expect "passed"
                      #   --expect requires a positive success signal in the output, so an
                      #   exit code alone can't self-certify. (`record --verified` is
                      #   refused; historical receipts import through `okl seed`.)
+                     #   --covers new-code records your claim that the check reads every
+                     #   file the rule applies to, ones not yet written included; the
+                     #   briefing then marks the lesson COVERS NEW CODE, and one checked
+                     #   on the code as it stood carries no mark. --covers instance takes
+                     #   the claim back; a run of the same command without --covers leaves
+                     #   it as it was; a different check command starts with no claim.
 okl reverify         # re-run the stored check of every drifted lesson, and of any last checked
                      #   on another branch, and re-stamp the passes;
                      #   lists the commands first and runs them only after you confirm
@@ -119,7 +125,10 @@ okl doctor           # names other agent-memory tools installed beside okl (clau
                      #   `init --owner`, asks GitHub (through gh) whether the owner's
                      #   approval is enforced; and which org lessons this
                      #   repo's interests keep out of every briefing, with the default
-                     #   subjects the list lacks. Writes nothing.
+                     #   subjects the list lacks; and, where the repo turned the warm model
+                     #   on, whether the okl its hooks run can load it (exit 1 when it
+                     #   cannot and no warm server answers: every briefing there uses word
+                     #   search alone; a repo a shared service briefs is not asked). Writes nothing.
 okl --version        # the installed release, for a repo whose hooks run a pinned okl
 okl coverage         # ratio of encoded-knowledge lines to code lines — a health signal.
                      #   Code lines are those of the .py, .cs, .ts, .tsx, .js, .jsx, .go, .rs,
@@ -137,7 +146,9 @@ okl metric           # recurrence: defect classes that came back, split by wheth
                      #   and hygiene: stale-use (briefings that included a lesson whose
                      #   code had changed since its check) and over-scope (org lessons
                      #   whose title, symptom or fix names one repository's world),
-                     #   each with its denominator and the lessons it flags
+                     #   each with its denominator and the lessons it flags; and proof:
+                     #   how many lessons in scope have a check claimed to cover new code,
+                     #   are watched by drift, were checked once, or have no check
 okl dedup            # pairs of lessons that may say the same thing, for a person to rule on;
                      #   it never merges. Only lessons a briefing can show are compared: a
                      #   superseded or obsolete one is left out, and a retracted one, briefed as
@@ -227,6 +238,12 @@ okl recap --reviews  # the review log, from those rows: how often the review was
                      #   transcript okl can read. --since limits it, --limit sets how many lessons are
                      #   listed, --format json for a script; beside --log-review it still prints only
                      #   the report on stdout. Exit 2: --report given beside it, a service, or no store.
+                     #   It ends with the review at a push, read from the records ci/lesson-review.sh
+                     #   keeps in this clone's git directory: the changes it reviewed in full, its second
+                     #   looks, and the lessons it reported broken most often, each counted once per change
+                     #   reviewed in full and marked where no check of its own proves it. A lesson reported
+                     #   broken is the checker's verdict, not a confirmed break. The same --since and --limit
+                     #   apply; in JSON it is the key "at_a_push", null where that review never ran here.
 okl embed            # build or refresh one local vector per record for --hybrid briefings
                      #   (needs the `hybrid` extra; downloads a 131 MB static model once;
                      #   re-embeds only records whose text changed). Off by default: a check

@@ -48,7 +48,7 @@ sample, one-shot code on bait tasks; [what it does and does not show](#measured-
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/emeraldleaf/okl/main/docs/overview/okl-overview-dark.png">
-  <img src="https://raw.githubusercontent.com/emeraldleaf/okl/main/docs/overview/okl-overview-light.png" alt="Load your rules. Hold your agent to them. Keep learning as you build. Five stages: your rules, ADRs, standards and specs plus starter lessons for your stack, loaded up front; the store, one local file; a briefing in front of the agent before every task; gated as code moves, on every push; and it keeps learning as you build, with new lessons from mistakes, drift and failing tests, updates that keep their proof and retirements that keep their reason. The briefing before every task and the session-end question are Claude Code hooks; other MCP agents can call okl_check, and the push gate works with any agent. Six cards: one shape for every lesson (when you see, do, why); scope decides reach; selected, not skimmed; a stamp is evidence, and a stamp with no run behind it is unproven; stale blocks the push; corrected, not only added. It fails closed, keeps every check run, and starts in four commands: install, okl init, okl record with the files a rule governs, and okl verify with the check that proves it." width="100%">
+  <img src="https://raw.githubusercontent.com/emeraldleaf/okl/main/docs/overview/okl-overview-light.png" alt="Load your rules. Hold your agent to them. Keep learning as you build. Five stages: your rules, ADRs, standards and specs plus starter lessons for your stack, loaded up front; the store, one local file; a briefing in front of the agent before every task; gated as code moves, on every push; and it keeps learning as you build, with new lessons from mistakes, drift and failing tests, updates that keep their proof and retirements that keep their reason. The briefings before every task and at each file the agent reads, the checks after each edit, and the session-end review and question are Claude Code hooks; other MCP agents can call okl_check, and the push gate works with any agent, as does the review before a push once it is turned on. Six cards: one shape for every lesson (when you see, do, why); scope decides reach; selected, not skimmed; a stamp is evidence: a pass speaks for the code as it stood, --covers new-code says a check reads new code too, and a stamp with no run behind it is unproven; stale blocks the push; corrected, not only added. It fails closed, keeps every check run, and starts in four commands: install, okl init, okl record with the files a rule governs, and okl verify with the check that proves it." width="100%">
 </picture>
 
 ## What goes wrong, and what catches it
@@ -67,7 +67,7 @@ One lesson all the way round, in okl's own output:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/emeraldleaf/okl/main/docs/overview/okl-anatomy-dark.png">
-  <img src="https://raw.githubusercontent.com/emeraldleaf/okl/main/docs/overview/okl-anatomy-light.png" alt="Anatomy of okl. Keeps your coding agent true to your rules, specs and docs. Keeps them true to the code. Keeps learning as you build. load your rules, hold your agent to them, keep learning as you build. A ring around the store runs through six steps: lessons come in, up front from your rules, ADRs, standards and specs plus starter lessons for your stack, and as you build from new rules, mistakes, drift the gate finds, failing tests and reviews; each is written down as a lesson; okl proves it with a check you choose; it is briefed before each task (by a Claude Code hook; other MCP agents can call okl_check); when a file it covers changes, the pre-push hook holds the push until the check passes again or the code is back to what passed; then it is re-checked, fixed or retired. Below, real okl output follows the lesson 'order lookups are scoped to the signed-in customer' from okl record to a blocked push, where re-running its check caught a change that dropped the owner check. Then where a lesson lives (briefing only, watched for drift, build-breaking); what the briefing did (68 of 163 unbriefed attempts repeated a known defect against 11 of 164 briefed, over seven A/B runs on tasks built to invite one); and how it ranks, what it costs and where it breaks." width="100%">
+  <img src="https://raw.githubusercontent.com/emeraldleaf/okl/main/docs/overview/okl-anatomy-light.png" alt="Anatomy of okl. Keeps your coding agent true to your rules, specs and docs. Keeps them true to the code. Keeps learning as you build. load your rules, hold your agent to them, keep learning as you build. A ring around the store runs through six steps: lessons come in, up front from your rules, ADRs, standards and specs plus starter lessons for your stack, and as you build from new rules, mistakes, drift the gate finds, failing tests and reviews; each is written down as a lesson; okl proves it with a check you choose, and you can say that the check reads code not yet written too; it is briefed before each task and at each file the agent reads, and checked again in the review after writing when the agent stops (by Claude Code hooks; other MCP agents can call okl_check); when a file it covers changes, the pre-push hook holds the push until the check passes again or the code is back to what passed, and with okl init --review-before-push a reviewer you name also checks each pushed change in the background; then it is re-checked, fixed or retired. Below, real okl output follows the lesson 'order lookups are scoped to the signed-in customer' from okl record to a blocked push, where re-running its check caught a change that dropped the owner check. Then where a lesson lives (briefing only, watched for drift, build-breaking); what the briefing did (68 of 163 unbriefed attempts repeated a known defect against 11 of 164 briefed, over seven A/B runs on tasks built to invite one); and how it ranks, what it costs and where it breaks." width="100%">
 </picture>
 
 ## Quickstart
@@ -100,7 +100,7 @@ lessons that hold on almost any codebase plus the bundled packs for your stack, 
 prompt is already briefed
 (`--interests` chooses your own subjects; `--no-seed` leaves the store empty). It wires Claude
 Code when the repo has a `.claude/` directory or `claude` is on your PATH (`--claude` /
-`--no-claude`), installs a pre-push hook that blocks a push only when lessons have drifted
+`--no-claude`), installs a pre-push hook that holds a push when lessons have drifted
 (`--no-git-hook` skips it; `--ci` installs the GitHub workflow instead, `--ci --git-hook` both),
 and remembers both choices. Every path it writes, and what each is for:
 [What `okl init` writes](docs/WHAT-INIT-WRITES.md).
@@ -129,7 +129,7 @@ Loading the rules, ADRs and specs you already wrote, and the bundled packs, is
 
 ```bash
 okl check --task "add an endpoint that returns an order for the logged-in user"
-okl doctor                  # flags other memory tools, double wiring, where drift is gated, and what your interests hide
+okl doctor                  # flags other memory tools, double wiring, a warm model your hooks' okl cannot load, where drift is gated, and what your interests hide
 ```
 
 [^name]: The PyPI name differs because PyPI refuses `okl` as confusable with `oki`; everything you type afterwards is `okl`.
@@ -187,6 +187,11 @@ Setting up another agent: [Getting started](docs/GETTING-STARTED.md#using-anothe
   `okl verify` run behind it, is marked *UNCHECKED*; drift has no verdict on it, so nothing
   else would say so. The agent treats it as advice, and one line under the briefing says how
   many there are.
+  A check that passed says the rule was true of the code that existed. Where your check reads
+  every file the rule applies to, ones not yet written included (a lint rule, a contract, a
+  test that sweeps every file), say so with `okl verify <id> --run … --covers new-code`: the
+  briefing marks that lesson *COVERS NEW CODE*. A lesson with no mark was checked on the code
+  as it stood. okl records the claim and cannot prove it.
   `okl reverify` re-runs each drifted lesson's stored check after you confirm. Drift notices
   that what a lesson watches changed; it does not find every break. Of 52 patches written to
   break the lessons it watched in this repo, a judge confirmed 36 as breaks, and drift caught 14
@@ -575,9 +580,14 @@ an interval that includes it, and 0.145 on the 31 bugs whose lesson was written 
 before 0.19.0, which asks each check to list every path the lesson's rule covers first: on single prompts that
 found the break 0.429 of the time against 0.279 ([REPORT §4bl](evals/REPORT.md)), not yet measured in sessions.
 `okl init --no-review-after-writing` turns it off; `OKL_REVIEW_AFTER_WRITING=0` skips it for one session.
-The same review runs on a pull request with any model's CLI, whoever wrote the change: `ci/lesson-review.sh`
-makes one call to pick the ten lessons and one fresh call per lesson, off unless set up
-([COSTS-AND-KNOBS.md](docs/COSTS-AND-KNOBS.md#lesson-review-in-ci-off-by-default)).
+The same review runs with any model's CLI, whoever wrote the change: `ci/lesson-review.sh`
+makes one call to pick the ten lessons and one fresh call per lesson, off unless set up. On a pull request it
+reads the bundled packs, since a runner cannot see your store
+([COSTS-AND-KNOBS.md](docs/COSTS-AND-KNOBS.md#lesson-review-in-ci-off-by-default)). At a push it runs on
+your machine against every lesson you have, in the background, a branch in full once: the push is not held, and
+the report reaches you at the next push and your agent at its next prompt.
+`okl init --review-before-push "<reviewer>"` turns it on, with any command that reads a prompt on stdin
+([COSTS-AND-KNOBS.md](docs/COSTS-AND-KNOBS.md#lesson-review-before-a-push-off-by-default)).
 
 **Per session:** in Claude Code, the Stop hook interrupts once at the end to ask what was learned. It
 blocks the first stop only, and answering it is the whole write side of the loop. With
@@ -588,7 +598,7 @@ touched: up to five it was briefed on most often, and up to five whose governed 
 changed, each with the command that corrects, retires or re-proves it. The agent proposes
 a change in one line and makes it once you agree. To read the whole session back afterwards, `okl recap --report` lists the
 briefings, the lessons recorded and retired, the checks run and failed, the commits, and what
-is stale now, from the store's own logs. `okl recap --reviews` reads another log: in Claude Code, the
+is stale now, from the store's own logs. `okl recap --reviews` reads another log, and ends with which lessons the review at a push reported broken most often in this clone: in Claude Code, the
 Stop hook records at a later stop what the review after writing did, read from the session's
 transcript (whether it ran, how many of its pages came back, the lessons its sub-agents checked,
 whether each edited, the tokens and time), and the report says how often a check was followed by an
