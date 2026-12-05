@@ -76,7 +76,7 @@ def test_every_field_the_real_client_posts_is_one_the_service_reads(remote, serv
     local = Client({"repo": "r"})
     a = local.record(type="Rule", title="Pushed from a local store", scope="org", fix="f")
     local.link(a, "SUPERSEDES", "an-older-lesson")
-    assert local.push_to(Client.for_service("http://copy.test")) == {"nodes": 1, "edges": 1, "unchanged": 0}
+    assert local.push_to(Client.for_service("http://copy.test")) == {"nodes": 1, "edges": 1, "unchanged": 0, "skipped_edges": 0}
     sent = [*remote.sent, *copy.sent]
 
     bound = models()

@@ -37,6 +37,13 @@ def _no_real_store():
     with pytest.MonkeyPatch.context() as mp:
         for var in (*STORE_VARS, *BRIEFING_VARS, *GIT_REPO_VARS):
             mp.delenv(var, raising=False)
+        # No proxy: tests that call real urllib on 127.0.0.1 went through an inherited http_proxy
+        # (CodeRabbit CLI review of #505). no_proxy=* also stops macOS's system proxy settings,
+        # which urllib reads when no proxy variable is set.
+        for var in ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+            mp.delenv(var, raising=False)
+        mp.setenv("no_proxy", "*")
+        mp.setenv("NO_PROXY", "*")
         # The warm model's socket and the records beside it (`okl warm stop`, the last start)
         # are per user, in ~/.cache/okl: a test must neither reach a developer's running server
         # nor read or write those records (review on #300). Under /tmp: a socket's path has a

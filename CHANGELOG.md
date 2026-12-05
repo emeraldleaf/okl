@@ -100,6 +100,10 @@
   answers like no okl service is a refusal (exit 2), not a traceback.
   `okl connect` to a new URL without `--token` drops the token kept for the old one, so it is
   never sent to another host.
+  A push splits retirement records across requests under the copy's cap, sends a retired tag
+  declaration after the lesson that replaced it, and leaves out (and says so) an edge an older
+  okl kept with an empty end instead of failing every push on it. A time past 9999-12-31 is
+  refused, since `okl show` cannot print one; a negative `ttl_days` a store already holds is kept.
 
 - **The two store backends now agree in the places they differed, and a store that cannot be
   opened is exit 2, not a traceback** (#125). Found while okl's own stores were all SQLite; they

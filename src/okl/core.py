@@ -1506,7 +1506,9 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
     sent: dict[str, list[Retirement]] = {}
     for r in why:
         sent.setdefault(r.node_id, []).append(r)
-    for row in sorted(nodes, key=lambda r: r.get("type") != "Vocabulary"):
+    # A live tag declaration first, so the lessons that carry its tag validate; otherwise the order sent,
+    # which okl push sets so a replacement comes before the lesson it replaces (sorted() is stable).
+    for row in sorted(nodes, key=lambda r: r.get("type") != "Vocabulary" or r.get("status") in RETIRED_STATUSES):
         _check_imported_keys(row)
         try:
             node = Node(**{k: v for k, v in row.items() if k in known})

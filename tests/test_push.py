@@ -334,7 +334,7 @@ def test_a_value_no_column_can_hold_is_a_refusal_not_a_crash(deployed):
     for what, body in (
             ("ttl past INTEGER", {"nodes": [{**good, "ttl_days": 2**31}]}),
             ("ttl past 64 bits", {"nodes": [{**good, "ttl_days": 10**30}]}),
-            ("negative ttl", {"nodes": [{**good, "ttl_days": -1}]}),
+            ("ttl below its column", {"nodes": [{**good, "ttl_days": -(2**31) - 1}]}),   # a legacy -1 is kept
             ("verified_at past BIGINT", {"nodes": [{**good, "verified_at": 2**63}]}),
             ("negative created_at", {"nodes": [{**good, "created_at": -1}]}),
             ("NUL in body", {"nodes": [{**good, "body": "a\x00b"}]}),
@@ -361,8 +361,15 @@ def test_a_value_no_column_can_hold_is_a_refusal_not_a_crash(deployed):
     assert deployed.copy.all_nodes() == [] and deployed.copy.retirements("rt") == []
     assert core.all_edges(deployed.copy) == []
     # The bounds themselves are held, and a row at the edge of them is taken.
-    ok = {**good, "ttl_days": 2**31 - 1, "verified_at": 2**63 - 1, "created_at": 0}
+    from okl.store import MAX_EPOCH_MS, MAX_TTL_DAYS
+    ok = {**good, "ttl_days": MAX_TTL_DAYS, "verified_at": MAX_EPOCH_MS, "created_at": 0}
     assert deployed.api.post("/sync", json={"nodes": [ok]}, headers=auth).status_code == 200
+    legacy = {**good, "id": "legacy-ttl", "ttl_days": -1}         # a store from before this check may hold one
+    assert deployed.api.post("/sync", json={"nodes": [legacy]}, headers=auth).status_code == 200
+    # A time at the limit still reads: `okl show` formats it, and one near 2**63 crashed it (CodeRabbit).
+    Client()._local_store().add_node(Node(id="far", type="Rule", title="t", scope="org",
+                                          verified_at=MAX_EPOCH_MS, verified_by="`true` exit 0"))
+    assert main(["show", "--", "far"]) == 0
     # So is a request of exactly the most rows an import takes, of each kind.
     full = {"nodes": [old, *({**good, "id": f"n{i}"} for i in range(core.IMPORT_MAX_ROWS - 1))],
             "edges": [{**edge, "dst": f"d{i}"} for i in range(core.IMPORT_MAX_ROWS)],
@@ -457,7 +464,7 @@ def test_a_copy_takes_the_push_and_decides_nothing_itself(deployed, serve_in_pro
         assert r.status_code == 409 and "change the lesson in that store and push again" in r.json()["detail"], (path, r.text)
     assert deployed.copy.get_node(ids["tagged"]).status is None          # nothing was decided on the copy
     shared_store = Store("sqlite:///:memory:")
-    serve_in_process(create_app(store=shared_store), origin="https://shared.test")
+    serve_in_process(create_app(store=shared_store, copy=False), origin="https://shared.test")   # not OKL_SERVICE_COPY's say
     capsys.readouterr()
     assert main(["push", "--to", "https://shared.test"]) == 2
     assert "not a copy, so it refuses okl push" in capsys.readouterr().err
@@ -512,6 +519,9 @@ def test_a_copy_refuses_each_write_to_the_client_the_cli_and_mcp_with_the_reason
         assert said.out == "" and said_first in said.err, (argv, said)
         assert why in said.err and "rejected the request (409)" in said.err, (argv, said.err)
     assert main(["show", "held"]) == 0
+    # Checked here as well as at the end: without the mcp extra the test stops at the skip below, and
+    # the client's and the CLI's writes would go unchecked (CodeRabbit CLI review of #505).
+    assert _rows(held) == before and held.retirements("held") == [] and held.checks("held") == []
 
     pytest.importorskip("mcp")
     from okl.mcp_server import _build
@@ -910,8 +920,13 @@ def test_the_docs_state_what_a_copy_and_a_push_do_as_the_code_does(deployed, mon
 
     docs = [ROOT / "README.md", ROOT / "SECURITY.md", *sorted((ROOT / "docs").glob("*.md"))]
     served = {(m, r.path) for r in deployed.api.app.routes for m in getattr(r, "methods", ())}
-    named = {(m, path) for doc in docs for m, path in re.findall(r"\b(GET|POST) (/[a-z][\w-]*)", doc.read_text())}
-    assert ("POST", "/sync") in named and named <= served, sorted(named - served)   # a route the docs name exists
+    named = {(m, path) for doc in docs
+             for m, path in re.findall(r"\b(GET|POST) (/[a-z][\w-]*(?:/[a-z][\w-]*)*)", doc.read_text())}
+    # A route the docs name exists, nested ones whole: `/metric/recurrence` was read as `/metric`, and
+    # `/node/<id>` is named by the part before its parameter (CodeRabbit CLI review of #505).
+    missing = {(m, path) for m, path in named
+               if not any(sm == m and (sp == path or sp.startswith(path + "/")) for sm, sp in served)}
+    assert ("POST", "/sync") in named and not missing, sorted(missing)
 
     for argv in (["--help"], ["serve", "--help"]):                 # push's own help is in the first
         with pytest.raises(SystemExit):
@@ -950,3 +965,53 @@ def test_connecting_to_another_service_drops_the_last_ones_token(deployed):
     assert main(["connect", "https://elsewhere.test"]) == 0                 # another one: dropped
     cfg = json.loads(cfg_path.read_text())
     assert cfg["service_url"] == "https://elsewhere.test" and "token" not in cfg and cfg["repo"] == "r"
+
+
+def test_a_retired_tag_declaration_arrives_after_the_lesson_that_replaced_it(deployed):
+    """A Vocabulary row went first in the push and first again on the copy, so one superseded by a lesson
+    the copy did not hold yet was refused, and every later push stopped there (CodeRabbit CLI review).
+    A live declaration still goes first, for the lessons that carry its tag."""
+    store = Client()._local_store()
+    core.record(store, type="Vocabulary", title="golang", scope="org", id="golang")
+    core.record(store, type="Vocabulary", title="go-old", scope="org", id="go-old")
+    newer = core.record(store, type="Rule", title="Use the go tag", scope="org", tags="golang", id="newer")
+    core.retire(store, "go-old", "renamed", by=newer)
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    assert deployed.copy.get_node("go-old").status == "superseded"
+    assert [r.by for r in deployed.copy.retirements("go-old")] == [newer]
+
+
+def test_retirements_are_split_across_requests_under_the_copys_cap():
+    """A batch carried every retirement of its hundred lessons, and the copy refuses a request of more than
+    its cap of rows of a kind (CodeRabbit CLI review). Each request now stays under it."""
+    from okl.client import _batches
+    store = Store("sqlite:///:memory:")
+    try:
+        nodes = []
+        for i in range(3):
+            node_id = f"r{i}"
+            store.add_node(Node(id=node_id, type="Rule", title=f"t{i}", scope="org", status="obsolete"))
+            for k in range(core.IMPORT_MAX_ROWS // 2 + 1):
+                store.log_retirement(node_id, "obsolete", f"reason {k}")
+            nodes.append(asdict(store.get_node(node_id)))
+        batches = _batches(store, nodes, [])
+        assert len(batches) == 3                                      # two would carry more than the cap
+        assert all(len(b["retirements"]) <= core.IMPORT_MAX_ROWS for b in batches)
+        assert sum(len(b["retirements"]) for b in batches) == 3 * (core.IMPORT_MAX_ROWS // 2 + 1)
+    finally:
+        store.close()
+
+
+def test_an_edge_an_older_okl_kept_is_left_out_and_said_not_allowed_to_block_the_push(deployed, capsys):
+    """An edge with an empty end, which an older okl took and this one refuses, made the copy refuse every
+    push for good (CodeRabbit CLI review). It is left out, counted on stderr, and kept locally."""
+    import contextlib
+    import sqlite3
+    _fill(Client())
+    with contextlib.closing(sqlite3.connect(deployed.repo / ".okl" / "okl.db")) as con:
+        con.execute("INSERT INTO edge (src, rel, dst, created_at) VALUES ('close-the-body', 'SUPERSEDES', '', 1)")
+        con.commit()
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    said = capsys.readouterr()
+    assert "left out 1 edge(s) this okl no longer accepts" in said.err
+    assert all(e["dst"] for e in core.all_edges(deployed.copy))

@@ -170,7 +170,9 @@ them. What to know:
 - **A copy decides nothing itself.** It takes the push and refuses every other change to its lessons (recording,
   updating, retiring, linking, verifying a lesson, logging a check) with a 409 that says to
   change the lesson in the local store and push again, since a push would overwrite whatever was
-  decided on the copy. A service that is not a copy refuses the push, for the same reason.
+  decided on the copy. A service that is not a copy refuses the push, for the same reason. A copy
+  still logs the briefings it answers, as any service does: those are a record of what was asked,
+  not a lesson, and a push never touches them.
 - **Each lesson arrives whole**, with its id, times, status and proof, and only rows that differ
   are sent. Nothing is deleted, since okl has no delete: a retired lesson's status is copied, with
   the record of why it was retired. A status changes on the copy only as it does locally: into

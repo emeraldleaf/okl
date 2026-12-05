@@ -20,7 +20,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 
 from . import core, decide, drift, warm
-from .store import RETIRED_STATUSES, RETIREMENT_FIELDS, Node, Store
+from .store import RETIRED_STATUSES, RETIREMENT_FIELDS, Edge, Node, Store
 
 CONFIG_DIR = ".okl"
 CONFIG_FILE = "config.json"
@@ -898,54 +898,12 @@ class Client:
                 raise
             raise OKLRejectedError(_TOO_OLD.format(what="takes a push (/edges and /sync)"), status=404) from e
         mine = [asdict(n) for n in store.all_nodes()]
-        # A lesson goes after the replacement its retirement names: the copy refuses a superseded
-        # lesson whose replacement it does not hold, as `okl retire` does (core.import_rows).
-        named = {r["id"]: past[-1].by for r in mine if r.get("status") == "superseded"
-                 and (past := store.retirements(r["id"])) and past[-1].by}
-
-        def depth(node_id: str, seen: frozenset[str] = frozenset()) -> int:
-            by = named.get(node_id)
-            return 0 if by is None or node_id in seen else 1 + depth(by, seen | {node_id})
-
-        def lacks_why(row: dict[str, Any]) -> bool:
-            # `okl retire` again on a lesson already retired, with another reason or replacement, logs a
-            # new retirement and leaves the lesson's own row as it was: the comparison of rows calls it
-            # unchanged, and the copy kept the old record for good. The lesson goes again, with its
-            # retirements; the copy logs each once (core.import_rows, Store.copy_retirement).
-            if row["status"] not in RETIRED_STATUSES or not (ours := store.retirements(row["id"])):
-                return False
-            answer: Any = target._get(f"/node/{quote(row['id'], safe='')}")      # not necessarily okl's
-            held = _okl_rows(answer.get("node") if isinstance(answer, dict) else None, "retirements",
-                             RETIREMENT_FIELDS, "GET /node")
-            kept = {tuple(r[f] for f in RETIREMENT_FIELDS) for r in held}
-            return any(tuple(getattr(r, f) for f in RETIREMENT_FIELDS) not in kept for r in ours)
-        nodes = sorted((row for row in mine if not _same_row(row, there.get(row["id"])) or lacks_why(row)),
-                       key=lambda r: (r["type"] != "Vocabulary", depth(r["id"]), r["id"]))
-        edges = [e for e in core.all_edges(store)
-                 if (e["src"], e["rel"], e["dst"], e["created_at"]) not in edges_there]
+        nodes = _lessons_to_push(store, target, mine, there)
+        edges, skipped = _edges_to_push(store, edges_there)
         if not dry_run:
-            # A retired lesson goes with the record of why, in the same batch: the copy refuses a
-            # lesson it holds live arriving retired without one (core.import_rows).
-            def why(batch: list[dict[str, Any]]) -> list[dict[str, Any]]:
-                return [asdict(r) for row in batch if row.get("status") in RETIRED_STATUSES
-                        for r in store.retirements(row["id"])]
-            batches = [{"nodes": nodes[i:i + _PUSH_ROWS], "edges": [], "retirements": why(nodes[i:i + _PUSH_ROWS])}
-                       for i in range(0, len(nodes), _PUSH_ROWS)] \
-                + [{"nodes": [], "edges": edges[i:i + _PUSH_ROWS]} for i in range(0, len(edges), _PUSH_ROWS)]
-            done = 0
-            for batch in batches:
-                try:
-                    _okl_synced(target._post("/sync", batch), batch)
-                except (OKLRejectedError, OKLUnreachableError) as e:
-                    # A push that stops part-way has written the batches before this one. Say so:
-                    # exit 2 alone read as "nothing was pushed", and the copy was half new.
-                    partly = (f"{e} ({done} of {len(nodes) + len(edges)} row(s) were written before this; "
-                              "`okl push` again sends only the rest)")
-                    if isinstance(e, OKLRejectedError):
-                        raise OKLRejectedError(partly, status=e.status, detail=e.detail) from e
-                    raise type(e)(partly) from e
-                done += len(batch["nodes"]) + len(batch["edges"])
-        return {"nodes": len(nodes), "edges": len(edges), "unchanged": len(mine) - len(nodes)}
+            _send(target, _batches(store, nodes, edges), len(nodes) + len(edges))
+        return {"nodes": len(nodes), "edges": len(edges), "unchanged": len(mine) - len(nodes),
+                "skipped_edges": skipped}
 
     def _all_edges(self) -> list[dict[str, Any]]:  # the rows are checked by _okl_rows
         """Every edge the service holds, read a page at a time: the service caps a page."""
@@ -1071,6 +1029,88 @@ def _refuses_field(detail: Any, field: str) -> bool:
     an error whose `loc` ends with it."""
     return isinstance(detail, list) and any(
         isinstance(d, dict) and isinstance(d.get("loc"), list) and d["loc"][-1:] == [field] for d in detail)
+
+
+def _lessons_to_push(store: Store, target: Client, mine: list[dict[str, Any]],
+                     there: dict[str, Any]) -> list[dict[str, Any]]:
+    """The local lessons the copy lacks or holds otherwise, in the order the copy can take them."""
+    # A lesson goes after the replacement its retirement names: the copy refuses a superseded
+    # lesson whose replacement it does not hold, as `okl retire` does (core.import_rows).
+    named = {r["id"]: past[-1].by for r in mine if r.get("status") == "superseded"
+             and (past := store.retirements(r["id"])) and past[-1].by}
+
+    def depth(node_id: str, seen: frozenset[str] = frozenset()) -> int:
+        by = named.get(node_id)
+        return 0 if by is None or node_id in seen else 1 + depth(by, seen | {node_id})
+
+    def lacks_why(row: dict[str, Any]) -> bool:
+        # `okl retire` again on a lesson already retired, with another reason or replacement, logs a
+        # new retirement and leaves the lesson's own row as it was: the comparison of rows calls it
+        # unchanged, and the copy kept the old record for good. The lesson goes again, with its
+        # retirements; the copy logs each once (core.import_rows, Store.copy_retirement).
+        if row["status"] not in RETIRED_STATUSES or not (ours := store.retirements(row["id"])):
+            return False
+        answer: Any = target._get(f"/node/{quote(row['id'], safe='')}")      # not necessarily okl's
+        held = _okl_rows(answer.get("node") if isinstance(answer, dict) else None, "retirements",
+                         RETIREMENT_FIELDS, "GET /node")
+        kept = {tuple(r[f] for f in RETIREMENT_FIELDS) for r in held}
+        return any(tuple(getattr(r, f) for f in RETIREMENT_FIELDS) not in kept for r in ours)
+    return sorted((row for row in mine if not _same_row(row, there.get(row["id"])) or lacks_why(row)),
+                  # A live tag declaration first; then by depth, so a replacement comes before what it
+                  # replaces, a retired declaration included (CodeRabbit CLI review of #505).
+                  key=lambda r: (r["type"] != "Vocabulary" or r.get("status") in RETIRED_STATUSES,
+                                 depth(r["id"]), r["id"]))
+
+
+def _edges_to_push(store: Store, edges_there: set[tuple[Any, ...]]) -> tuple[list[dict[str, Any]], int]:
+    """The local edges the copy lacks, and how many were left out as ones the copy would refuse."""
+    edges, skipped = [], 0
+    for e in core.all_edges(store):
+        if (e["src"], e["rel"], e["dst"], e["created_at"]) in edges_there:
+            continue
+        try:
+            Edge(**e).validate()
+        except ValueError:
+            skipped += 1      # an edge an older okl kept (an empty end) that the copy would refuse, every
+            continue          # push again: it is left out and counted, not allowed to block the rest
+        edges.append(e)
+    return edges, skipped
+
+
+def _batches(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The /sync requests: at most _PUSH_ROWS lessons each, with the retirements of the retired ones
+    (the copy refuses a lesson it holds live arriving retired without one) under the copy's cap on a
+    request, then the edges."""
+    batches: list[dict[str, Any]] = []
+    for row in nodes:
+        reasons = ([asdict(r) for r in store.retirements(row["id"])]
+                   if row.get("status") in RETIRED_STATUSES else [])
+        last = batches[-1] if batches else None
+        if (last is None or len(last["nodes"]) >= _PUSH_ROWS
+                or len(last["retirements"]) + len(reasons) > core.IMPORT_MAX_ROWS):
+            last = {"nodes": [], "edges": [], "retirements": []}
+            batches.append(last)
+        last["nodes"].append(row)
+        last["retirements"] += reasons
+    return batches + [{"nodes": [], "edges": edges[i:i + _PUSH_ROWS]} for i in range(0, len(edges), _PUSH_ROWS)]
+
+
+def _send(target: Client, batches: list[dict[str, Any]], total: int) -> None:
+    """POST each batch to the copy's /sync, saying how far a push got when one is refused."""
+    done = 0
+    for batch in batches:
+        try:
+            _okl_synced(target._post("/sync", batch), batch)
+        except (OKLRejectedError, OKLUnreachableError) as e:
+            # A push that stops part-way has written the batches before this one. Say so: exit 2
+            # alone read as "nothing was pushed", and the copy was half new. "At least": a refused
+            # batch writes its rows before the bad one (core.import_rows).
+            partly = (f"{e} (at least {done} of {total} row(s) were written before this; "
+                      "`okl push` again sends only the rest)")
+            if isinstance(e, OKLRejectedError):
+                raise OKLRejectedError(partly, status=e.status, detail=e.detail) from e
+            raise type(e)(partly) from e
+        done += len(batch["nodes"]) + len(batch["edges"])
 
 
 def _okl_rows(answer: Any, key: str, fields: tuple[str, ...], what: str) -> list[dict[str, Any]]:

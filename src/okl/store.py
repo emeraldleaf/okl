@@ -48,12 +48,15 @@ RETIREMENT_KINDS = frozenset({"wrong", "obsolete", "superseded"})
 # these refuses the write there (a 500 from a service) and, past 64 bits, on SQLite too; a negative one is no
 # count of days or epoch time at all. Text may not hold a NUL: Postgres refuses it, SQLite keeps it.
 MAX_TTL_DAYS = 2**31 - 1
-MAX_EPOCH_MS = 2**63 - 1
+MIN_TTL_DAYS = -(2**31)        # the column's own floor: a store from before this check may hold one below 0
+# The last millisecond of 9999-12-31: a datetime can say no later time, and `okl show` formats these
+# (a synced verified_at near 2**63 - 1 crashed it; CodeRabbit CLI review of #505).
+MAX_EPOCH_MS = 253_402_300_799_999
 
 
-def in_range(value: Any, high: int) -> bool:
-    """Whether `value` is a whole number from 0 to `high`: a bool is not one, nor is a float."""
-    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= high
+def in_range(value: Any, high: int, low: int = 0) -> bool:
+    """Whether `value` is a whole number from `low` to `high`: a bool is not one, nor is a float."""
+    return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
 
 # Records that are never advice: a withdrawn claim, a retired identifier, a tag declaration. Kept
 # here, below drift and core, because both ask it and neither may import the other: drift for
@@ -318,8 +321,8 @@ class Node:
             value = getattr(self, name)
             if value is not None and "\x00" in value:
                 raise ValueError(f"{name} holds a NUL character, which a Postgres store cannot keep")
-        if self.ttl_days is not None and not in_range(self.ttl_days, MAX_TTL_DAYS):
-            raise ValueError(f"ttl_days must be a whole number of days from 0 to {MAX_TTL_DAYS}, "
+        if self.ttl_days is not None and not in_range(self.ttl_days, MAX_TTL_DAYS, MIN_TTL_DAYS):
+            raise ValueError(f"ttl_days must be a whole number of days from {MIN_TTL_DAYS} to {MAX_TTL_DAYS}, "
                              f"got {self.ttl_days!r}")
         # Times are epoch milliseconds. SQLite keeps text it cannot read as a number in an INTEGER
         # column, so a synced "verified_at": "not-a-time" was stored and broke is_stale on every

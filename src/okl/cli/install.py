@@ -1354,6 +1354,8 @@ def cmd_push(args: argparse.Namespace) -> int:
         print(f"okl push: {refusal}", file=sys.stderr)
         return 2
     sent = Client().push_to(Client.for_service(url, token), dry_run=args.dry_run)
+    if sent.get("skipped_edges"):
+        print(f"okl push: left out {sent['skipped_edges']} edge(s) this okl no longer accepts (an empty end, from an older okl); they stay in the local store", file=sys.stderr)
     where = urlsplit(url).hostname      # never the whole URL: it can carry a password
     counts = f"{sent['nodes']} lesson(s) and {sent['edges']} edge(s)"
     if args.dry_run:

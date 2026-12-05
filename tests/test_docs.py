@@ -1368,13 +1368,37 @@ def test_the_docs_state_defaults_as_the_code_has_them():
     assert not missing, f"a doc no longer quotes a default as the code has it: {missing}"
 
 
+def _subcommands() -> set[str]:
+    """The words that name a subcommand (`pr` of `okl intake pr`): the code map writes them beside
+    their command, and they have no handler of their own to hold."""
+    tree = ast.parse((ROOT / "src/okl/cli/parser.py").read_text())
+    calls = [(n.targets[0].id, n.value) for n in ast.walk(tree)
+             if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and isinstance(n.value, ast.Call)
+             and isinstance(n.value.func, ast.Attribute) and isinstance(n.value.func.value, ast.Name)]
+    subs_of = {var: call.func.value.id for var, call in calls if call.func.attr == "add_subparsers"}
+    commands = {var for var, call in calls if call.func.attr == "add_parser"}
+    return {call.args[0].value for var, call in calls
+            if call.func.attr == "add_parser" and subs_of.get(call.func.value.id) in commands}
+
+
 def _handlers() -> dict[str, set[str]]:
     """The module of src/okl/cli/ that defines each command's handler, by command: what parser.py
     wires with `set_defaults(func=cmd_x)`, and where `cmd_x` is defined."""
     tree = ast.parse((ROOT / "src/okl/cli/parser.py").read_text())
-    named = {n.targets[0].id: n.value.args[0].value for n in ast.walk(tree)
+    calls = [(n.targets[0].id, n.value) for n in ast.walk(tree)
              if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and isinstance(n.value, ast.Call)
-             and getattr(n.value.func, "attr", "") == "add_parser"}
+             and isinstance(n.value.func, ast.Attribute) and isinstance(n.value.func.value, ast.Name)]
+    # A subcommand's parser (`pin_pr = pin_sub.add_parser("pr")`, under `pin_sub = pin.add_subparsers()`)
+    # counts as its top-level command's (`intake`): its handler is that command's, and the code map
+    # names commands, not their subcommands.
+    subs_of = {var: call.func.value.id for var, call in calls if call.func.attr == "add_subparsers"}
+    first = {var: call.args[0].value for var, call in calls if call.func.attr == "add_parser"}
+    parent = {var: subs_of[call.func.value.id] for var, call in calls       # the root parser is no command
+              if call.func.attr == "add_parser" and subs_of.get(call.func.value.id) in first}
+
+    def top(var: str) -> str:
+        return top(parent[var]) if var in parent else var
+    named = {var: first[top(var)] for var in first}
     wired = {named[n.func.value.id]: kw.value.id for n in ast.walk(tree)
              if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "set_defaults"
              and isinstance(n.func.value, ast.Name) and n.func.value.id in named
@@ -1388,7 +1412,7 @@ def test_the_code_map_puts_each_command_in_the_file_that_runs_it():
     """The code map says which file of cli/ holds each command (`install.py  init, connect, push, scaffold`),
     drawn and in the alt text docs/ARCHITECTURE.md gives it. ci/check-diagram-names.py proves the file and the
     command exist, not that one holds the other: `okl push` was added to the line and nothing read it."""
-    where = _handlers()
+    where, subcommands = _handlers(), _subcommands()
     drawing = "\n".join(e["text"] for e in json.loads((ROOT / "docs/architecture/okl-code-map.excalidraw").read_text())
                         ["elements"] if e.get("type") == "text" and not e.get("isDeleted"))
     alt = re.search(r'<img src="architecture/okl-code-map\.svg" alt="([^"]*)"', (ROOT / "docs/ARCHITECTURE.md").read_text())[1]
@@ -1401,8 +1425,10 @@ def test_the_code_map_puts_each_command_in_the_file_that_runs_it():
             if file == "parser.py" or not (ROOT / "src/okl/cli" / file).is_file():
                 continue                                     # parser.py holds them all; the rest is not cli/
             for command in re.findall(r"[a-z][a-z-]*", commands):
+                if command in subcommands:
+                    continue                                 # `pr` of `intake pr`: held by its command
                 checked += 1
-                if file not in where.get(command, set()) and command != file.removesuffix(".py"):
+                if file not in where.get(command, set()):
                     wrong.append(f"{source}: `{command}` is listed under {file}, but its handler is in "
                                  f"{sorted(where.get(command, set())) or 'no file of cli/'}")
         assert checked > 20, (source, checked)             # it lists twenty-six; a reader that finds few is broken
