@@ -608,3 +608,23 @@ def test_a_second_build_writes_no_review_file_with_or_without_write(tmp_path, mo
         assert graded.build(tmp_path / "store.db", write=True) == 0
     assert graded.MANIFEST.read_text() == manifest
     capsys.readouterr()
+
+
+def test_a_run_whose_reviews_change_under_it_exits_2(tmp_path, monkeypatch, capsys):
+    """`built` checks a task once per process, so a review rewritten mid-run would be read unchecked (the CodeRabbit
+    CLI review of #542's change). lesson_finding.run asks again when its calls end: rows that may mix two versions of
+    a review are a run that did not do its job, 2."""
+    lf = _load("lesson_finding")
+    here = _graded_copy(tmp_path, monkeypatch, lf.g)
+    call = {"id": "t01", "kind": "pick", "variant": "v", "role": ""}
+
+    def one(c, task, room):                                                  # the call: a build rewrites mid-run
+        (here / "REVIEW.md").write_text("### Every lesson in scope (0), one line each\n")
+        return {**c, "error": None, "picked": ["L1"], "reached": True}
+
+    monkeypatch.setattr(lf.g, "tasks", lambda: [{"id": "t01"}])
+    monkeypatch.setattr(lf, "calls", lambda: [call])
+    monkeypatch.setattr(lf, "one", one)
+    monkeypatch.setattr(lf, "OUT", tmp_path / "answers" / "lesson-finding.jsonl")
+    assert lf.run(None) == 2
+    assert "the reviews changed during the run" in capsys.readouterr().err

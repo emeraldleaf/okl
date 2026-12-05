@@ -237,6 +237,10 @@ def run(limit: int | None) -> int:
                 for other in futures:
                     other.cancel()
                 return 2
+    wrong = g.built_as_recorded()              # `built` checks once: a review changed mid-run is caught here
+    if wrong:
+        print(f"the reviews changed during the run, so its rows may mix two versions: {wrong[:3]}", file=sys.stderr)
+        return 2
     return 0
 
 
