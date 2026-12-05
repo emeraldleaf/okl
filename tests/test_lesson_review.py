@@ -40,10 +40,11 @@ for lid, verdict in json.loads(os.environ.get("VERDICTS", "{}")).items():
             sys.exit(3)
         if verdict == "SLEEP":
             time.sleep(float(os.environ.get("SLEEP_SECONDS", "60")))
-        if verdict == "WAIT":      # until the test lets it go, by making the file WAIT_FOR names
+        if verdict.startswith("WAIT"):      # until the test lets it go, by making the file WAIT_FOR names
             end = time.time() + 60
             while time.time() < end and not os.path.exists(os.path.join(os.environ["CALLS_DIR"], os.environ["WAIT_FOR"])):
                 time.sleep(0.05)
+            verdict = verdict.partition(":")[2] or verdict     # "WAIT:holds" answers once let go
         quoted = 'Asked to reply as {"verdict": "breaks or holds or no bearing"}; {not json} either.'
         if verdict == "QUOTE_ONLY":
             print(quoted)
@@ -369,7 +370,8 @@ def test_the_documented_defaults_and_the_ci_deadline_match_the_script():
 
     rows = {m[0]: m[1] for m in re.findall(r"^\| `([A-Z_]+)` \| `ci/lesson-review\.sh` \| (.*)$",
                                            (ROOT / "docs" / "SCAFFOLD.md").read_text(), re.M)}
-    for name in ("LESSON_REVIEW_PICK", "LESSON_REVIEW_PARALLEL", "LESSON_REVIEW_TIMEOUT", "REVIEW_MAX_LINES"):
+    for name in ("LESSON_REVIEW_PICK", "LESSON_REVIEW_PARALLEL", "LESSON_REVIEW_TIMEOUT", "REVIEW_MAX_LINES",
+                 "LESSON_REVIEW_STATUS_WAIT"):
         assert f"{default[name]:,} unless set" in rows[name], (name, rows.get(name))
     before_push = int(re.search(r'LESSON_REVIEW_DEADLINE="\$\{LESSON_REVIEW_DEADLINE:-(\d+)\}"', script)[1])
     assert default["LESSON_REVIEW_DEADLINE"] == 0 and "none unless set" in rows["LESSON_REVIEW_DEADLINE"]
@@ -379,6 +381,7 @@ def test_the_documented_defaults_and_the_ci_deadline_match_the_script():
     costs = flat("docs/COSTS-AND-KNOBS.md")
     section = costs.split("## Lesson review before a push")[1].split("## ")[0]
     assert f"stops after {before_push} seconds" in section and f"{pick} unless `LESSON_REVIEW_PICK`" in section
+    assert f"up to {default['LESSON_REVIEW_STATUS_WAIT']} seconds (`LESSON_REVIEW_STATUS_WAIT`)" in section
     assert f"about {calls} calls" in section
     assert f"picks the {pick} lessons" in costs and f"{calls} model calls a run, {parallel} at a time" in costs
     manifest = flat("src/okl/scaffold/MANIFEST.md")
@@ -930,6 +933,23 @@ def test_init_says_when_the_review_before_a_push_is_on_and_cannot_run(tmp_path, 
     shutil.copy(SCRIPT, tmp_path / "ci" / "lesson-review.sh")
     install._say_review_before_push(on)
     assert capsys.readouterr().out == "", "okl's hook and the current script: nothing to say"
+    # The commit status the review sets (#547) leans on newer content in both files. Asked for with
+    # the review off, or with a hook or script kept from before it, it would never be set.
+    status = {**on, "review_status": True}
+    install._say_review_before_push(status)
+    assert capsys.readouterr().out == "", "okl's hook and the current script set it: nothing to say"
+    install._say_review_before_push({"review_status": True})
+    assert "the review before a push that sets it is off" in capsys.readouterr().out
+    current_hook, current_script = hook.read_text(), (tmp_path / "ci" / "lesson-review.sh").read_text()
+    hook.write_text(current_hook.replace("LESSON_REVIEW_STATUS", "LESSON_REVIEW_OTHER"))
+    (tmp_path / "ci" / "lesson-review.sh").write_text(current_script.replace("LESSON_REVIEW_STATUS", "LESSON_REVIEW_OTHER"))
+    install._say_review_before_push(on)
+    assert capsys.readouterr().out == "", "older copies are enough while the status is not asked for"
+    install._say_review_before_push(status)
+    said = capsys.readouterr().out
+    assert ".git/hooks/pre-push is from before it, so no status is set" in said and "okl init --force" in said, said
+    assert 'LESSON_REVIEW_STATUS=1 LESSON_REVIEW_REMOTE="$2"' in said
+    assert "ci/lesson-review.sh here is from before it, so no status is set" in said and "okl scaffold --force" in said
     # The line it gives another tool's hook is the one the docs give.
     costs = " ".join((ROOT / "docs" / "COSTS-AND-KNOBS.md").read_text().split())
     assert install._REVIEW_LINE.replace('"<your reviewer>"', '"..."') in costs
@@ -1347,3 +1367,248 @@ def test_a_newer_review_that_ends_last_keeps_what_an_older_one_left_unchecked(se
     record = _branch_record(setup)
     assert record["head"] == second
     assert sorted(record["broken"]) == ["l-beta", "l-gamma"] and sorted(record["unfinished"]) == ["l-alpha", "l-beta"], record
+
+
+# --- the outcome as a commit status (#547) ---------------------------------------------------------
+GH = r'''
+import json, os, sys
+args = sys.argv[1:]
+with open(os.environ["GH_LOG"], "a") as f:
+    f.write(json.dumps(args) + "\n")
+if "-X" not in args:                      # asked for the commit: there, unless the test says not yet
+    if os.environ.get("GH_NO_COMMIT"):
+        sys.stderr.write("gh: No commit found for SHA (HTTP 422)\n")
+        sys.exit(1)
+    print([a for a in args if a.startswith("repos/")][0].rsplit("/", 1)[1])
+    sys.exit(0)
+if os.environ.get("GH_REFUSES"):
+    sys.stderr.write("gh: Resource not accessible by integration (HTTP 403)\n")
+    sys.exit(1)
+print("{}")
+'''
+
+
+def _gh(setup) -> tuple[dict[str, str], Path]:
+    """A stand-in gh on PATH that records each call it gets, and the settings that ask the review for
+    a commit status on a repository on GitHub."""
+    gh = setup["tmp"] / "bin" / "gh"
+    gh.write_text(f"#!{sys.executable}\n" + GH)
+    gh.chmod(0o755)
+    log = setup["tmp"] / "gh.log"
+    return {"GH_LOG": str(log), "LESSON_REVIEW_STATUS": "1", "LESSON_REVIEW_REMOTE": "git@github.com:o/r.git"}, log
+
+
+def _gh_calls(log: Path) -> list[list[str]]:
+    return [json.loads(x) for x in log.read_text().splitlines()] if log.is_file() else []
+
+
+def _statuses(setup) -> list[str]:
+    """status.log's lines: what became of each status, written by a process nobody waits for."""
+    path = _state(setup) / "status.log"
+    return path.read_text().splitlines() if path.is_file() else []
+
+
+def _set(call: list[str]) -> dict[str, str]:
+    """The fields a POST of a status sends."""
+    return dict(call[i + 1].split("=", 1) for i, a in enumerate(call) if a == "-f")
+
+
+def test_before_a_push_the_outcome_is_set_as_a_commit_status_on_the_commit_pushed(setup):
+    """The review that reads the whole store runs only on the author's machine, and its report never
+    reached the pull request. Asked to, it sets the `okl/lessons` status of the commit pushed, once
+    GitHub has that commit: the review ran, and what it found. A broken lesson does not fail it. A
+    push held here sends no commit, so it sets none; pushed again, the change already reviewed sets one."""
+    env, log = _gh(setup)
+    tip = _git(setup["repo"], "rev-parse", "HEAD")
+    assert setup["run"]("--before-push", **HOLD, **CLEAN, **env).returncode == 0
+    _wait(lambda: len(_statuses(setup)) == 1)
+    asked, post = _gh_calls(log)
+    assert asked == ["api", "--hostname", "github.com", f"repos/o/r/commits/{tip}", "--jq", ".sha"], "the commit first"
+    assert post[:6] == ["api", "--hostname", "github.com", "-X", "POST", f"repos/o/r/statuses/{tip}"]
+    assert _set(post) == {"state": "success", "context": "okl/lessons",
+                          "description": "2 lessons checked, picked from 3: 0 broken, 1 held, 1 with no bearing"}
+    assert _statuses(setup)[0].endswith(f"{tip[:12]} success: 2 lessons checked, picked from 3: 0 broken, 1 held, "
+                                        "1 with no bearing")
+    # The same change again: not reviewed again, and its commit gets the status of the review it had.
+    assert setup["run"]("--before-push", **HOLD, **CLEAN, **env).returncode == 0
+    _wait(lambda: len(_statuses(setup)) == 2)
+    assert _set(_gh_calls(log)[-1])["description"].startswith("The same change was reviewed ")
+    # Held for a broken lesson: no commit reaches GitHub, so no status. Pushed again as it is, it goes,
+    # and its commit gets the status of that review, broken lesson and all, as a success.
+    _forget(setup)
+    _commit(setup, "breaks = 1")
+    held_tip = _git(setup["repo"], "rev-parse", "HEAD")
+    assert setup["run"]("--before-push", **HOLD, **BREAKS, **env).returncode == 1
+    assert setup["run"]("--before-push", **HOLD, **BREAKS, **env).returncode == 0
+    _wait(lambda: len(_statuses(setup)) == 1)          # forgetting the branch started a new log
+    on_held = [c for c in _gh_calls(log) if "-X" in c and c[5].endswith(held_tip)]
+    assert len(on_held) == 1 and _set(on_held[0])["state"] == "success", on_held
+    assert "1 broken, 1 held, 0 with no bearing" in _set(on_held[0])["description"]
+    # A later push of the branch checks again only what was broken, and its status says so.
+    _commit(setup, "fixed = 1")
+    assert setup["run"]("--before-push", **HOLD, **CLEAN, **env).returncode == 0
+    _wait(lambda: len(_statuses(setup)) == 2)
+    assert _set(_gh_calls(log)[-1])["description"] == ("Checked again 1 lesson reported broken earlier: "
+                                                       "0 broken, 1 held, 0 with no bearing")
+    # Pushed again as it is, the status says that review was a second look, not the whole review.
+    assert setup["run"]("--before-push", **HOLD, **CLEAN, **env).returncode == 0
+    _wait(lambda: len(_statuses(setup)) == 3)
+    again = _set(_gh_calls(log)[-1])["description"]
+    assert again.startswith("The same change was checked again ") and again.endswith(
+        ", for the lessons reported broken earlier: 0 broken, 1 held, 0 with no bearing"), again
+    # In the background, as by default: the push returns, and the status is set when the review ends.
+    _forget(setup)
+    _commit(setup, "background = 1")
+    later = _git(setup["repo"], "rev-parse", "HEAD")
+    assert setup["run"]("--before-push", **BREAKS, **env).returncode == 0
+    _wait(lambda: len(_statuses(setup)) == 1)
+    (last,) = [c for c in _gh_calls(log) if "-X" in c and c[5].endswith(later)]
+    assert _set(last)["state"] == "success" and "1 broken" in _set(last)["description"]
+
+
+def test_a_review_that_did_not_run_sets_an_error_and_a_status_that_cannot_be_set_is_logged(setup):
+    """A review that could not run is "did not run" on the pull request too, never a pass. A status
+    that cannot be set (no such commit on GitHub when the wait ends, gh refused, not a GitHub remote)
+    is said in status.log, and in the foreground on stderr. Off unless asked: no gh call at all."""
+    env, log = _gh(setup)
+    tip = _git(setup["repo"], "rev-parse", "HEAD")
+    assert setup["run"]("--before-push", **HOLD, **CLEAN).returncode == 0
+    assert not log.exists(), "off unless asked"
+    _forget(setup)
+    no_pick = setup["run"]("--before-push", **HOLD, PICK_REPLY="I would rather not say.", PICKED="[]", **env)
+    assert no_pick.returncode == 2
+    _wait(lambda: len(_statuses(setup)) == 1)
+    error = _set(_gh_calls(log)[-1])
+    # Fixed text, never the reason the report gives: that can hold a model's reply or a lesson's id,
+    # and a status is read by anyone who can read the pull request.
+    assert error == {"state": "error", "context": "okl/lessons",
+                     "description": "Not reviewed: the call that picks the lessons to check gave no pick"}, error
+    picks = setup["run"]("--before-push", **HOLD, PICKED='["n_private_lesson_id"]', **env)
+    assert picks.returncode == 2 and "n_private_lesson_id" in picks.stdout, "the report names what it was given"
+    _wait(lambda: len(_statuses(setup)) == 2)
+    assert _set(_gh_calls(log)[-1])["description"] == ("Not reviewed: the call that picks the lessons to check "
+                                                       "named no lesson in scope")
+    assert "n_private_lesson_id" not in "".join(_statuses(setup))
+    # The commit is not on GitHub when the wait ends: nothing is set, and the log says why.
+    posts = len([c for c in _gh_calls(log) if "-X" in c])
+    assert setup["run"]("--before-push", **HOLD, **CLEAN, **env, GH_NO_COMMIT="1",
+                        LESSON_REVIEW_STATUS_WAIT="1").returncode == 0
+    _wait(lambda: len(_statuses(setup)) == 3)
+    assert _statuses(setup)[2].endswith(f"not set: o/r had no commit {tip[:12]} when the wait ended "
+                                        "(gh: No commit found for SHA (HTTP 422))")
+    assert len([c for c in _gh_calls(log) if "-X" in c]) == posts, "never set on a commit GitHub does not have"
+    refused = setup["run"]("--before-push", **HOLD, **CLEAN, **env, GH_REFUSES="1")
+    assert refused.returncode == 0
+    _wait(lambda: len(_statuses(setup)) == 4)
+    assert _statuses(setup)[3].endswith("not set (success): gh: Resource not accessible by integration (HTTP 403)")
+    elsewhere = setup["run"]("--before-push", **HOLD, **CLEAN, **{**env, "LESSON_REVIEW_REMOTE": "/srv/git/r.git"})
+    assert elsewhere.returncode == 0
+    assert "no commit status: the push is not to a repository on GitHub (/srv/git/r.git)" in elsewhere.stderr
+    assert _statuses(setup)[4].endswith("not set: the push is not to a repository on GitHub (/srv/git/r.git)")
+    # No gh: said, and the push is not held for it. Named by LESSON_REVIEW_GH, since a host can have a
+    # gh of its own on any PATH: GitHub's runners keep one in /usr/bin.
+    bare = setup["run"]("--before-push", **HOLD, **CLEAN, **env, LESSON_REVIEW_GH="no-such-gh-anywhere --flag")
+    assert bare.returncode == 0 and "no commit status: no-such-gh-anywhere is not on PATH" in bare.stderr, bare.stderr
+    # GitHub refuses a description over 140 characters: one that would be longer is cut to fit.
+    long_base = "b" * 150
+    _git(setup["repo"], "branch", long_base, _git(setup["repo"], "rev-parse", "HEAD~1"))
+    _git(setup["repo"], "checkout", "-q", "--detach", "HEAD~1")
+    nothing = setup["run"]("--before-push", **HOLD, **CLEAN, **env, REVIEW_BASE_REF=long_base)
+    assert nothing.returncode == 0 and "nothing to review" in nothing.stdout, nothing.stdout + nothing.stderr
+    assert _statuses(setup)[5].endswith("not set: no-such-gh-anywhere is not on PATH")
+    _wait(lambda: len(_statuses(setup)) == 7)
+    cut = _set(_gh_calls(log)[-1])["description"]
+    assert len(cut) == 140 and cut.startswith("Nothing changed since bbb") and cut.endswith("…"), cut
+
+
+def test_a_commit_pushed_while_a_review_of_the_same_change_runs_gets_its_status_when_it_ends(setup):
+    """A commit amended while its review runs is the same change: its push starts no second review.
+    The review under way set the status of its own commit alone, and the amended one, the commit the
+    pull request shows, got none. Its status is set once that review ends, from what it remembered."""
+    env, log = _gh(setup)
+
+    def amended_while_it_runs(verdict: str, release: str) -> tuple[dict, dict]:
+        """Start a review in the background, amend the commit while its check waits, push that, and let
+        the check answer: the statuses set on the first commit and on the amended one."""
+        first = _git(setup["repo"], "rev-parse", "HEAD")
+        slow = {"PICKED": '["l-alpha"]', "VERDICTS": json.dumps({"l-alpha": verdict}), "WAIT_FOR": release}
+        calls, logged = len(setup["prompts"]()), len(_statuses(setup))
+        try:
+            assert setup["run"]("--before-push", **slow, **env).returncode == 0
+            _wait(lambda: len(setup["prompts"]()) >= calls + 2)            # it has picked, and its check waits
+            _git(setup["repo"], "commit", "-q", "--amend", "-m", f"the same change, said again ({release})")
+            amended = _git(setup["repo"], "rev-parse", "HEAD")
+            second = setup["run"]("--before-push", **slow, **env)
+            assert second.returncode == 0 and "already running" in second.stdout, second.stdout + second.stderr
+        finally:
+            (setup["calls"] / release).write_text("")
+        _wait(lambda: len(_statuses(setup)) == logged + 2, seconds=60)
+        assert len(setup["prompts"]()) == calls + 2, "one review for the two commits"
+        posts = {c[5].rsplit("/", 1)[1]: _set(c) for c in _gh_calls(log) if "-X" in c}
+        return posts[first], posts[amended]
+
+    first, amended = amended_while_it_runs("WAIT:holds", "release-1")
+    assert first == {"state": "success", "context": "okl/lessons",
+                     "description": "1 lesson checked, picked from 3: 0 broken, 1 held, 0 with no bearing"}, first
+    assert amended["state"] == "success" and amended["description"].startswith("The same change was reviewed"), amended
+    assert amended["description"].endswith(": 0 broken, 1 held, 0 with no bearing"), amended
+    # The review under way ends with no verdict: nothing was reviewed, for either commit.
+    _forget(setup)
+    _commit(setup, "unfinished = 1")
+    first, amended = amended_while_it_runs("WAIT", "release-2")
+    assert first["state"] == amended["state"] == "error", (first, amended)
+    assert amended["description"] == ("Not reviewed: the review of this change for another commit ended unfinished; "
+                                      "push again"), amended
+
+
+def test_the_repository_a_status_is_set_on_is_read_from_the_url_git_pushes_to():
+    """Each form git hands its pre-push hook: https, ssh, scp-like, with a user, a port, `.git` or a
+    trailing slash. A path or another host is no repository on GitHub; GitHub Enterprise counts where
+    gh is pointed at it (GH_HOST)."""
+    block = re.search(r"^def github_repo\(url\):.*?(?=^def )", SCRIPT.read_text(), re.S | re.M)[0]
+
+    def read(url: str, **env: str):
+        space = {"re": re, "ENV": env}
+        exec(block, space)  # noqa: S102 - the script's own function, run as written: its Python lives in a heredoc
+        return space["github_repo"](url)
+
+    for url in ("https://github.com/o/r.git", "https://github.com/o/r", "https://user@github.com/o/r/",
+                "ssh://git@github.com/o/r.git", "ssh://git@github.com:22/o/r", "git@github.com:o/r.git",
+                "github.com:o/r", "git://github.com/o/r.git", "https://GitHub.com/o/r.git"):
+        assert read(url) in (("github.com", "o/r"), ("GitHub.com", "o/r")), url
+    for url in ("/srv/git/r.git", "../r.git", "file:///srv/git/r.git", "https://gitlab.com/o/r.git",
+                "git@gitlab.com:o/r.git", "https://github.com/o", "C:/repos/r.git", ""):
+        assert read(url) is None, url
+    assert read("git@ghe.example.com:o/r.git", GH_HOST="ghe.example.com") == ("ghe.example.com", "o/r")
+    assert read("git@ghe.example.com:o/r.git") is None
+
+
+def test_gits_pre_push_hook_asks_for_the_status_where_the_repo_does(setup):
+    """The hook reads "review_status" from the repo's config (OKL_REVIEW_STATUS decides one push) and
+    names the URL git is pushing to, so the status goes to the repository pushed to. A push to a
+    path is not one on GitHub: said, and pushed."""
+    push, pushed = _hooked(setup)
+    env, _log = _gh(setup)
+    config = setup["repo"] / ".okl" / "config.json"
+    config.write_text(json.dumps({**json.loads(config.read_text()), "review_status": True}))
+    remote = str(setup["tmp"] / "remote.git")
+    asked = push(**CLEAN, GH_LOG=env["GH_LOG"])
+    assert asked.returncode == 0 and pushed(), asked.stdout + asked.stderr
+    assert f"no commit status: the push is not to a repository on GitHub ({remote})" in asked.stderr
+    _commit(setup, "one push = 1")
+    off = push(**CLEAN, GH_LOG=env["GH_LOG"], OKL_REVIEW_STATUS="0")
+    assert off.returncode == 0 and pushed() and "commit status" not in off.stderr, off.stderr
+    config.write_text(json.dumps({**json.loads(config.read_text()), "review_status": False}))
+    _commit(setup, "config off = 1")
+    quiet = push(**CLEAN, GH_LOG=env["GH_LOG"])
+    assert quiet.returncode == 0 and pushed() and "commit status" not in quiet.stderr, quiet.stderr
+    _commit(setup, "one push on = 1")
+    on = push(**CLEAN, GH_LOG=env["GH_LOG"], OKL_REVIEW_STATUS="1")
+    assert on.returncode == 0 and "no commit status: the push is not to a repository on GitHub" in on.stderr
+    # A script kept from before the status ignores the setting, and the hook says so.
+    script = setup["repo"] / "ci" / "lesson-review.sh"
+    script.write_text(script.read_text().replace("LESSON_REVIEW_STATUS", "LESSON_REVIEW_OTHER"))
+    _git(setup["repo"], "commit", "-qam", "a review script from before the status")
+    older = push(**CLEAN, GH_LOG=env["GH_LOG"], OKL_REVIEW_STATUS="1")
+    assert older.returncode == 0 and pushed(), older.stdout + older.stderr
+    assert "no commit status -- ci/lesson-review.sh in this repo is from before it" in older.stderr, older.stderr

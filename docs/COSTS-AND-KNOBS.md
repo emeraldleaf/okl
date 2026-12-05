@@ -305,8 +305,27 @@ it off. A pre-push hook of another tool runs it with one line, which holds the p
   answer, or a fault in the review itself: it says LESSONS NOT REVIEWED, exits 2 ("did not run"),
   and the push goes. okl's hook hands it the okl it resolved, so it runs from a git client that
   has no `okl` on its PATH.
+- **It can put its outcome on the pull request, if you ask.** CI's review reads only the bundled
+  packs, since your own lessons stay on your machine; this review reads them all. With
+  `"review_status": true` in `.okl/config.json`, it sets the `okl/lessons` commit status of the
+  commit pushed, on GitHub, with `gh` signed in as you: `success` when the review ran, with its
+  counts ("10 lessons checked, picked from 233: 1 broken, 8 held, 1 with no bearing"), or when a
+  later push of the branch had nothing left to check, which it says ("No new review: ..."); and
+  `error` when it could not run or checked nothing. A broken lesson does not fail it, since how often the
+  checker reports a lesson broken that holds is not measured yet; the report says which. The
+  commit is not on GitHub until the push ends, so a process of its own waits for it, up to 600
+  seconds (`LESSON_REVIEW_STATUS_WAIT`), and keeps what happened in `status.log` beside the
+  report. A push held for a broken lesson sends no commit and gets no status; pushed again, the
+  change already reviewed gets one. A commit amended while its review runs gets its status when
+  that review ends. Require `okl/lessons` in your branch's protection rules, and a
+  push that skipped the hook leaves its pull request waiting. The status is set from your machine,
+  so anyone who can push can set one by hand: for one author that is enough, for a team it is a
+  claim and not proof. It sends the state, the counts or a fixed reason, never a lesson's text, its
+  id or the change. `okl init` says when the hook or the review script it kept is from before the
+  status, so the setting would do nothing, and the hook says so at a push. Only a push to GitHub (or to the GitHub Enterprise host `GH_HOST` names) gets one.
 - **One push:** `OKL_REVIEW_BEFORE_PUSH=0 git push` skips it, `=1` runs it in the background and
   `=hold` in the foreground, whatever the config says, and `git push --no-verify` skips the whole hook.
+  `OKL_REVIEW_STATUS=0` or `=1` decides the commit status for one push.
 
 ## The semantic arm (`--hybrid`), off by default
 

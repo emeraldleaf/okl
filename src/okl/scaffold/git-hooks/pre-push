@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:a079c42a4760ad699f5bf8a9f97f0376ef7ef64a0fc327e524eeb870f4d95483
+# okl-fingerprint: sha256:4160f5b8f0e9f37cccb41da0a2c1666431a10ad9dff1db4a5a700eeae14e547e
 # git pre-push hook, installed by `okl init --git-hook` (#90): run the drift gate before a push,
 # and then, where the repo asks for it, the review after writing.
 #
@@ -114,6 +114,10 @@ fi
 # one push.
 want="${OKL_REVIEW_BEFORE_PUSH:-}"
 reviewer="${REVIEW_CMD:-}"
+# Where the repo asks for it ("review_status": true, or OKL_REVIEW_STATUS=1 for one push), the review's
+# outcome is also set as the `okl/lessons` commit status of the commit pushed, on GitHub, with gh: the
+# pull request then shows the review of the whole store, which CI cannot run (#547).
+status="${OKL_REVIEW_STATUS:-}"
 if config=$(config_path); then
   # A report of the last review that nobody has read: shown now, once. okl's next briefing shows
   # it to the agent instead, when that comes first.
@@ -130,6 +134,7 @@ if config=$(config_path); then
   if command -v python3 >/dev/null 2>&1; then
     [[ "$want" == "1" || "$want" == "0" || "$want" == "hold" ]] || want=$(python3 -c 'import json,sys; v = json.load(open(sys.argv[1])).get("review_before_push"); print("hold" if v == "hold" else "1" if v is True else "0")' "$config" 2>/dev/null || true)
     [[ -n "$reviewer" ]] || reviewer=$(python3 -c 'import json,sys; v = json.load(open(sys.argv[1])).get("review_cmd"); print(v if isinstance(v, str) else "")' "$config" 2>/dev/null || true)
+    [[ "$status" == "1" || "$status" == "0" ]] || status=$(python3 -c 'import json,sys; print("1" if json.load(open(sys.argv[1])).get("review_status") is True else "0")' "$config" 2>/dev/null || true)
   else
     # No python3 on a GUI client's PATH. The review needs it and says so when asked; read with
     # python3 alone, the setting was silently off there, which is a review that did not run and
@@ -167,8 +172,16 @@ if [[ "$want" == "1" || "$want" == "hold" ]]; then
     # again there, a commit made in between was reviewed and remembered while git pushed this one.
     # Pushed as HEAD, git names no branch: the one that was checked out when the commit was read.
     branch=$(printf '%s\n' "$pushed" | awk -v h="$head" '$2 == h && $1 ~ /^refs\/heads\// { sub(/^refs\/heads\//, "", $1); print $1; exit }')
+    # A script kept from before the status ignores the setting: said, since a branch rule that
+    # requires the status would leave the pull request waiting with nothing to say why.
+    if [[ "${status:-0}" == "1" ]] && ! grep -q 'LESSON_REVIEW_STATUS' ci/lesson-review.sh; then
+      echo "okl pre-push: no commit status -- ci/lesson-review.sh in this repo is from before it" >&2
+      echo "  ('okl scaffold --force' replaces it)." >&2
+    fi
+    # The URL git is pushing to ($2) names the repository whose commit gets the status.
     REVIEW_CMD="$reviewer" LESSON_REVIEW_HOLD="$hold" LESSON_REVIEW_OKL="$(printf '%q ' "${OKL[@]}")" \
-      LESSON_REVIEW_TIP="$head" LESSON_REVIEW_BRANCH="${branch:-$on}" bash ci/lesson-review.sh --before-push
+      LESSON_REVIEW_TIP="$head" LESSON_REVIEW_BRANCH="${branch:-$on}" \
+      LESSON_REVIEW_STATUS="${status:-0}" LESSON_REVIEW_REMOTE="${2:-}" bash ci/lesson-review.sh --before-push
     [[ $? -ne 1 ]] || exit 1
   fi
 fi
