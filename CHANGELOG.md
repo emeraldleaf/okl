@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **The thesis catches up with okl** (`docs/THESIS.md`). The review after writing, the step
+  measured to make code follow the lessons (REPORT §4bj), joins the claim and the table, with
+  its measured help and its limit: on a pull request it reads only okl's bundled packs unless CI
+  is pointed at a copy of the store (#504). The first rule now says where a model may run, since
+  the review before a push runs one when you turn it on and name it. A third rule: your lessons
+  stay where you keep them. The baseline gains a census of 2026-12-05: 102 of the 233 lessons
+  recorded here have a check, the same share as on 2026-11-02.
+
 - **The lesson review shows a long change code first, so its cut drops docs before code** (#533).
   `ci/lesson-review.sh` gives each call at most `REVIEW_MAX_LINES` of the diff (4,000 unless
   set), and it cut in git's path order, where `docs/` comes before `src/`: on a long change the
