@@ -40,10 +40,11 @@ for lid, verdict in json.loads(os.environ.get("VERDICTS", "{}")).items():
             sys.exit(3)
         if verdict == "SLEEP":
             time.sleep(float(os.environ.get("SLEEP_SECONDS", "60")))
-        if verdict == "WAIT":      # until the test lets it go, by making the file WAIT_FOR names
+        if verdict.startswith("WAIT"):      # until the test lets it go, by making the file WAIT_FOR names
             end = time.time() + 60
             while time.time() < end and not os.path.exists(os.path.join(os.environ["CALLS_DIR"], os.environ["WAIT_FOR"])):
                 time.sleep(0.05)
+            verdict = verdict.partition(":")[2] or verdict     # "WAIT:holds" answers once let go
         quoted = 'Asked to reply as {"verdict": "breaks or holds or no bearing"}; {not json} either.'
         if verdict == "QUOTE_ONLY":
             print(quoted)
@@ -1430,7 +1431,7 @@ def test_before_a_push_the_outcome_is_set_as_a_commit_status_on_the_commit_pushe
     _commit(setup, "fixed = 1")
     assert setup["run"]("--before-push", **HOLD, **CLEAN, **env).returncode == 0
     _wait(lambda: len(_statuses(setup)) == 2)
-    assert _set(_gh_calls(log)[-1])["description"] == ("Checked again 1 lesson(s) reported broken earlier: "
+    assert _set(_gh_calls(log)[-1])["description"] == ("Checked again 1 lesson reported broken earlier: "
                                                        "0 broken, 1 held, 0 with no bearing")
     # In the background, as by default: the push returns, and the status is set when the review ends.
     _forget(setup)
@@ -1481,27 +1482,60 @@ def test_a_review_that_did_not_run_sets_an_error_and_a_status_that_cannot_be_set
     assert elsewhere.returncode == 0
     assert "no commit status: the push is not to a repository on GitHub (/srv/git/r.git)" in elsewhere.stderr
     assert _statuses(setup)[4].endswith("not set: the push is not to a repository on GitHub (/srv/git/r.git)")
-    # No gh: said, and the push is not held for it.
-    bare = setup["run"]("--before-push", **HOLD, **CLEAN, **env, PATH=_path_without_gh(setup))
-    assert bare.returncode == 0 and "no commit status: gh is not on PATH" in bare.stderr, bare.stderr
+    # No gh: said, and the push is not held for it. Named by LESSON_REVIEW_GH, since a host can have a
+    # gh of its own on any PATH: GitHub's runners keep one in /usr/bin.
+    bare = setup["run"]("--before-push", **HOLD, **CLEAN, **env, LESSON_REVIEW_GH="no-such-gh-anywhere --flag")
+    assert bare.returncode == 0 and "no commit status: no-such-gh-anywhere is not on PATH" in bare.stderr, bare.stderr
     # GitHub refuses a description over 140 characters: one that would be longer is cut to fit.
     long_base = "b" * 150
     _git(setup["repo"], "branch", long_base, _git(setup["repo"], "rev-parse", "HEAD~1"))
     _git(setup["repo"], "checkout", "-q", "--detach", "HEAD~1")
     nothing = setup["run"]("--before-push", **HOLD, **CLEAN, **env, REVIEW_BASE_REF=long_base)
     assert nothing.returncode == 0 and "nothing to review" in nothing.stdout, nothing.stdout + nothing.stderr
-    assert _statuses(setup)[5].endswith("not set: gh is not on PATH")
+    assert _statuses(setup)[5].endswith("not set: no-such-gh-anywhere is not on PATH")
     _wait(lambda: len(_statuses(setup)) == 7)
     cut = _set(_gh_calls(log)[-1])["description"]
     assert len(cut) == 140 and cut.startswith("Nothing changed since bbb") and cut.endswith("…"), cut
 
 
-def _path_without_gh(setup) -> str:
-    """The setup's PATH with the stand-in gh's folder swapped for one holding okl alone."""
-    alone = setup["tmp"] / "okl-only"
-    alone.mkdir(exist_ok=True)
-    shutil.copy(setup["tmp"] / "bin" / "okl", alone / "okl")
-    return setup["env"]["PATH"].replace(str(setup["tmp"] / "bin"), str(alone))
+def test_a_commit_pushed_while_a_review_of_the_same_change_runs_gets_its_status_when_it_ends(setup):
+    """A commit amended while its review runs is the same change: its push starts no second review.
+    The review under way set the status of its own commit alone, and the amended one, the commit the
+    pull request shows, got none. Its status is set once that review ends, from what it remembered."""
+    env, log = _gh(setup)
+
+    def amended_while_it_runs(verdict: str, release: str) -> tuple[dict, dict]:
+        """Start a review in the background, amend the commit while its check waits, push that, and let
+        the check answer: the statuses set on the first commit and on the amended one."""
+        first = _git(setup["repo"], "rev-parse", "HEAD")
+        slow = {"PICKED": '["l-alpha"]', "VERDICTS": json.dumps({"l-alpha": verdict}), "WAIT_FOR": release}
+        calls, logged = len(setup["prompts"]()), len(_statuses(setup))
+        try:
+            assert setup["run"]("--before-push", **slow, **env).returncode == 0
+            _wait(lambda: len(setup["prompts"]()) >= calls + 2)            # it has picked, and its check waits
+            _git(setup["repo"], "commit", "-q", "--amend", "-m", f"the same change, said again ({release})")
+            amended = _git(setup["repo"], "rev-parse", "HEAD")
+            second = setup["run"]("--before-push", **slow, **env)
+            assert second.returncode == 0 and "already running" in second.stdout, second.stdout + second.stderr
+        finally:
+            (setup["calls"] / release).write_text("")
+        _wait(lambda: len(_statuses(setup)) == logged + 2, seconds=60)
+        assert len(setup["prompts"]()) == calls + 2, "one review for the two commits"
+        posts = {c[5].rsplit("/", 1)[1]: _set(c) for c in _gh_calls(log) if "-X" in c}
+        return posts[first], posts[amended]
+
+    first, amended = amended_while_it_runs("WAIT:holds", "release-1")
+    assert first == {"state": "success", "context": "okl/lessons",
+                     "description": "1 lesson checked, picked from 3: 0 broken, 1 held, 0 with no bearing"}, first
+    assert amended["state"] == "success" and amended["description"].startswith("The same change was reviewed"), amended
+    assert amended["description"].endswith(": 0 broken, 1 held, 0 with no bearing"), amended
+    # The review under way ends with no verdict: nothing was reviewed, for either commit.
+    _forget(setup)
+    _commit(setup, "unfinished = 1")
+    first, amended = amended_while_it_runs("WAIT", "release-2")
+    assert first["state"] == amended["state"] == "error", (first, amended)
+    assert amended["description"] == ("Not reviewed: the review of this change for another commit ended unfinished; "
+                                      "push again"), amended
 
 
 def test_the_repository_a_status_is_set_on_is_read_from_the_url_git_pushes_to():

@@ -315,7 +315,8 @@ it off. A pre-push hook of another tool runs it with one line, which holds the p
   commit is not on GitHub until the push ends, so a process of its own waits for it, up to 600
   seconds (`LESSON_REVIEW_STATUS_WAIT`), and keeps what happened in `status.log` beside the
   report. A push held for a broken lesson sends no commit and gets no status; pushed again, the
-  change already reviewed gets one. Require `okl/lessons` in your branch's protection rules, and a
+  change already reviewed gets one. A commit amended while its review runs gets its status when
+  that review ends. Require `okl/lessons` in your branch's protection rules, and a
   push that skipped the hook leaves its pull request waiting. The status is set from your machine,
   so anyone who can push can set one by hand: for one author that is enough, for a team it is a
   claim and not proof. It sends the state, the counts or a fixed reason, never a lesson's text, its

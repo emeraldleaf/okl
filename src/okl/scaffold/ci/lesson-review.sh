@@ -353,27 +353,54 @@ def status_note(line):
         pass
 
 
-def sign(state, description):
-    """Set this review's outcome as the `okl/lessons` commit status of the commit pushed, with gh,
-    signed in as whoever pushes. Before the push ends the commit is not on GitHub, and git has no
-    hook after a push, so a process of its own asks GitHub for the commit until it is there, for
-    LESSON_REVIEW_STATUS_WAIT seconds (600 unless set), and then sets it. The status says the review
-    ran and what it found: a broken lesson does not fail it, since how often the checker reports a
-    lesson broken that holds is not measured yet. What happened is kept in status.log."""
+def reviewed(seen):
+    """The status of a change already reviewed, from what that review remembered."""
+    return ("success", "The same change was reviewed %s: %s broken, %s held, %s with no bearing" % (
+        cell(seen.get("at", "earlier"), 40), seen.get("breaks", 0), seen.get("holds", 0), seen.get("no bearing", 0)))
+
+
+def running(path):
+    """Whether the review that wrote `path` is under way: the file holds its process, and counts only
+    while that process lives and the run's deadline has not passed, so one that was killed holds
+    nothing up."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            os.kill(int(f.read().strip() or 0), 0)
+        return time.time() - os.path.getmtime(path) < DEADLINE + 120
+    except (OSError, ValueError):
+        return False
+
+
+def sign(state, description, wait_for=None):
+    """Set this review's outcome as the `okl/lessons` commit status of the commit pushed, with gh
+    (LESSON_REVIEW_GH, a command line, `gh` unless set), signed in as whoever pushes. Before the push
+    ends the commit is not on GitHub, and git has no hook after a push, so a process of its own asks
+    GitHub for the commit until it is there, for LESSON_REVIEW_STATUS_WAIT seconds (600 unless set),
+    and then sets it. The status says the review ran and what it found: a broken lesson does not fail
+    it, since how often the checker reports a lesson broken that holds is not measured yet. What
+    happened is kept in status.log.
+
+    With `wait_for`, a review of the same change, begun for another commit, is under way: that review
+    sets the status of its own commit alone. A commit amended while it ran, and pushed, got none, and
+    a pull request that requires one waited for a push nobody knew to make. This process waits for
+    that review to end, and sets this commit's status from what it remembered."""
     remote = ENV.get("LESSON_REVIEW_REMOTE") or ""
     where = github_repo(remote)
-    gh = shutil.which("gh")
+    try:
+        gh = shlex.split(ENV.get("LESSON_REVIEW_GH") or "gh")
+    except ValueError:
+        gh = []
+    found = shutil.which(gh[0]) if gh else None
     why = ("no commit was named" if not TIP else
            "the push is not to a repository on GitHub (%s)" % (remote or "git named no remote") if not where else
-           "gh is not on PATH" if gh is None else
+           "LESSON_REVIEW_GH is not a command line" if not gh else
+           "%s is not on PATH" % gh[0] if found is None else
            "this system cannot start a process to wait for the push" if not hasattr(os, "fork") else "")
     if why:
         warn("no commit status: " + why)
         status_note("not set: " + why)
         return
-    description = " ".join(str(description).split())
-    if len(description) > 140:            # GitHub refuses a longer one
-        description = description[:139] + "…"
+    gh = [found, *gh[1:]]
     sys.stdout.flush()
     sys.stderr.flush()
     if os.fork() > 0:
@@ -385,10 +412,20 @@ def sign(state, description):
         null = os.open(os.devnull, os.O_RDWR)
         for fd in (0, 1, 2):
             os.dup2(null, fd)
+        if wait_for:
+            stop = time.monotonic() + DEADLINE + 120
+            while running(wait_for) and time.monotonic() < stop:
+                time.sleep(2)
+            seen = read_json(MARKER) if MARKER else None
+            state, description = reviewed(seen) if seen else (
+                "error", "Not reviewed: the review of this change for another commit ended unfinished; push again")
+        description = " ".join(str(description).split())
+        if len(description) > 140:        # GitHub refuses a longer one
+            description = description[:139] + "…"
         host, repo = where
         end = time.monotonic() + number("LESSON_REVIEW_STATUS_WAIT", 600)
         while True:
-            there = run([gh, "api", "--hostname", host, "repos/%s/commits/%s" % (repo, TIP), "--jq", ".sha"])
+            there = run([*gh, "api", "--hostname", host, "repos/%s/commits/%s" % (repo, TIP), "--jq", ".sha"])
             if there.returncode == 0 and there.stdout.strip() == TIP:
                 break
             left = end - time.monotonic()
@@ -398,7 +435,7 @@ def sign(state, description):
                 return
             time.sleep(min(10.0, left))
         # -f sends each value as text: a description that starts with @ is not read as a file to send.
-        put = run([gh, "api", "--hostname", host, "-X", "POST", "repos/%s/statuses/%s" % (repo, TIP),
+        put = run([*gh, "api", "--hostname", host, "-X", "POST", "repos/%s/statuses/%s" % (repo, TIP),
                    "-f", "state=" + state, "-f", "context=" + STATUS_CONTEXT, "-f", "description=" + description])
         status_note("%s: %s" % (state, description) if put.returncode == 0 else
                     "not set (%s): %s" % (state, last_line(put.stderr) or "gh exited %d" % put.returncode))
@@ -600,9 +637,7 @@ if MARKER and os.path.isfile(MARKER):
                "is reviewed once, so it was not reviewed again." % (
                    HEAD, cell(seen.get("at", "earlier"), 40), seen.get("breaks", 0), seen.get("holds", 0),
                    seen.get("no bearing", 0), " (reported broken: %s)" % was if was else ""), 0,
-               status=("success", "The same change was reviewed %s: %s broken, %s held, %s with no bearing" % (
-                   cell(seen.get("at", "earlier"), 40), seen.get("breaks", 0), seen.get("holds", 0),
-                   seen.get("no bearing", 0))))
+               status=reviewed(seen))
 # A branch is reviewed in full at its first push. A later push of it checks again the lessons that
 # review reported broken or left with no verdict, and no others: the same branch, grown from the same
 # place, on top of the commit that was reviewed. Anything else is a new change: a branch started
@@ -637,18 +672,12 @@ if BEFORE_PUSH and MARKER:
                        "again." % (HEAD, cell(was.get("at", "earlier"), 40)), 0,
                        status=("success", "No new review: the branch was reviewed at its first push (%s), and "
                                           "nothing it reported broken is left" % cell(was.get("at", "earlier"), 40)))
-    # A review of this change that is under way: the file holds its process, and counts only while
-    # that process lives and the run's deadline has not passed, so one that was killed holds nothing up.
+    # A review of this change that is under way starts nothing more. Its status is set for this
+    # commit once it ends: it may have begun for another commit with the same change, an amended one.
     under_way = MARKER[:-len(".json")] + ".running"
-    try:
-        with open(under_way, encoding="utf-8") as f:
-            os.kill(int(f.read().strip() or 0), 0)
-        if time.time() - os.path.getmtime(under_way) < DEADLINE + 120:
-            # No status from here: the review under way sets its own when it ends, and a "pending" set
-            # now could land after it and stand in its place.
-            finish("%s\n\nA review of this change is already running; its report will be shown when it ends." % HEAD, 0)
-    except (OSError, ValueError):
-        pass
+    if running(under_way):
+        finish("%s\n\nA review of this change is already running; its report will be shown when it ends." % HEAD, 0,
+               status=(None, None, under_way))
 if BEFORE_PUSH:
     doing = ("checking again the %d lesson(s) this branch's review %s" % (
                  len(RECHECK), "reported broken or did not check" if LEFT else "reported broken") if RECHECK is not None
@@ -934,10 +963,11 @@ if BEFORE_PUSH:
     found = "%d broken, %d held, %d with no bearing%s" % (
         count["breaks"], count["holds"], count["no bearing"],
         ", %d not checked" % (len(picked) - len(done)) if len(done) < len(picked) else "")
-    signed = ("success", "Checked again %d lesson(s) %s: %s" % (
-                  len(done), "reported broken or not checked earlier" if LEFT else "reported broken earlier", found)
+    lessons_done = "%d lesson%s" % (len(done), "" if len(done) == 1 else "s")
+    signed = ("success", "Checked again %s %s: %s" % (
+                  lessons_done, "reported broken or not checked earlier" if LEFT else "reported broken earlier", found)
               if RECHECK is not None else
-              "%d lessons checked, picked from %d: %s" % (len(done), len(lessons), found))
+              "%s checked, picked from %d: %s" % (lessons_done, len(lessons), found))
     if broken and HOLD:
         finish(report, 1, "%d lesson(s) reported broken (above), so this push is held. Fix them and push again; "
                           "or push again as it is: %s `git push --no-verify` skips the review." % (

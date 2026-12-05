@@ -11,7 +11,8 @@
   could not run or checked nothing. A broken lesson does not fail it, since the checker's false
   alarms are not measured yet. The commit is on GitHub only once the push ends, so a process of its
   own waits for it (`LESSON_REVIEW_STATUS_WAIT`, 600 seconds) and keeps what happened in
-  `status.log`. A status carries the state, the counts or a fixed reason, and never a lesson's text,
+  `status.log`; a commit amended while its review runs gets its status when that review ends.
+  A status carries the state, the counts or a fixed reason, and never a lesson's text,
   its id or a model's reply. Require `okl/lessons` in the branch's protection rules and a push that
   skipped the hook leaves its pull request waiting. It is a claim made from your machine: for one
   author that is enough, and for a team the copy of the store CI can read (#504) still matters.

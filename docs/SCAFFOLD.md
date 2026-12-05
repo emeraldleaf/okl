@@ -45,6 +45,7 @@ The kit's scripts read these environment variables, each optional:
 | `LESSON_REVIEW_HOLD` | `ci/lesson-review.sh` | with `--before-push`, `1` runs the review in the foreground and holds the push, once per change, when a lesson is reported broken (exit 1) |
 | `LESSON_REVIEW_STATUS` | `ci/lesson-review.sh` | with `--before-push`, `1` sets the outcome as the `okl/lessons` commit status of the commit pushed, on GitHub, with `gh`: `success` with the counts when the review ran, `error` when it did not. okl's pre-push hook sets it where `"review_status"` is true |
 | `LESSON_REVIEW_REMOTE` | `ci/lesson-review.sh` | the URL git is pushing to, which names the repository the status is set on. okl's pre-push hook passes the one git gives it |
+| `LESSON_REVIEW_GH` | `ci/lesson-review.sh` | the GitHub CLI that sets the status, as a command line: `gh` unless set. Name its full path where git runs hooks without your shell's PATH, as a GUI client does |
 | `LESSON_REVIEW_STATUS_WAIT` | `ci/lesson-review.sh` | the seconds the status waits for GitHub to have the commit pushed: 600 unless set. What happened is kept in `status.log` in the repository's git directory |
 | `LESSON_REVIEW_REPORT` | `ci/lesson-review.sh` | a file the report is also written to, for a step that posts it on the pull request |
 | `LESSON_REVIEW_STORE_NOTE` | `ci/lesson-review.sh` | a line the report carries about the lessons it read: the kit's workflow says when they are only okl's bundled packs |
