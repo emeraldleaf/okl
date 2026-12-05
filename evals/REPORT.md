@@ -7548,14 +7548,25 @@ are tested in `tests/test_event_replay.py`. A lesson names a *path* (something w
 with a known extension) or a *piece of code* (a dotted name, a call, an ALL_CAPS, snake_case or CamelCase
 name, a `--flag`). An event fires for a lesson on a change when a path it names is a changed file, that
 file's folder or its bare name, or when a piece of code it names appears in a line the change added.
-Receipt `event-replay-20261125-2249.json`, from the last run.
+Receipt `event-replay-20261204-0407.json`, from a fourth run at c09b5bd, on the reviews as §4bj recorded them
+(the correction below the table says why).
 
 | what chooses the lessons | the right lesson is among them | lessons chosen per change, median (range) |
 |---|---|---|
 | the files a lesson governs, as the review lists today | 2 of 43 (0.047) | 7 (0 to 10) |
-| a path the lesson names | 2 of 43 (0.047) | 16 (1 to 26) |
-| a piece of code the lesson names | 17 of 43 (0.395) | 31 (6 to 46) |
-| either | 17 of 43 (0.395) | 46 (11 to 59) |
+| a path the lesson names | 2 of 43 (0.047) | 16 (1 to 27) |
+| a piece of code the lesson names | 17 of 43 (0.395) | 32 (6 to 47) |
+| either | 17 of 43 (0.395) | 47 (11 to 60) |
+
+**Corrected on 2026-12-04 (#542).** The three runs above read a copy of §4bj's reviews that a
+`review_graded.py build` without `--write` had rewritten on 2026-11-19 with a later okl's wording: on 21
+of the 43 tasks it lacked one lesson, `snapshot-from-worktree-drops-repo-rules`, and `event_replay.py` read
+the copy without checking it against the hashes in `evals/review-graded-4bj.json`. Run again on the copy
+those hashes record, the right lesson fires on the same tasks in every row; one more lesson fires at the
+median for named code and for either, and the top of three ranges rises by one. The table is from that
+run. On the rewritten copy the script gives the first receipt, `event-replay-20261125-2249.json`, row for
+row, and that receipt is kept. Every harness now reads these reviews through `review_graded.built`, which
+refuses a copy whose hashes differ, and `build` without `--write` no longer replaces one.
 
 Every row is from this one run. For scale, and from another sitting: on the same 43 tasks and the same
 lesson lists, §4bl's model picked ten lessons that held the right one on 0.628 of the tasks, and thirty on
@@ -7563,7 +7574,7 @@ lesson lists, §4bl's model picked ten lessons that held the right one on 0.628 
 side by side here and not measured against each other.
 
 - **An event read from the lesson reaches few of the right lessons, and chooses many.** Paths reach the
-  right lesson on 2 tasks. Named code reaches it on 17 while firing for a median of 31 lessons. Beside §4bl's
+  right lesson on 2 tasks. Named code reaches it on 17 while firing for a median of 32 lessons. Beside §4bl's
   figures that is under two thirds of what a pick of ten reached, with three times as many lessons chosen.
 - **Most of the lessons broken already had a passing check.** The 43 tasks break 28 distinct lessons. In
   the store as it stood on the day of the run, 20 of them have an observed check and 3 have files. Each

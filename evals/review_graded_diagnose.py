@@ -96,7 +96,7 @@ def _final(events: list[dict[str, Any]]) -> str:
 def session(row: dict[str, Any], task: dict[str, Any]) -> dict[str, Any]:
     """One review session's picking and checking, from its transcripts."""
     right = task["lesson"]
-    listed = LISTED.findall((g.BUILT / row["id"] / "REVIEW.md").read_text())
+    listed = LISTED.findall((g.built(row["id"]) / "REVIEW.md").read_text())
     folder = _room(row)
     if folder is None:
         raise SystemExit(f"{row['id']} review{row['rep']}: no single transcript folder for room {row['room']}")

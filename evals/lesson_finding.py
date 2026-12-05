@@ -119,19 +119,19 @@ def changed_after(task: dict[str, Any]) -> str:
 
 def lessons_section(task: dict[str, Any]) -> str:
     """The review's own lesson lines, as §4bj's REVIEW.md held them for this task."""
-    text = (g.BUILT / task["id"] / "REVIEW.md").read_text()
+    text = (g.built(task["id"]) / "REVIEW.md").read_text()
     return text[text.index("### "):]
 
 
 def lesson_text(task: dict[str, Any], lesson: str) -> str:
     """A lesson's full text as §4bj's review gave it for this task, redactions applied."""
-    return (g.BUILT / task["id"] / "lessons" / f"{lesson.replace('/', '_')}.md").read_text()
+    return (g.built(task["id"]) / "lessons" / f"{lesson.replace('/', '_')}.md").read_text()
 
 
 def decoy(task: dict[str, Any], rows: list[dict[str, Any]]) -> str:
     """The lesson §4bj's review handed a sub-agent most often for this task, not the right one; where none
     was, one drawn, seeded, from the review's list."""
-    listed = diag.LISTED.findall((g.BUILT / task["id"] / "REVIEW.md").read_text())
+    listed = diag.LISTED.findall((g.built(task["id"]) / "REVIEW.md").read_text())
     handed: Counter[str] = Counter()
     for row in rows:
         folder = diag._room(row)
@@ -210,6 +210,10 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path) -> dict[str, Any
 
 def run(limit: int | None) -> int:
     """Every call not yet answered, three at a time; stops when three in a row give no answer."""
+    wrong = g.built_as_recorded()
+    if wrong:
+        print(f"the reviews are not the ones the manifest records: {wrong[:3]}", file=sys.stderr)
+        return 2
     done = {ident(json.loads(line)) for line in OUT.read_text().splitlines()} if OUT.exists() else set()
     todo = [c for c in calls() if ident(c) not in done][:limit]
     by_id = {t["id"]: t for t in tasks()}
@@ -233,6 +237,10 @@ def run(limit: int | None) -> int:
                 for other in futures:
                     other.cancel()
                 return 2
+    wrong = g.built_as_recorded()              # `built` checks once: a review changed mid-run is caught here
+    if wrong:
+        print(f"the reviews changed during the run, so its rows may mix two versions: {wrong[:3]}", file=sys.stderr)
+        return 2
     return 0
 
 
