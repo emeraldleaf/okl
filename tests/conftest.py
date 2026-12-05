@@ -69,12 +69,18 @@ def serve_in_process(monkeypatch):
         def __exit__(self, *exc):
             self.close()
 
-    def serve(app):
+    apps: dict = {}
+
+    def serve(app, origin=None):
+        """Serve `app` for `origin` (scheme://host), or for any origin no other app names. One app
+        for every URL let a test that meant to reach two services reach only the last (#505)."""
         api = TestClient(app)
         seen = SimpleNamespace(api=api, sent=[], headers=[])
+        apps[origin] = (api, seen)
 
         def urlopen(req, timeout=None):
             u = urlsplit(req.full_url)
+            api, seen = apps.get(f"{u.scheme}://{u.netloc}") or apps[None]
             if req.data:
                 seen.sent.append((u.path, json.loads(req.data)))
             seen.headers.append({k.lower(): v for k, v in req.header_items()})

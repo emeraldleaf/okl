@@ -156,15 +156,17 @@ def test_a_new_target_never_gets_the_last_targets_token(deployed, serve_in_proce
     from okl.service import create_app
     _fill(Client())
     assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
-    other = serve_in_process(create_app(store=Store("sqlite:///:memory:")))     # another service, with no token
+    other = serve_in_process(create_app(store=Store("sqlite:///:memory:")),     # another service, with no token
+                             origin="https://other.test")
     assert main(["push", "--to", "https://other.test"]) == 0
     assert other.headers and all("authorization" not in h for h in other.headers)
     cfg = json.loads((deployed.repo / ".okl" / "config.json").read_text())
     assert cfg["push_url"] == "https://other.test" and "push_token" not in cfg
     # Back to the first one, by name and without its token: it is not remembered any more, so none is sent.
-    other.headers.clear()
-    assert main(["push", "--to", TARGET]) == 0
-    assert all("authorization" not in h for h in other.headers)
+    other.headers.clear(); deployed.headers.clear()
+    assert main(["push", "--to", TARGET]) == 2                 # it needs its token, and none is sent
+    assert other.headers == [] and deployed.headers
+    assert all("authorization" not in h for h in deployed.headers)
     assert "s3cret" not in capsys.readouterr().out
 
 
@@ -277,6 +279,80 @@ def test_the_service_refuses_a_malformed_row_and_names_it(deployed):
     r = deployed.api.post("/sync", json={"nodes": [{**good, "id": "x", "tags": "not-a-tag"}]},
                           headers={"Authorization": "Bearer s3cret"})
     assert r.status_code == 400 and "'x'" in r.json()["detail"]
+    # A null required field and a time that is not epoch milliseconds are refusals (400), not a
+    # crash (500) or a row that breaks later reads (CodeRabbit CLI review of #505).
+    for bad in ({**good, "id": "s", "scope": None}, {**good, "id": "v", "verified_at": "not-a-time"},
+                {**good, "id": "c", "created_at": "yesterday"}):
+        r = deployed.api.post("/sync", json={"nodes": [bad]}, headers={"Authorization": "Bearer s3cret"})
+        assert r.status_code == 400 and repr(bad["id"]) in r.json()["detail"], (bad, r.status_code, r.text)
+        assert deployed.copy.get_node(bad["id"]) is None
     assert deployed.api.post("/sync", json={"nodes": []}).status_code == 401
     assert deployed.api.get("/edges").status_code == 401
     assert os.environ.get("OKL_TOKEN") is None
+
+
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_the_token_never_follows_a_redirect(tmp_path, monkeypatch, method):
+    """urllib copies ordinary headers onto a redirect, to any host and over plain http, so a
+    service answering 302 handed the token to wherever it pointed, before anything was pushed and
+    on --dry-run too (CodeRabbit CLI review of #505). Two real local servers, so urllib's own
+    redirect handling runs: the one redirected to must see no token."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    arrived: list = []
+
+    class Elsewhere(BaseHTTPRequestHandler):
+        def _answer(self):
+            arrived.append(self.headers.get("Authorization"))
+            body = b'{"nodes": [], "written": 0}'
+            self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+        do_GET = do_POST = _answer   # noqa: N815 - http.server's names
+
+        def log_message(self, *args):
+            pass
+
+    elsewhere = HTTPServer(("127.0.0.1", 0), Elsewhere)
+
+    class Redirecting(BaseHTTPRequestHandler):
+        def _answer(self):
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{elsewhere.server_port}{self.path}")
+            self.send_header("Content-Length", "0"); self.end_headers()
+        do_GET = do_POST = _answer   # noqa: N815 - http.server's names
+
+        def log_message(self, *args):
+            pass
+
+    redirecting = HTTPServer(("127.0.0.1", 0), Redirecting)
+    threads = [threading.Thread(target=s.serve_forever, daemon=True) for s in (elsewhere, redirecting)]
+    for th in threads:
+        th.start()
+    try:
+        monkeypatch.chdir(tmp_path)
+        target = Client.for_service(f"http://127.0.0.1:{redirecting.server_port}", "s3cret")
+        if method == "GET":
+            target._get("/nodes")
+        else:
+            target._post("/sync", {"nodes": [], "edges": []})
+    finally:
+        for s in (elsewhere, redirecting):
+            s.shutdown(); s.server_close()
+    assert arrived == [None]          # it was reached, through the redirect, and was given no token
+
+
+def test_push_and_connect_from_a_subfolder_update_the_repos_config(deployed, monkeypatch):
+    """Run from a subfolder, both saved a second .okl/config.json there, so later commands run there
+    opened a new, empty store beside it (CodeRabbit CLI review of #505). They update the config
+    they read."""
+    _fill(Client())
+    sub = deployed.repo / "src" / "deep"
+    sub.mkdir(parents=True)
+    monkeypatch.chdir(sub)
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    assert main(["connect", "https://reads.test"]) == 0
+    assert not (deployed.repo / "src" / ".okl").exists() and not (sub / ".okl").exists()
+    cfg = json.loads((deployed.repo / ".okl" / "config.json").read_text())
+    assert cfg["push_url"] == TARGET and cfg["service_url"] == "https://reads.test"
+    assert cfg["repo"]                                        # the repo's own config, not a new one

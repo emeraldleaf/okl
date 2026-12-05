@@ -46,7 +46,8 @@ verified, or replace any lesson.
 `okl push` sends every lesson in the local store, and its edges, to the service you name: they
 say where your code is weak. It sends nothing else (no logs, no check runs, no embeddings), only
 when you run it, only over `https://` unless the service is on the same machine, and with the
-token you named for that service, never `OKL_TOKEN`.
+token you named for that service, never `OKL_TOKEN`. No token okl sends follows a redirect: a
+service that answers with one gets the next request without it, wherever it points.
 
 If you deploy it beyond localhost:
 

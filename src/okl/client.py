@@ -494,7 +494,10 @@ class Client:
         token = self.config.get("token") if self._named_target else \
             os.environ.get("OKL_TOKEN") or self.config.get("token")
         if token:
-            req.add_header("Authorization", f"Bearer {token}")
+            # Unredirected: urllib copies ordinary headers onto a redirect, to any host and over
+            # plain http, so a service answering 302 to another place would hand that place the
+            # token (found by the CodeRabbit CLI review of okl push, #505).
+            req.add_unredirected_header("Authorization", f"Bearer {token}")
 
     # -- HTTP helper (stdlib only; fails CLOSED — raises, never returns empty) --
     def _post(self, path: str, payload: dict) -> dict:

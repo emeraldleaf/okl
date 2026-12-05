@@ -1283,6 +1283,15 @@ def _install_git_hook(force: bool = False) -> None:
     _place_owned(dst, shipped, "pre-push drift gate (git hook)", force)
 
 
+def _save_beside_loaded(cfg: dict) -> Path:
+    """Write `cfg` to the config `load_config` read, or to this folder when there was none. Saved to
+    the current folder instead, `okl push` or `okl connect` run from a subfolder started a second
+    .okl/config.json there, and later commands run there opened a new, empty store beside it
+    (CodeRabbit CLI review of #505)."""
+    found = _find_config()
+    return save_config(cfg, found.parent.parent if found else None)
+
+
 def cmd_connect(args: argparse.Namespace) -> int:
     """Point this repo at a shared service, and optionally store its token.
 
@@ -1294,7 +1303,7 @@ def cmd_connect(args: argparse.Namespace) -> int:
     cfg["service_url"] = args.url
     if args.token:
         cfg["token"] = args.token
-    path = save_config(cfg)
+    path = _save_beside_loaded(cfg)
     print(f"✓ connected → {args.url}  ({path})")
     return 0
 
@@ -1346,7 +1355,7 @@ def cmd_push(args: argparse.Namespace) -> int:
         cfg.pop("push_token", None)      # never the last target's token beside a new target
         if token:
             cfg["push_token"] = token
-        save_config(cfg)
+        _save_beside_loaded(cfg)
     print(f"✓ pushed {counts} to {where}; {sent['unchanged']} lesson(s) there already matched")
     return 0
 

@@ -85,6 +85,10 @@
   service: `--to` naming another one sends none unless `--token` gives it. A push that stops
   part-way says how many rows were written, and the next one sends only the rest. One store
   pushes to one copy: a second repo pushing to the same service overwrites the lessons both hold.
+  No token okl sends follows a redirect (any service it reads or pushes to). `POST /sync` refuses
+  a row with a missing required field or a time that is not epoch milliseconds (400), instead of
+  failing or storing it. `okl push` and `okl connect` run from a subfolder update the repo's
+  config instead of starting a second one there.
 
 - **The two store backends now agree in the places they differed, and a store that cannot be
   opened is exit 2, not a traceback** (#125). Found while okl's own stores were all SQLite; they
