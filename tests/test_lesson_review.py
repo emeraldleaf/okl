@@ -933,6 +933,23 @@ def test_init_says_when_the_review_before_a_push_is_on_and_cannot_run(tmp_path, 
     shutil.copy(SCRIPT, tmp_path / "ci" / "lesson-review.sh")
     install._say_review_before_push(on)
     assert capsys.readouterr().out == "", "okl's hook and the current script: nothing to say"
+    # The commit status the review sets (#547) leans on newer content in both files. Asked for with
+    # the review off, or with a hook or script kept from before it, it would never be set.
+    status = {**on, "review_status": True}
+    install._say_review_before_push(status)
+    assert capsys.readouterr().out == "", "okl's hook and the current script set it: nothing to say"
+    install._say_review_before_push({"review_status": True})
+    assert "the review before a push that sets it is off" in capsys.readouterr().out
+    current_hook, current_script = hook.read_text(), (tmp_path / "ci" / "lesson-review.sh").read_text()
+    hook.write_text(current_hook.replace("LESSON_REVIEW_STATUS", "LESSON_REVIEW_OTHER"))
+    (tmp_path / "ci" / "lesson-review.sh").write_text(current_script.replace("LESSON_REVIEW_STATUS", "LESSON_REVIEW_OTHER"))
+    install._say_review_before_push(on)
+    assert capsys.readouterr().out == "", "older copies are enough while the status is not asked for"
+    install._say_review_before_push(status)
+    said = capsys.readouterr().out
+    assert ".git/hooks/pre-push is from before it, so no status is set" in said and "okl init --force" in said, said
+    assert 'LESSON_REVIEW_STATUS=1 LESSON_REVIEW_REMOTE="$2"' in said
+    assert "ci/lesson-review.sh here is from before it, so no status is set" in said and "okl scaffold --force" in said
     # The line it gives another tool's hook is the one the docs give.
     costs = " ".join((ROOT / "docs" / "COSTS-AND-KNOBS.md").read_text().split())
     assert install._REVIEW_LINE.replace('"<your reviewer>"', '"..."') in costs
@@ -1582,3 +1599,10 @@ def test_gits_pre_push_hook_asks_for_the_status_where_the_repo_does(setup):
     _commit(setup, "one push on = 1")
     on = push(**CLEAN, GH_LOG=env["GH_LOG"], OKL_REVIEW_STATUS="1")
     assert on.returncode == 0 and "no commit status: the push is not to a repository on GitHub" in on.stderr
+    # A script kept from before the status ignores the setting, and the hook says so.
+    script = setup["repo"] / "ci" / "lesson-review.sh"
+    script.write_text(script.read_text().replace("LESSON_REVIEW_STATUS", "LESSON_REVIEW_OTHER"))
+    _git(setup["repo"], "commit", "-qam", "a review script from before the status")
+    older = push(**CLEAN, GH_LOG=env["GH_LOG"], OKL_REVIEW_STATUS="1")
+    assert older.returncode == 0 and pushed(), older.stdout + older.stderr
+    assert "no commit status -- ci/lesson-review.sh in this repo is from before it" in older.stderr, older.stderr

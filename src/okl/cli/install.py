@@ -1192,8 +1192,14 @@ def _say_review_before_push(cfg: dict) -> None:
     """Say when the repo asks for the review before a push ("review_before_push") and a file it
     needs cannot give it: no pre-push hook that runs it, or a kept copy of the review script from
     before `--before-push`. Each leaves the setting on and doing nothing, and nothing else says so
-    until a push goes unreviewed (lesson owned-file-features-check-the-kept-copy)."""
+    until a push goes unreviewed (lesson owned-file-features-check-the-kept-copy). The same for the
+    commit status that review sets ("review_status", #547): a hook or script kept from before it
+    never asks for one, and a branch rule that requires it leaves every pull request waiting."""
+    status = cfg.get("review_status") is True
     if cfg.get("review_before_push") not in (True, "hold"):
+        if status:
+            print("! commit status: on in .okl/config.json (\"review_status\"), and the review before a push that "
+                  "sets it is off: `okl init --review-before-push <reviewer>` turns it on")
         return
     hooks, _ = _git_hooks_dir()
     hook = hooks / "pre-push" if hooks else None
@@ -1206,6 +1212,10 @@ def _say_review_before_push(cfg: dict) -> None:
                if not hook_text else
                f"add this line to {hook}, or let `okl init --force` replace an older okl hook:\n    {_REVIEW_LINE}")
         print(f"! review before a push: on in .okl/config.json, and no pre-push hook here runs it ({how})")
+    elif status and "LESSON_REVIEW_STATUS" not in hook_text:
+        print(f"! commit status: on in .okl/config.json, and {hook} is from before it, so no status is set: "
+              "`okl init --force` replaces an older okl hook; another tool's hook passes "
+              'LESSON_REVIEW_STATUS=1 LESSON_REVIEW_REMOTE="$2" to the review')
     try:
         script = REVIEW_SCRIPT.read_text(errors="replace")
     except OSError:
@@ -1214,6 +1224,9 @@ def _say_review_before_push(cfg: dict) -> None:
     if "--before-push" not in script:
         print(f"! review before a push: on, and {REVIEW_SCRIPT} here is from before it: it would review with "
               "nothing remembered, held or timed. `okl scaffold --force` replaces it.")
+    elif status and "LESSON_REVIEW_STATUS" not in script:
+        print(f"! commit status: on, and {REVIEW_SCRIPT} here is from before it, so no status is set. "
+              "`okl scaffold --force` replaces it.")
 
 
 def _workflow_reads_pin() -> bool:

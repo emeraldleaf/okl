@@ -16,7 +16,8 @@
   its id or a model's reply. Require `okl/lessons` in the branch's protection rules and a push that
   skipped the hook leaves its pull request waiting. It is a claim made from your machine: for one
   author that is enough, and for a team the copy of the store CI can read (#504) still matters.
-  `OKL_REVIEW_STATUS=0` or `=1` decides one push.
+  `OKL_REVIEW_STATUS=0` or `=1` decides one push. `okl init`, and the hook at a push, say when a
+  hook or review script kept from before the status would leave the setting doing nothing.
 
 - **The thesis catches up with okl** (`docs/THESIS.md`). The review after writing, the step
   measured to make code follow the lessons (REPORT §4bj), joins the claim and the table, with

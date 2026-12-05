@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:cfd132b22519cb6fb08b2a7b9934da097e8c1e0a82c877997833bd1aefc84d9e
+# okl-fingerprint: sha256:4160f5b8f0e9f37cccb41da0a2c1666431a10ad9dff1db4a5a700eeae14e547e
 # git pre-push hook, installed by `okl init --git-hook` (#90): run the drift gate before a push,
 # and then, where the repo asks for it, the review after writing.
 #
@@ -172,6 +172,12 @@ if [[ "$want" == "1" || "$want" == "hold" ]]; then
     # again there, a commit made in between was reviewed and remembered while git pushed this one.
     # Pushed as HEAD, git names no branch: the one that was checked out when the commit was read.
     branch=$(printf '%s\n' "$pushed" | awk -v h="$head" '$2 == h && $1 ~ /^refs\/heads\// { sub(/^refs\/heads\//, "", $1); print $1; exit }')
+    # A script kept from before the status ignores the setting: said, since a branch rule that
+    # requires the status would leave the pull request waiting with nothing to say why.
+    if [[ "${status:-0}" == "1" ]] && ! grep -q 'LESSON_REVIEW_STATUS' ci/lesson-review.sh; then
+      echo "okl pre-push: no commit status -- ci/lesson-review.sh in this repo is from before it" >&2
+      echo "  ('okl scaffold --force' replaces it)." >&2
+    fi
     # The URL git is pushing to ($2) names the repository whose commit gets the status.
     REVIEW_CMD="$reviewer" LESSON_REVIEW_HOLD="$hold" LESSON_REVIEW_OKL="$(printf '%q ' "${OKL[@]}")" \
       LESSON_REVIEW_TIP="$head" LESSON_REVIEW_BRANCH="${branch:-$on}" \
