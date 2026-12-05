@@ -70,7 +70,7 @@
   program in a folder with a space in its name is found. `okl init` says when the setting is on
   and a hook or a script already there cannot run it.
 
-- **`okl push` copies a repo's lessons to a deployed okl service, so CI can read them** (#504).
+- **`okl push` copies a repo's lessons to an okl service served as a copy, so CI can read them** (#504).
   The review on a pull request read okl's bundled packs alone in CI, since a runner cannot see
   the gitignored local store. `okl push --to <https url> --token <token>` copies the local
   store's lessons and edges to a service, one way, and remembers the target (`push_url` and
@@ -90,10 +90,12 @@
   failing or storing it. `okl push` and `okl connect` run from a subfolder update the repo's
   config instead of starting a second one there.
   The copy is a pure mirror, at the maintainer's direction: serve it with `okl serve --copy` (or
-  `OKL_SERVICE_COPY=1`), and it takes the push and refuses every other write with a 409, since a
+  `OKL_SERVICE_COPY=1`), and it takes the push and refuses every other change to its lessons with a 409, since a
   push would overwrite anything decided there; a service that is not a copy refuses the push. A
-  retired lesson arrives with the record of why, and a lesson the copy holds live cannot arrive
-  retired without one. An edge of the wrong types is refused like a lesson, and a target that
+  retired lesson arrives with the record of why, and a status changes on the copy only as it does
+  locally: into a retired status only with a retirement that says so (a superseded one naming a
+  lesson the copy holds), never from retired back to live; a lesson new to the copy may arrive
+  retracted with no record, as a seed pack's retraction does. An edge of the wrong types is refused like a lesson, and a target that
   answers like no okl service is a refusal (exit 2), not a traceback.
 
 - **The two store backends now agree in the places they differed, and a store that cannot be

@@ -384,6 +384,74 @@ def test_a_copy_takes_the_push_and_decides_nothing_itself(deployed, serve_in_pro
     assert shared_store.all_nodes() == []                                # it wrote nothing
 
 
+def test_a_copy_refuses_each_write_to_the_client_the_cli_and_mcp_with_the_reason(tmp_path, monkeypatch, serve_in_process, capsys):
+    """What a user or agent sees when they write to the copy CI reads, through the code they run
+    (lesson remote-path-test-through-client): the real Client in remote mode, the CLI commands and
+    okl mcp's tools. The refusal above is posted to the service; here a 409 meets the client's own
+    error mapping, which reads a 404 as "the service is too old" and a 400 "already exists" as an
+    existing id. The reason must reach the person, nothing may be written, and a read must still work."""
+    import asyncio
+
+    from okl.client import OKLRejectedError
+    from okl.service import create_app
+    held = Store("sqlite:///:memory:")
+    core.record(held, type="Rule", title="Held lesson", scope="org", id="held", fix="f")
+    core.record(held, type="Rule", title="Other lesson", scope="org", id="other", fix="f")
+    serve_in_process(create_app(store=held, copy=True), origin="https://ci-copy.test")
+    reader = tmp_path / "ci"
+    (reader / ".okl").mkdir(parents=True)
+    (reader / ".okl" / "config.json").write_text(json.dumps({"repo": "r", "service_url": "https://ci-copy.test"}))
+    monkeypatch.chdir(reader)
+    before = _rows(held)
+    why = "change the lesson in that store and push again"
+
+    client = Client()
+    assert client.mode == "remote"
+    for call in (lambda: client.record(type="Rule", title="t", scope="org"),
+                 lambda: client.record(type="Rule", title="t", scope="org", id="fresh"),
+                 lambda: client.update("held", title="changed"),
+                 lambda: client.retire("held", "wrong"),
+                 lambda: client.link("held", "SUPERSEDES", "other"),
+                 lambda: client.verify("held", "`true` exit 0"),
+                 lambda: client.log_check("held", passed=True, command="true", outcome="exit 0")):
+        with pytest.raises(OKLRejectedError) as refused:
+            call()
+        assert refused.value.status == 409 and why in str(refused.value), str(refused.value)
+        assert "older than this okl client" not in str(refused.value)
+    assert client.get("held")["title"] == "Held lesson"           # a read is not refused
+
+    for argv, said_first in ((["record", "--type", "Rule", "--title", "t", "--scope", "org"], "NOT RECORDED"),
+                             (["record", "--type", "Rule", "--title", "t", "--scope", "org", "--id", "fresh"], "NOT RECORDED"),
+                             (["update", "held", "--title", "changed"], "NOT UPDATED"),
+                             (["retire", "held", "--reason", "wrong"], "NOT RETIRED"),
+                             (["link", "held", "supersedes", "other"], "OKL: "),
+                             (["verify", "held", "--run", "echo ok", "--expect", "ok"], "OKL: ")):
+        capsys.readouterr()
+        assert main(argv) == 2, argv
+        said = capsys.readouterr()
+        assert said.out == "" and said_first in said.err, (argv, said)
+        assert why in said.err and "rejected the request (409)" in said.err, (argv, said.err)
+    assert main(["show", "held"]) == 0
+
+    pytest.importorskip("mcp")
+    from okl.mcp_server import _build
+
+    async def exercise():
+        mcp = _build()
+        for tool, args, said_first in (
+                ("okl_record", {"type": "Rule", "title": "t", "scope": "org", "id": "fresh"}, "NOT RECORDED"),
+                ("okl_update", {"id": "held", "title": "changed"}, "NOT UPDATED"),
+                ("okl_retire", {"id": "held", "reason": "wrong"}, "NOT RETIRED")):
+            reply = await mcp.call_tool(tool, args)
+            reply = reply[0] if isinstance(reply, tuple) else reply      # mcp 1.x: (content blocks, structured result)
+            blocks = getattr(reply, "content", reply)
+            text = getattr(blocks[0], "text", str(blocks[0]))
+            assert text.startswith(said_first) and why in text, (tool, text)
+
+    asyncio.run(exercise())
+    assert _rows(held) == before and held.retirements("held") == [] and held.checks("held") == []
+
+
 def test_a_retired_lesson_reaches_the_copy_with_why(deployed):
     """A status changes only with its reason (lesson one-verb-owns-a-transition): a push carries each
     retired lesson's retirement, and a lesson the copy holds live cannot arrive retired without one."""
@@ -400,6 +468,103 @@ def test_a_retired_lesson_reaches_the_copy_with_why(deployed):
     r = deployed.api.post("/sync", json={"nodes": [live]}, headers={"Authorization": "Bearer s3cret"})
     assert r.status_code == 400 and "no record of why" in r.json()["detail"]
     assert deployed.copy.get_node("proven").status is None
+
+
+def _sync(deployed, nodes, retirements=()):
+    return deployed.api.post("/sync", json={"nodes": list(nodes), "retirements": list(retirements)},
+                             headers={"Authorization": "Bearer s3cret"})
+
+
+def _row(store, node_id, **over):
+    return {**asdict(store.get_node(node_id)), **over}
+
+
+def _why(node_id, kind, by=None, at=1_700_000_000_000, reason="decided locally"):
+    return {"at": at, "node_id": node_id, "kind": kind, "reason": reason, "by": by}
+
+
+def test_sync_makes_only_the_status_changes_the_local_verbs_make(deployed):
+    """Every status change /sync can make on the copy, against the one the local store makes (lesson
+    one-verb-owns-a-transition, review of #505): into a retired status only with a record that says
+    it (and a superseded one with a replacement the copy holds), never back to live, a different
+    retired status only with its own record, and a new lesson arrives retired only as `record` takes
+    it: obsolete or superseded with a record, retracted without one (a seed pack's retraction)."""
+    copy = deployed.copy
+    for i in ("live", "newer", "old"):
+        copy.add_node(Node(id=i, type="Rule", title=i, scope="org"))
+    refused = {
+        "live to retired, no record": ("live", {"status": "obsolete"}, []),
+        "live to retired, a record of another kind": ("live", {"status": "obsolete"}, [_why("live", "wrong")]),
+        "superseded, a replacement the copy lacks": ("live", {"status": "superseded"},
+                                                      [_why("live", "superseded", by="nowhere")]),
+        "new, obsolete, no record": (None, {"id": "n1", "status": "obsolete"}, []),
+        "new, superseded, no record": (None, {"id": "n2", "status": "superseded"}, []),
+        "new, retracted by a record of another kind": (None, {"id": "n3", "status": "retracted"},
+                                                        [_why("n3", "obsolete")]),
+    }
+    for name, (base, over, why) in refused.items():
+        row = {**asdict(Node(id="x", type="Rule", title="t", scope="org")), **over} if base is None \
+            else _row(copy, base, **over)
+        before = (copy.get_node(row["id"]), copy.retirements(row["id"]))
+        r = _sync(deployed, [row], why)
+        assert r.status_code == 400, (name, r.text)
+        assert (copy.get_node(row["id"]), copy.retirements(row["id"])) == before, name
+    # with its record: obsolete, retracted, and superseded by a lesson the copy holds
+    assert _sync(deployed, [_row(copy, "live", status="obsolete")], [_why("live", "obsolete")]).status_code == 200
+    assert _sync(deployed, [_row(copy, "old", status="superseded")],
+                 [_why("old", "superseded", by="newer")]).status_code == 200
+    assert copy.get_node("live").status == "obsolete" and copy.get_node("old").status == "superseded"
+    # retired to live: no verb does it, so a push does not
+    for gone in ("live", "old"):
+        r = _sync(deployed, [_row(copy, gone, status=None)])
+        assert r.status_code == 400 and "arrives live" in r.json()["detail"], r.text
+        assert r.status_code == 400 and copy.get_node(gone).status in ("obsolete", "superseded")
+    # retired to a different retired status: only with a record of that kind, as `okl retire` logs one
+    r = _sync(deployed, [_row(copy, "live", status="retracted")])
+    assert r.status_code == 400 and "no record of why" not in r.json()["detail"], r.text
+    assert _sync(deployed, [_row(copy, "live", status="retracted")], [_why("live", "wrong", at=1_800_000_000_000)]
+                 ).status_code == 200 and copy.get_node("live").status == "retracted"
+    # a lesson new to the copy: retracted with no record (a seed pack's), superseded with its record
+    new = asdict(Node(id="seeded", type="Claim", title="a retracted claim", scope="org", status="retracted"))
+    assert _sync(deployed, [new]).status_code == 200 and copy.retirements("seeded") == []
+    assert _sync(deployed, [new]).status_code == 200                                   # and again, unchanged
+    gone = asdict(Node(id="gone", type="Rule", title="gone", scope="org", status="superseded"))
+    assert _sync(deployed, [gone], [_why("gone", "superseded", by="newer")]).status_code == 200
+
+
+def test_a_retirement_is_written_before_its_lesson_so_a_failed_batch_leaves_none_without_why(deployed):
+    """`retire` logs the reason and sets the status last. The batch's rows were written first and
+    its retirements after, so a malformed row later in the batch left an earlier lesson retired with
+    nothing logged, and a push does not resend a row the copy already holds."""
+    copy = deployed.copy
+    copy.add_node(Node(id="a", type="Rule", title="a", scope="org"))
+    bad = {**asdict(Node(id="b", type="Rule", title="b", scope="org")), "scope": "nowhere"}
+    r = _sync(deployed, [_row(copy, "a", status="obsolete"), bad], [_why("a", "obsolete")])
+    assert r.status_code == 400 and "'b'" in r.json()["detail"]
+    assert copy.get_node("a").status == "obsolete" and len(copy.retirements("a")) == 1
+
+
+@pytest.mark.parametrize("why", [_why("a", "superseded"), _why("a", "wrong", by="b"), _why("a", "superseded", by="a")])
+def test_a_retirement_row_that_retire_could_not_write_is_refused(deployed, why):
+    """A replacement is named by a superseded retirement and by it alone, and never the lesson itself."""
+    r = _sync(deployed, [], [why])
+    assert r.status_code == 400 and "names a replacement only when" in r.json()["detail"], r.text
+
+
+def test_a_push_sends_a_replacement_before_the_lesson_it_replaces(deployed):
+    """The copy refuses a superseded lesson whose replacement it does not hold, so the push orders the
+    replacement first, across batches, and a real store's retracted seed lesson (no record) still goes."""
+    store = Client()._local_store()
+    store.add_node(Node(id="seed:geospatial-defects:c1", type="Claim", title="a retracted claim", scope="org",
+                        status="retracted"))
+    for i in range(core.IMPORT_MAX_ROWS // 4 + 3):                 # more than a batch of lessons that sort before
+        store.add_node(Node(id=f"a-{i:03d}", type="Rule", title=f"lesson {i}", scope="org"))
+    store.add_node(Node(id="zz-new", type="Rule", title="the replacement", scope="org"))
+    store.add_node(Node(id="a-old", type="Rule", title="replaced", scope="org"))
+    core.retire(store, "a-old", "zz-new replaces it", by="zz-new")
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    assert _rows(deployed.copy) == _rows(store) and deployed.copy.retirements("seed:geospatial-defects:c1") == []
+    assert deployed.copy.get_node("a-old").status == "superseded"
 
 
 def test_an_edge_of_the_wrong_types_is_refused(deployed):
@@ -426,3 +591,126 @@ def test_a_target_that_is_not_an_okl_service_is_refused_not_crashed(deployed, se
     assert main(["push", "--to", "https://gateway.test", "--dry-run"]) == 2
     said = capsys.readouterr()
     assert said.out == "" and "is the URL an okl service?" in said.err
+
+
+_EDGE = {"src": "a", "rel": "SUPERSEDES", "dst": "b", "created_at": 1}
+
+
+@pytest.mark.parametrize("serves", [
+    {"edges": {"edges": [_EDGE], "count": "many"}}, {"edges": {"edges": [_EDGE], "count": None}},
+    {"edges": {"edges": [_EDGE]}}, {"edges": {"edges": [{**_EDGE, "src": ["a"]}], "count": 1}},
+    {"nodes": {"nodes": [{"id": ["x"]}], "count": 1}},
+    {"sync": {"status": "ok"}}, {"sync": []}, {"sync": {"nodes": 0, "edges": 0}}])
+@pytest.mark.parametrize("dry_run", [[], ["--dry-run"]])
+def test_a_malformed_answer_from_the_target_is_exit_2_never_a_traceback(deployed, serve_in_process, capsys, serves, dry_run):
+    """A 200 whose JSON is not okl's, on any of the three routes a push uses, died as a TypeError
+    (exit 1, "findings") on the edges and the node ids, and was read as "pushed" (exit 0) on /sync
+    (lesson n_e7988ff536fb, review of #505). A dry run reads only, so it has no /sync to fail."""
+    from fastapi import FastAPI
+    gateway = FastAPI()
+    gateway.get("/nodes")(lambda: serves.get("nodes", {"nodes": [], "count": 0}))
+    gateway.get("/edges")(lambda: serves.get("edges", {"edges": [], "count": 0}))
+    gateway.post("/sync")(lambda: serves.get("sync", {"nodes": 0, "edges": 0}))
+    serve_in_process(gateway, origin="https://gateway.test")
+    _fill(Client())
+    rc = main(["push", "--to", "https://gateway.test", *dry_run])
+    said = capsys.readouterr()
+    if dry_run and set(serves) == {"sync"}:
+        assert rc == 0                      # nothing is posted, so nothing of /sync was read
+        return
+    assert rc == 2 and said.out == "" and "is the URL an okl service?" in said.err, (rc, said)
+    assert "push_url" not in json.loads((deployed.repo / ".okl" / "config.json").read_text())
+
+
+@pytest.mark.parametrize("status", [400, 401, 409, 500])
+def test_a_refused_or_failed_sync_is_exit_2_with_stdout_empty(deployed, serve_in_process, capsys, status):
+    """A 400 (a row refused), a 409 (a service that is not a copy) and a 5xx on /sync each end the push
+    at 2 with the reason on stderr and nothing remembered; the part-way count is said too."""
+    from fastapi import FastAPI, Response
+    gateway = FastAPI()
+    gateway.get("/nodes")(lambda: {"nodes": [], "count": 0})
+    gateway.get("/edges")(lambda: {"edges": [], "count": 0})
+    gateway.post("/sync")(lambda: Response(json.dumps({"detail": "no"}), status_code=status, media_type="application/json"))
+    serve_in_process(gateway, origin="https://gateway.test")
+    _fill(Client())
+    assert main(["push", "--to", "https://gateway.test", "--token", "t"]) == 2
+    said = capsys.readouterr()
+    assert said.out == "" and "0 of 5 row(s) were written before this" in said.err
+    assert "push_url" not in json.loads((deployed.repo / ".okl" / "config.json").read_text())
+
+
+def test_an_unreachable_target_is_exit_2(tmp_path, monkeypatch, capsys):
+    """Nothing listens on the port: a refused connection is "could not run" (2) for a push and its dry run."""
+    repo = tmp_path / "repo"; (repo / ".okl").mkdir(parents=True)
+    (repo / ".okl" / "config.json").write_text(json.dumps({"repo": "r"}))
+    monkeypatch.chdir(repo)
+    _fill(Client())
+    for extra in ([], ["--dry-run"]):
+        assert main(["push", "--to", "http://127.0.0.1:1", *extra]) == 2
+        said = capsys.readouterr()
+        assert said.out == "" and "unreachable" in said.err
+
+
+def test_a_config_that_cannot_be_read_or_written_is_exit_2(deployed, monkeypatch, capsys):
+    """A push_url that is not text (a hand-edited config) and a config that cannot be saved died as
+    tracebacks, exit 1; the second after the copy was already written, so it says that too. `okl
+    connect` saves through the same helper."""
+    _fill(Client())
+    config = deployed.repo / ".okl" / "config.json"
+    for bad in (5, ["https://a.test"]):
+        config.write_text(json.dumps({"repo": "r", "push_url": bad}))
+        assert main(["push"]) == 2
+        said = capsys.readouterr()
+        assert said.out == "" and "must be an https:// URL" in said.err, (bad, said.err)
+    config.write_text(json.dumps({"repo": "r"}))
+
+    def read_only(*a, **k):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr("okl.cli.install.save_config", read_only)
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 2
+    said = capsys.readouterr()
+    assert said.out == "" and "were pushed to okl.test" in said.err and "could not be saved" in said.err
+    assert len(deployed.copy.all_nodes()) == 4          # the copy is current, and the message says so
+    assert main(["connect", "https://reads.test"]) == 2
+    said = capsys.readouterr()
+    assert said.out == "" and "could not be saved" in said.err
+
+
+def test_every_documented_start_of_the_service_honours_the_copy_flag(monkeypatch):
+    """The refusal lives in create_app, where `okl serve` and `uvicorn okl.service:app` both end up,
+    so a start that skips the CLI (the form the deploy guide gives containers) still serves a copy as
+    one: a write refused, the push taken, and a service that is not a copy the other way round
+    (lesson fail-closed-at-every-entry-point)."""
+    import contextlib
+
+    pytest.importorskip("uvicorn")
+    from fastapi.testclient import TestClient
+
+    import okl.service as svc
+    auth = {"Authorization": "Bearer s3cret"}
+
+    def answers(app) -> tuple[int, int]:
+        api = TestClient(app)
+        return (api.post("/record", json={"type": "Rule", "title": "t", "scope": "org"}, headers=auth).status_code,
+                api.post("/sync", json={}, headers=auth).status_code)
+
+    monkeypatch.setenv("OKL_DATABASE_URL", "sqlite:///:memory:")
+    monkeypatch.setenv("OKL_TOKEN", "s3cret")
+    monkeypatch.setenv("OKL_SERVICE_COPY", "0")          # restored afterwards, which `okl serve --copy` is not
+    made: list[Store] = []
+    real_store = svc.Store
+    monkeypatch.setattr(svc, "Store", lambda url: made.append(real_store(url)) or made[-1])
+    with contextlib.ExitStack() as stack:
+        stack.callback(lambda: [s.close() for s in made])
+        monkeypatch.setattr(svc, "_app", None)
+        assert answers(svc.app) == (200, 409)                        # the ASGI import, not a copy
+        monkeypatch.setattr(svc, "_app", None)
+        monkeypatch.setenv("OKL_SERVICE_COPY", "1")
+        assert answers(svc.app) == (409, 200)                        # the ASGI import, a copy
+        monkeypatch.setenv("OKL_SERVICE_COPY", "0")
+        started = []
+        monkeypatch.setattr(svc, "run", lambda host, port=8080: started.append(svc.create_app()))
+        assert main(["serve", "--host", "127.0.0.1"]) == 0
+        assert main(["serve", "--host", "127.0.0.1", "--copy"]) == 0
+        assert [answers(app) for app in started] == [(200, 409), (409, 200)]    # okl serve, then okl serve --copy

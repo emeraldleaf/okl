@@ -1289,7 +1289,10 @@ def _save_beside_loaded(cfg: dict) -> Path:
     .okl/config.json there, and later commands run there opened a new, empty store beside it
     (CodeRabbit CLI review of #505)."""
     found = _find_config()
-    return save_config(cfg, found.parent.parent if found else None)
+    try:
+        return save_config(cfg, found.parent.parent if found else None)
+    except OSError as e:      # a read-only folder: a traceback and exit 1, which says "findings"
+        raise ValueError(f"the config could not be saved ({e})") from e
 
 
 def cmd_connect(args: argparse.Namespace) -> int:
@@ -1308,10 +1311,12 @@ def cmd_connect(args: argparse.Namespace) -> int:
     return 0
 
 
-def _push_refusal(url: str) -> str | None:
+def _push_refusal(url: object) -> str | None:
     """Why `url` cannot be pushed to, or None. Plain http is taken only for this machine: a push
     sends every lesson, which say where the code is weak, and the token with them."""
     from urllib.parse import urlsplit
+    if not isinstance(url, str):      # a hand-edited config's push_url: urlsplit died on it, exit 1
+        return f"the target must be an https:// URL of an okl service, got {url!r}"
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         return f"the target must be an https:// URL of an okl service, got {url!r}"
@@ -1355,7 +1360,12 @@ def cmd_push(args: argparse.Namespace) -> int:
         cfg.pop("push_token", None)      # never the last target's token beside a new target
         if token:
             cfg["push_token"] = token
-        _save_beside_loaded(cfg)
+        try:
+            _save_beside_loaded(cfg)
+        except ValueError as e:
+            print(f"okl push: the lessons were pushed to {where}, but {e}, so the target is not remembered",
+                  file=sys.stderr)
+            return 2
     print(f"✓ pushed {counts} to {where}; {sent['unchanged']} lesson(s) there already matched")
     return 0
 

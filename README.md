@@ -582,8 +582,8 @@ found the break 0.429 of the time against 0.279 ([REPORT §4bl](evals/REPORT.md)
 `okl init --no-review-after-writing` turns it off; `OKL_REVIEW_AFTER_WRITING=0` skips it for one session.
 The same review runs with any model's CLI, whoever wrote the change: `ci/lesson-review.sh`
 makes one call to pick the ten lessons and one fresh call per lesson, off unless set up. On a pull request it
-reads the bundled packs, since a runner cannot see your store
-([COSTS-AND-KNOBS.md](docs/COSTS-AND-KNOBS.md#lesson-review-in-ci-off-by-default)). At a push it runs on
+reads the bundled packs, since a runner cannot see your store, unless CI is pointed at a copy of it that
+`okl push` keeps ([COSTS-AND-KNOBS.md](docs/COSTS-AND-KNOBS.md#lesson-review-in-ci-off-by-default)). At a push it runs on
 your machine against every lesson you have, in the background, a branch in full once: the push is not held, and
 the report reaches you at the next push and your agent at its next prompt.
 `okl init --review-before-push "<reviewer>"` turns it on, with any command that reads a prompt on stdin

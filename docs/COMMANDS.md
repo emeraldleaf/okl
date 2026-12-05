@@ -337,7 +337,7 @@ okl serve            # run the shared HTTP service (needs the `service` extra); 
                      #   It serves the store OKL_DATABASE_URL names, else the one of the repo it
                      #   starts in, and exits 2 when nothing names one. --copy (or
                      #   OKL_SERVICE_COPY=1) serves a copy that `okl push` keeps, for CI to read:
-                     #   it takes the push and refuses every other write with a 409.
+                     #   it takes the push and refuses every other change to its lessons with a 409.
 okl mcp              # serve okl's MCP tools over stdio, for any agent that speaks MCP (needs the
                      #   `mcp` extra): okl_check, okl_search, okl_get, okl_record, okl_update and
                      #   okl_retire, on the same store as the CLI. The agent's MCP config starts

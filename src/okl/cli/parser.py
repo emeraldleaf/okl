@@ -136,7 +136,8 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     pc.add_argument("url"); pc.add_argument("--token")
     pc.set_defaults(func=cmd_connect)
 
-    pp = sub.add_parser("push", help="copy this repo's lessons to a deployed okl service, one way (the copy CI reads)")
+    pp = sub.add_parser("push", help="copy this repo's lessons to an okl service served as a copy "
+                                     "(okl serve --copy), one way: the copy CI reads")
     pp.add_argument("--to", metavar="URL", help="the service's https URL; remembered in .okl/config.json")
     pp.add_argument("--token", help="the service's OKL_TOKEN; remembered beside the URL")
     pp.add_argument("--dry-run", action="store_true", help="say what would be sent; send and save nothing")
@@ -563,7 +564,7 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                          "authenticates); OKL_ALLOW_NO_TOKEN=1 does the same")
     pv.add_argument("--copy", action="store_true",
                     help="serve a copy that okl push keeps from a local store, for CI to read: it takes "
-                         "the push and refuses every other write; OKL_SERVICE_COPY=1 does the same")
+                         "the push and refuses every other change to its lessons; OKL_SERVICE_COPY=1 does the same")
     pv.set_defaults(func=cmd_serve)
 
     pmcp = sub.add_parser("mcp", help="run the MCP server (stdio) for agent tools")

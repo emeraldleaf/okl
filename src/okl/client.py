@@ -896,8 +896,16 @@ class Client:
                 raise
             raise OKLRejectedError(_TOO_OLD.format(what="takes a push (/edges and /sync)"), status=404) from e
         mine = [asdict(n) for n in store.all_nodes()]
+        # A lesson goes after the replacement its retirement names: the copy refuses a superseded
+        # lesson whose replacement it does not hold, as `okl retire` does (core.import_rows).
+        named = {r["id"]: past[-1].by for r in mine if r.get("status") == "superseded"
+                 and (past := store.retirements(r["id"])) and past[-1].by}
+
+        def depth(node_id: str, seen: frozenset[str] = frozenset()) -> int:
+            by = named.get(node_id)
+            return 0 if by is None or node_id in seen else 1 + depth(by, seen | {node_id})
         nodes = sorted((row for row in mine if not _same_row(row, there.get(row["id"]))),
-                       key=lambda r: (r["type"] != "Vocabulary", r["id"]))
+                       key=lambda r: (r["type"] != "Vocabulary", depth(r["id"]), r["id"]))
         edges = [e for e in core.all_edges(store)
                  if (e["src"], e["rel"], e["dst"], e["created_at"]) not in edges_there]
         if not dry_run:
@@ -912,7 +920,7 @@ class Client:
             done = 0
             for batch in batches:
                 try:
-                    target._post("/sync", batch)
+                    _okl_synced(target._post("/sync", batch), batch)
                 except (OKLRejectedError, OKLUnreachableError) as e:
                     # A push that stops part-way has written the batches before this one. Say so:
                     # exit 2 alone read as "nothing was pushed", and the copy was half new.
@@ -930,8 +938,12 @@ class Client:
         while True:
             page = self._get(f"/edges?{urlencode({'offset': len(out)})}")
             rows = _okl_rows(page, "edges", ("src", "rel", "dst", "created_at"), "GET /edges")
+            count = page.get("count")
+            if isinstance(count, bool) or not isinstance(count, int):    # compared below: a text died as a TypeError
+                raise OKLRejectedError("the push target answered GET /edges with something that is not an okl "
+                                       f"service's (count is {count!r}, not a whole number): is the URL an okl service?")
             out += rows
-            if not rows or len(out) >= page.get("count", 0):
+            if not rows or len(out) >= count:
                 return out
 
     def all_nodes(self) -> list[Node]:
@@ -1047,10 +1059,24 @@ def _okl_rows(answer: Any, key: str, fields: tuple[str, ...], what: str) -> list
     (a gateway's {"status": "ok"}, a list) failed `okl push` with a traceback, exit 1, where it
     could not run, which is 2 (lesson n_e7988ff536fb, review of #505)."""
     rows = answer.get(key) if isinstance(answer, dict) else None
-    if not isinstance(rows, list) or not all(isinstance(r, dict) and all(f in r for f in fields) for r in rows):
+    # Each named field a plain value: the push keys sets and dicts by them, and a list there died
+    # as "unhashable type", a traceback and exit 1 (lesson n_e7988ff536fb).
+    if not isinstance(rows, list) or not all(
+            isinstance(r, dict) and all(f in r and isinstance(r[f], (str, int, float, type(None))) for f in fields)
+            for r in rows):
         raise OKLRejectedError(f"the push target answered {what} with something that is not an okl service's "
                                f"(no list of {key}, each with {', '.join(fields)}): is the URL an okl service?")
     return rows
+
+
+def _okl_synced(answer: Any, batch: dict[str, Any]) -> None:
+    """Raise OKLRejectedError unless `answer` is an okl service's count of the rows of `batch` it took.
+    A 200 with other JSON (a gateway's {"status": "ok"}) said nothing of the rows, and the push
+    went on to print "pushed" and exit 0 for a copy that may hold none of them (lesson n_e7988ff536fb)."""
+    if not (isinstance(answer, dict) and answer.get("nodes") == len(batch["nodes"])
+            and answer.get("edges") == len(batch["edges"])):
+        raise OKLRejectedError("the push target answered POST /sync with something that is not an okl service's "
+                               f"count of the rows it took ({answer!r}): is the URL an okl service?")
 
 
 class OKLRejectedError(ValueError):
