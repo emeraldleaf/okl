@@ -1450,6 +1450,12 @@ def test_before_a_push_the_outcome_is_set_as_a_commit_status_on_the_commit_pushe
     _wait(lambda: len(_statuses(setup)) == 2)
     assert _set(_gh_calls(log)[-1])["description"] == ("Checked again 1 lesson reported broken earlier: "
                                                        "0 broken, 1 held, 0 with no bearing")
+    # Pushed again as it is, the status says that review was a second look, not the whole review.
+    assert setup["run"]("--before-push", **HOLD, **CLEAN, **env).returncode == 0
+    _wait(lambda: len(_statuses(setup)) == 3)
+    again = _set(_gh_calls(log)[-1])["description"]
+    assert again.startswith("The same change was checked again ") and again.endswith(
+        ", for the lessons reported broken earlier: 0 broken, 1 held, 0 with no bearing"), again
     # In the background, as by default: the push returns, and the status is set when the review ends.
     _forget(setup)
     _commit(setup, "background = 1")

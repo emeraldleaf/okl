@@ -354,9 +354,14 @@ def status_note(line):
 
 
 def reviewed(seen):
-    """The status of a change already reviewed, from what that review remembered."""
-    return ("success", "The same change was reviewed %s: %s broken, %s held, %s with no bearing" % (
-        cell(seen.get("at", "earlier"), 40), seen.get("breaks", 0), seen.get("holds", 0), seen.get("no bearing", 0)))
+    """The status of a change already reviewed, from what that review remembered. A second look checked
+    only the lessons the branch's first review reported broken, and says so: its counts read as the
+    whole review's made one lesson re-checked look like a review that found one lesson to check."""
+    counts = "%s broken, %s held, %s with no bearing" % (seen.get("breaks", 0), seen.get("holds", 0),
+                                                       seen.get("no bearing", 0))
+    when = cell(seen.get("at", "earlier"), 40)
+    return ("success", "The same change was checked again %s, for the lessons reported broken earlier: %s" % (when, counts)
+            if seen.get("again") is True else "The same change was reviewed %s: %s" % (when, counts))
 
 
 def running(path):
