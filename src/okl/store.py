@@ -295,6 +295,23 @@ class Node:
     id: str = field(default_factory=lambda: new_id("n"))
     created_at: int = field(default_factory=_now_ms)
 
+    def _check_field_types(self) -> None:
+        """Reject a field of the wrong type, before validate reads any of them."""
+        # Required text may not be None: a row sent to POST /sync with "scope": null reached
+        # validate's scope.startswith and failed as a 500, not a refusal (CodeRabbit CLI review, #505).
+        for name in ("id", "type", "title", "scope"):
+            if not isinstance(getattr(self, name), str):
+                raise ValueError(f"{name} is required text, got {getattr(self, name)!r}")
+        if self.ttl_days is not None and (isinstance(self.ttl_days, bool)
+                                          or not isinstance(self.ttl_days, int)):
+            raise ValueError(f"ttl_days must be a whole number of days, got {self.ttl_days!r}")
+        # Times are epoch milliseconds. SQLite keeps text it cannot read as a number in an INTEGER
+        # column, so a synced "verified_at": "not-a-time" was stored and broke is_stale on every
+        # later read of that row (CodeRabbit CLI review, #505).
+        for name, value in (("verified_at", self.verified_at), ("created_at", self.created_at)):
+            if (value is not None or name == "created_at") and (isinstance(value, bool) or not isinstance(value, int)):
+                raise ValueError(f"{name} must be epoch milliseconds (a whole number), got {value!r}")
+
     def validate(self, known_tags: set[str] | None = None) -> None:
         """Reject a malformed node. `known_tags` widens the tag vocabulary beyond the
         package floor; Store.add_node supplies the store's declared additions."""
@@ -302,9 +319,7 @@ class Node:
             value = getattr(self, name)
             if value is not None and not isinstance(value, str):
                 raise ValueError(f"{name} must be text, got {type(value).__name__}")
-        if self.ttl_days is not None and (isinstance(self.ttl_days, bool)
-                                          or not isinstance(self.ttl_days, int)):
-            raise ValueError(f"ttl_days must be a whole number of days, got {self.ttl_days!r}")
+        self._check_field_types()
         if self.type not in NODE_TYPES:
             raise ValueError(f"unknown node type {self.type!r}; valid: {sorted(NODE_TYPES)}")
         if self.status not in VALID_STATUS:

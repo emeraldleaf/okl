@@ -49,7 +49,9 @@ touches only the current directory, and only these:
 
 Other commands keep their own keys in `.okl/config.json`. `okl connect` writes
 `"service_url"` and, with `--token`, `"token"`; a config holding a token is written readable by
-you alone, and `OKL_SERVICE_URL` and `OKL_TOKEN` win over both keys. `okl standing` keeps
+you alone, and `OKL_SERVICE_URL` and `OKL_TOKEN` win over both keys. `okl push` writes
+`"push_url"` and, with `--token`, `"push_token"`, the service it copies the lessons to, in a
+config protected the same way; no environment variable stands in for either. `okl standing` keeps
 `"standing"`, and `okl on-edit` keeps `"on_edit"`. `okl init --review-before-push "<reviewer>"` writes `"review_before_push"` (`true`, or `"hold"` with
 `--review-holds-push`) and `"review_cmd"`, installs the pre-push hook, and puts `ci/lesson-review.sh` in the
 repo when it has none. The review then leaves a report nobody has read as `.okl/review-unread.md`, and the
