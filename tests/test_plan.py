@@ -481,3 +481,48 @@ def test_the_plan_names_what_it_did_not_read_and_says_when_there_is_nothing_to_p
     assert "The contract so far: 2 lesson(s): n-retry, n-gone" in out
     result = {"repo": "r", "branch": "b", "contract": "c", "mechanisms": ["m"], "lessons": []}
     assert "nothing to plan against" in plan.pages(result)[0]
+
+
+def test_a_contract_that_is_not_a_regular_file_is_refused_without_blocking(repo, capsys):
+    """A FIFO at the contract's path passed the existence and link checks, and its read waited forever."""
+    import os
+    path = _contract(repo)
+    path.unlink(); os.mkfifo(path)
+    assert main(["check", "--plan"]) == 2
+    got = capsys.readouterr()
+    assert got.out == "" and "not a regular file" in got.err
+    assert main(["check", "--change"]) == 0
+    assert "not a regular file" in capsys.readouterr().err
+
+
+def test_a_review_whose_okl_folder_is_a_link_says_it_read_no_contract(repo, tmp_path, capsys, monkeypatch):
+    """The folder okl will not read through: quiet would look like a branch with no plan."""
+    real = tmp_path / "real-okl"
+    (repo / ".okl").rename(real)
+    (repo / ".okl").symlink_to(real)
+    assert main(["check", "--change"]) == 0
+    got = capsys.readouterr()
+    assert "the .okl/ folder is a link" in got.err and "plan's contract" not in got.out
+
+
+def test_an_empty_of_is_an_of_everywhere(repo, capsys):
+    """`--of=` was absent to the flag check and present to the plan: both read it as given."""
+    _contract(repo)
+    assert main(["check", "--plan", "--format", "json", "--of="]) == 2
+    assert main(["check", "--change", "--format", "json", "--of="]) == 2
+    assert capsys.readouterr().out == ""
+
+
+def test_the_plan_asks_for_full_ids_and_a_later_page_follows_the_header(repo, capsys, monkeypatch):
+    """A short id is shown with what it means now and the agent is asked for the full one; a page asked
+    under another repo name, whose header is another length, is refused."""
+    store = Client()._local_store()
+    store.add_node(_n("seed:python-canon:py_contract_tests"))
+    _contract(repo, CONTRACT.replace("[n-retry]", "[py_contract_tests]"))
+    assert main(["check", "--plan"]) == 0
+    out = capsys.readouterr().out
+    assert "py_contract_tests → seed:python-canon:py_contract_tests" in out and "Write each lesson's full id" in out
+    assert "n-gone → no single lesson" in out
+    result = {"repo": "r", "branch": "b", "contract": "c", "mechanisms": ["m"], "lessons": []}
+    assert plan.fingerprint(result) != plan.fingerprint(dict(result, repo="a-longer-repo-name"))
+    assert plan.fingerprint(result) != plan.fingerprint(result, "okl check --plan --repo r")

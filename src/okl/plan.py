@@ -112,6 +112,8 @@ def read(where: Path, branch_name: str) -> tuple[Path, str | None]:
             raise ContractError(f"{path} is a link, or sits in one; okl reads no contract through one")
         if not path.exists():
             return path, None
+        if not path.is_file():           # a FIFO with no writer would hold the read, and both commands with it
+            raise ContractError(f"{path} is not a regular file; okl reads a contract only from one")
         return path, path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
         raise ContractError(f"{path} could not be read: {e}") from e
@@ -254,6 +256,12 @@ def _body(result: dict[str, Any]) -> list[str]:
     lessons = result.get("lessons") or []
     body = [_cut(f"The contract so far: {len(planned)} lesson(s)"
                  + (": " + ", ".join(e["id"] for e in planned) if planned else ", none yet"))]
+    ids = {e["id"] for e in lessons}
+    short = [f"{e['id']} → {resolve(e['id'], ids)[0] or 'no single lesson'}" for e in planned if e["id"] not in ids]
+    if short and lessons:
+        body.append(_cut(f"> {len(short)} of them not written as a full id listed below: {'; '.join(short)}. Write "
+                         "each lesson's full id: the person approves that lesson, and a short one could come to "
+                         "mean another as lessons change."))
     if unread:
         body.append(_cut(f"> {len(unread)} line(s) under `## Lessons` were not read as a lesson, a `break:` or a "
                          f"`check:`, and the review will not see them: {' | '.join(unread)}"))
@@ -264,10 +272,17 @@ def _body(result: dict[str, Any]) -> list[str]:
             *[_cut(core._also_line(e)) for e in lessons]]
 
 
-def fingerprint(result: dict[str, Any]) -> str:
-    """What the plan's page breaks depend on: every line it prints, so a changed mechanism, lesson title or
-    contract refuses a later page instead of cutting it elsewhere."""
-    return hashlib.sha256(json.dumps([_top(result), _body(result)]).encode()).hexdigest()[:8]
+def _head(result: dict[str, Any]) -> str:
+    """The plan's first line."""
+    return (f"## OKL plan — {result.get('repo')} · branch {result.get('branch')} · "
+            f"{len(result.get('mechanisms') or [])} mechanism(s), {len(result.get('lessons') or [])} lesson(s)")
+
+
+def fingerprint(result: dict[str, Any], command: str = "okl check --plan") -> str:
+    """What the plan's page breaks depend on: every line it prints, its first line and the command each
+    page names included, so a changed mechanism, lesson, contract, repo name or flag refuses a later page
+    instead of cutting it elsewhere."""
+    return hashlib.sha256(json.dumps([_head(result), command, _top(result), _body(result)]).encode()).hexdigest()[:8]
 
 
 def pages(result: dict[str, Any], command: str = "okl check --plan") -> list[str]:
@@ -275,10 +290,9 @@ def pages(result: dict[str, Any], command: str = "okl check --plan") -> list[str
     lesson in scope one line each, on pages of at most core.REVIEW_PAGE_CHARS, each arriving whole as one
     command's output (REPORT §4bk), page 1 naming the command for each further page."""
     lessons = result.get("lessons") or []
-    head = (f"## OKL plan — {result.get('repo')} · branch {result.get('branch')} · "
-            f"{len(result.get('mechanisms') or [])} mechanism(s), {len(lessons)} lesson(s)")
+    head = _head(result)
     top, body = _top(result), _body(result)
-    fp = fingerprint(result)
+    fp = fingerprint(result, command)
     cmd = lambda n: f"{command} --page {n} --of {fp}"  # noqa: E731
 
     def note(total: int) -> str:
@@ -310,7 +324,7 @@ def pages(result: dict[str, Any], command: str = "okl check --plan") -> list[str
 def page(result: dict[str, Any], number: int, command: str = "okl check --plan", of: str | None = None) -> str:
     """One page of `pages`. Raises core.ReviewPageError for a page it does not have, or when `of` names a
     fingerprint other than this plan's: something it prints changed since page 1 was read."""
-    if of is not None and of != fingerprint(result):
+    if of is not None and of != fingerprint(result, command):
         raise core.ReviewPageError(f"the plan changed since page 1 (its contract, mechanisms or lessons differ); "
                                    f"run {core._code(command)} again and read every page it names")
     got = pages(result, command)

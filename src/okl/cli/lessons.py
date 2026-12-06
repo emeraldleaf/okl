@@ -205,6 +205,9 @@ def _branch_contract() -> tuple[Path, dict[str, Any]] | None:
     that ran without them does not look like one that had none to read."""
     where = contracts_dir()
     if where is None:
+        if _find_config() is not None:      # a config, in a folder okl will not read through
+            print("okl: the plan's contract was not read, so the review runs without it: the .okl/ folder is a "
+                  "link, and okl reads no contract through one", file=sys.stderr)
         return None
     try:
         name = plan.branch(".")
@@ -360,7 +363,7 @@ def _review_flags_refused(args: argparse.Namespace, what: str = "review") -> str
     page = getattr(args, "page", 1)
     if page < 1:
         return f"--page {page}: pages start at 1"
-    if (page != 1 or getattr(args, "of", None)) and args.format in ("json", "hook"):
+    if (page != 1 or getattr(args, "of", None) is not None) and args.format in ("json", "hook"):
         return f"--page and --of page the {what} for the agent; --format {args.format} does not"
     return None
 

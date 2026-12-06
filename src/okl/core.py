@@ -1862,7 +1862,7 @@ def _contract_lines(contract: dict[str, Any]) -> list[str]:
                 else " *(not among this repo's lessons now: `okl show` it, or drop it)*")
         avoid = f"AVOID ({e['avoid']}): " if e.get("avoid") else ""
         marks = (" *(STALE — re-verify)*" if e.get("stale") else "") + (
-            f" *(written as `{e['written']}`)*" if e.get("written") else "")
+            f" *(written as `{e['written']}`: put the full id in the contract)*" if e.get("written") else "")
         line = (f"- [{e['id']}] {avoid}{e['title']}{gone}{marks}" + (f" — break: {e['break']}" if e.get("break") else "")
                 + (f" — check: {e['check']}" if e.get("check") else ""))
         out.append(line if len(line) <= _CONTRACT_LINE_CHARS
