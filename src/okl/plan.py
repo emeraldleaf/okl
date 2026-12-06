@@ -310,7 +310,7 @@ def pages(result: dict[str, Any], command: str = "okl check --plan") -> list[str
     size = lambda lines: sum(len(line) + 1 for line in lines)  # noqa: E731
     widest = 99_999
     first_cap = core.REVIEW_PAGE_CHARS - size([head, "", note(widest), *top, "", foot(widest - 1, widest)])
-    rest_cap = core.REVIEW_PAGE_CHARS - size([f"{head} · page {widest} of {widest}", "", "",
+    rest_cap = core.REVIEW_PAGE_CHARS - size([f"{head} · page {widest} of {widest}, the lessons continued", "", "",
                                               foot(widest - 1, widest)])
     packed = [p for p in core._packed(body, first_cap, rest_cap) if p] or [[]]
     total = len(packed)
