@@ -20,7 +20,9 @@ They are checked, not just drawn. `ci/check-diagram-names.py` reads each source 
 and fails CI on any command, flag, MCP tool, hook event, file, folder, function or briefing mark
 they name that the code no longer has (`core.check()` must be defined in `core.py`), and on a
 render whose text differs from its source's, line by line. It proves the names exist, not that the picture is
-right: a change of behaviour under an unchanged name is still review's to catch. okl's previous
+right: a change of behaviour under an unchanged name is still review's to catch. Their figures are
+checked too: `ci/check-figures.py` (run by `ci/check-diagram-figures.sh`) fails a decimal figure in a
+card that is not a number of the receipt the card names. okl's previous
 hand-drawn architecture diagram was retired after it was found wrong in four places nothing
 checked.
 

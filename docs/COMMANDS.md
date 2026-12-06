@@ -7,7 +7,8 @@ The four everyday commands are in the README's "Use it"; these are the rest.
 ```bash
 okl verify <id> --run "pytest -q" --expect "passed"
                      # run the named check and stamp the node verified ONLY on an observed
-                     #   pass; the command + result is stored as the evidence trail.
+                     #   pass; the command + result is stored as the evidence trail. --timeout
+                     #   (default 600 s) kills a check that runs longer.
                      #   --expect requires a positive success signal in the output, so an
                      #   exit code alone can't self-certify. (`record --verified` is
                      #   refused; historical receipts import through `okl seed`.)
@@ -21,6 +22,7 @@ okl reverify         # re-run the stored check of every drifted lesson, and of a
                      #   on another branch, and re-stamp the passes;
                      #   lists the commands first and runs them only after you confirm
                      #   (or --yes), because they come from the store; --dry-run lists only;
+                     #   each check gets --timeout (default 600 s);
                      #   --untimed also re-runs, once, each lesson whose check could run on edit
                      #   and has no timed run, so `okl on-edit add --quick` can judge it
 okl retire <id> --reason "why"
@@ -187,7 +189,7 @@ okl check --change [BASE]
                      #   what to avoid. Exit 2 when git or the store cannot be read, or BASE
                      #   starts with '-'.
 okl check --change [BASE] [--repo R] --page N --of FINGERPRINT
-                     # page N of that review, as page 1 names it (REPORT §4bk: a list past Claude
+                     # --page (default 1): page N of that review, as page 1 names it (REPORT §4bk: a list past Claude
                      #   Code's ~30,000-character cap came back as a 2 KB preview). Exit 2 for a
                      #   page the review does not have, a page below 1, a FINGERPRINT other than
                      #   the review's now (its lessons, or which govern a changed file, changed
@@ -263,7 +265,7 @@ okl recap --reviews  # the review log, from those rows: how often the review was
                      #   that lesson, not that it caught a break: the log cannot tell whether the edit
                      #   fixed a real one, and only an edit in the repository counts. Claude Code sessions only, since other agents leave no
                      #   transcript okl can read. --since limits it, --limit sets how many lessons are
-                     #   listed, --format json for a script; beside --log-review it still prints only
+                     #   listed (default 5), --format json for a script; beside --log-review it still prints only
                      #   the report on stdout. Exit 2: --report given beside it, a service, or no store.
                      #   It ends with the review at a push, read from the records ci/lesson-review.sh
                      #   keeps in this clone's git directory: the changes it reviewed in full, its second
@@ -307,7 +309,7 @@ okl check --warm on  # add what a lesson means to the words it shares, from the 
                      #   `warm_reason`). A shared service does not run it, and `--decision floor`
                      #   does not use it.
 okl warm start       # start the local process that keeps EmbeddingGemma (int8) loaded; needs the
-                     #   warm extra; --wait N waits for it to load. stop, status, and serve (the
+                     #   warm extra; --wait N waits up to N seconds for it to load (default 0: no wait). stop, status, and serve (the
                      #   process itself, in the foreground) too; after `okl warm stop` the default
                      #   leaves it off until `okl warm start`, `index` or `serve`. About 1.6 GB from
                      #   startup (it runs one inference before it serves). One runs at a time per
