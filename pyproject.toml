@@ -52,6 +52,9 @@ dev = [
   # mypy moved to the version Dependabot proposed in #139, run green here on 2026-10-10;
   # pytest 9.2.0 and ruff 0.17.3 (Dependabot's #313, applied in #338) on 2026-11-02.
   "pytest==9.2.0", "pytest-cov==7.1.0", "ruff==0.17.4", "mypy==2.4.1",
+  # Runs the suite across cores (`pytest -n auto`): 76 s against 314 s on 12 cores, all 1,893
+  # tests passing, 2026-12-06. Installed and run green here that day.
+  "pytest-xdist==3.8.0",
   "import-linter==2.16",  # verified on PyPI 2026-11-12 (released 2026-11-06)
   # CI installs with `uv sync --locked`, which fails when uv.lock disagrees with this file:
   # uv.lock is what `uv sync` builds, and it drifted from this file for weeks with nothing
