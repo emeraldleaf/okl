@@ -226,7 +226,9 @@
   `okl warm stop` is said too; a repo a shared service briefs is not asked (#522).
 - **For people working on okl itself: the test suite runs across cores.** `pytest -q -n auto`
   (pytest-xdist, now in the dev group) runs the suite in about a minute instead of about five (#553).
-  CI is unchanged, since its main job runs the Postgres tests against one shared database.
+  With `OKL_TEST_POSTGRES_URL` set it is safe too: each of the three Postgres tests works in a schema
+  of its own and runs once, though two runs at once against one database still collide, as before.
+  CI is unchanged, since its time was not the problem.
 - **For people working on okl itself: two of its own checks now do what they say.** Neither is
   installed by `okl init`.
   - **The review before a pull request is recorded and checked.** The developer guide asks for a
