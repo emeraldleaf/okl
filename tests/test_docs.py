@@ -1520,8 +1520,8 @@ def _committed_text(rel: str) -> str:
 
 def _python_problems(pyproject: str, ci: str, docs: dict[str, str]) -> list[str]:
     """What the docs say about Python that pyproject.toml and ci.yml do not: a minimum other than
-    requires-python's, a doc that names none, and CI versions in DEVELOPING.md other than the ones
-    ci.yml runs."""
+    requires-python's, a doc that names none, a minimum CI does not run, and CI versions in
+    DEVELOPING.md other than the ones ci.yml runs."""
     minimum = re.search(r'requires-python\s*=\s*">=\s*(3\.\d+)"', pyproject)[1]
     runs = set(re.findall(r'python-version:\s*"(3\.\d+)"', ci))
     runs |= {v for group in re.findall(r"python-version:\s*\[([^\]]*)\]", ci) for v in re.findall(r'"(3\.\d+)"', group)}
@@ -1533,6 +1533,8 @@ def _python_problems(pyproject: str, ci: str, docs: dict[str, str]) -> list[str]
             problems.append(f"{doc} names no minimum Python")
         problems += [f"{doc} says Python {v} at least; pyproject.toml requires {minimum}"
                      for v in sorted(set(stated)) if v != minimum]
+    if minimum not in runs:          # the oldest Python okl installs on must be one CI runs
+        problems.append(f"ci.yml does not run Python {minimum}, the minimum pyproject.toml requires")
     rows = [line for line in docs["docs/DEVELOPING.md"].splitlines() if line.startswith("| `ci.yml`")]
     named = {v for row in rows for v in re.findall(r"(?<![\d.])3\.\d+(?![\d.])", row)}
     if named != runs:
@@ -1563,6 +1565,9 @@ def test_the_python_check_fails_on_a_dropped_version_and_a_raised_minimum():
     dropped = 'python-version: "3.12"\n  python-version: [ "3.11" ]\n'
     assert _python_problems(pyproject, dropped, docs) == [
         "docs/DEVELOPING.md names CI Pythons ['3.11', '3.12', '3.13']; ci.yml runs ['3.11', '3.12']"]
+    no_minimum = 'python-version: "3.12"\n  python-version: [ "3.13" ]\n'
+    assert "ci.yml does not run Python 3.11, the minimum pyproject.toml requires" in _python_problems(
+        pyproject, no_minimum, docs)
     assert _python_problems(pyproject, ci, {**docs, "README.md": "Install it."}) == ["README.md names no minimum Python"]
 
 
