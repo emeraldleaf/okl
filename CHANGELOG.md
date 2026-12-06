@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.0
 
 - **The docs' figures, defaults and Python versions are held to what they come from** (#415).
   - **Figures:** each decimal figure below 1 in a drawn diagram's card, and in the README,
@@ -26,8 +26,9 @@
   It is a hint, and the agent reads every page. Where the branch has a contract, `okl check --change` lists its lessons first with their
   breaks and checks them first, then picks ten from the rest as before. The review before a push
   (`ci/lesson-review.sh`) does not read the contract yet. `okl init` installs the `okl-plan` skill
-  that runs it. okl calls no model. Not measured yet: the next step is planning
-  #415 with it and recording what the review still found broken.
+  that runs it. okl calls no model. Not measured yet. Its first use planned #415 (#552): the
+  contract changed the design before any code and held, and the review after writing still
+  found three breaks outside it, so the review keeps its own pick. That is one data point (#546).
 
 - **The review before a push can put its outcome on the pull request** (#547). On a pull request,
   CI's review reads only okl's bundled packs: a repo's own lessons stay in its gitignored store,
@@ -223,6 +224,11 @@
   it loads, so nothing is said there. While a warm server another okl started is answering,
   doctor says the pinned okl cannot start one again and exits 0; a model stopped with
   `okl warm stop` is said too; a repo a shared service briefs is not asked (#522).
+- **For people working on okl itself: the test suite runs across cores.** `pytest -q -n auto`
+  (pytest-xdist, now in the dev group) runs the suite in about a minute instead of about five (#553).
+  With `OKL_TEST_POSTGRES_URL` set it is safe too: each of the three Postgres tests works in a schema
+  of its own and runs once, though two runs at once against one database still collide, as before.
+  CI is unchanged, since its time was not the problem.
 - **For people working on okl itself: two of its own checks now do what they say.** Neither is
   installed by `okl init`.
   - **The review before a pull request is recorded and checked.** The developer guide asks for a
