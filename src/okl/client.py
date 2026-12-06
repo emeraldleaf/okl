@@ -1056,10 +1056,6 @@ def _lessons_to_push(store: Store, target: Client, mine: list[dict[str, Any]],
     named = {r["id"]: past[-1].by for r in mine if r.get("status") == "superseded"
              and (past := store.retirements(r["id"])) and past[-1].by}
 
-    def depth(node_id: str, seen: frozenset[str] = frozenset()) -> int:
-        by = named.get(node_id)
-        return 0 if by is None or node_id in seen else 1 + depth(by, seen | {node_id})
-
     def lacks_why(row: dict[str, Any]) -> bool:
         # `okl retire` again on a lesson already retired, with another reason or replacement, logs a
         # new retirement and leaves the lesson's own row as it was: the comparison of rows calls it
@@ -1072,11 +1068,12 @@ def _lessons_to_push(store: Store, target: Client, mine: list[dict[str, Any]],
                          RETIREMENT_FIELDS, "GET /node")
         kept = {tuple(r[f] for f in RETIREMENT_FIELDS) for r in held}
         return any(tuple(getattr(r, f) for f in RETIREMENT_FIELDS) not in kept for r in ours)
-    return sorted((row for row in mine if not _same_row(row, there.get(row["id"])) or lacks_why(row)),
-                  # A live tag declaration first; then by depth, so a replacement comes before what it
-                  # replaces, a retired declaration included (CodeRabbit CLI review of #505).
-                  key=lambda r: (r["type"] != "Vocabulary" or r.get("status") in RETIRED_STATUSES,
-                                 depth(r["id"]), r["id"]))
+    changed = sorted((row for row in mine if not _same_row(row, there.get(row["id"])) or lacks_why(row)),
+                     key=lambda r: r["id"])
+    # Each after the declarations of its tags, live or retired, and a replacement before what it replaces
+    # (core.import_order; CodeRabbit CLI review of #505, and the sweep before 0.21.0).
+    declared = {str(r.get("title") or "") for r in there.values() if r.get("type") == "Vocabulary"}
+    return core.import_order(changed, named, declared - {""})
 
 
 def _edges_to_push(store: Store, edges_there: set[tuple[Any, ...]]) -> tuple[list[dict[str, Any]], int]:
@@ -1099,9 +1096,22 @@ def _batches(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str, An
     (the copy refuses a lesson it holds live arriving retired without one) under the copy's cap on a
     request, then the edges."""
     batches: list[dict[str, Any]] = []
+    older: list[dict[str, Any]] = []
     for row in nodes:
         reasons = ([asdict(r) for r in store.retirements(row["id"])]
                    if row.get("status") in RETIRED_STATUSES else [])
+        # More than one request holds: the newest go with the lesson, since they say its status, and the
+        # rest follow in requests of their own once the copy holds it. One lesson's whole history in one
+        # request was refused for good, and every push stopped there (the sweep before 0.21.0). The copy
+        # reads retirements by time, then arrival, so the cut never parts two of one millisecond: the
+        # older, arriving later, would read as the newer. Only more than a request of one millisecond can.
+        cut = max(len(reasons) - core.IMPORT_MAX_ROWS, 0)
+        while 0 < cut < len(reasons) and reasons[cut]["at"] == reasons[cut - 1]["at"]:
+            cut += 1
+        if cut == len(reasons):
+            cut = len(reasons) - core.IMPORT_MAX_ROWS
+        reasons, rest = reasons[cut:], reasons[:cut]
+        older += rest
         last = batches[-1] if batches else None
         if (last is None or len(last["nodes"]) >= _PUSH_ROWS
                 or len(last["retirements"]) + len(reasons) > core.IMPORT_MAX_ROWS):
@@ -1109,6 +1119,8 @@ def _batches(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str, An
             batches.append(last)
         last["nodes"].append(row)
         last["retirements"] += reasons
+    cap = core.IMPORT_MAX_ROWS
+    batches += [{"nodes": [], "edges": [], "retirements": older[i:i + cap]} for i in range(0, len(older), cap)]
     return batches + [{"nodes": [], "edges": edges[i:i + _PUSH_ROWS]} for i in range(0, len(edges), _PUSH_ROWS)]
 
 

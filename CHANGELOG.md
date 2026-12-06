@@ -92,7 +92,9 @@
   report with a broken lesson in it is shown at the next push and added to the agent's next
   briefing, once. A branch is reviewed in full at its first push; a later
   push checks again only the lessons that review reported broken or could not check, a call each,
-  so a branch costs one review and not one a push. A lesson whose check failed or timed out is
+  so a branch costs one review and not one a push. It reviews what is committed since the base,
+  never the working tree: a tree that had undone a committed change made that commit read as
+  reviewed with nothing checked. A lesson whose check failed or timed out is
   never dropped: the change is not remembered as reviewed until every picked lesson has a verdict.
   The unread report is never written, read or shown through a symlink. With
   `LESSON_REVIEW_BLOCKING=1`, a review that could not run (no reviewer, no okl, no python3) now
@@ -145,9 +147,10 @@
   answers like no okl service is a refusal (exit 2), not a traceback.
   `okl connect` to a new URL without `--token` drops the token kept for the old one, so it is
   never sent to another host.
-  A push splits retirement records across requests under the copy's cap, sends a retired tag
-  declaration after the lesson that replaced it, and leaves out (and says so) an edge an older
-  okl kept with an empty end instead of failing every push on it. A time past 9999-12-31 is
+  A push splits retirement records across requests under the copy's cap, a lesson retired more
+  often than one request holds included; sends each lesson after the declarations of its tags,
+  live or retired, and a retired one after the lesson that replaced it; and leaves out (and says
+  so) an edge an older okl kept with an empty end instead of failing every push on it. A time past 9999-12-31 is
   refused, since `okl show` cannot print one; a negative `ttl_days` a store already holds is kept.
 
 - **The two store backends now agree in the places they differed, and a store that cannot be
