@@ -1,6 +1,6 @@
 {
  "written_by": "evals/mechanism_query.py",
- "at": "cd9c645b57fa3a16365ef73747d9d7aad66bf03d",
+ "at": "e9305ce46956d35c62ff9b0b13d5d6ffa9d3a85e",
  "preregistered": "https://github.com/emeraldleaf/okl/issues/497#issuecomment-7447397784",
  "embedding_model": "minishlab/potion-retrieval-32M",
  "mechanism_model": "haiku",
@@ -10,10 +10,19 @@
  ],
  "api_priced_usd": 0.25,
  "run_commits": [
-  "cd9c645"
+  "e9305ce"
  ],
- "calls": 58,
- "calls_this_run": 0,
+ "prompts": 58,
+ "tries": 2,
+ "calls": {
+  "all": 62,
+  "answered": 58,
+  "unanswered": 4,
+  "in_a_stop": 0,
+  "cost_not_kept": 4,
+  "this_run": 0
+ },
+ "out_of_tries": [],
  "prompts_sha256": {
   "t01:diff": "6cd242004810c0c3",
   "t01:issue": "4668ca019c62bbe6",
@@ -390,7 +399,7 @@
  "rows": [
   {
    "id": "t01",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 340,
    "governing": 7,
    "right_governs": false,
@@ -418,7 +427,7 @@
   },
   {
    "id": "t02",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 339,
    "governing": 8,
    "right_governs": false,
@@ -439,7 +448,7 @@
   },
   {
    "id": "t03",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 164,
    "governing": 2,
    "right_governs": false,
@@ -467,7 +476,7 @@
   },
   {
    "id": "t04",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 335,
    "governing": 8,
    "right_governs": false,
@@ -495,7 +504,7 @@
   },
   {
    "id": "t05",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 287,
    "governing": 7,
    "right_governs": false,
@@ -523,7 +532,7 @@
   },
   {
    "id": "t06",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 276,
    "governing": 9,
    "right_governs": false,
@@ -544,7 +553,7 @@
   },
   {
    "id": "t07",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 276,
    "governing": 9,
    "right_governs": false,
@@ -565,7 +574,7 @@
   },
   {
    "id": "t08",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 315,
    "governing": 5,
    "right_governs": false,
@@ -586,7 +595,7 @@
   },
   {
    "id": "t09",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 332,
    "governing": 9,
    "right_governs": false,
@@ -607,7 +616,7 @@
   },
   {
    "id": "t10",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 163,
    "governing": 0,
    "right_governs": false,
@@ -635,7 +644,7 @@
   },
   {
    "id": "t11",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 276,
    "governing": 9,
    "right_governs": false,
@@ -656,7 +665,7 @@
   },
   {
    "id": "t12",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 333,
    "governing": 8,
    "right_governs": true,
@@ -677,7 +686,7 @@
   },
   {
    "id": "t13",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 274,
    "governing": 7,
    "right_governs": false,
@@ -698,7 +707,7 @@
   },
   {
    "id": "t14",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 332,
    "governing": 7,
    "right_governs": false,
@@ -719,7 +728,7 @@
   },
   {
    "id": "t19",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 159,
    "governing": 0,
    "right_governs": false,
@@ -747,7 +756,7 @@
   },
   {
    "id": "t20",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 164,
    "governing": 3,
    "right_governs": false,
@@ -775,7 +784,7 @@
   },
   {
    "id": "t21",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 186,
    "governing": 5,
    "right_governs": false,
@@ -803,7 +812,7 @@
   },
   {
    "id": "t22",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 222,
    "governing": 10,
    "right_governs": false,
@@ -824,7 +833,7 @@
   },
   {
    "id": "t23",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 276,
    "governing": 9,
    "right_governs": false,
@@ -845,7 +854,7 @@
   },
   {
    "id": "t24",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 289,
    "governing": 8,
    "right_governs": false,
@@ -866,7 +875,7 @@
   },
   {
    "id": "t25",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 289,
    "governing": 8,
    "right_governs": false,
@@ -887,7 +896,7 @@
   },
   {
    "id": "t26",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 307,
    "governing": 7,
    "right_governs": false,
@@ -908,7 +917,7 @@
   },
   {
    "id": "t27",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 307,
    "governing": 7,
    "right_governs": false,
@@ -929,7 +938,7 @@
   },
   {
    "id": "t28",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 339,
    "governing": 6,
    "right_governs": false,
@@ -957,7 +966,7 @@
   },
   {
    "id": "t29",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 340,
    "governing": 6,
    "right_governs": false,
@@ -985,7 +994,7 @@
   },
   {
    "id": "t30",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 335,
    "governing": 8,
    "right_governs": false,
@@ -1013,7 +1022,7 @@
   },
   {
    "id": "t31",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 287,
    "governing": 0,
    "right_governs": false,
@@ -1034,7 +1043,7 @@
   },
   {
    "id": "t32",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 289,
    "governing": 8,
    "right_governs": false,
@@ -1055,7 +1064,7 @@
   },
   {
    "id": "t33",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 298,
    "governing": 2,
    "right_governs": false,
@@ -1076,7 +1085,7 @@
   },
   {
    "id": "t34",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 292,
    "governing": 8,
    "right_governs": true,
@@ -1097,7 +1106,7 @@
   },
   {
    "id": "t35",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 316,
    "governing": 0,
    "right_governs": false,
@@ -1118,7 +1127,7 @@
   },
   {
    "id": "t36",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 316,
    "governing": 3,
    "right_governs": false,
@@ -1139,7 +1148,7 @@
   },
   {
    "id": "t37",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 322,
    "governing": 7,
    "right_governs": false,
@@ -1160,7 +1169,7 @@
   },
   {
    "id": "t38",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 323,
    "governing": 8,
    "right_governs": false,
@@ -1181,7 +1190,7 @@
   },
   {
    "id": "t39",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 289,
    "governing": 8,
    "right_governs": false,
@@ -1202,7 +1211,7 @@
   },
   {
    "id": "t40",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 170,
    "governing": 2,
    "right_governs": false,
@@ -1230,7 +1239,7 @@
   },
   {
    "id": "t41",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 336,
    "governing": 7,
    "right_governs": false,
@@ -1258,7 +1267,7 @@
   },
   {
    "id": "t42",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 310,
    "governing": 7,
    "right_governs": false,
@@ -1279,7 +1288,7 @@
   },
   {
    "id": "t43",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 322,
    "governing": 4,
    "right_governs": false,
@@ -1307,7 +1316,7 @@
   },
   {
    "id": "t44",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 339,
    "governing": 8,
    "right_governs": false,
@@ -1328,7 +1337,7 @@
   },
   {
    "id": "t45",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 332,
    "governing": 9,
    "right_governs": false,
@@ -1349,7 +1358,7 @@
   },
   {
    "id": "t46",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 327,
    "governing": 8,
    "right_governs": false,
@@ -1370,7 +1379,7 @@
   },
   {
    "id": "t47",
-   "okl_commit": "cd9c645",
+   "okl_commit": "e9305ce",
    "lessons": 340,
    "governing": 7,
    "right_governs": false,
@@ -1397,6 +1406,6 @@
    "mechanisms_issue": 14
   }
  ],
- "okl_commit_at_start": "cd9c645",
- "okl_commit": "cd9c645"
+ "okl_commit_at_start": "e9305ce",
+ "okl_commit": "e9305ce"
 }
