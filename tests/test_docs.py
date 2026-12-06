@@ -1442,3 +1442,15 @@ def test_the_code_map_puts_each_command_in_the_file_that_runs_it():
                                  f"{sorted(where.get(command, set())) or 'no file of cli/'}")
         assert checked > 20, (source, checked)             # it lists twenty-six; a reader that finds few is broken
     assert not wrong, "\n".join(wrong)
+
+
+def test_a_doc_that_says_to_run_the_suite_across_cores_has_the_plugin_declared():
+    """CLAUDE.md, AGENTS.md and DEVELOPING.md tell a contributor to run `pytest -n auto`; that flag is
+    pytest-xdist's, so the dev group must declare it, or the command they are told to run fails
+    (the review before a push of #553: nothing went red with it removed)."""
+    told = [doc for doc in ("CLAUDE.md", "AGENTS.md", "docs/DEVELOPING.md")
+            if re.search(r"pytest[^\n#]*\s-n\s", (ROOT / doc).read_text())]
+    assert told, "no doc says to run the suite across cores: drop this test, or the docs lost the line"
+    import tomllib
+    dev = tomllib.loads((ROOT / "pyproject.toml").read_text())["dependency-groups"]["dev"]
+    assert any(d.startswith("pytest-xdist==") for d in dev), f"{told} say `pytest -n`; the dev group has no pytest-xdist"
