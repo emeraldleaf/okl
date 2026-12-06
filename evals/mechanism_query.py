@@ -47,7 +47,7 @@ import sandbox as sb
 from okl import core, semantic
 
 OUT = g.REPO / "evals" / "bench" / "private" / "realwork" / "mechanisms.jsonl"
-MODEL, EFFORT, TIMEOUT, WORKERS, STOP_AFTER_EMPTY, TRIES = "haiku", "medium", 300, 3, 3, 2
+MODEL, EFFORT, TIMEOUT, WORKERS, STOP_AFTER_FAILED, TRIES = "haiku", "medium", 300, 3, 3, 2
 GH_REPO = "emeraldleaf/okl"
 PREREGISTERED = "https://github.com/emeraldleaf/okl/issues/497#issuecomment-7447397784"
 BAR_TOP, BAR_MORE = 30, 7
@@ -103,13 +103,24 @@ def gh(*args: str) -> str:
     return subprocess.run(["gh", *args], capture_output=True, text=True, check=True).stdout
 
 
+def titles_had(number: int) -> set[str]:
+    """Every title an issue has had: now, and before and after each rename."""
+    owner, name = GH_REPO.split("/")
+    query = ("query($o:String!,$n:String!,$i:Int!){repository(owner:$o,name:$n){issue(number:$i){title "
+             "timelineItems(itemTypes:[RENAMED_TITLE_EVENT],first:100){nodes{... on RenamedTitleEvent{"
+             "previousTitle currentTitle}}}}}}")
+    got = json.loads(gh("api", "graphql", "-f", f"query={query}", "-F", f"o={owner}", "-F", f"n={name}",
+                        "-F", f"i={number}"))["data"]["repository"]["issue"]
+    return {got["title"]} | {t for e in got["timelineItems"]["nodes"] for t in (e["previousTitle"], e["currentTitle"])}
+
+
 def issue_numbers(task: dict[str, Any]) -> list[int]:
     """The issues the task's pull request closes that the task set kept: opened before the change was
-    written, matched by title to the ones the task holds."""
+    written. The task keeps each issue's title and not its number, so an issue is matched by any title it
+    has had, a rename after the task set was built included; main reports a task whose count differs."""
     body = json.loads(gh("pr", "view", str(task["pr"]), "-R", GH_REPO, "--json", "body"))["body"] or ""
     titles = {i["title"] for i in task["issues"]}
-    return [n for n in sorted({int(x) for x in rw.CLOSES.findall(body)})
-            if json.loads(gh("issue", "view", str(n), "-R", GH_REPO, "--json", "title"))["title"] in titles]
+    return [n for n in sorted({int(x) for x in rw.CLOSES.findall(body)}) if titles_had(n) & titles]
 
 
 def first_filed(number: int) -> dict[str, Any] | None:
@@ -125,7 +136,7 @@ def first_filed(number: int) -> dict[str, Any] | None:
                         "-F", f"i={number}"))["data"]["repository"]["issue"]
     edits = got["userContentEdits"]["nodes"]
     first = [e for e in edits if e["editedAt"] == got["createdAt"]]
-    if edits and not first:
+    if (edits and not first) or (first and first[0]["diff"] is None):
         return None
     renames = got["timelineItems"]["nodes"]
     return {"number": number, "title": renames[0]["previousTitle"] if renames else got["title"],
@@ -137,10 +148,11 @@ def content_words(text: str) -> set[str]:
     return {w for w in pp.words(text) if len(w) >= 4 and w not in STOP}
 
 
-def issue_text(task: dict[str, Any], issues: list[dict[str, Any]]) -> tuple[str, list[str], list[str]]:
+def issue_text(task: dict[str, Any], issues: list[dict[str, Any]]) -> tuple[str | None, list[str], list[str]]:
     """The issues' text for the query, with every sentence naming the right lesson's id or title left
     out (lesson held-out-pair-checked-four-ways); the sentences left out, and those sharing
-    SHARED_WORDS or more content words with the defect note, which are listed and kept."""
+    SHARED_WORDS or more content words with the defect note, which are listed and kept. No text (None)
+    when the name is still there once the lines are joined: it ran across a line break."""
     lid = task["lesson"].lower()
     head = task["lesson_text"].splitlines()[0]
     title = head.split(" · ", 1)[1].strip().lower() if " · " in head else ""
@@ -158,15 +170,22 @@ def issue_text(task: dict[str, Any], issues: list[dict[str, Any]]) -> tuple[str,
                     near.append(sentence)
                 kept.append(sentence)
             lines.append(" ".join(kept))
-    return "\n".join(lines).strip(), removed, near
+    text = "\n".join(lines).strip()
+    flat = " ".join(text.split()).lower()
+    if lid in flat or (title and title in flat):     # named across a line break: no sentence held it whole
+        removed.append("(the right lesson is named across a line break)")
+        return None, removed, near
+    return text, removed, near
 
 
 # --- the model's mechanisms, kept so a second run calls nobody -------------------------------------
 # Every call is written to OUT with what it cost, an answer or not (lesson paid-call-cost-and-answer-kept).
 # A call with no mechanisms it can read uses a try (`unanswered`) and is run once more on the next start,
 # and no more: "no retries beyond the harness's own" in the pre-registration is this number, held here
-# (lesson prereg-rule-held-by-the-script). Three in a row with none look like a usage limit: the run
-# stops, and those calls use no try (`stopped`).
+# (lesson prereg-rule-held-by-the-script). A call that failed (sandbox.ask's `error`: a timeout, a refusal,
+# a usage limit) is held until one gets through; three failed in a row look like a usage limit, stop the
+# run and use no try (`stopped`). A reply that came back and named no mechanism is no limit: it uses its
+# try at once, so a model that keeps answering badly runs out of tries instead of stopping every run.
 def key(row: dict[str, Any]) -> tuple[str, str, str]:
     """A call's identity: task, source and prompt, so a changed prompt is a new call."""
     return row["id"], row["source"], row.get("sha") or row["prompt_sha256"]
@@ -213,44 +232,47 @@ def ask(job: dict[str, Any], room: Path) -> dict[str, Any]:
 
 
 def call_all(jobs: list[dict[str, Any]]) -> int:
-    """Every job not yet answered that has a try left, WORKERS at a time. A call with no mechanisms is
-    held until the next one answers, then written as a try used; STOP_AFTER_EMPTY in a row stop the run
-    and use no try. A stop cancels the queued calls first and then waits for the running ones, whose
-    answers are kept: waiting before cancelling lets a freed worker start the next queued call."""
+    """Every job not yet answered that has a try left, WORKERS at a time. A failed call is held until one
+    gets through, then written as a try used; STOP_AFTER_FAILED in a row stop the run and use no try. A
+    reply with no mechanisms uses its try at once. A stop cancels the queued calls first and then waits
+    for the running ones, whose answers are kept: waiting before cancelling lets a freed worker start the
+    next queued call."""
     have, used = cached(), tries_used()
     todo = [j for j in jobs if key(j) not in have and used[key(j)] < TRIES]
     print(f"{len(todo)} of {len(jobs)} calls to run", flush=True)
-    empty, unanswered, seen = 0, [], set()
+    failed, held, seen = 0, [], set()
     with tempfile.TemporaryDirectory(prefix="okl-497-") as room, ThreadPoolExecutor(WORKERS) as pool:
         futures = {pool.submit(ask, j, Path(room)): j for j in todo}
         for n, f in enumerate(as_completed(futures), 1):
             seen.add(f)
             row = f.result()
-            empty = 0 if row["mechanisms"] else empty + 1
-            if row["mechanisms"]:
-                write([spent(lost, "unanswered") for lost in unanswered] + [row])
-                unanswered = []
-            else:
-                unanswered.append(row)
+            if row["error"] and not row["mechanisms"]:
+                held.append(row)
+                failed += 1
+            else:                                       # it got through: what was held used its try
+                write([spent(lost, "unanswered") for lost in held]
+                      + [row if row["mechanisms"] else spent(row, "unanswered")])
+                held, failed = [], 0
             print(f"  [{n}/{len(todo)}] {row['id']} {row['source']}: "
                   f"{len(row['mechanisms'] or [])} mechanisms{' ERROR ' + str(row['error'])[:80] if row['error'] else ''}"
                   + ("" if row["mechanisms"] else f"\n      said: {' '.join(row['said'].split())[-240:]}"), flush=True)
-            if empty >= STOP_AFTER_EMPTY:
-                print("three calls in a row gave no mechanisms: stopping (a usage limit looks like this)")
+            if failed >= STOP_AFTER_FAILED:
+                print("three calls in a row failed: stopping (a usage limit looks like this)")
                 running = [o for o in futures if o not in seen and not o.cancel()]
                 late = [o.result() for o in running]
-                write([r if r["mechanisms"] else spent(r, "stopped") for r in late]
-                      + [spent(r, "stopped") for r in unanswered])
+                write([r if r["mechanisms"] else spent(r, "stopped" if r["error"] else "unanswered") for r in late]
+                      + [spent(r, "stopped") for r in held])
                 return 2
-    write([spent(lost, "unanswered") for lost in unanswered])
+    write([spent(lost, "unanswered") for lost in held])
     return 0
 
 
 def last_place(task: dict[str, Any]) -> dict[str, int]:
     """The mechanism arms' places for a call out of tries: it named no mechanism, so it reached nothing,
-    and the task counts against the claim."""
+    and the task counts against the claim. The place is past every real one and every cutoff, so it is a
+    miss at each K even on a list shorter than the largest K."""
     ids, _governing, _text = pp.listed(task)
-    return {a + s: len(ids) for a in ARMS for s in ("", "+governing")}
+    return {a + s: max(len(ids), *pp.KS) + 1 for a in ARMS for s in ("", "+governing")}
 
 
 # --- ranking ---------------------------------------------------------------------------------------
@@ -308,12 +330,18 @@ def main() -> int:
             found = {n: first_filed(n) for n in numbers}
             filed = [i for i in found.values() if i is not None]
             unknown = [n for n, i in found.items() if i is None]
-            issues[t["id"]] = {"numbers": numbers, "edited": [i["number"] for i in filed if i["edited"]],
-                               "renamed": [i["number"] for i in filed if i["renamed"]], "left_out": unknown}
+            issues[t["id"]] = {"numbers": numbers, "held_by_task": len(t["issues"]),
+                               "edited": [i["number"] for i in filed if i["edited"]],
+                               "renamed": [i["number"] for i in filed if i["renamed"]], "left_out": unknown,
+                               "removed": [], "near_defect": []}
+            if len(numbers) != len(t["issues"]):
+                print(f"{t['id']}: the task holds {len(t['issues'])} issue(s), matched {numbers}", file=sys.stderr)
             if not filed:          # no issue whose text as filed is known: reported, not queried
                 continue
             query, removed, near = issue_text(t, filed)
             issues[t["id"]] |= {"removed": removed, "near_defect": near}
+            if query is None:      # the right lesson's name could not be taken out: reported, not queried
+                continue
             jobs.append({"id": t["id"], "source": "issue", "prompt": prompt("issue", query)})
     for j in jobs:
         j["sha"] = hashlib.sha256(j["prompt"].encode()).hexdigest()[:16]
@@ -323,7 +351,8 @@ def main() -> int:
               f"{sum((j['id'], j['source'], j['sha']) in have for j in jobs)} already answered")
         for tid, info in issues.items():
             print(f"{tid} #{info['numbers']} edited {info['edited']}: removed {len(info['removed'])}, "
-                  f"near the defect {len(info['near_defect'])}")
+                  f"near the defect {len(info['near_defect'])}"
+                  + (f", left out (no text as filed) {info['left_out']}" if info["left_out"] else ""))
             for s in info["removed"]:
                 print(f"   removed: {s[:160]}")
             for s in info["near_defect"]:
@@ -365,8 +394,9 @@ def main() -> int:
         return 2
     all_rates = {a: rates(rows, a) for a in (*BASE_ARMS, *ARMS)}
     with_issue = [r for r in rows if "issue:mech-fused" in r]
+    # Descriptive only, and outside the bar: no task with an issue leaves it empty, not the run.
     subset = {f"diff:{a}": rates(with_issue, a) for a in ("fused", "mech-fused")} | {
-        f"issue:{a}": rates(with_issue, "issue:" + a) for a in ARMS}
+        f"issue:{a}": rates(with_issue, "issue:" + a) for a in ARMS} if with_issue else {}
     gain = all_rates["mech-fused"][f"n_top{BAR_TOP}"] - all_rates["fused"][f"n_top{BAR_TOP}"]
     move = moved(rows, "mech-fused", "fused")
     bar = {"gain_top30_tasks": gain, "needed": BAR_MORE, "moved": move,
@@ -401,7 +431,7 @@ def main() -> int:
                       "in_a_stop": sum(bool(r.get("stopped")) for r in tries), "cost_not_kept": unknown,
                       "this_run": asked_now},
             "out_of_tries": out_of_tries,
-            "prompts_sha256": {f"{k[0]}:{k[1]}": v["prompt_sha256"] for k, v in answers.items() if v},
+            "prompts_sha256": {f"{j['id']}:{j['source']}": j["sha"] for j in jobs},
             "bar": bar, "rates": all_rates, "rates_on_issue_tasks": subset, "issues": issues, "rows": rows})
         out.write_text(json.dumps(receipt, indent=1) + "\n")
         print(f"wrote {out.relative_to(g.REPO)}")
