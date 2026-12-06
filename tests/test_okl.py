@@ -17,7 +17,7 @@ from urllib import request as _req
 import pytest
 
 from okl import core
-from okl.store import Edge, Node, ReviewRun, Store
+from okl.store import Edge, Node, Retirement, ReviewRun, Store
 
 
 def check_floor(*args, **kwargs):
@@ -1761,6 +1761,14 @@ def _backend_conformance(store, label):
         ("superseded", "replaced", b), ("wrong", "it was wrong", None)], f"{label}: retirements"
     assert mine[0].at <= mine[1].at, f"{label}: retirements not oldest first"
     assert [r.node_id for r in store.retirements(b)] == [b], f"{label}: retirement filter"
+    # Read back by time, not arrival (okl push sends a lesson's older retirements after its newest), and
+    # a tie keeps the order it arrived in; a copied one keeps its time and is not logged twice.
+    for at, why in ((9_000, "new"), (1_000, "old"), (9_000, "tie")):
+        store._impl.log_retirement(Retirement(at=at, node_id=b, kind="wrong", reason=why))
+    assert [r.reason for r in store.retirements(b)][:3] == ["old", "new", "tie"], f"{label}: retirements by time"
+    copied = Retirement(at=500, node_id=b, kind="obsolete", reason="copied")
+    assert store.copy_retirement(copied) and not store.copy_retirement(copied), f"{label}: copy_retirement"
+    assert store.retirements(b)[0] == copied, f"{label}: a copied retirement keeps its time"
 
     # ASSERT (11) — the check log appends pass and fail alike, reads back oldest first with
     # every field, filters by lesson, and survives a rewrite of the lesson's row (R3).

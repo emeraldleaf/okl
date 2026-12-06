@@ -1072,7 +1072,8 @@ def _lessons_to_push(store: Store, target: Client, mine: list[dict[str, Any]],
                      key=lambda r: r["id"])
     # Each after the declarations of its tags, live or retired, and a replacement before what it replaces
     # (core.import_order; CodeRabbit CLI review of #505, and the sweep before 0.21.0).
-    return core.import_order(changed, named)
+    declared = {str(r.get("title") or "") for r in there.values() if r.get("type") == "Vocabulary"}
+    return core.import_order(changed, named, declared - {""})
 
 
 def _edges_to_push(store: Store, edges_there: set[tuple[Any, ...]]) -> tuple[list[dict[str, Any]], int]:
@@ -1101,8 +1102,15 @@ def _batches(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str, An
                    if row.get("status") in RETIRED_STATUSES else [])
         # More than one request holds: the newest go with the lesson, since they say its status, and the
         # rest follow in requests of their own once the copy holds it. One lesson's whole history in one
-        # request was refused for good, and every push stopped there (the sweep before 0.21.0).
-        reasons, rest = reasons[-core.IMPORT_MAX_ROWS:], reasons[:-core.IMPORT_MAX_ROWS]
+        # request was refused for good, and every push stopped there (the sweep before 0.21.0). The copy
+        # reads retirements by time, then arrival, so the cut never parts two of one millisecond: the
+        # older, arriving later, would read as the newer. Only more than a request of one millisecond can.
+        cut = max(len(reasons) - core.IMPORT_MAX_ROWS, 0)
+        while 0 < cut < len(reasons) and reasons[cut]["at"] == reasons[cut - 1]["at"]:
+            cut += 1
+        if cut == len(reasons):
+            cut = len(reasons) - core.IMPORT_MAX_ROWS
+        reasons, rest = reasons[cut:], reasons[:cut]
         older += rest
         last = batches[-1] if batches else None
         if (last is None or len(last["nodes"]) >= _PUSH_ROWS
