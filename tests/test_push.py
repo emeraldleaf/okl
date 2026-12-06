@@ -297,9 +297,18 @@ def test_the_service_refuses_a_malformed_row_and_names_it(deployed):
     assert core.import_rows(store, [{**good, "a_field_from_a_newer_okl": 1}], []) == {"nodes": 1, "edges": 0, "retirements": 0}
     for bad, reason in (({**good, "id": ""}, "has no id"), ({**good, "id": "x", "tags": "not-a-tag"}, "'x'"),
                         ({"id": "y", "scope": "org"}, "'y' is not a whole row: it has no created_at"),
-                        ({"id": "z", "scope": "org", "created_at": 1}, "'z' is not a whole row: .*missing")):    # no type or title
+                        ({"id": "z", "scope": "org", "created_at": 1}, "'z' is not a whole row: .*missing"),  # no type or title
+                        ({"type": "Rule", "scope": "org", "created_at": 1}, "has no id"),
+                        ({**good, "id": ["x"]}, "has no id")):
         with pytest.raises(ValueError, match=reason):
             core.import_rows(store, [bad], [])
+    # Ordering the rows reads their ids, so a row without one was a KeyError, and /sync a 500 (CodeRabbit
+    # CLI review of the sweep fixes): it is the named refusal, and the rows before it are written.
+    with pytest.raises(ValueError, match="has no id"):
+        core.import_rows(store, [{**good, "id": "before"}, {"type": "Rule", "scope": "org", "created_at": 1}], [])
+    assert store.get_node("before") is not None
+    r = deployed.api.post("/sync", json={"nodes": [{**good, "id": None}]}, headers={"Authorization": "Bearer s3cret"})
+    assert r.status_code == 400 and "has no id" in r.json()["detail"], r.text
     with pytest.raises(ValueError, match="has no rel"):
         core.import_rows(store, [], [{"src": "a", "dst": "b", "created_at": 1}])
     with pytest.raises(ValueError, match="unknown edge relation"):
@@ -681,16 +690,27 @@ def test_a_retirement_row_that_retire_could_not_write_is_refused(deployed, why):
 
 def test_a_push_sends_a_replacement_before_the_lesson_it_replaces(deployed):
     """The copy refuses a superseded lesson whose replacement it does not hold, so the push orders the
-    replacement first, across batches, and a real store's retracted seed lesson (no record) still goes."""
+    replacement first, across batches, and a real store's retracted seed lesson (no record) still goes.
+    The push orders it, and so does the copy, each on its own: one could hide the other's loss (the review
+    after writing of the sweep fixes)."""
     store = Client()._local_store()
     store.add_node(Node(id="seed:geospatial-defects:c1", type="Claim", title="a retracted claim", scope="org",
                         status="retracted"))
-    for i in range(core.IMPORT_MAX_ROWS // 4 + 3):                 # more than a batch of lessons that sort before
-        store.add_node(Node(id=f"a-{i:03d}", type="Rule", title=f"lesson {i}", scope="org"))
+    for i in range(core.IMPORT_MAX_ROWS // 4 + 3):        # more than a batch of lessons between the two, by id
+        store.add_node(Node(id=f"m-{i:03d}", type="Rule", title=f"lesson {i}", scope="org"))
     store.add_node(Node(id="zz-new", type="Rule", title="the replacement", scope="org"))
     store.add_node(Node(id="a-old", type="Rule", title="replaced", scope="org"))
     core.retire(store, "a-old", "zz-new replaces it", by="zz-new")
+    empty = Store("sqlite:///:memory:")
+    try:                                                   # the copy alone, sent the replaced lesson first
+        core.import_rows(empty, [_row(store, "a-old"), _row(store, "zz-new")], [],
+                         [asdict(w) for w in store.retirements("a-old")])
+        assert empty.get_node("a-old").status == "superseded"
+    finally:
+        empty.close()
     assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    first = [n["id"] for n in next(body for path, body in deployed.sent if path == "/sync")["nodes"]]
+    assert first.index("zz-new") < first.index("a-old")    # the push alone
     assert _rows(deployed.copy) == _rows(store) and deployed.copy.retirements("seed:geospatial-defects:c1") == []
     assert deployed.copy.get_node("a-old").status == "superseded"
 
@@ -1000,6 +1020,71 @@ def test_retirements_are_split_across_requests_under_the_copys_cap():
         assert sum(len(b["retirements"]) for b in batches) == 3 * (core.IMPORT_MAX_ROWS // 2 + 1)
     finally:
         store.close()
+
+
+def test_a_retired_tag_declaration_reaches_an_empty_copy_before_the_lessons_carrying_its_tag(deployed):
+    """Only a live declaration went first, so a retired one, which still declares its tag, came after the
+    lessons carrying it, and an empty copy refused them, and every push stopped there (the CodeRabbit sweep
+    before 0.21.0). Each lesson now goes after the declarations of its tags, in the push and on the copy."""
+    store = Client()._local_store()
+    core.record(store, type="Vocabulary", title="customtag", scope="org", id="z-tag")
+    core.record(store, type="Rule", title="Keep the custom tag", scope="org", tags="customtag", id="a-rule")
+    for i in range(core.IMPORT_MAX_ROWS // 4 + 3):        # more than a request of them, all sorting first
+        core.record(store, type="Rule", title=f"Tagged {i}", scope="org", tags="customtag", id=f"a-{i:03d}")
+    core.retire(store, "z-tag", "no longer used for new lessons", obsolete=True)
+    empty = Store("sqlite:///:memory:")
+    try:                                                                                # the lesson sent first
+        core.import_rows(empty, [_row(store, "a-rule"), _row(store, "z-tag")], [],
+                         [asdict(w) for w in store.retirements("z-tag")])
+        assert _rows(empty) == [_row(store, "a-rule"), _row(store, "z-tag")]
+    finally:
+        empty.close()
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0                     # and through a push
+    assert next(body for path, body in deployed.sent if path == "/sync")["nodes"][0]["id"] == "z-tag"  # the push alone
+    assert _rows(deployed.copy) == _rows(store)
+    assert deployed.copy.retirements("z-tag") == store.retirements("z-tag")
+
+
+@pytest.mark.parametrize(("rule", "tag", "fillers"), [("a-rule", "z-tag", 0), ("b-r", "a-v", 0), ("a-rule", "z-tag", 98)])
+def test_a_tag_declaration_replaced_by_a_lesson_carrying_its_tag_reaches_a_copy_that_holds_it(deployed, rule, tag, fillers):
+    """The lesson needed the declaration for its tag and the declaration needed the lesson as its
+    replacement, so one order of their ids put the declaration first and the copy refused it, on every
+    later push (two checks of the review after writing). A tag the copy declares already needs nothing,
+    and a declaration comes after the lesson that replaced it, whichever side of a request's cut."""
+    store = Client()._local_store()
+    core.record(store, type="Vocabulary", title="customtag", scope="org", id=tag)
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    for i in range(fillers):
+        core.record(store, type="Rule", title=f"Filler {i}", scope="org", id=f"m-{i:03d}")
+    core.record(store, type="Rule", title="Carry the custom tag", scope="org", tags="customtag", id=rule)
+    core.retire(store, tag, "folded into the lesson", by=rule)
+    assert main(["push"]) == 0
+    assert _rows(deployed.copy) == _rows(store)
+    assert deployed.copy.retirements(tag) == store.retirements(tag)
+
+
+def test_a_lesson_retired_more_often_than_one_request_holds_reaches_the_copy_whole(deployed):
+    """Every retirement of a lesson went in the request carrying it, so one retired more often than the
+    copy's cap was refused for good (the CodeRabbit sweep before 0.21.0). The newest go with the lesson and
+    the rest in requests of their own, each under the cap, and never cut between two of one millisecond:
+    the copy reads by time, then arrival, and the older would have read as the newer (CodeRabbit CLI)."""
+    from okl.client import _batches
+    from okl.store import Retirement
+    store = Client()._local_store()
+    core.record(store, type="Rule", title="Retry with a budget", scope="org", id="often")
+    for k in range(core.IMPORT_MAX_ROWS):           # two to a millisecond, so a plain cut parts the oldest two
+        store._impl.log_retirement(Retirement(at=1_700_000_000_000 + k // 2, node_id="often", kind="obsolete",
+                                              reason=f"reason {k}"))
+    core.retire(store, "often", f"reason {core.IMPORT_MAX_ROWS}", obsolete=True)
+    batches = _batches(store, [asdict(store.get_node("often"))], [])
+    assert all(len(b["retirements"]) <= core.IMPORT_MAX_ROWS for b in batches)
+    assert [r["reason"] for r in batches[0]["retirements"]][-1] == f"reason {core.IMPORT_MAX_ROWS}"
+    assert [r["reason"] for r in batches[1]["retirements"]] == ["reason 0", "reason 1"]
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    assert deployed.copy.retirements("often") == store.retirements("often")      # in the same order
+    assert len(deployed.copy.retirements("often")) == core.IMPORT_MAX_ROWS + 1
+    before = len(deployed.sent)
+    assert main(["push"]) == 0 and len(deployed.sent) == before                   # nothing new: nothing sent
 
 
 def test_an_edge_an_older_okl_kept_is_left_out_and_said_not_allowed_to_block_the_push(deployed, capsys):

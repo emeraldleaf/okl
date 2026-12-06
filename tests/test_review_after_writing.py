@@ -163,6 +163,25 @@ def test_check_change_refuses_with_exit_2_and_nothing_on_stdout(repo, capsys, mo
     assert got.out == "" and "NOT CONFIGURED" in got.err
 
 
+def test_as_json_the_lessons_are_listed_when_nothing_changed_and_a_store_it_cannot_read_is_exit_2(repo, capsys, monkeypatch):
+    """The review before a push reads the lessons as JSON for what is committed, which the working tree may
+    have undone, so they are listed even when nothing changed (the sweep before 0.21.0). A store it then
+    cannot read is exit 2 with nothing on stdout, never an empty list read as nothing to check."""
+    from okl.client import OKLUnreachableError
+    _store(repo, _n("b-org"))
+    _git(repo, "add", "-A"); _git(repo, "commit", "-qm", "everything")
+    assert main(["check", "--change", "HEAD", "--format", "json"]) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert got["files"] == [] and [e["id"] for e in got["lessons"]] == ["b-org"]
+
+    def unreachable(self):
+        raise OKLUnreachableError("store unreadable")
+    monkeypatch.setattr(Client, "all_nodes", unreachable)
+    assert main(["check", "--change", "HEAD", "--format", "json"]) == 2
+    got = capsys.readouterr()
+    assert got.out == "" and "cannot list the lessons" in got.err, got.err
+
+
 def test_flags_that_shape_a_briefing_are_refused_with_change(repo, capsys):
     """--limit, --compact and --format actions would be ignored silently; the review lists everything."""
     for extra in (["--limit", "5"], ["--compact"], ["--format", "actions"]):

@@ -780,7 +780,10 @@ class _Backend(Protocol):
           backends cannot compute two different metrics from the same store.
 
       log_retirement(r) / retirements(node_id)
-        - Append-only, oldest first, filtered exactly by node id.
+        - Append-only, filtered exactly by node id, read back by time (`at`), oldest first,
+          not by arrival: a row logged later with an earlier `at` comes first (okl push sends
+          a lesson's older retirements after its newest), and rows of an equal `at` keep the
+          order they arrived in.
 
       log_check(run) / checks(node_id)
         - Append-only, oldest first, filtered exactly by node id; `passed` reads back as

@@ -168,7 +168,10 @@ def _review_after_writing(client: Client, args: argparse.Namespace) -> int:
     repo = args.repo or client.repo
     lessons: list[dict[str, Any]] = []
     governed: list[str] = []
-    if files:
+    # As JSON the lessons are listed even when nothing in the working tree changed: the review before a
+    # push reads them for what is committed, which the working tree may have reverted, and found none to
+    # check against, so a commit reviewed by nothing could be reported as reviewed (the sweep before 0.21.0).
+    if files or args.format == "json":
         unreadable: tuple[type[Exception], ...] = (OKLUnreachableError, OKLRejectedError, OSError, *backend_errors())
         try:
             nodes = client.all_nodes()

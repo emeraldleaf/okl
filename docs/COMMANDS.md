@@ -182,7 +182,8 @@ okl check --change [BASE]
                      #   measured with) with one question (does this change break
                      #   it?), asked to list every path the lesson's rule covers first,
                      #   fix only what breaks one and run its tests again. okl calls no model;
-                     #   the agent does the review. A step under measurement (REPORT §4at to §4bg). --format json for a script. --format hook
+                     #   the agent does the review. A step under measurement (REPORT §4at to §4bg). --format json for a script; it
+                     #   lists the lessons even when nothing changed, so `files` can be empty with `lessons` full. --format hook
                      #   prints only the Stop hook's one-line note, unless `okl init
                      #   --no-review-after-writing` turned it off (OKL_REVIEW_AFTER_WRITING=1 or 0 for
                      #   one session); on by default. A retracted lesson stays in the list as

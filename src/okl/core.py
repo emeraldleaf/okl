@@ -1479,6 +1479,18 @@ def _check_imported_keys(row: dict[str, Any]) -> None:
         raise ValueError(f"imported lesson {row['id']!r} is not a whole row: it has no {', '.join(lacking)}")
 
 
+def _whole_rows(nodes: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], ValueError | None]:
+    """The rows before the first that lacks its id, scope or creation time, and that row's refusal.
+    Checked before any id orders the rows, so a row without one is the named refusal (a 400), never a
+    KeyError (a 500), and the rows before it are still written (CodeRabbit CLI review of the sweep fixes)."""
+    for i, row in enumerate(nodes):
+        try:
+            _check_imported_keys(row)
+        except ValueError as e:
+            return nodes[:i], e
+    return nodes, None
+
+
 def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str, Any]],
                 retirements: list[dict[str, Any]] | None = None) -> dict[str, int]:
     """Write whole lessons and edges as another store holds them, replacing each by its id
@@ -1506,10 +1518,12 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
     sent: dict[str, list[Retirement]] = {}
     for r in why:
         sent.setdefault(r.node_id, []).append(r)
-    # A live tag declaration first, so the lessons that carry its tag validate; otherwise the order sent,
-    # which okl push sets so a replacement comes before the lesson it replaces (sorted() is stable).
-    for row in sorted(nodes, key=lambda r: r.get("type") != "Vocabulary" or r.get("status") in RETIRED_STATUSES):
-        _check_imported_keys(row)
+    whole, refused = _whole_rows(nodes)
+    # Each lesson after the declarations of its tags, live or retired, and a superseded one after the
+    # replacement its newest retirement names, by time as _check_status_change reads it, never by the
+    # order sent (sorted() is stable: a tie keeps the order sent). Otherwise the order sent.
+    replaced = {node_id: by for node_id, rs in sent.items() if rs and (by := sorted(rs, key=lambda r: r.at)[-1].by)}
+    for row in import_order(whole, replaced, store.declared_tags()):
         try:
             node = Node(**{k: v for k, v in row.items() if k in known})
         except TypeError as e:
@@ -1525,6 +1539,8 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
             store.add_node(node)
         except ValueError as e:
             raise ValueError(f"imported lesson {row['id']!r}: {e}") from e
+    if refused is not None:
+        raise refused
     _import_edges(store, edges)
     for node_id, rest in sent.items():       # a retirement of a lesson this request did not carry
         if store.get_node(node_id) is None:
@@ -1532,6 +1548,62 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
         for retirement in rest:
             store.copy_retirement(retirement)
     return {"nodes": len(nodes), "edges": len(edges), "retirements": len(why)}
+
+
+def import_order(rows: list[dict[str, Any]], replaced_by: dict[str, str],
+                 held_tags: Iterable[str] = ()) -> list[dict[str, Any]]:
+    """Lesson rows in an order a store can take them: each after a declaration among them of each tag it
+    carries that the store does not declare already (`held_tags`), and a superseded one after the
+    replacement its retirement names (`replaced_by`, id to id), as `okl retire` refuses a replacement
+    the store does not hold. A Vocabulary row's title is the tag it declares, live or retired, as
+    Store.declared_tags counts it: put first only when live, a retired declaration came after the
+    lessons carrying its tag, and on an empty copy they were refused (the CodeRabbit sweep before
+    0.21.0). One declaration of a tag is enough, a live one first. Ties keep the order given, and so
+    does a cycle, which no store can take whole: a declaration superseded by a lesson that carries the
+    tag, pushed to a copy that declares neither."""
+    declares: dict[str, list[int]] = {}      # a tag: the rows declaring it, by position
+    first: dict[str, int] = {}                # an id: the first row with it
+    for i, r in enumerate(rows):
+        first.setdefault(r["id"], i)
+        if r.get("type") == "Vocabulary" and str(r.get("title") or "").strip():
+            declares.setdefault(str(r["title"]).strip().lower(), []).append(i)
+
+    held = {t.strip().lower() for t in held_tags}
+
+    def needs(i: int) -> list[int]:
+        row = rows[i]
+        tags = {t.strip().lower() for t in str(row.get("tags") or "").split(",") if t.strip()} - held
+        deps = []
+        for t in sorted(tags):
+            # Never a declaration this row replaces: its retirement needs the row on the copy first.
+            # Depending on every declaration of a tag made cycles where one declaration would do.
+            ok = [d for d in declares.get(t, [])
+                  if rows[d]["id"] != row["id"] and replaced_by.get(rows[d]["id"]) != row["id"]]
+            live = [d for d in ok if rows[d].get("status") not in RETIRED_STATUSES]
+            deps += (live or ok)[:1]
+        by = first.get(replaced_by.get(row["id"], ""))
+        return [*deps, by] if by is not None and rows[by]["id"] != row["id"] else deps
+
+    # Depth first without recursion, so a long chain of replacements in a big push cannot overflow
+    # the stack. A row met again while it is being placed (a cycle) is left where it falls.
+    out: list[dict[str, Any]] = []
+    seen: set[int] = set()
+    for root in range(len(rows)):
+        if root in seen:
+            continue
+        seen.add(root)
+        stack = [(root, iter(needs(root)))]
+        while stack:
+            i, deps = stack[-1]
+            for dep in deps:
+                if dep not in seen:
+                    seen.add(dep)
+                    stack.append((dep, iter(needs(dep))))
+                    break
+            else:
+                stack.pop()
+                out.append(rows[i])
+    return out
 
 
 def _import_edges(store: Store, edges: list[dict[str, Any]]) -> None:

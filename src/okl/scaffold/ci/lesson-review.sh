@@ -508,7 +508,10 @@ except ValueError:
 files = change.get("files") or []
 lessons = change.get("lessons") or []
 governing = set(change.get("governing") or [])
-if not files:
+# Before a push, what is committed decides whether there is anything to review (below), never the work in
+# progress: a working tree that reverted a committed change showed nothing changed, and the commit pushed
+# was reported reviewed with nothing checked (the CodeRabbit sweep before 0.21.0).
+if not files and not BEFORE_PUSH:
     finish("%s\n\nNothing changed since %s, so there was nothing to review." % (HEAD, cell(BASE, 200)), 0,
            status=("success", "Nothing changed since %s, so there was nothing to review" % BASE))
 if not lessons:
