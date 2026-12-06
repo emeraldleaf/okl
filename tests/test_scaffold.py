@@ -2372,6 +2372,13 @@ def test_plugin_manifest_points_at_real_files_and_the_shipped_version():
         assert (root / rel).is_file(), f"{rel}: referenced by the manifest but missing"
     for rel in manifest.get("skills", []):
         assert rel.startswith("./") and (root / rel / "SKILL.md").is_file(), f"{rel}: skill missing"
+    # With the plugin enabled, `okl init` skips the project wiring that installs these, so a skill init
+    # installs and the plugin does not list was a skill plugin users never got (okl-plan, found by the
+    # review before a push of #551).
+    from okl.cli.install import PLAN_SKILL_SRC, REVIEW_SKILL_SRC
+    for src in (REVIEW_SKILL_SRC, PLAN_SKILL_SRC):
+        rel = "./" + src.parent.resolve().relative_to(root).as_posix()
+        assert rel in manifest["skills"], f"{rel}: okl init installs it, the plugin does not list it"
     hooks = json.loads((root / manifest["hooks"]).read_text())
     assert set(hooks) == {"hooks"} and {"UserPromptSubmit", "Stop"} <= set(hooks["hooks"])
     for event in ("UserPromptSubmit", "Stop"):
