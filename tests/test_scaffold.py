@@ -397,7 +397,7 @@ def test_mirror_files_identical():
     pairs.append((scaffold_claude / "commands" / "record.md", root / ".claude" / "commands" / "record.md"))
     pairs.append((scaffold_claude / "commands" / "triggers.md", root / ".claude" / "commands" / "triggers.md"))
     pairs.extend((scaffold_claude / "skills" / name / "SKILL.md", root / ".claude" / "skills" / name / "SKILL.md")
-                 for name in ("encoding-loop", "okl-review"))
+                 for name in ("encoding-loop", "okl-review", "okl-plan"))
     # The CI review scripts the kit ships run on this repo's own pull requests: a fix in one copy and
     # not the other ships a reviewer this repo never ran.
     pairs.extend((root / "ci" / name, root / "src" / "okl" / "scaffold" / "ci" / name)
@@ -1656,7 +1656,8 @@ def test_okl_owned_files_carry_a_current_fingerprint():
     from okl import ownership
     root = Path(__file__).resolve().parents[1] / "src" / "okl" / "scaffold"
     for rel in ("hooks/userpromptsubmit-okl-check.sh", "hooks/stop-okl-encode.sh", "hooks/okl-mcp.sh",
-                "ci/okl-verify.yml", "git-hooks/pre-push", "claude/skills/okl-review/SKILL.md"):
+                "ci/okl-verify.yml", "git-hooks/pre-push", "claude/skills/okl-review/SKILL.md",
+                "claude/skills/okl-plan/SKILL.md"):
         text = (root / rel).read_text()
         assert ownership.embedded(text) == ownership.digest(text), (
             f"{rel}: stale fingerprint; run `python -m okl.ownership --stamp "
@@ -1699,6 +1700,9 @@ def test_init_never_clobbers_and_uninstall_removes_only_okls(tmp_path):
     skill_src = (Path(__file__).resolve().parents[1] / "src" / "okl" / "scaffold" / "claude" / "skills"
                  / "okl-review" / "SKILL.md").read_text()
     assert skill.read_text() == skill_src and skill_src.startswith("---\n# okl-fingerprint: sha256:")
+    plan_skill = repo / ".claude" / "skills" / "okl-plan" / "SKILL.md"
+    assert plan_skill.read_text() == (Path(__file__).resolve().parents[1] / "src" / "okl" / "scaffold" / "claude"
+                                      / "skills" / "okl-plan" / "SKILL.md").read_text()
     # The bare "okl" entry an older init wrote is upgraded to start through the launcher (#206).
     from okl.cli.install import MCP_ENTRY
     launcher = repo / ".claude" / "hooks" / "okl-mcp.sh"
@@ -1743,6 +1747,7 @@ def test_init_never_clobbers_and_uninstall_removes_only_okls(tmp_path):
     assert not hook.exists() and not (repo / ".github" / "workflows" / "okl-verify.yml").exists()
     assert not launcher.exists()
     assert not skill.parent.exists() and (repo / ".claude" / "skills").is_dir(), "its folder only"
+    assert not plan_skill.parent.exists()
     assert prompt.exists() and "kept" in r.stdout, "an edited okl file is never deleted"
     assert (repo / ".okl" / "config.json").exists(), "the store is never removed"
 
@@ -2367,6 +2372,13 @@ def test_plugin_manifest_points_at_real_files_and_the_shipped_version():
         assert (root / rel).is_file(), f"{rel}: referenced by the manifest but missing"
     for rel in manifest.get("skills", []):
         assert rel.startswith("./") and (root / rel / "SKILL.md").is_file(), f"{rel}: skill missing"
+    # With the plugin enabled, `okl init` skips the project wiring that installs these, so a skill init
+    # installs and the plugin does not list was a skill plugin users never got (okl-plan, found by the
+    # review before a push of #551).
+    from okl.cli.install import PLAN_SKILL_SRC, REVIEW_SKILL_SRC
+    for src in (REVIEW_SKILL_SRC, PLAN_SKILL_SRC):
+        rel = "./" + src.parent.resolve().relative_to(root).as_posix()
+        assert rel in manifest["skills"], f"{rel}: okl init installs it, the plugin does not list it"
     hooks = json.loads((root / manifest["hooks"]).read_text())
     assert set(hooks) == {"hooks"} and {"UserPromptSubmit", "Stop"} <= set(hooks["hooks"])
     for event in ("UserPromptSubmit", "Stop"):

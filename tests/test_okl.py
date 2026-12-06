@@ -1076,7 +1076,7 @@ def test_init_dry_run_writes_nothing(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "DRY RUN" in out
     for expected in ("hooks/userpromptsubmit-okl-check.sh", "settings.json", "skills/okl-review/SKILL.md",
-                     "no CI workflow", "pre-push", ".okl/config.json"):
+                     "skills/okl-plan/SKILL.md", "no CI workflow", "pre-push", ".okl/config.json"):
         assert expected in out, f"dry run must disclose {expected}"
     assert sorted(p.name for p in tmp_path.iterdir()) == before, "dry run wrote something"
     assert not (tmp_path / ".okl").exists()
@@ -3417,7 +3417,7 @@ def test_the_core_and_cli_import_only_the_standard_library_at_module_level():
     import ast
     import sys
     root = Path(__file__).resolve().parents[1] / "src" / "okl"
-    files = [root / f for f in ("store.py", "core.py", "client.py", "drift.py")]
+    files = [root / f for f in ("store.py", "core.py", "client.py", "drift.py", "plan.py")]
     files += sorted((root / "cli").glob("*.py"))
     allowed = set(sys.stdlib_module_names) | {"okl"}
 

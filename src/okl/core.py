@@ -1820,26 +1820,76 @@ def render_review(result: dict[str, Any]) -> str:
     if not files:
         return f"{head} · nothing changed since {since}, committed or not, so there is nothing to review.\n"
     lessons = result.get("lessons") or []
-    governed = set(result.get("governing") or [])
-    first = [_also_line(e) for e in lessons if e["id"] in governed]
-    rest = [_also_line(e) for e in lessons if e["id"] not in governed]
-    size = sum(len(line) + 1 for line in first + rest)
+    body = _review_body(result)
+    size = sum(len(line) + 1 for line in body if line.startswith("- "))
     lines = [f"{head} · {len(files)} file(s) changed since {since}, committed or not", "",
              f"This review lists {len(lessons)} lesson(s) in about {max(1, round(size / 1000))} KB. Read all of "
              "it before you pick: if your tool showed only part of this output, read the rest where it saved it.",
              "", "Before you finish, check the code you wrote against this repo's lessons (a step under "
              "measurement, REPORT §4at to §4ay):"]
-    lines += [f"{i}. {step}" for i, step in enumerate(REVIEW_STEPS, 1)]
+    lines += [f"{i}. {step}" for i, step in enumerate(review_steps(result), 1)]
     lines += ["", "Changed: " + ", ".join(files), ""]
-    if not lessons:
-        lines.append("> No lesson in this store applies to this repo, so there is nothing to check against.")
-        return "\n".join(lines) + "\n"
+    return "\n".join(lines + body) + "\n"
+
+
+# Step 2 where the branch has a planning contract (`okl check --plan`, #546): its lessons are checked
+# first, against the break the plan named for each, and the usual pick still runs over the rest for what
+# the plan did not foresee. Without a contract the review's steps are REVIEW_STEPS, word for word.
+CONTRACT_STEP = ("Check every lesson in the plan's contract below first, as the next step says, giving the "
+                 "checker the break the contract names for it and asking whether the change breaks the lesson "
+                 "that way or any other. Then, from the other lessons, pick the ten this change is most likely "
+                 "to break: the ones about something the code does. Any that govern a file it touched are "
+                 "listed first, and are read as well.")
+
+
+def review_steps(result: dict[str, Any]) -> tuple[str, ...]:
+    """The review's steps: REVIEW_STEPS, with CONTRACT_STEP as step 2 where the branch has a contract."""
+    if not result.get("contract"):
+        return REVIEW_STEPS
+    return (REVIEW_STEPS[0], CONTRACT_STEP, *REVIEW_STEPS[2:])
+
+
+_CONTRACT_LINE_CHARS = 2_000   # one contract lesson's line at most: a longer one would outgrow its page
+
+
+def _contract_lines(contract: dict[str, Any]) -> list[str]:
+    """One line per contract lesson: its id and title as the plan wrote them, the break and the check,
+    cut with a note past _CONTRACT_LINE_CHARS so no page outgrows REVIEW_PAGE_CHARS."""
+    out = []
+    for e in contract["lessons"]:
+        gone = ("" if e.get("listed", True)
+                else f" *(matches {e['matches']} lessons: write its full id)*" if e.get("matches")
+                else " *(not among this repo's lessons now: `okl show` it, or drop it)*")
+        avoid = f"AVOID ({e['avoid']}): " if e.get("avoid") else ""
+        marks = (" *(STALE — re-verify)*" if e.get("stale") else "") + (
+            f" *(written as `{e['written']}`: put the full id in the contract)*" if e.get("written") else "")
+        line = (f"- [{e['id']}] {avoid}{e['title']}{gone}{marks}" + (f" — break: {e['break']}" if e.get("break") else "")
+                + (f" — check: {e['check']}" if e.get("check") else ""))
+        out.append(line if len(line) <= _CONTRACT_LINE_CHARS
+                   else line[:_CONTRACT_LINE_CHARS].rstrip() + " … (cut here: the rest is in the contract file)")
+    return out
+
+
+def _review_body(result: dict[str, Any]) -> list[str]:
+    """The review's lessons as the agent reads them: the plan's contract first where there is one, then
+    those governing a changed file, then every other lesson in scope, each lesson once."""
+    lessons = result.get("lessons") or []
+    contract = result.get("contract")
+    planned = _contract_lines(contract) if contract else []
+    if not lessons and not planned:
+        return ["> No lesson in this store applies to this repo, so there is nothing to check against."]
+    held = {e["id"] for e in contract["lessons"]} if contract else set()
+    governed = set(result.get("governing") or [])
+    first = [_also_line(e) for e in lessons if e["id"] in governed and e["id"] not in held]
+    rest = [_also_line(e) for e in lessons if e["id"] not in governed and e["id"] not in held]
+    body: list[str] = []
+    if contract and planned:
+        body += [f"### The plan's contract ({len(planned)}), from {contract['path']}: check each first, "
+                 "against the break it names", *planned, ""]
     if first:
-        lines.append(f"### Lessons that govern a file this change touched ({len(first)}): read each")
-        lines += first + [""]
-    lines.append(f"### {'Every other' if first else 'Every'} lesson in scope ({len(rest)}), one line each")
-    lines += rest
-    return "\n".join(lines) + "\n"
+        body += [f"### Lessons that govern a file this change touched ({len(first)}): read each", *first, ""]
+    return body + [f"### {'Every other' if first or planned else 'Every'} lesson in scope ({len(rest)}), "
+                   "one line each", *rest]
 
 
 # The most characters one page of `okl check --change` holds. Claude Code saves a command's output past
@@ -1861,6 +1911,8 @@ def review_fingerprint(result: dict[str, Any]) -> str:
     the fingerprint to each further page's command, and a page whose review differs is refused, since
     its breaks would fall elsewhere and a lesson could land on no page the agent reads."""
     key = [[e["id"] for e in result.get("lessons") or []], sorted(result.get("governing") or [])]
+    if result.get("contract"):     # listed first, under a heading naming its path: both move every break
+        key.append([result["contract"].get("path"), *_contract_lines(result["contract"])])
     return hashlib.sha256(json.dumps(key).encode()).hexdigest()[:8]
 
 
@@ -1894,14 +1946,7 @@ def review_pages(result: dict[str, Any], command: str = "okl check --change") ->
         return [whole]
     files = result.get("files") or []
     lessons = result.get("lessons") or []
-    governed = set(result.get("governing") or [])
-    first = [_also_line(e) for e in lessons if e["id"] in governed]
-    rest = [_also_line(e) for e in lessons if e["id"] not in governed]
-    body: list[str] = ["> No lesson in this store applies to this repo, so there is nothing to check against."]
-    if lessons:
-        body = ([f"### Lessons that govern a file this change touched ({len(first)}): read each", *first, ""]
-                if first else [])
-        body += [f"### {'Every other' if first else 'Every'} lesson in scope ({len(rest)}), one line each", *rest]
+    body = _review_body(result)
     shown, changed = [], "Changed: "
     for f in files:
         if len(changed) + len(f) + 40 > _CHANGED_CHARS:
@@ -1913,7 +1958,7 @@ def review_pages(result: dict[str, Any], command: str = "okl check --change") ->
     head = whole.splitlines()[0]
     repo_head = head.split(" · ")[0]
     steps = ["", "Before you finish, check the code you wrote against this repo's lessons (a step under "
-             "measurement, REPORT §4at to §4ay):", *[f"{i}. {step}" for i, step in enumerate(REVIEW_STEPS, 1)],
+             "measurement, REPORT §4at to §4ay):", *[f"{i}. {step}" for i, step in enumerate(review_steps(result), 1)],
              "", changed, ""]
     fp = review_fingerprint(result)
     cmd = lambda n: f"{command} --page {n} --of {fp}"  # noqa: E731

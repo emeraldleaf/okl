@@ -199,6 +199,15 @@ one repository only ([REPORT §4at](../evals/REPORT.md)), the list costs about 6
 and each lesson checked is a sub-agent session. Turn it
 off with `okl init --no-review-after-writing`, or for one session with `OKL_REVIEW_AFTER_WRITING=0`.
 
+**The planning contract** (opt-in, a prototype): before a feature, ask your agent to plan it
+against the lessons (the `okl-plan` skill, which `okl init` installs; any agent can follow
+`okl check --plan`). The agent writes the feature's mechanisms into the branch's contract, a file
+in `.okl/contracts/` that is never committed, and `okl check --plan` lists every lesson ordered
+by the words it shares with them. The agent picks the lessons the feature could break, writes how
+it could break each and the check that would show it held, and you approve the contract before
+any code is written. The review after writing then checks those lessons first, before its usual
+ten. Whether that catches more than the review alone is not measured yet (#546).
+
 In Claude Code, okl also keeps a log of what that review did, so the default can be judged on real
 sessions. At a later stop of the session, the Stop hook reads the session's transcript and its
 sub-agents' (under `~/.claude/projects`), silently and for no more than about five seconds, and writes

@@ -193,6 +193,33 @@ okl check --change [BASE] [--repo R] --page N --of FINGERPRINT
                      #   the review's now (its lessons, or which govern a changed file, changed
                      #   since page 1; a page saved into the repo is no change), and
                      #   --page other than 1 or --of with --task, --path, or --format json or hook.
+okl check --plan [--repo R] [--interests T] [--page N --of FINGERPRINT]
+                     # the planning contract (#546), before writing a feature: the mechanisms in this
+                     #   branch's contract, a file in .okl/contracts/ (the main checkout's .okl/, also
+                     #   from a linked worktree; named for the branch, percent-encoded and cut to 120
+                     #   characters, then a hash of the exact name; never committed, and page 1 warns
+                     #   when git does not ignore it), and
+                     #   every lesson in scope one line each, ordered by the words it shares with them
+                     #   (BM25 for each mechanism, fused; on #497's 43 tasks keyword search over a model's
+                     #   mechanism sentences put the right lesson in the top ten on 13, over the whole diff
+                     #   on 9, and search by meaning over the same sentences on 8; this command's own
+                     #   order is not measured yet), with the steps: pick the lessons the
+                     #   feature could break, write each under `## Lessons` with a `break:` (how this
+                     #   feature could break it) and a `check:` (what would show it held), agree it with
+                     #   the person. `## Mechanism` and `## Lesson` count too, an indented line continues
+                     #   the line above it, and a line under Lessons it cannot read is named. Paged like
+                     #   --change, the mechanisms with the lessons; a line past 2,000 characters is cut
+                     #   with a note. With no contract yet, or none listing a mechanism, it says what to
+                     #   write (exit 0; under --format json a `state` and the `template`). okl calls no
+                     #   model. Exit 2 with no branch checked out, no .okl/ to keep the contract in, a
+                     #   contract that is a link or that okl cannot read, a later page of a plan that
+                     #   changed or is gone, a store that cannot be read, or --limit, --compact, --format
+                     #   actions or hook. Where the branch has a contract, `okl check --change` lists its
+                     #   lessons first with their breaks and checks them first, then picks ten from the
+                     #   rest; a contract lesson the store no longer holds is marked so, and a contract it
+                     #   will not read, or lines it cannot, are said on stderr while the review runs
+                     #   without them. The review before a push (ci/lesson-review.sh) does not read the
+                     #   contract yet. The okl-plan skill runs it.
 okl recap --transcript <path> --log-review
                      # in Claude Code: read the session's transcript, and its sub-agents' under
                      #   ~/.claude/projects, and keep one row about its review after writing in the

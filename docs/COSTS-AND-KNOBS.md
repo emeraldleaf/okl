@@ -199,6 +199,20 @@ refused). A directory never set up with `okl init` is never logged, even with a 
 The row goes wherever the store is: a shared database named by `OKL_DATABASE_URL` receives it, and a
 shared service (`OKL_SERVICE_URL`) is refused.
 
+## The planning contract (opt-in, a prototype)
+
+Nothing runs it by itself: you or your agent start the `okl-plan` skill before a feature
+(`okl init` installs it). It costs what the review's list costs, once a plan: `okl check --plan`
+lists every lesson in scope one line each, ordered by the words it shares with the feature's
+mechanisms and paged the same way (`okl check --plan --page N --of <fingerprint>`), plus the lessons
+the agent opens with `okl show` and the turns it takes to write the contract with you. okl calls no
+model. The contract is a file per branch in the main checkout's `.okl/contracts/`, which okl's
+`.gitignore` keeps out of git. Where one exists, the review after writing lists its lessons first and
+checks each one too, on top of the ten it picks, one fresh context each: a contract of five lessons
+makes that review about fifteen checks instead of ten. The review before a push
+(`ci/lesson-review.sh`) does not read the contract yet. Whether the contract catches more than the
+review alone is not measured yet (#546).
+
 ## Architecture review in CI (off by default)
 
 The kit ships a reviewer that reads a PR diff against your encoded rules and fails the
