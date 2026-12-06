@@ -30,8 +30,8 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections import Counter
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections import Counter, deque
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from datetime import UTC, datetime
 from pathlib import Path
 from statistics import median
@@ -140,6 +140,7 @@ def first_filed(number: int) -> dict[str, Any] | None:
         return None
     renames = got["timelineItems"]["nodes"]
     return {"number": number, "title": renames[0]["previousTitle"] if renames else got["title"],
+            "created": got["createdAt"],
             "edited": bool(edits), "renamed": bool(renames), "body": first[0]["diff"] if first else got["body"] or ""}
 
 
@@ -227,42 +228,48 @@ def ask(job: dict[str, Any], room: Path) -> dict[str, Any]:
     argv = [a.replace("{model}", MODEL) for a in lf.ARGV]
     got = sb.ask(argv, job["prompt"], model=MODEL, effort=EFFORT, timeout=TIMEOUT, cwd=room)
     return {"id": job["id"], "source": job["source"], "prompt_sha256": job["sha"], "model": MODEL, "effort": EFFORT,
-            "models": got.get("models"), "usd": got.get("cost_usd") or 0.0, "error": got.get("error"),
+            "models": got.get("models"), "usd": got.get("cost_usd"), "error": got.get("error"),
             "mechanisms": last_mechanisms(got.get("result") or ""), "said": (got.get("result") or "")[-300:]}
 
 
 def call_all(jobs: list[dict[str, Any]]) -> int:
-    """Every job not yet answered that has a try left, WORKERS at a time. A failed call is held until one
-    gets through, then written as a try used; STOP_AFTER_FAILED in a row stop the run and use no try. A
-    reply with no mechanisms uses its try at once. A stop cancels the queued calls first and then waits
-    for the running ones, whose answers are kept: waiting before cancelling lets a freed worker start the
-    next queued call."""
+    """Every job not yet answered that has a try left, at most WORKERS running at once. A failed call is
+    held until one gets through, then written as a try used; STOP_AFTER_FAILED in a row stop the run and
+    use no try. A reply with no mechanisms uses its try at once. A call starts only after the results
+    before it were read: with the whole queue submitted, a freed worker started the next paid call before
+    the third failure was read, and no cancel stops a call already running. At a stop, the calls still
+    running are waited for and kept."""
     have, used = cached(), tries_used()
-    todo = [j for j in jobs if key(j) not in have and used[key(j)] < TRIES]
-    print(f"{len(todo)} of {len(jobs)} calls to run", flush=True)
-    failed, held, seen = 0, [], set()
+    todo = deque(j for j in jobs if key(j) not in have and used[key(j)] < TRIES)
+    total = len(todo)
+    print(f"{total} of {len(jobs)} calls to run", flush=True)
+    failed, held, n = 0, [], 0
+    running: set[Future[dict[str, Any]]] = set()
     with tempfile.TemporaryDirectory(prefix="okl-497-") as room, ThreadPoolExecutor(WORKERS) as pool:
-        futures = {pool.submit(ask, j, Path(room)): j for j in todo}
-        for n, f in enumerate(as_completed(futures), 1):
-            seen.add(f)
-            row = f.result()
-            if row["error"] and not row["mechanisms"]:
-                held.append(row)
-                failed += 1
-            else:                                       # it got through: what was held used its try
-                write([spent(lost, "unanswered") for lost in held]
-                      + [row if row["mechanisms"] else spent(row, "unanswered")])
-                held, failed = [], 0
-            print(f"  [{n}/{len(todo)}] {row['id']} {row['source']}: "
-                  f"{len(row['mechanisms'] or [])} mechanisms{' ERROR ' + str(row['error'])[:80] if row['error'] else ''}"
-                  + ("" if row["mechanisms"] else f"\n      said: {' '.join(row['said'].split())[-240:]}"), flush=True)
-            if failed >= STOP_AFTER_FAILED:
-                print("three calls in a row failed: stopping (a usage limit looks like this)")
-                running = [o for o in futures if o not in seen and not o.cancel()]
-                late = [o.result() for o in running]
-                write([r if r["mechanisms"] else spent(r, "stopped" if r["error"] else "unanswered") for r in late]
-                      + [spent(r, "stopped") for r in held])
-                return 2
+        while todo or running:
+            while todo and len(running) < WORKERS:
+                running.add(pool.submit(ask, todo.popleft(), Path(room)))
+            done, running = wait(running, return_when=FIRST_COMPLETED)
+            finished = list(done)
+            for i, f in enumerate(finished):
+                n += 1
+                row = f.result()
+                if row["error"] and not row["mechanisms"]:
+                    held.append(row)
+                    failed += 1
+                else:                                   # it got through: what was held used its try
+                    write([spent(lost, "unanswered") for lost in held]
+                          + [row if row["mechanisms"] else spent(row, "unanswered")])
+                    held, failed = [], 0
+                print(f"  [{n}/{total}] {row['id']} {row['source']}: "
+                      f"{len(row['mechanisms'] or [])} mechanisms{' ERROR ' + str(row['error'])[:80] if row['error'] else ''}"
+                      + ("" if row["mechanisms"] else f"\n      said: {' '.join(row['said'].split())[-240:]}"), flush=True)
+                if failed >= STOP_AFTER_FAILED:
+                    print("three calls in a row failed: stopping (a usage limit looks like this)")
+                    late = [o.result() for o in finished[i + 1:]] + [o.result() for o in running]
+                    write([r if r["mechanisms"] else spent(r, "stopped" if r["error"] else "unanswered") for r in late]
+                          + [spent(r, "stopped") for r in held])
+                    return 2
     write([spent(lost, "unanswered") for lost in held])
     return 0
 
@@ -321,6 +328,7 @@ def main() -> int:
         return 2
     tasks = lf.tasks()
     issues: dict[str, dict[str, Any]] = {}
+    queries: dict[str, str] = {}
     jobs = []
     for t in tasks:
         text = lf.diff(t)
@@ -328,20 +336,27 @@ def main() -> int:
         if t["issues"]:
             numbers = issue_numbers(t)
             found = {n: first_filed(n) for n in numbers}
-            filed = [i for i in found.values() if i is not None]
+            # The task set's own rule, held here and not taken on a title's word: an issue counts only if it
+            # was opened before the change was written (realwork_tasks.freeze_task, the frozen commit's time).
+            at = int(g.o.git("show", "-s", "--format=%ct", t["frozen"]).strip())
+            late = [n for n, i in found.items() if i is not None
+                    and datetime.fromisoformat(i["created"].replace("Z", "+00:00")).timestamp() >= at]
+            filed = [i for n, i in found.items() if i is not None and n not in late]
             unknown = [n for n, i in found.items() if i is None]
             issues[t["id"]] = {"numbers": numbers, "held_by_task": len(t["issues"]),
                                "edited": [i["number"] for i in filed if i["edited"]],
                                "renamed": [i["number"] for i in filed if i["renamed"]], "left_out": unknown,
-                               "removed": [], "near_defect": []}
+                               "opened_after_the_change": late, "removed": [], "near_defect": []}
             if len(numbers) != len(t["issues"]):
                 print(f"{t['id']}: the task holds {len(t['issues'])} issue(s), matched {numbers}", file=sys.stderr)
             if not filed:          # no issue whose text as filed is known: reported, not queried
                 continue
             query, removed, near = issue_text(t, filed)
             issues[t["id"]] |= {"removed": removed, "near_defect": near}
-            if query is None:      # the right lesson's name could not be taken out: reported, not queried
+            if not query:          # the right lesson's name could not be taken out, or nothing is left: not queried
+                issues[t["id"]]["not_queried"] = "named across a line break" if query is None else "no text left"
                 continue
+            queries[t["id"]] = query
             jobs.append({"id": t["id"], "source": "issue", "prompt": prompt("issue", query)})
     for j in jobs:
         j["sha"] = hashlib.sha256(j["prompt"].encode()).hexdigest()[:16]
@@ -357,6 +372,11 @@ def main() -> int:
                 print(f"   removed: {s[:160]}")
             for s in info["near_defect"]:
                 print(f"   near:    {s[:160]}")
+            if info.get("opened_after_the_change") or info.get("not_queried"):
+                print(f"   left out: opened after the change {info.get('opened_after_the_change')}, "
+                      f"not queried: {info.get('not_queried')}")
+            if tid in queries:
+                print("   the text the call is given:\n" + "\n".join("      " + x for x in queries[tid].splitlines()))
         return 0
     asked_before = len(lines())
     if call_all(jobs) != 0:
@@ -416,11 +436,9 @@ def main() -> int:
     unknown = sum(r.get("usd") is None for r in tries)
     print(f"model calls: {len(tries)} for {len(answers)} prompts, API-priced ${usd:.2f}"
           + (f" ({unknown} with no cost kept)" if unknown else ""))
-    if args.receipt:
-        out = g.REPO / "evals" / "results" / f"mechanism-query-{datetime.now(UTC):%Y%m%d-%H%M}.json"
-        # The mechanisms are kept by prompt (OUT), so a receipt written later reuses the calls an earlier run
-        # made for the same prompts: calls.this_run says how many this one made.
-        receipt = run.stamp({
+    # The mechanisms are kept by prompt (OUT), so a receipt written later reuses the calls an earlier run
+    # made for the same prompts: calls.this_run says how many this one made.
+    return 0 if not args.receipt else write_receipt(run.stamp({
             "written_by": "evals/mechanism_query.py", "at": g.o.git("rev-parse", "HEAD").strip(),
             "preregistered": PREREGISTERED, "embedding_model": semantic.MODEL_ID, "mechanism_model": MODEL,
             "effort": EFFORT, "models_seen": sorted({m for r in tries for m in r.get("models") or []}),
@@ -432,9 +450,18 @@ def main() -> int:
                       "this_run": asked_now},
             "out_of_tries": out_of_tries,
             "prompts_sha256": {f"{j['id']}:{j['source']}": j["sha"] for j in jobs},
-            "bar": bar, "rates": all_rates, "rates_on_issue_tasks": subset, "issues": issues, "rows": rows})
-        out.write_text(json.dumps(receipt, indent=1) + "\n")
-        print(f"wrote {out.relative_to(g.REPO)}")
+            "bar": bar, "rates": all_rates, "rates_on_issue_tasks": subset, "issues": issues, "rows": rows}))
+
+
+def write_receipt(receipt: dict[str, Any]) -> int:
+    """Write the receipt to evals/results/, refusing (2) a path a run in the same minute already wrote: the
+    second would replace the record of which calls the first one paid for."""
+    out = g.REPO / "evals" / "results" / f"mechanism-query-{datetime.now(UTC):%Y%m%d-%H%M}.json"
+    if out.exists():
+        print(f"{out.relative_to(g.REPO)} exists; run again in a minute", file=sys.stderr)
+        return 2
+    out.write_text(json.dumps(receipt, indent=1) + "\n")
+    print(f"wrote {out.relative_to(g.REPO)}")
     return 0
 
 

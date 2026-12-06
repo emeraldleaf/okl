@@ -96,7 +96,7 @@ def test_a_call_with_no_mechanisms_keeps_what_it_cost(monkeypatch, tmp_path):
 def test_a_stop_keeps_the_answers_of_calls_it_could_not_cancel(monkeypatch, tmp_path):
     """A call already running when the run stops still answers: its row is kept, so it is not paid for twice,
     and every call that ran is written with its cost."""
-    jobs = [{"id": f"t{n}", "source": "diff", "prompt": f"change {n}", "sha": f"sha{n}"} for n in range(1, 7)]
+    jobs = [{"id": f"t{n}", "source": "diff", "prompt": f"change {n}", "sha": f"sha{n}"} for n in range(1, 13)]
     _a_run(monkeypatch, tmp_path, lambda n: ["x"])
     monkeypatch.setattr(mq, "WORKERS", 3)
     order, started, stopping = itertools.count(1), [], threading.Event()
@@ -123,6 +123,9 @@ def test_a_stop_keeps_the_answers_of_calls_it_could_not_cancel(monkeypatch, tmp_
     assert len(mq.cached()) == 1                                    # the held call's answer, kept
     assert sum(bool(r.get("stopped")) for r in rows) == len(started) - 1 >= 3 and not mq.tries_used()
     assert round(sum(r["usd"] for r in rows), 2) == round(0.1 * len(started), 2)
+    # No call starts once the third failure is read: those read, plus at most WORKERS running, plus what
+    # finished beside the third. The whole queue submitted at once let every job start (CodeRabbit).
+    assert len(started) <= mq.STOP_AFTER_FAILED + 2 * mq.WORKERS - 1 < len(jobs)
 
 
 def test_an_answer_from_another_model_or_effort_is_not_reused(monkeypatch, tmp_path):
@@ -165,3 +168,23 @@ def test_an_edit_entry_with_no_text_leaves_the_issue_out(monkeypatch):
     assert mq.first_filed(7) is None
     got["userContentEdits"]["nodes"][0]["diff"] = ""
     assert mq.first_filed(7)["body"] == ""
+
+
+def test_a_call_whose_cost_was_not_reported_is_not_counted_as_free(monkeypatch, tmp_path):
+    """A missing cost stays unknown, so the receipt counts it apart; an explicit zero stays zero."""
+    monkeypatch.setattr(mq, "OUT", tmp_path / "rows.jsonl")
+    monkeypatch.setattr(mq, "WORKERS", 1)
+    answers = iter([{"result": json.dumps({"mechanisms": ["x"]}), "models": ["m"]},
+                    {"result": json.dumps({"mechanisms": ["y"]}), "models": ["m"], "cost_usd": 0.0}])
+    monkeypatch.setattr(mq.sb, "ask", lambda *a, **k: next(answers))
+    assert mq.call_all(JOBS[:2]) == 0
+    assert [r["usd"] for r in mq.lines()] == [None, 0.0]
+
+
+def test_an_issue_with_nothing_left_after_scrubbing_gives_no_text():
+    """Every sentence names the right lesson: the text is empty, which main leaves out rather than send the
+    framing alone to the model."""
+    task = {"lesson": "n_abc", "lesson_text": "[n_abc] Rule · Validate request deadlines after request\nbody",
+            "defect": "d", "fix": "f"}
+    text, removed, _near = mq.issue_text(task, [{"title": "n_abc", "body": "See n_abc."}])
+    assert text == "" and len(removed) == 2
