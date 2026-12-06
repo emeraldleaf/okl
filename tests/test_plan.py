@@ -324,3 +324,67 @@ def test_the_plans_steps_and_the_skill_hold_where_the_review_after_writing_is_of
     for text in (" ".join(plan.PLAN_STEPS), " ".join(skill.split())):
         assert "where the review after writing is on" in text or "where\nthe review after writing is on" in text
         assert "When the Stop hook asks" not in text
+
+
+def test_the_plan_warns_when_git_would_commit_the_contract(repo, capsys):
+    """The contract holds lessons' text: where git does not ignore .okl/, page 1 says so before anything."""
+    _contract(repo)
+    assert main(["check", "--plan"]) == 0
+    assert "WARNING: git does not ignore" not in capsys.readouterr().out
+    (repo / ".gitignore").write_text("")
+    assert main(["check", "--plan"]) == 0
+    out = capsys.readouterr().out
+    assert "WARNING: git does not ignore this file here" in out and out.index("WARNING") < out.index("Mechanisms (")
+
+
+def test_a_store_okl_cannot_read_refuses_the_plan(repo, capsys, monkeypatch):
+    """Fail closed: no list of lessons is not an empty one."""
+    from okl.client import OKLUnreachableError
+    _contract(repo)
+
+    def unreachable(self):
+        raise OKLUnreachableError("the service did not answer")
+    monkeypatch.setattr(Client, "all_nodes", unreachable)
+    assert main(["check", "--plan"]) == 2
+    got = capsys.readouterr()
+    assert got.out == "" and "OKL UNREACHABLE" in got.err
+
+
+def test_a_review_on_a_detached_head_says_no_contract_was_read(repo, capsys):
+    """A contract is found by branch: on a detached HEAD the review runs without one, and says so."""
+    _contract(repo)
+    _git(repo, "add", "-A"); _git(repo, "commit", "-qm", "change")
+    _git(repo, "switch", "-q", "--detach")
+    assert main(["check", "--change", "main"]) == 0
+    got = capsys.readouterr()
+    assert "plan's contract" not in got.out and "no branch is checked out" in got.err
+
+
+def test_with_a_contract_the_review_keeps_its_other_steps_word_for_word():
+    """Only step 2 changes; each lesson is still checked on its own, in a fresh context."""
+    steps = core.review_steps({"contract": {"path": "p", "lessons": [{"id": "x"}]}})
+    assert steps[0] == core.REVIEW_STEPS[0] and steps[2:] == core.REVIEW_STEPS[2:] and steps[1] == core.CONTRACT_STEP
+    assert core.review_steps({}) is core.REVIEW_STEPS and "next step" in core.CONTRACT_STEP
+
+
+def test_the_documented_numbers_are_the_codes():
+    """The command reference states the cut and the file name's length; a change to either moves both."""
+    root = Path(__file__).resolve().parents[1]
+    entry = (root / "docs" / "COMMANDS.md").read_text().split("okl check --plan", 1)[1].split("\nokl ", 1)[0]
+    assert f"cut to {plan.NAME_CHARS}" in entry and f"past {plan.LINE_CHARS:,} characters" in entry
+    assert core._CONTRACT_LINE_CHARS == plan.LINE_CHARS
+
+
+def test_the_plan_skill_covers_an_okl_that_is_not_on_path_or_too_old():
+    """The skill's commands start with a bare `okl`: it names what to run when that is not a command, allows
+    both forms, and names an older okl's refusal of --plan as a plan not checked."""
+    import re
+    skill = (Path(__file__).resolve().parents[1] / "src" / "okl" / "scaffold" / "claude" / "skills" / "okl-plan"
+             / "SKILL.md").read_text()
+    allowed = re.search(r"^allowed-tools: (.+)$", skill, re.M).group(1)
+    for form in ("okl", "python3 -m okl"):
+        for sub in ("check", "show"):
+            assert f"Bash({form} {sub}:*)" in allowed, (form, sub)
+    assert "`python3 -m okl`" in skill and "`okl_bin`" in skill
+    cannot = " ".join(skill.split("## When it cannot run")[1].split())
+    assert "names only `--task`, `--path` and `--change`" in cannot and "No okl command starts" in cannot

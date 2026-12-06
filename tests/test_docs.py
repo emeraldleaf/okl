@@ -1234,6 +1234,7 @@ OPEN_QUESTIONS = {
     ("docs/COMMANDS.md", "order is not measured yet), with the steps"): "plan-order-reach",
     ("src/okl/plan.py", "over mechanisms an agent wrote with a person, is not measured yet"): "plan-order-reach",
     ("docs/COSTS-AND-KNOBS.md", "catches more than the review alone is not measured yet"): "plan-contract-effect",
+    ("docs/GETTING-STARTED.md", "catches more than the review alone is not measured yet"): "plan-contract-effect",
 }
 # The phrase, used for something that is not a question waiting on an answer, with why.
 NOT_OPEN = {

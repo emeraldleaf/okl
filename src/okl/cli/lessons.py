@@ -205,7 +205,13 @@ def _branch_contract() -> tuple[Path, dict[str, Any]] | None:
     that ran without them does not look like one that had none to read."""
     name = plan.branch(".")
     where = contracts_dir()
-    if name is None or where is None:
+    if where is None:
+        return None
+    if name is None:        # a contract is kept per branch: with none checked out, none can be found
+        with contextlib.suppress(OSError):
+            if not where.is_symlink() and any(where.glob("*.md")):
+                print("okl: no branch is checked out, so no plan's contract was read for this review",
+                      file=sys.stderr)
         return None
     try:
         path, text = plan.read(where, name)
