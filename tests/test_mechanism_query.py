@@ -31,14 +31,15 @@ FAILED = "failed"
 
 def _a_run(monkeypatch, tmp_path, answer, cost=0.0):
     """Calls answered by `answer(n)` for the n-th call: a list of mechanisms, None for a reply that names
-    none, or FAILED for a call sandbox.ask reports as failed (a timeout or a usage limit)."""
+    none, or FAILED for a call sandbox.ask reports as failed (a timeout: a usage limit's own text stops the
+    run at once, tested apart)."""
     asked = []
 
     def ask(argv, text, *, model, effort, timeout, cwd):
         asked.append(text)
         got = answer(len(asked))
         if got == FAILED:
-            return {"result": "", "models": ["m"], "cost_usd": cost, "error": "usage limit reached"}
+            return {"result": "", "models": ["m"], "cost_usd": cost, "error": "timed out after 300s"}
         return {"result": "no json" if got is None else json.dumps({"mechanisms": got}), "models": ["m"],
                 "cost_usd": cost}
 
@@ -68,7 +69,8 @@ def test_a_call_that_fails_once_is_answered_on_its_second_try(monkeypatch, tmp_p
 
 
 def test_three_failed_calls_in_a_row_stop_the_run_and_use_no_try(monkeypatch, tmp_path):
-    """A usage limit looks like three calls in a row that failed: no answer kept, no try held against a call."""
+    """Three calls in a row that failed, the backstop for a limit whose text is not recognised: no answer
+    kept, no try held against a call."""
     asked = _a_run(monkeypatch, tmp_path, lambda n: FAILED)
     assert mq.call_all(JOBS) == 2 and mq.cached() == {} and not mq.tries_used()
     assert all(r.get("stopped") for r in mq.lines()) and len(mq.lines()) == 3
@@ -114,7 +116,7 @@ def test_a_stop_keeps_the_answers_of_calls_it_could_not_cancel(monkeypatch, tmp_
             assert stopping.wait(30)
         if n == 1:
             return {"result": json.dumps({"mechanisms": ["held"]}), "models": ["m"], "cost_usd": 0.1}
-        return {"result": "", "models": ["m"], "cost_usd": 0.1, "error": "usage limit reached"}
+        return {"result": "", "models": ["m"], "cost_usd": 0.1, "error": "timed out after 300s"}
 
     monkeypatch.setattr(mq, "print", say, raising=False)
     monkeypatch.setattr(mq.sb, "ask", ask)
@@ -188,3 +190,21 @@ def test_an_issue_with_nothing_left_after_scrubbing_gives_no_text():
             "defect": "d", "fix": "f"}
     text, removed, _near = mq.issue_text(task, [{"title": "n_abc", "body": "See n_abc."}])
     assert text == "" and len(removed) == 2
+
+
+def test_a_usage_limit_between_answers_stops_the_run_and_uses_no_try(monkeypatch, tmp_path):
+    """A refusal for the account's limit falls between answered calls: three in a row never sees it, and it
+    was written as the call's try. Its error text stops the run at once; neither it nor a call held then
+    uses a try, and the answer before it is kept."""
+    replies = iter([{"result": "", "error": "timed out after 300s"},
+                    {"result": json.dumps({"mechanisms": ["x"]})},
+                    {"result": "", "error": "You're out of usage credits"},
+                    {"result": json.dumps({"mechanisms": ["y"]})}])
+    monkeypatch.setattr(mq, "OUT", tmp_path / "rows.jsonl")
+    monkeypatch.setattr(mq, "WORKERS", 1)
+    monkeypatch.setattr(mq.sb, "ask", lambda *a, **k: next(replies) | {"models": ["m"], "cost_usd": 0.01})
+    jobs = [{"id": f"t{n}", "source": "diff", "prompt": f"change {n}", "sha": f"sha{n}"} for n in range(1, 5)]
+    assert mq.call_all(jobs) == 2
+    rows = mq.lines()
+    assert [k[0] for k in mq.cached()] == ["t2"] and mq.tries_used() == {("t1", "diff", "sha1"): 1}
+    assert [r["id"] for r in rows if r.get("stopped")] == ["t3"] and len(rows) == 3     # t4 never started

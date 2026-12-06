@@ -38,6 +38,7 @@ from statistics import median
 from typing import Any
 
 import lesson_finding as lf
+import paid_calls as pc
 import pick_prefilter as pp
 import realwork_tasks as rw
 import review_graded as g
@@ -233,7 +234,10 @@ def ask(job: dict[str, Any], room: Path) -> dict[str, Any]:
 
 
 def call_all(jobs: list[dict[str, Any]]) -> int:
-    """Every job not yet answered that has a try left, at most WORKERS running at once. A failed call is
+    """Every job not yet answered that has a try left, at most WORKERS running at once. A call refused for a
+    usage limit (paid_calls.limited, read from its error) stops the run at once and uses no try, nor does
+    any call held then: three in a row is only a backstop, and a refusal that falls between answers was
+    otherwise written as a try used (lesson limit-between-answers-counts-as-tries). Another failed call is
     held until one gets through, then written as a try used; STOP_AFTER_FAILED in a row stop the run and
     use no try. A reply with no mechanisms uses its try at once. A call starts only after the results
     before it were read: with the whole queue submitted, a freed worker started the next paid call before
@@ -254,6 +258,13 @@ def call_all(jobs: list[dict[str, Any]]) -> int:
             for i, f in enumerate(finished):
                 n += 1
                 row = f.result()
+                if pc.limited(row):          # the account's limit, read from the call's error: the first one stops
+                    print(f"  [{n}/{total}] {row['id']} {row['source']}: USAGE LIMIT {str(row['error'])[:80]}\n"
+                          "a usage limit was hit: stopping, and no call uses a try for it")
+                    late = [o.result() for o in finished[i + 1:]] + [o.result() for o in running]
+                    write([r if r["mechanisms"] else spent(r, "stopped" if r["error"] else "unanswered") for r in late]
+                          + [spent(r, "stopped") for r in [*held, row]])
+                    return 2
                 if row["error"] and not row["mechanisms"]:
                     held.append(row)
                     failed += 1
