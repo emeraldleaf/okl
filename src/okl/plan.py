@@ -81,12 +81,13 @@ def branch(repo_dir: str) -> str | None:
     """The branch checked out in `repo_dir`, or None on a detached HEAD or outside git: a contract is
     kept per branch, so one with no branch has nowhere to be found by the review. The full ref, not
     `--short`: with a tag of the same name, `--short` answers `heads/<name>`, and the contract was looked
-    for under that. An answer that is not one `refs/heads/` line is no branch."""
+    for under that. An answer that is not one `refs/heads/` line is no branch. A git that cannot run
+    raises ContractError: an outage is not a detached HEAD."""
     try:
         p = subprocess.run(["git", "-C", repo_dir, "symbolic-ref", "--quiet", "HEAD"],
                            capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise ContractError(f"git could not run to name the branch: {e}") from e
     ref = p.stdout.strip()
     if p.returncode != 0 or "\n" in ref or not ref.startswith("refs/heads/"):
         return None
@@ -318,8 +319,27 @@ def page(result: dict[str, Any], number: int, command: str = "okl check --plan",
     return got[number - 1]
 
 
-def for_review(contract: dict[str, Any], path: Path, listed: set[str]) -> dict[str, Any] | None:
-    """The contract as the review after writing reads it: its lessons with their breaks, each marked
-    whether this repo's lessons still hold it. None when it names no lesson: nothing to check first."""
-    lessons = [{**e, "listed": e["id"] in listed} for e in contract["lessons"]]
+def resolve(written: str, ids: set[str]) -> tuple[str | None, int]:
+    """The lesson id a contract line means, among `ids` only, and how many it could mean. A model writing
+    the contract shortens `seed:python-canon:py_contract_tests` to `py_contract_tests` (lesson
+    model-echoed-ids-get-shortened): the one id ending in `:<written>` is it. None with no match, or with
+    more than one, which the review names instead of guessing."""
+    if written in ids:
+        return written, 1
+    tail = [i for i in ids if i.endswith(":" + written)]
+    return (tail[0] if len(tail) == 1 else None), len(tail)
+
+
+def for_review(contract: dict[str, Any], path: Path, menu: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+    """The contract as the review after writing reads it: its lessons with their breaks, each resolved to
+    the lesson it means among this repo's (`menu`, by id) and carrying that lesson's live marks, so one
+    retracted or stale since the plan is said so. None when it names no lesson: nothing to check first."""
+    lessons = []
+    for e in contract["lessons"]:
+        found, matches = resolve(e["id"], set(menu))
+        live = menu.get(found or "", {})
+        lessons.append({**e, "id": found or e["id"], "listed": found is not None,
+                        **({"written": e["id"]} if found and found != e["id"] else {}),
+                        **({"matches": matches} if found is None and matches > 1 else {}),
+                        **{k: live[k] for k in ("avoid", "stale") if live.get(k)}})
     return {"path": str(path), "lessons": lessons} if lessons else None

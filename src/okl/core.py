@@ -1857,8 +1857,13 @@ def _contract_lines(contract: dict[str, Any]) -> list[str]:
     cut with a note past _CONTRACT_LINE_CHARS so no page outgrows REVIEW_PAGE_CHARS."""
     out = []
     for e in contract["lessons"]:
-        gone = "" if e.get("listed", True) else " *(not among this repo's lessons now: `okl show` it, or drop it)*"
-        line = (f"- [{e['id']}] {e['title']}{gone}" + (f" — break: {e['break']}" if e.get("break") else "")
+        gone = ("" if e.get("listed", True)
+                else f" *(matches {e['matches']} lessons: write its full id)*" if e.get("matches")
+                else " *(not among this repo's lessons now: `okl show` it, or drop it)*")
+        avoid = f"AVOID ({e['avoid']}): " if e.get("avoid") else ""
+        marks = (" *(STALE — re-verify)*" if e.get("stale") else "") + (
+            f" *(written as `{e['written']}`)*" if e.get("written") else "")
+        line = (f"- [{e['id']}] {avoid}{e['title']}{gone}{marks}" + (f" — break: {e['break']}" if e.get("break") else "")
                 + (f" — check: {e['check']}" if e.get("check") else ""))
         out.append(line if len(line) <= _CONTRACT_LINE_CHARS
                    else line[:_CONTRACT_LINE_CHARS].rstrip() + " … (cut here: the rest is in the contract file)")

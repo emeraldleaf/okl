@@ -181,7 +181,7 @@ def _review_after_writing(client: Client, args: argparse.Namespace) -> int:
     result = {"repo": repo, "base": args.change or None, "merge_base": merge_base, "files": files,
               "governing": governed, "lessons": lessons}
     found = _branch_contract() if files else None
-    contract = plan.for_review(found[1], found[0], {e["id"] for e in lessons}) if found else None
+    contract = plan.for_review(found[1], found[0], {e["id"]: e for e in lessons}) if found else None
     if contract:
         result["contract"] = contract
     command = _page_command(args, "--change", *([args.change] if args.change else []))
@@ -203,9 +203,13 @@ def _branch_contract() -> tuple[Path, dict[str, Any]] | None:
     none: no branch, no .okl/ to keep one in, or no file. One okl will not read (a link, or one the
     filesystem refuses), and lines under `## Lessons` it could not read, are said on stderr, so a review
     that ran without them does not look like one that had none to read."""
-    name = plan.branch(".")
     where = contracts_dir()
     if where is None:
+        return None
+    try:
+        name = plan.branch(".")
+    except plan.ContractError as e:
+        print(f"okl: the plan's contract was not read, so the review runs without it: {e}", file=sys.stderr)
         return None
     if name is None:        # a contract is kept per branch: with none checked out, none can be found
         with contextlib.suppress(OSError):
@@ -237,7 +241,11 @@ def _plan_contract(args: argparse.Namespace) -> tuple[str, Path, dict[str, Any]]
     said why there is none to plan from. With no contract yet it prints the one to start from, and with no
     mechanism in it says to write them: both exit 0 on a first page, since the command ran and there is
     nothing to list (as JSON under --format json), and 2 on a later page, whose plan is gone."""
-    name = plan.branch(".")
+    try:
+        name = plan.branch(".")
+    except plan.ContractError as e:
+        print(f"okl check --plan: {e}", file=sys.stderr)
+        return 2
     where = contracts_dir()
     why = ("no branch is checked out here (a detached HEAD, or not a git repository), and a contract is kept "
            "per branch so the review finds it: switch to the feature's branch first" if name is None
@@ -314,10 +322,13 @@ def _plan(client: Client, args: argparse.Namespace) -> int:
 def _page_command(args: argparse.Namespace, *mode: str) -> str:
     """The command a later page repeats, quoted for a shell: the agent pastes it, and a branch, repo or
     interests list is the user's text (lesson n_adea7f2c7373). It carries every flag that changes which
-    lessons are listed, or the later page would list others and be refused."""
+    lessons are listed, or the later page would list others and be refused. A value that starts with
+    `-` is written `--flag=value`: argparse reads it as the next flag otherwise, however it is quoted."""
+    def flag(name: str, value: str) -> list[str]:
+        return [f"{name}={value}"] if value.startswith("-") else [name, value]
     interests = getattr(args, "interests", None)
-    return shlex.join(["okl", "check", *mode, *(["--repo", args.repo] if args.repo else []),
-                       *(["--interests", interests] if interests is not None else [])])
+    return shlex.join(["okl", "check", *mode, *(flag("--repo", args.repo) if args.repo else []),
+                       *(flag("--interests", interests) if interests is not None else [])])
 
 
 def _print_briefing(result: dict[str, Any], args: argparse.Namespace) -> None:

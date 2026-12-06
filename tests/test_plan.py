@@ -211,6 +211,7 @@ def test_the_contract_changes_the_reviews_fingerprint_and_only_when_there_is_one
     """A review without a contract keeps the fingerprint it had; one with a contract gets another."""
     result = {"repo": "r", "files": ["a.py"], "governing": [], "lessons": [{"id": "x", "title": "t", "fix": ""}]}
     before = core.review_fingerprint(result)
+    assert before == "446c872c"                 # main's core.py gives this result this fingerprint
     assert before == core.review_fingerprint(dict(result, contract=None))
     planned = dict(result, contract={"path": "p", "lessons": [{"id": "x", "title": "t", "break": "b", "check": ""}]})
     assert core.review_fingerprint(planned) != before
@@ -388,3 +389,95 @@ def test_the_plan_skill_covers_an_okl_that_is_not_on_path_or_too_old():
     assert "`python3 -m okl`" in skill and "`okl_bin`" in skill
     cannot = " ".join(skill.split("## When it cannot run")[1].split())
     assert "names only `--task`, `--path` and `--change`" in cannot and "No okl command starts" in cannot
+
+
+def test_a_shortened_id_is_the_one_lesson_it_ends_and_an_ambiguous_one_is_named(repo, capsys):
+    """A model writes `py_contract_tests` for `seed:python-canon:py_contract_tests` (lesson
+    model-echoed-ids-get-shortened): resolved within this repo's lessons, checked first, listed once;
+    one that could mean two lessons is named, never guessed; a retracted one keeps its AVOID."""
+    store = Client()._local_store()
+    for i in ("seed:a:shared", "seed:b:shared", "seed:python-canon:py_contract_tests"):
+        store.add_node(_n(i))
+    _contract(repo, CONTRACT.replace("- [n-gone] a lesson the store no longer holds",
+                                     "- [py_contract_tests] contract tests\n- [shared] one of two"))
+    assert main(["check", "--change", "--format", "json"]) == 0
+    got = {e["id"]: e for e in json.loads(capsys.readouterr().out)["contract"]["lessons"]}
+    assert got["seed:python-canon:py_contract_tests"]["written"] == "py_contract_tests"
+    assert got["shared"]["listed"] is False and got["shared"]["matches"] == 2
+    assert main(["check", "--change"]) == 0
+    out = capsys.readouterr().out
+    assert out.count("[seed:python-canon:py_contract_tests]") == 1 and "written as `py_contract_tests`" in out
+    assert "[shared] one of two *(matches 2 lessons: write its full id)*" in out
+    assert plan.resolve("x", {"a:x", "x"}) == ("x", 1) and plan.resolve("y", {"a:x"}) == (None, 0)
+
+
+def test_a_contract_lesson_retracted_since_the_plan_keeps_its_avoid_mark():
+    """The review lists a contract lesson from the plan's own line: the live marks are carried onto it."""
+    contract = {"lessons": [{"id": "n-1", "title": "planned title", "break": "b", "check": ""}]}
+    menu = {"n-1": {"id": "n-1", "title": "t", "avoid": "retracted", "stale": True}}
+    lines = core._contract_lines(plan.for_review(contract, Path("p"), menu))
+    assert lines == ["- [n-1] AVOID (retracted): planned title *(STALE — re-verify)* — break: b"]
+
+
+def test_a_hostile_repo_or_interests_stays_one_argument_in_a_later_pages_command(repo, capsys, monkeypatch):
+    """The agent pastes the page command (lesson n_adea7f2c7373): every value is quoted for a shell."""
+    import shlex
+    monkeypatch.setattr(core, "REVIEW_PAGE_CHARS", 2500)
+    _contract(repo)
+    store = Client()._local_store()
+    for i in range(30):
+        store.add_node(_n(f"n-more-{i:02}", title=f"another lesson number {i} with words to fill a line"))
+    hostile = "x; touch pwned $(id) `id`"
+    assert main(["check", "--plan", "--repo", hostile, "--interests=--output=/tmp/x"]) == 0
+    import re
+    out = capsys.readouterr().out
+    command = re.search(r"`` (okl check .+? --page 2 --of \w+) ``", out)[1]     # fenced: the value holds a backtick
+    argv = shlex.split(command)
+    assert argv[argv.index("--repo") + 1] == hostile and "--interests=--output=/tmp/x" in argv
+    assert main(argv[1:]) == 0                  # the command as pasted parses, and lists the same plan
+    assert not (repo / "pwned").exists()
+
+
+def test_a_git_that_cannot_run_is_said_not_taken_for_a_detached_head(repo, capsys, monkeypatch, tmp_path):
+    """No git on PATH is an outage: the plan exits 2 naming it, not "no branch is checked out"."""
+    _contract(repo)
+    empty = tmp_path / "no-git"; empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+    assert main(["check", "--plan"]) == 2
+    got = capsys.readouterr()
+    assert got.out == "" and "git could not run" in got.err and "no branch is checked out" not in got.err
+
+
+def test_a_paged_review_with_a_contract_lists_every_lesson_once_contract_first(repo, capsys, monkeypatch):
+    """The paged review, the path a long store takes: the contract on page 1, no page over the cap, each
+    lesson on one page only, and a contract changed since page 1 refuses a later page."""
+    monkeypatch.setattr(core, "REVIEW_PAGE_CHARS", 6000)
+    store = Client()._local_store()
+    for i in range(80):
+        store.add_node(_n(f"n-more-{i:02}", title=f"another lesson number {i} with words to fill a line"))
+    _contract(repo)
+    assert main(["check", "--change"]) == 0
+    first = capsys.readouterr().out
+    assert "### The plan's contract (2)" in first
+    fp = first.split("--of ")[1].split("`")[0]
+    total = int(first.split(" pages,")[0].rsplit(" ", 1)[1])
+    printed = [first]
+    for n in range(2, total + 1):
+        assert main(["check", "--change", "--page", str(n), "--of", fp]) == 0
+        printed.append(capsys.readouterr().out)
+    assert max(len(p) for p in printed) <= core.REVIEW_PAGE_CHARS
+    ids = [line.split("]")[0][3:] for p in printed for line in p.splitlines() if line.startswith("- [")]
+    assert len(ids) == len(set(ids)) == 84          # 83 in the store and the one it no longer holds
+    _contract(repo, CONTRACT.replace("no deadline", "no deadline at all"))
+    assert main(["check", "--change", "--page", "2", "--of", fp]) == 2
+
+
+def test_the_plan_names_what_it_did_not_read_and_says_when_there_is_nothing_to_plan_against(repo, capsys):
+    """Unread lines under Lessons are shown on the plan, and an empty scope says so instead of an empty list."""
+    _contract(repo, CONTRACT + "A note under Lessons.\n")
+    assert main(["check", "--plan"]) == 0
+    out = capsys.readouterr().out
+    assert "1 line(s) under `## Lessons` were not read" in out and "A note under Lessons." in out
+    assert "The contract so far: 2 lesson(s): n-retry, n-gone" in out
+    result = {"repo": "r", "branch": "b", "contract": "c", "mechanisms": ["m"], "lessons": []}
+    assert "nothing to plan against" in plan.pages(result)[0]

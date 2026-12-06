@@ -3417,7 +3417,7 @@ def test_the_core_and_cli_import_only_the_standard_library_at_module_level():
     import ast
     import sys
     root = Path(__file__).resolve().parents[1] / "src" / "okl"
-    files = [root / f for f in ("store.py", "core.py", "client.py", "drift.py")]
+    files = [root / f for f in ("store.py", "core.py", "client.py", "drift.py", "plan.py")]
     files += sorted((root / "cli").glob("*.py"))
     allowed = set(sys.stdlib_module_names) | {"okl"}
 
