@@ -47,6 +47,7 @@ src/okl/
 
    ```bash
    pytest -q --cov=okl               # strict, and enforces the coverage floor (66%)
+   pytest -q -n auto                 # the same suite across cores, about a minute: run it while you work
    ruff check .
    mypy src/okl
    lint-imports

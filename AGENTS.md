@@ -34,7 +34,7 @@ and editing `KNOWN_TAGS` changes the floor every store ships with.
 ## Commands
 
 ```bash
-pytest -q                          # full suite; must be green before any commit
+pytest -q -n auto                  # full suite, across cores (about a minute); green before any commit
 ruff check .                       # lint (config in pyproject.toml)
 mypy src/okl                       # types; CI runs it too, and it caught what pytest and ruff passed
 lint-imports                       # architecture: imports point one way (contract in pyproject.toml)
