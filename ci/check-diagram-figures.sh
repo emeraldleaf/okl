@@ -15,6 +15,7 @@
 # Reads the repo, not the working tree, per the audit rule in CLAUDE.md: an uncommitted
 # edit must not be able to pass or fail an audit that main would answer differently.
 set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)     # before the cd below: a relative $0 names a file from where it ran
 cd "$(git rev-parse --show-toplevel)"
 
 # A marker file, because the checks run inside a `while read` subshell and a variable set
@@ -114,6 +115,19 @@ git ls-files 'docs/*.html' | while IFS= read -r src; do
     fi
   done
 done
+
+# The figures themselves: each decimal figure in a diagram's card, and in the docs it lists, held to
+# the numbers of the receipt beside it (ci/check-figures.py, #415). The loops above hold only that a
+# receipt named is committed; a figure copied wrong passed them. Where it read nothing it did not run,
+# and neither did this.
+rc=0
+python3 "$here/check-figures.py" || rc=$?
+if [[ $rc -eq 2 ]]; then
+  echo "DIAGRAM FIGURES NOT CHECKED: ci/check-figures.py did not run" >&2
+  exit 2
+elif [[ $rc -ne 0 ]]; then
+  touch "$work/fail"
+fi
 
 if [[ -e "$work/fail" ]]; then
   exit 1

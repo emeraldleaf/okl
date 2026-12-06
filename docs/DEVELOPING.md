@@ -51,7 +51,9 @@ src/okl/
    mypy src/okl
    lint-imports
    bash gates/run-gates.sh           # links, doc orphans, diagram pairs, tombstones, canon size
-   ./ci/check-diagram-figures.sh     # every figure in a diagram names a committed receipt
+   ./ci/check-diagram-figures.sh     # every figure in a diagram names a committed receipt, and
+                                     # each decimal figure in a diagram's card or in four docs is a
+                                     # number of the receipt beside it (ci/check-figures.py; reads HEAD)
    python3 ci/check-diagram-names.py # names in the drawn diagrams exist in the code, and each
                                      # .svg carries its source's text: reads HEAD,
                                      # so commit first, or pass the .excalidraw paths to check
@@ -259,6 +261,15 @@ honest:
   recomputed in `tests/test_docs.py` (`_thesis_figures`) from the receipt it names. A new figure
   needs its line there, and a newer run of a measurement the page cites fails the test until
   the page cites it (#319).
+- **A figure beside a receipt is that receipt's number, and a default or a Python version is the
+  code's** (#415). `ci/check-figures.py` (run by `ci/check-diagram-figures.sh`) holds each decimal
+  figure below 1 in a diagram's card, and in the README, COSTS-AND-KNOBS, GETTING-STARTED and
+  ARCHITECTURE, to the numbers of the receipt named beside it, rounded to the figure's decimals. A
+  figure with no receipt beside it fails unless `PINNED` there names where it comes from: those of
+  2026-12-06 are pinned, and the list only shrinks. It does not reach integer counts, percentages or
+  figures of 1 or more. In `tests/test_docs.py`, every option with a literal default has it stated in
+  its COMMANDS.md entry, or a reason in `DEFAULT_NOT_STATED`; and the minimum Python the README and the
+  guide state, and the CI Pythons named here, are the ones `pyproject.toml` and `ci.yml` hold.
 - **A result that answers an open question says so.** The docs' "not yet measured", "unmeasured"
   and "still open" sentences are listed in `tests/test_docs.py` (`OPEN_QUESTIONS`), each with
   the question it waits on. When a result answers one, write ``Settles open question `<id>` ``

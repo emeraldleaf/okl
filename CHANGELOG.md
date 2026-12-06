@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **The docs' figures, defaults and Python versions are held to what they come from** (#415).
+  - **Figures:** each decimal figure below 1 in a drawn diagram's card, and in the README,
+    COSTS-AND-KNOBS, GETTING-STARTED and ARCHITECTURE, must be a number of the receipt named beside
+    it, rounded to its own decimals (`ci/check-figures.py`, run by CI's diagram-figures step).
+    Before, only the receipt's name was checked, so a figure copied wrong passed. A figure with no
+    receipt beside it is pinned with where it comes from, and a new one fails.
+  - **Defaults:** every CLI option with a number or a string as its default has that default stated
+    in its COMMANDS.md entry, or a reason it is not. Five were added: `verify` and `reverify
+    --timeout`, `check --page`, `recap --limit` and `warm --wait`.
+  - **Python:** the minimum Python the README and the guide state must be `requires-python`'s, and
+    the CI Pythons DEVELOPING.md names must be the ones `ci.yml` runs.
+
 - **A planning contract: the lessons a feature must follow, agreed before any code** (#546, a
   prototype). The review after writing finds a broken lesson only after the code exists, from a
   diff. `okl check --plan` works from the plan instead: the feature's mechanisms, one sentence
