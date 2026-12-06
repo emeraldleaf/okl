@@ -184,6 +184,8 @@ def _review_after_writing(client: Client, args: argparse.Namespace) -> int:
     contract = plan.for_review(found[1], found[0], {e["id"]: e for e in lessons}) if found else None
     if contract:
         result["contract"] = contract
+        # The push review picks ten from the rest when it runs here: the session checks the contract only.
+        result["push_picks"] = client.review_before_push
     command = _page_command(args, "--change", *([args.change] if args.change else []))
     try:
         text = None if args.format == "json" else core.review_page(result, getattr(args, "page", 1), command,

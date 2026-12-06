@@ -526,3 +526,43 @@ def test_the_plan_asks_for_full_ids_and_a_later_page_follows_the_header(repo, ca
     result = {"repo": "r", "branch": "b", "contract": "c", "mechanisms": ["m"], "lessons": []}
     assert plan.fingerprint(result) != plan.fingerprint(dict(result, repo="a-longer-repo-name"))
     assert plan.fingerprint(result) != plan.fingerprint(result, "okl check --plan --repo r")
+
+
+def test_where_the_push_review_runs_it_is_the_hooks_own_test():
+    """OKL_REVIEW_BEFORE_PUSH, else the config's review_before_push (true or "hold"), and a reviewer named:
+    the pre-push hook reviews only then, so the review after writing leaves the ten to it only then."""
+    from okl.client import push_review_setting
+    on = {"review_before_push": True, "review_cmd": "claude -p"}
+    assert push_review_setting({}, on) and push_review_setting({}, {**on, "review_before_push": "hold"})
+    assert not push_review_setting({}, {**on, "review_cmd": " "}) and not push_review_setting({}, {"review_cmd": "x"})
+    assert not push_review_setting({"OKL_REVIEW_BEFORE_PUSH": "0"}, on)
+    assert push_review_setting({"OKL_REVIEW_BEFORE_PUSH": "1", "REVIEW_CMD": "x"}, {})
+
+
+def test_with_a_contract_and_the_push_review_on_the_session_checks_the_contract_only(repo, capsys):
+    """The ten picked from the rest are the push review's: the session's review lists the contract and the
+    lessons governing a changed file, says the rest are the push's, and asks for no pick of its own. With
+    no contract, or the push review off, the review is as it was."""
+    (repo / ".okl" / "config.json").write_text(json.dumps({"repo": "r", "review_before_push": True,
+                                                            "review_cmd": "claude -p"}))
+    assert main(["check", "--change"]) == 0
+    plain = capsys.readouterr().out
+    assert core.CONTRACT_ONLY_STEP not in plain and "Every lesson in scope (3)" in plain   # no contract
+    _contract(repo)
+    assert main(["check", "--change"]) == 0
+    out = capsys.readouterr().out
+    assert f"2. {core.CONTRACT_ONLY_STEP}" in out and core.CONTRACT_STEP not in out
+    assert "### The plan's contract (2)" in out and "Every other lesson" not in out
+    assert "> The other 2 lesson(s) in scope are the review before a push's" in out
+    assert "This review lists 2 lesson(s)" in out and "[n-cache]" not in out
+    (repo / ".okl" / "config.json").write_text(json.dumps({"repo": "r"}))
+    assert main(["check", "--change"]) == 0
+    off = capsys.readouterr().out
+    assert f"2. {core.CONTRACT_STEP}" in off and "Every other lesson in scope (2)" in off and "[n-cache]" in off
+
+
+def test_whether_the_push_picks_changes_the_reviews_fingerprint():
+    """The page breaks move when the rest of the list goes: a page asked of the other review is refused."""
+    contract = {"path": "p", "lessons": [{"id": "x", "title": "t", "break": "b", "check": ""}]}
+    result = {"repo": "r", "files": ["a.py"], "governing": [], "lessons": [], "contract": contract}
+    assert core.review_fingerprint(result) != core.review_fingerprint(dict(result, push_picks=True))

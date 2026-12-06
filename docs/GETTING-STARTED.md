@@ -206,7 +206,8 @@ in `.okl/contracts/` that is never committed, and `okl check --plan` lists every
 by the words it shares with them. The agent picks the lessons the feature could break, writes how
 it could break each and the check that would show it held, and you approve the contract before
 any code is written. The review after writing then checks those lessons first, before its usual
-ten. Whether that catches more than the review alone is not measured yet (#546).
+ten; where the review before a push is on, it checks only those, and the push review picks the ten
+in the background. Whether that catches more than the review alone is not measured yet (#546).
 
 In Claude Code, okl also keeps a log of what that review did, so the default can be judged on real
 sessions. At a later stop of the session, the Stop hook reads the session's transcript and its

@@ -1819,11 +1819,11 @@ def render_review(result: dict[str, Any]) -> str:
     head = f"## OKL review after writing — {result.get('repo')}"
     if not files:
         return f"{head} · nothing changed since {since}, committed or not, so there is nothing to review.\n"
-    lessons = result.get("lessons") or []
     body = _review_body(result)
+    listed = sum(line.startswith("- [") for line in body)   # every lesson in scope, unless the push picks
     size = sum(len(line) + 1 for line in body if line.startswith("- "))
     lines = [f"{head} · {len(files)} file(s) changed since {since}, committed or not", "",
-             f"This review lists {len(lessons)} lesson(s) in about {max(1, round(size / 1000))} KB. Read all of "
+             f"This review lists {listed} lesson(s) in about {max(1, round(size / 1000))} KB. Read all of "
              "it before you pick: if your tool showed only part of this output, read the rest where it saved it.",
              "", "Before you finish, check the code you wrote against this repo's lessons (a step under "
              "measurement, REPORT §4at to §4ay):"]
@@ -1842,11 +1842,24 @@ CONTRACT_STEP = ("Check every lesson in the plan's contract below first, as the 
                  "listed first, and are read as well.")
 
 
+# Step 2 where the branch has a contract and the review before a push runs in this repo: the session checks
+# the contract's lessons, and the ten picked from the rest are the push review's, which picks and checks
+# them in the background at the push. The same pick made twice cost a feature's author the waiting (#415's
+# pull request, 2026-12-06); the push's report reaches the agent at its next prompt, before the merge.
+CONTRACT_ONLY_STEP = ("Check every lesson in the plan's contract below, as the next step says, giving the "
+                      "checker the break the contract names for it and asking whether the change breaks the "
+                      "lesson that way or any other; read any lesson listed as governing a file the change "
+                      "touched too. The ten picked from the other lessons are the review before a push's in "
+                      "this repo: it picks and checks them when you push, and what it reports broken is "
+                      "fixed before the pull request merges.")
+
+
 def review_steps(result: dict[str, Any]) -> tuple[str, ...]:
-    """The review's steps: REVIEW_STEPS, with CONTRACT_STEP as step 2 where the branch has a contract."""
+    """The review's steps: REVIEW_STEPS; where the branch has a contract, step 2 is CONTRACT_STEP, or
+    CONTRACT_ONLY_STEP where the review before a push picks the ten (`push_picks`)."""
     if not result.get("contract"):
         return REVIEW_STEPS
-    return (REVIEW_STEPS[0], CONTRACT_STEP, *REVIEW_STEPS[2:])
+    return (REVIEW_STEPS[0], CONTRACT_ONLY_STEP if result.get("push_picks") else CONTRACT_STEP, *REVIEW_STEPS[2:])
 
 
 _CONTRACT_LINE_CHARS = 2_000   # one contract lesson's line at most: a longer one would outgrow its page
@@ -1888,6 +1901,9 @@ def _review_body(result: dict[str, Any]) -> list[str]:
                  "against the break it names", *planned, ""]
     if first:
         body += [f"### Lessons that govern a file this change touched ({len(first)}): read each", *first, ""]
+    if planned and result.get("push_picks"):        # the push review picks from these: not listed here
+        return [*body, f"> The other {len(rest)} lesson(s) in scope are the review before a push's: it picks "
+                       "ten of them and checks each when you push."]
     return body + [f"### {'Every other' if first or planned else 'Every'} lesson in scope ({len(rest)}), "
                    "one line each", *rest]
 
@@ -1912,7 +1928,8 @@ def review_fingerprint(result: dict[str, Any]) -> str:
     its breaks would fall elsewhere and a lesson could land on no page the agent reads."""
     key = [[e["id"] for e in result.get("lessons") or []], sorted(result.get("governing") or [])]
     if result.get("contract"):     # listed first, under a heading naming its path: both move every break
-        key.append([result["contract"].get("path"), *_contract_lines(result["contract"])])
+        key.append([result["contract"].get("path"), *_contract_lines(result["contract"]),
+                    bool(result.get("push_picks"))])
     return hashlib.sha256(json.dumps(key).encode()).hexdigest()[:8]
 
 
@@ -1945,8 +1962,8 @@ def review_pages(result: dict[str, Any], command: str = "okl check --change") ->
     if len(whole) <= REVIEW_PAGE_CHARS:
         return [whole]
     files = result.get("files") or []
-    lessons = result.get("lessons") or []
     body = _review_body(result)
+    listed = sum(line.startswith("- [") for line in body)
     shown, changed = [], "Changed: "
     for f in files:
         if len(changed) + len(f) + 40 > _CHANGED_CHARS:
@@ -1965,10 +1982,10 @@ def review_pages(result: dict[str, Any], command: str = "okl check --change") ->
 
     def note(total: int) -> str:
         if total == 1:
-            return (f"This review lists {len(lessons)} lesson(s), all on this page; the list of changed files "
+            return (f"This review lists {listed} lesson(s), all on this page; the list of changed files "
                     "is shortened to fit. Read all of it before you pick.")
         more = _code(cmd(2)) if total == 2 else f"{_code(cmd(2))} through {_code(cmd(total))}, one after another"
-        return (f"This review lists {len(lessons)} lesson(s) on {total} pages, each short enough to arrive whole. "
+        return (f"This review lists {listed} lesson(s) on {total} pages, each short enough to arrive whole. "
                 f"This is page 1. Before you pick from the lessons below and on every further page, run {more}, "
                 "each as a command of its own, since a page run beside another command can be cut short with "
                 "it, and read every page; if your tool shows only part of one, read the rest where it saved it.")

@@ -216,7 +216,9 @@ okl check --plan [--repo R] [--interests T] [--page N --of FINGERPRINT]
                      #   changed or is gone, a store that cannot be read, or --limit, --compact, --format
                      #   actions or hook. Where the branch has a contract, `okl check --change` lists its
                      #   lessons first with their breaks and checks them first, then picks ten from the
-                     #   rest; a contract lesson the store no longer holds is marked so, and a contract it
+                     #   rest; where the review before a push runs in this repo (`review_before_push`
+                     #   and a reviewer), it lists and checks the contract and the lessons governing a
+                     #   changed file only, and the push review picks the ten; a contract lesson the store no longer holds is marked so, and a contract it
                      #   will not read, or lines it cannot, are said on stderr while the review runs
                      #   without them. The review before a push (ci/lesson-review.sh) does not read the
                      #   contract yet. The okl-plan skill runs it.

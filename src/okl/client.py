@@ -294,6 +294,18 @@ def warm_setting(env: str | None, configured: Any) -> bool | None:
     raise ValueError(f"warm must be on or off, not {raw!r}")
 
 
+def push_review_setting(env: dict[str, str] | os._Environ[str], config: dict[str, Any]) -> bool:
+    """Whether the review before a push (ci/lesson-review.sh, from the pre-push hook) runs here: the hook's
+    own test, OKL_REVIEW_BEFORE_PUSH (1 or hold) or else the config's `review_before_push` (true or
+    "hold"), with a reviewer named in REVIEW_CMD or `review_cmd`."""
+    want = env.get("OKL_REVIEW_BEFORE_PUSH") or ""
+    if want not in ("0", "1", "hold"):
+        configured = config.get("review_before_push")
+        want = "hold" if configured == "hold" else "1" if configured is True else "0"
+    reviewer = env.get("REVIEW_CMD") or config.get("review_cmd")
+    return want in ("1", "hold") and isinstance(reviewer, str) and bool(reviewer.strip())
+
+
 def review_setting(env: str | None, configured: Any, set_up: bool = True) -> bool:
     """Whether the Stop hook asks for the review after writing (`okl check --change`; REPORT
     §4at): OKL_REVIEW_AFTER_WRITING wins over the config's `review_after_writing`, read as warm
@@ -421,6 +433,7 @@ class Client:
         # overrides the config for one session.
         self.review_after_writing = review_setting(os.environ.get("OKL_REVIEW_AFTER_WRITING"),
                                                    self.config.get("review_after_writing"), set_up)
+        self.review_before_push = push_review_setting(os.environ, self.config)
         self._store: Store | None = None
         self._named_target = False   # see for_service
 

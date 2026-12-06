@@ -209,7 +209,10 @@ the agent opens with `okl show` and the turns it takes to write the contract wit
 model. The contract is a file per branch in the main checkout's `.okl/contracts/`, which okl's
 `.gitignore` keeps out of git. Where one exists, the review after writing lists its lessons first and
 checks each one too, on top of the ten it picks, one fresh context each: a contract of five lessons
-makes that review about fifteen checks instead of ten. The review before a push
+makes that review about fifteen checks instead of ten. Where the review before a push runs in the
+repo, the session checks the contract only and lists nothing else but the lessons governing a changed
+file, and the push review picks the ten in the background: the same pick is not made twice. The review
+before a push
 (`ci/lesson-review.sh`) does not read the contract yet. Whether the contract catches more than the
 review alone is not measured yet (#546).
 

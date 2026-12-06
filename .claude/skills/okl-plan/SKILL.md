@@ -1,5 +1,5 @@
 ---
-# okl-fingerprint: sha256:e0817ceaffc5f8cb74cc75cf9c58637d667cf43246323e94f479f09c5437908f
+# okl-fingerprint: sha256:fab2f416bc516951437eb727e34405ec3481adcd440dfe99505f396dea7e0c53
 name: okl-plan
 description: Before writing a feature, agree with the person which of this repo's okl lessons it must follow and how it could break each, as a contract the review after writing checks first. Use when planning a feature or a non-trivial change, in plan mode, or when asked to plan against the lessons.
 allowed-tools: Bash(okl check:*), Bash(okl show:*), Bash(python3 -m okl check:*), Bash(python3 -m okl show:*)
@@ -55,7 +55,9 @@ offer to record it (`okl record`).
 
 Write the code. When you review it (`okl check --change`, which the Stop hook asks for where
 the review after writing is on), the review lists the contract's lessons first, with their
-breaks, and still picks from the rest for what the plan did not foresee. Where the plan changed
+breaks, and still picks from the rest for what the plan did not foresee; where the review before a
+push runs in the repo, it checks only the contract and the lessons governing a changed file, and the
+push review picks from the rest when you push. Where the plan changed
 during the work, update the contract file: the review reads it as it is then. The review before
 a push (`ci/lesson-review.sh`) does not read the contract yet.
 

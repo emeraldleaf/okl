@@ -14,7 +14,11 @@
   It is a hint, and the agent reads every page. Where the branch has a contract, `okl check --change` lists its lessons first with their
   breaks and checks them first, then picks ten from the rest as before. The review before a push
   (`ci/lesson-review.sh`) does not read the contract yet. `okl init` installs the `okl-plan` skill
-  that runs it. okl calls no model. Not measured yet: the next step is planning
+  that runs it. okl calls no model. Where the review before a push runs in the repo, the review
+  after writing checks the contract only (and the lessons governing a changed file), and the push
+  review picks the ten from the rest in the background, so the same pick is not made twice: on
+  #415's pull request the two picks and their fix rounds cost much of two and a half hours. Not
+  measured yet: the next step is planning
   #415 with it and recording what the review still found broken.
 
 - **The review before a push can put its outcome on the pull request** (#547). On a pull request,

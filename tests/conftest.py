@@ -21,7 +21,10 @@ STORE_VARS = ("OKL_DATABASE_URL", "OKL_SERVICE_URL", "OKL_TOKEN", "OKL_ALLOW_NO_
 # that asserts an agent's briefing is logged.
 BRIEFING_VARS = ("OKL_DECISION", "OKL_HYBRID", "OKL_RERANK", "OKL_WARM", "OKL_QUIET",
                  "OKL_BRIEFING_LIMIT", "OKL_BRIEFING_COMPACT", "OKL_BRIEFING_LOG", "OKL_STANDING",
-                 "OKL_REVIEW_AFTER_WRITING")
+                 "OKL_REVIEW_AFTER_WRITING",
+                 # Whether the review before a push runs decides what the review after writing lists
+                 # where a branch has a plan's contract: a shell with these set must not change it.
+                 "OKL_REVIEW_BEFORE_PUSH", "REVIEW_CMD")
 # The variables that locate a git repository, as git names them. Run from inside a git hook
 # they are set, and a test that makes a repository under tmp_path would commit to and read the
 # caller's instead (review on #305).
