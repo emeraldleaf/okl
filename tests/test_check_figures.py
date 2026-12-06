@@ -85,13 +85,19 @@ def test_a_cards_figures_and_receipt_are_one_card_though_drawn_apart():
                                 "text": "0.31"})
     got = cf.cards(json.dumps(diagram))
     assert sorted(got) == sorted([f"0.72\nevals/results/{RECEIPT}", "0.31"])
+    # A code box inside the card holds the receipt: the largest rectangle, the card, still joins them.
+    diagram["elements"].append({"type": "rectangle", "id": "box", "x": 5, "y": 25, "width": 300, "height": 30})
+    assert f"0.72\nevals/results/{RECEIPT}" in cf.cards(json.dumps(diagram))
 
 
 def test_the_real_docs_and_diagrams_pass(monkeypatch):
     """The committed tree passes, read the way CI reads it, and reads figures in every source."""
     p = subprocess.run([sys.executable, str(SCRIPT)], cwd=ROOT, capture_output=True, text=True)
     assert p.returncode == 0, p.stdout + p.stderr
-    assert p.stdout.startswith("FIGURES_RECEIPTED: ") and all(doc in p.stdout for doc in cf.DOCS)
+    # Written out, not taken from cf.DOCS: a doc dropped from the check's list must fail here.
+    read = ("docs/architecture/okl-lesson-paths.excalidraw", "README.md", "docs/COSTS-AND-KNOBS.md",
+            "docs/GETTING-STARTED.md", "docs/ARCHITECTURE.md")
+    assert p.stdout.startswith("FIGURES_RECEIPTED: ") and all(f"{doc} " in p.stdout for doc in read), p.stdout
 
 
 def test_a_figure_its_receipt_does_not_hold_fails(monkeypatch):
@@ -141,29 +147,62 @@ def _git(repo, *args):
 
 def test_the_script_reads_head_not_the_working_tree(tmp_path):
     """A wrong figure only in the working tree does not fail; committed, it does (CLAUDE.md: audits read
-    the repo). With nothing committed it did not run: exit 2, stdout empty."""
+    the repo). With nothing committed it did not run: exit 2, stdout empty. The copy run here has no pins,
+    so the test holds once the real pins are all gone."""
+    import re
     if shutil.which("git") is None:
         pytest.skip("git not available")
     repo = tmp_path / "r"
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     (repo / "ci").mkdir()
-    shutil.copy(SCRIPT, repo / "ci" / SCRIPT.name); shutil.copy(SCRIPT.parent / "_ran.py", repo / "ci" / "_ran.py")
-    p = subprocess.run([sys.executable, "ci/check-figures.py"], cwd=repo, capture_output=True, text=True)
-    assert (p.returncode, p.stdout) == (2, "")
+    unpinned = re.sub(r"\nPINNED = \{.*?\n\}\n", "\nPINNED: dict = {}\n", SCRIPT.read_text(), count=1, flags=re.S)
+    assert "PINNED: dict = {}" in unpinned
+    (repo / "ci" / SCRIPT.name).write_text(unpinned)
+    shutil.copy(SCRIPT.parent / "_ran.py", repo / "ci" / "_ran.py")
+
+    def run():
+        return subprocess.run([sys.executable, "ci/check-figures.py"], cwd=repo, capture_output=True, text=True)
+    assert (run().returncode, run().stdout) == (2, "")
     files = {**_docs(), "docs/d.excalidraw": _card("0.295", f"evals/results/{RECEIPT}"),
              f"evals/results/{RECEIPT}": RECEIPT_TEXT}
     for rel, text in files.items():
         (repo / rel).parent.mkdir(parents=True, exist_ok=True)
         (repo / rel).write_text(text)
     _git(repo, "add", "-A"); _git(repo, "commit", "-qm", "docs")
-
-    def run():
-        return subprocess.run([sys.executable, "ci/check-figures.py"], cwd=repo, capture_output=True, text=True)
-    pinned_now = cf.PINNED
-    assert pinned_now, "the real pins exist, so a repo without their docs' figures fails on stale pins"
-    got = run()
-    assert got.returncode == 1 and "is pinned and no longer appears" in got.stdout     # this repo has none of them
+    assert run().returncode == 0 and run().stdout.startswith("FIGURES_RECEIPTED: 5 figure(s) read")
     (repo / "README.md").write_text(f"A rate of 0.999 ({RECEIPT}).\n")
-    assert run().stdout == got.stdout                                     # the dirty tree is not read
+    assert run().returncode == 0                                          # the dirty tree is not read
+    _git(repo, "add", "README.md")
+    assert run().returncode == 0                                          # nor the index
     _git(repo, "commit", "-qam", "wrong")
-    assert "README.md: 0.999 is not one of the numbers" in run().stdout
+    got = run()
+    assert got.returncode == 1 and "README.md: 0.999 is not one of the numbers" in got.stdout
+    (repo / "README.md").write_text("No figure now.\n")
+    _git(repo, "commit", "-qam", "none")
+    got = run()                                     # a doc it is meant to hold gave nothing: it did not run
+    assert (got.returncode, got.stdout) == (2, "") and "no figure was read in README.md" in got.stderr
+
+
+def test_a_receipt_that_is_not_json_is_a_problem_not_text(monkeypatch):
+    """Read as text, a broken JSON receipt's per-row numbers counted again, and a figure only a row holds
+    passed (the review after writing): it is named instead, and nothing beside it is checked against it."""
+    broken = RECEIPT_TEXT[:-3]
+    problems, _ = _check(receipts={RECEIPT: broken}, monkeypatch=monkeypatch)
+    assert any(f"names {RECEIPT}, which is not valid JSON" in p for p in problems), problems
+
+
+def test_a_run_that_did_not_run_still_says_what_it_found(monkeypatch):
+    """One doc with no figure stopped the run, and a wrong figure elsewhere waited unseen until it was
+    fixed: the problems found travel with the reason the run stopped."""
+    with pytest.raises(cf.NothingReadError) as e:
+        _check(monkeypatch=monkeypatch, **{"README.md": "No numbers here.\n",
+                                           "docs/COSTS-AND-KNOBS.md": f"0.999 in {RECEIPT}.\n"})
+    assert any("docs/COSTS-AND-KNOBS.md: 0.999 is not one of the numbers" in p for p in e.value.problems)
+
+
+def test_the_diagram_script_never_greps_a_pipe_it_can_close_early():
+    """`git show | grep -q` under pipefail: grep stops at its first match, git gets a broken pipe, and the
+    pipeline fails, so a quarantined figure or an unreceipted percentage read as absent (4 runs in 30)."""
+    script = (ROOT / "ci" / "check-diagram-figures.sh").read_text()
+    code = "\n".join(line for line in script.splitlines() if not line.lstrip().startswith("#"))
+    assert "| grep -q" not in code and "pipefail" in script

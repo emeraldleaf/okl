@@ -65,7 +65,12 @@ PINNED = {
 
 
 class NothingReadError(Exception):
-    """A source the check is meant to hold gave it nothing: it did not run."""
+    """A source the check is meant to hold gave it nothing: it did not run. `problems` holds what it found
+    in the other sources, said beside the reason rather than lost until the empty one is fixed."""
+
+    def __init__(self, reason: str, problems: list[str] | None = None) -> None:
+        super().__init__(reason)
+        self.problems = problems or []
 
 
 def receipts(text: str) -> list[str]:
@@ -86,12 +91,11 @@ def numbers(obj: object) -> list[float]:
 
 
 def receipt_numbers(name: str, text: str) -> list[float]:
-    """A receipt's numbers: from its JSON, or every number in a text receipt."""
+    """A receipt's numbers: from its JSON, or every number in a text receipt. A JSON receipt that does not
+    parse raises ValueError: read as text, its per-row data would count again, and a figure only a row
+    holds passed (the review after writing)."""
     if name.endswith(".json"):
-        try:
-            return numbers(json.loads(text))
-        except ValueError:
-            pass
+        return numbers(json.loads(text))
     return [float(x) for x in NUMBER.findall(text)]
 
 
@@ -136,8 +140,12 @@ def _part(path: str, part: str, read: Callable[[str], str | None], pinned: set[t
         body = read(f"evals/results/{name}")
         if body is None:
             problems.append(f"{path}: names {name}, which is not committed under evals/results/")
-        else:
+            continue
+        try:
             values += receipt_numbers(name, body)
+        except ValueError as e:
+            problems.append(f"{path}: names {name}, which is not valid JSON ({e}), so no figure beside it "
+                            "can be checked")
     for figure in figures:
         if values and held(figure, values):
             continue
@@ -182,7 +190,7 @@ def check(read: Callable[[str], str | None], diagrams: list[str]) -> tuple[list[
     empty = [path for path in DOCS if counts.get(path) == 0]
     if empty or not sum(counts.get(d, 0) for d in diagrams):
         raise NothingReadError("no figure was read in " + (", ".join(empty) if empty else "any diagram")
-                          + ": the check did not run on what it is meant to hold")
+                               + ": the check did not run on what it is meant to hold", problems)
     return problems, counts
 
 
@@ -200,7 +208,10 @@ def main() -> int:
         _say("FIGURES NOT CHECKED: no commit to read here", err=True)
         return 2
     top = _git("rev-parse", "--show-toplevel").stdout.strip()
-    diagrams = _git("-C", top, "ls-files", "docs/*.excalidraw").stdout.split()
+    # Listed from HEAD, as it is read: from the index, a diagram staged and not committed was listed and
+    # then not found, and was passed over without a word.
+    diagrams = [f for f in _git("-C", top, "ls-tree", "-r", "--name-only", "HEAD", "--", "docs").stdout.split()
+                if f.endswith(".excalidraw")]
 
     def read(path: str) -> str | None:
         got = _git("-C", top, "show", f"HEAD:{path}")
@@ -209,6 +220,8 @@ def main() -> int:
     try:
         problems, counts = check(read, diagrams)
     except NothingReadError as e:
+        for p in e.problems:            # on stderr: a run that did not run prints nothing on stdout
+            _say(f"FAIL: {p}", err=True)
         _say(f"FIGURES NOT CHECKED: {e}", err=True)
         return 2
     for p in problems:
