@@ -23,6 +23,7 @@ import hashlib
 import json
 import math
 import re
+import stat
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -108,11 +109,17 @@ def read(where: Path, branch_name: str) -> tuple[Path, str | None]:
     (a folder okl cannot open, a name it refuses), raises ContractError, never a traceback."""
     path = where / file_name(branch_name)
     try:
-        if where.is_symlink() or path.is_symlink():
-            raise ContractError(f"{path} is a link, or sits in one; okl reads no contract through one")
-        if not path.exists():
+        if where.is_symlink():
+            raise ContractError(f"{path} sits in a link; okl reads no contract through one")
+        # lstat itself, not exists() or is_file(): from Python 3.14 those answer False for a file in a
+        # folder okl cannot open, and the contract read as missing (CI on 3.14 and 3.15); lstat raises.
+        try:
+            mode = path.lstat().st_mode
+        except FileNotFoundError:
             return path, None
-        if not path.is_file():           # a FIFO with no writer would hold the read, and both commands with it
+        if stat.S_ISLNK(mode):
+            raise ContractError(f"{path} is a link; okl reads no contract through one")
+        if not stat.S_ISREG(mode):       # a FIFO with no writer would hold the read, and both commands with it
             raise ContractError(f"{path} is not a regular file; okl reads a contract only from one")
         return path, path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
