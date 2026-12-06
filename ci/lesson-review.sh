@@ -508,6 +508,12 @@ except ValueError:
 files = change.get("files") or []
 lessons = change.get("lessons") or []
 governing = set(change.get("governing") or [])
+# Where the session's review checks the plan's contract and leaves the pick to this review (okl says so:
+# `push_picks`), the ten come from the other lessons. Picked again here, a contract lesson the session
+# had just checked took a pick from the lessons nothing else checks (CodeRabbit on the change, 2026-12-06).
+planned = ({e["id"] for e in (change.get("contract") or {}).get("lessons") or []}
+           if change.get("push_picks") else set())
+pickable = [e for e in lessons if e["id"] not in planned]
 if not files:
     finish("%s\n\nNothing changed since %s, so there was nothing to review." % (HEAD, cell(BASE, 200)), 0,
            status=("success", "Nothing changed since %s, so there was nothing to review" % BASE))
@@ -769,8 +775,8 @@ def lesson_line(e):
 
 
 # --- 2. One call explains the change and picks the lessons ----------------------------------------
-first = [lesson_line(e) for e in lessons if e["id"] in governing]
-rest = [lesson_line(e) for e in lessons if e["id"] not in governing]
+first = [lesson_line(e) for e in pickable if e["id"] in governing]
+rest = [lesson_line(e) for e in pickable if e["id"] not in governing]
 menu = ""
 if first:
     menu += "Lessons that govern a file this change touches (%d):\n%s\n\n" % (len(first), "\n".join(first))
@@ -829,6 +835,8 @@ def resolve(raw):
 picked, unknown = [], []
 for raw in picked_reply["picked"]:
     i = resolve(raw)
+    if i in planned and i not in (RECHECK or []):     # the session checked it: not this review's to spend a pick on
+        continue
     if i is None:
         if str(raw).strip():
             unknown.append(str(raw).strip())
@@ -895,8 +903,9 @@ out = [HEAD, "",
        ("%d of the %d lessons this branch's %s were checked again, each in a fresh call"
         % (len(done), len(picked), "last review reported broken or did not check" if LEFT else
            "first review reported broken") if RECHECK is not None else
-        "%d of the %d lessons picked from %d in scope were checked against this change, each in a fresh call"
-        % (len(done), len(picked), len(lessons)))
+        "%d of the %d lessons picked from %d in scope%s were checked against this change, each in a fresh call"
+        % (len(done), len(picked), len(pickable),
+           " (the plan's %d contract lesson(s) are the session's to check)" % len(planned) if planned else ""))
        + ": %d broken, %d held, %d with no bearing%s." % (
            count["breaks"], count["holds"], count["no bearing"],
            ", %d not checked" % (len(picked) - len(done)) if len(done) < len(picked) else "")]
@@ -972,7 +981,7 @@ if BEFORE_PUSH:
     signed = ("success", "Checked again %s %s: %s" % (
                   lessons_done, "reported broken or not checked earlier" if LEFT else "reported broken earlier", found)
               if RECHECK is not None else
-              "%s checked, picked from %d: %s" % (lessons_done, len(lessons), found))
+              "%s checked, picked from %d: %s" % (lessons_done, len(pickable), found))
     if broken and HOLD:
         finish(report, 1, "%d lesson(s) reported broken (above), so this push is held. Fix them and push again; "
                           "or push again as it is: %s `git push --no-verify` skips the review." % (

@@ -1612,3 +1612,29 @@ def test_gits_pre_push_hook_asks_for_the_status_where_the_repo_does(setup):
     older = push(**CLEAN, GH_LOG=env["GH_LOG"], OKL_REVIEW_STATUS="1")
     assert older.returncode == 0 and pushed(), older.stdout + older.stderr
     assert "no commit status -- ci/lesson-review.sh in this repo is from before it" in older.stderr, older.stderr
+
+
+def test_with_the_plans_contract_checked_in_the_session_the_push_picks_from_the_rest(setup):
+    """Where okl says the session checks the plan's contract (`push_picks`), the pick never sees a contract
+    lesson and never spends a pick on one: the session checked it, and the ten are for the lessons nothing
+    else checks (CodeRabbit on the change that moved the pick here, 2026-12-06)."""
+    sys.path.insert(0, str(ROOT / "src"))
+    from okl import plan
+    repo = setup["repo"]
+    (repo / ".git" / "info" / "exclude").write_text(".okl/\n")       # okl's own folder is no change
+    (repo / ".okl").mkdir(exist_ok=True)
+    (repo / ".okl" / "config.json").write_text(json.dumps({"repo": "repo", "review_before_push": True,
+                                                            "review_cmd": "stand-in"}))
+    contract = repo / ".okl" / "contracts" / plan.file_name(_git(repo, "symbolic-ref", "--short", "HEAD"))
+    contract.parent.mkdir(parents=True)
+    contract.write_text("## Mechanisms\n- it adds y\n## Lessons\n- [l-alpha] ALPHA-TITLE\n  break: no deadline\n")
+    r = setup["run"](PICKED=json.dumps(["l-alpha", "l-beta"]), VERDICTS=json.dumps({"l-beta": "holds"}),
+                     LESSON_REVIEW_REPORT=str(setup["tmp"] / "report.md"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = setup["prompts"]()
+    pick = next(p for _c, p in calls if "--- THE LESSONS, ONE LINE EACH ---" in p)
+    assert "[l-alpha]" not in pick and "[l-beta]" in pick and "[l-gamma]" in pick
+    checks = [p for _c, p in calls if "--- THE LESSON ---" in p]
+    assert len(checks) == 1 and "BETA-TITLE" in checks[0]                  # the picked contract lesson is skipped
+    report = (setup["tmp"] / "report.md").read_text()
+    assert "picked from 2 in scope (the plan's 1 contract lesson(s) are the session's to check)" in report
