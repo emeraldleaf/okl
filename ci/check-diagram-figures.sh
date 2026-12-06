@@ -15,6 +15,7 @@
 # Reads the repo, not the working tree, per the audit rule in CLAUDE.md: an uncommitted
 # edit must not be able to pass or fail an audit that main would answer differently.
 set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)     # before the cd below: a relative $0 names a file from where it ran
 cd "$(git rev-parse --show-toplevel)"
 
 # A marker file, because the checks run inside a `while read` subshell and a variable set
@@ -41,9 +42,13 @@ git ls-files 'docs/*.excalidraw' | while IFS= read -r src; do
 
   # 1. Every receipt the diagram names is committed. A diagram that shows a percentage
   #    while naming no receipt at all is the original failure and fails here too.
-  named=$(git show "HEAD:$src" | grep -oE 'ab-[0-9]{8}-[0-9]{4}' | sort -u || true)
+  # Read once, then searched from the variable: `git show | grep -q` under pipefail failed when grep
+  # stopped at its first match and git got a broken pipe, so a match read as none (4 runs in 30, found
+  # by the review after writing of #415).
+  body=$(git show "HEAD:$src")
+  named=$(grep -oE 'ab-[0-9]{8}-[0-9]{4}' <<<"$body" | sort -u || true)
   if [[ -z "$named" ]]; then
-    if git show "HEAD:$src" | grep -qE '[0-9]+ ?%'; then
+    if grep -qE '[0-9]+ ?%' <<<"$body"; then
       echo "   FAIL: shows a percentage but names no receipt"
       touch "$work/fail"
     else
@@ -61,7 +66,7 @@ git ls-files 'docs/*.excalidraw' | while IFS= read -r src; do
 
   # 2. The figures REPORT.md §7 marks as historical must never appear as current claims.
   for q in '50% → 6%' '75% → 8%'; do
-    if git show "HEAD:$src" | grep -qF "$q"; then
+    if grep -qF "$q" <<<"$body"; then
       echo "   FAIL: publishes '$q', quarantined as historical in REPORT.md §7"
       touch "$work/fail"
     fi
@@ -71,8 +76,9 @@ git ls-files 'docs/*.excalidraw' | while IFS= read -r src; do
   #    what catches an edited .excalidraw whose SVG was never regenerated — the image is
   #    what people actually read, and it is the artifact that ships to the site.
   if git ls-files --error-unmatch "$svg" >/dev/null 2>&1; then
+    render=$(git show "HEAD:$svg")
     for r in $named; do
-      if ! git show "HEAD:$svg" | grep -qF "$r"; then
+      if ! grep -qF "$r" <<<"$render"; then
         echo "   FAIL: $svg is missing $r — re-render it from the source"
         touch "$work/fail"
       fi
@@ -90,9 +96,9 @@ done
 git ls-files 'docs/*.html' | while IFS= read -r src; do
   echo "-- $src"
   text=$(git show "HEAD:$src" | sed '/<style>/,/<\/style>/d' | sed -E 's/style="[^"]*"//g')
-  named=$(printf '%s\n' "$text" | grep -oE 'ab-[0-9]{8}-[0-9]{4}' | sort -u || true)
+  named=$(grep -oE 'ab-[0-9]{8}-[0-9]{4}' <<<"$text" | sort -u || true)
   if [[ -z "$named" ]]; then
-    if printf '%s\n' "$text" | grep -qE '[0-9]+ ?%'; then
+    if grep -qE '[0-9]+ ?%' <<<"$text"; then
       echo "   FAIL: shows a percentage but names no receipt"
       touch "$work/fail"
     else
@@ -108,12 +114,25 @@ git ls-files 'docs/*.html' | while IFS= read -r src; do
     fi
   done
   for q in '50% → 6%' '75% → 8%'; do
-    if printf '%s\n' "$text" | grep -qF "$q"; then
+    if grep -qF "$q" <<<"$text"; then
       echo "   FAIL: publishes '$q', quarantined as historical in REPORT.md §7"
       touch "$work/fail"
     fi
   done
 done
+
+# The figures themselves: each decimal figure in a diagram's card, and in the docs it lists, held to
+# the numbers of the receipt beside it (ci/check-figures.py, #415). The loops above hold only that a
+# receipt named is committed; a figure copied wrong passed them. Where it read nothing it did not run,
+# and neither did this.
+rc=0
+python3 "$here/check-figures.py" || rc=$?
+if [[ $rc -eq 1 ]]; then
+  touch "$work/fail"
+elif [[ $rc -ne 0 ]]; then              # 2 from the check, or 127 when there is no python3: it did not run
+  echo "DIAGRAM FIGURES NOT CHECKED: ci/check-figures.py did not run (exit $rc)" >&2
+  exit 2
+fi
 
 if [[ -e "$work/fail" ]]; then
   exit 1

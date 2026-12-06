@@ -1377,6 +1377,214 @@ def test_the_docs_state_defaults_as_the_code_has_them():
     assert not missing, f"a doc no longer quotes a default as the code has it: {missing}"
 
 
+# An option whose literal default docs/COMMANDS.md need not state, with why (#415). Every other option
+# with a literal default (a number or a string) fails until the entry for its command states it, so a
+# default added or changed in the parser has to be said, or named here. A table entry for an option the
+# parser no longer has fails too, so the table only shrinks with the parser.
+DEFAULT_NOT_STATED = {
+    ("okl search", "--limit"): "okl search has no entry in COMMANDS.md: the README's 'Use it' and "
+                               "docs/LOAD-YOUR-RULES.md document it",
+}
+# `--format`'s default is the plain output each command prints; the docs name the other formats.
+DEFAULT_FLAGS_NOT_STATED = ("--format",)
+DEFAULT_IN_WORDS = {".": "the current directory"}     # a default COMMANDS.md says in words
+
+
+def _literal_defaults(parser=None, path: str = "okl") -> list[tuple[str, str, object]]:
+    """(command, flag, default) for every option of every command, nested ones too, whose default is a
+    number or a string: the defaults the docs could state wrong. What help hides is left out."""
+    import argparse
+
+    from okl.cli.parser import build_parser
+    parser = parser or build_parser()
+    out = [(path, max(a.option_strings, key=len), a.default) for a in parser._actions
+           if a.option_strings and a.help != argparse.SUPPRESS and a.default != argparse.SUPPRESS
+           and isinstance(a.default, (int, float, str)) and not isinstance(a.default, bool)]
+    sub = next((a for a in parser._actions if isinstance(a, argparse._SubParsersAction)), None)
+    seen: set[int] = set()
+    for name, child in (sub.choices.items() if sub else []):
+        if id(child) not in seen:                         # an alias is the same parser again
+            seen.add(id(child))
+            out += _literal_defaults(child, f"{path} {name}")
+    return out
+
+
+def _command_entries(text: str) -> dict[str, list[str]]:
+    """docs/COMMANDS.md's entries by command: each `okl ...` line and the `#` lines under it, joined into
+    one line with the `#` markers gone, so a default wrapped onto the next line is still beside its flag."""
+    entries: dict[str, list[list[str]]] = {}
+    current: list[str] | None = None
+    for line in text.splitlines():
+        if line.startswith("okl "):
+            words = []
+            for word in line.split()[1:]:
+                if not re.fullmatch(r"[a-z][a-z-]*", word):
+                    break
+                words.append(word)
+            current = [line]
+            entries.setdefault(" ".join(["okl", *words]), []).append(current)
+        elif current is not None and re.match(r"\s+#", line):
+            current.append(line)
+        else:
+            current = None
+    return {path: [" ".join(" ".join(re.sub(r"^\s*#", " ", x) for x in entry).split()) for entry in es]
+            for path, es in entries.items()}
+
+
+def _says_default(entry: str, flag: str, default: object) -> tuple[bool, bool]:
+    """(whether `entry` states `default` beside `flag`, whether it states another one): read in each
+    clause after a mention of the flag, up to the next flag or the sentence's end, as its first
+    parenthesis or a `default X`. Where the word "default" is there, only the value after it is the
+    default ("(default 2, use 1 for the first page)" states 2); a bare parenthesis, "(20)", is the value."""
+    said = []
+    for m in re.finditer(re.escape(flag) + r"(?![\w-])", entry):
+        clause = re.split(r"\s--[a-z]|[.;](?:\s|$)", entry[m.end():], maxsplit=1)[0]
+        got = re.search(r"\(([^()]*)\)", clause) or re.search(r"default:?\s+([^)\];,]+)", clause)
+        if got:
+            said.append(got[1])
+
+    def right(text: str) -> bool:
+        if isinstance(default, (int, float)):
+            return any(float(n) == float(default) for n in re.findall(r"(?<![\w.])-?\d+(?:\.\d+)?", text))
+        return (re.search(r"(?<![\w.])" + re.escape(str(default)) + r"(?![\w])", text) is not None
+                or DEFAULT_IN_WORDS.get(str(default), "\0") in text)
+
+    def value(text: str) -> str:            # what follows "default", up to the next comma or semicolon
+        labelled = re.search(r"default:?\s*([^,;]*)", text)
+        return labelled[1] if labelled else text
+    return any(right(value(t)) for t in said), any("default" in t and not right(value(t)) for t in said)
+
+
+def _default_problems(defaults: list[tuple[str, str, object]], commands_md: str,
+                      not_stated: dict[tuple[str, str], str]) -> list[str]:
+    """What COMMANDS.md says wrong or leaves out about the parser's literal defaults."""
+    entries = _command_entries(commands_md)
+    problems = []
+    for path, flag, default in defaults:
+        if flag in DEFAULT_FLAGS_NOT_STATED:
+            continue
+        # A command's own entry, its parent's (an option documented with its command group) or a
+        # child's (`okl warm --wait` is described under `okl warm start`).
+        texts = [t for p, ts in entries.items() if p == path or path.startswith(p + " ") or p.startswith(path + " ")
+                 for t in ts]
+        verdicts = [_says_default(t, flag, default) for t in texts]
+        if any(other for _, other in verdicts):        # wrong in one entry is wrong, though another is right
+            problems.append(f"COMMANDS.md states another default for `{path} {flag}` than the code's {default!r}")
+        elif any(ok for ok, _ in verdicts):
+            continue
+        elif (path, flag) not in not_stated:
+            problems.append(f"`{path} {flag}` defaults to {default!r} and COMMANDS.md does not say so: state it "
+                            "in its entry, or name it in DEFAULT_NOT_STATED with why")
+    have = {(path, flag) for path, flag, _ in defaults}
+    problems += [f"DEFAULT_NOT_STATED names `{p} {f}`, which has no literal default now: remove it"
+                 for p, f in not_stated if (p, f) not in have]
+    return problems
+
+
+def test_every_default_the_cli_has_is_stated_as_the_code_has_it():
+    """Each option with a literal default, in every command (nested ones too), has that default stated in
+    COMMANDS.md beside its flag, or a reason in DEFAULT_NOT_STATED (#415, lesson
+    doc-claim-governs-doc-and-code)."""
+    defaults = _literal_defaults()
+    assert len(defaults) >= 30, defaults          # a walk that missed the nested commands would pass
+    assert _default_problems(defaults, _committed_text("docs/COMMANDS.md"), DEFAULT_NOT_STATED) == []
+
+
+def test_the_default_check_fails_on_a_wrong_a_missing_and_a_misplaced_default():
+    """Red where it should be: a stated default the code changed, one no entry states, one stated only
+    under another command, a default wrapped over two lines still found, a word for a value, and an
+    exemption that is what lets its option through."""
+    md = ("okl serve            # run it; --host (default\n"
+          "                     #   0.0.0.0) and --port (default 8080).\n"
+          "okl dedup            # pairs; --limit: pairs to print (20).\n"
+          "okl recap            # the recap; --limit sets how many are listed.\n"
+          "okl changes          # --repo-dir (default: the current directory).\n")
+    good = [("okl serve", "--host", "0.0.0.0"), ("okl serve", "--port", 8080), ("okl dedup", "--limit", 20),
+            ("okl changes", "--repo-dir", ".")]
+    assert _default_problems(good, md, {}) == []
+    assert _default_problems([("okl serve", "--port", 9090)], md, {}) == [
+        "COMMANDS.md states another default for `okl serve --port` than the code's 9090"]
+    assert _default_problems([("okl recap", "--limit", 5)], md, {}) == [
+        "`okl recap --limit` defaults to 5 and COMMANDS.md does not say so: state it in its entry, or name it "
+        "in DEFAULT_NOT_STATED with why"]
+    assert _default_problems([("okl recap", "--limit", 5)], md, {("okl recap", "--limit"): "why"}) == []
+    assert _default_problems([("okl search", "--limit", 20)], md, {}) != []   # dedup's 20 is not search's
+    assert _default_problems([], md, {("okl gone", "--x"): "why"}) == [
+        "DEFAULT_NOT_STATED names `okl gone --x`, which has no literal default now: remove it"]
+    # The value after "default" is the default, not another number in the parenthesis (CodeRabbit).
+    example = "okl check            # --page (default 2, use 1 for the first page): page N.\n"
+    assert _default_problems([("okl check", "--page", 1)], example, {}) == [
+        "COMMANDS.md states another default for `okl check --page` than the code's 1"]
+    # Wrong in one entry is wrong, though another entry states it right.
+    two = "okl check --change   # --page (default 1): page N.\nokl check --plan     # --page (default 2).\n"
+    assert _default_problems([("okl check", "--page", 1)], two, {}) == [
+        "COMMANDS.md states another default for `okl check --page` than the code's 1"]
+    assert _default_problems([("okl check", "--page", 1)], two.replace("default 2", "default 1"), {}) == []
+
+
+def _committed_text(rel: str) -> str:
+    """A file git tracks, as this checkout has it: listed from git (an untracked copy is not the
+    repo's), read from the working tree like the other docs tests, so a doc edited with its code is
+    held before the commit. ci/check-figures.py, which CI runs, reads HEAD."""
+    tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--error-unmatch", "--", rel],
+                             capture_output=True, text=True)
+    assert tracked.returncode == 0, f"{rel} is not tracked by git"
+    return (ROOT / rel).read_text()
+
+
+def _python_problems(pyproject: str, ci: str, docs: dict[str, str]) -> list[str]:
+    """What the docs say about Python that pyproject.toml and ci.yml do not: a minimum other than
+    requires-python's, a doc that names none, a minimum CI does not run, and CI versions in
+    DEVELOPING.md other than the ones ci.yml runs."""
+    minimum = re.search(r'requires-python\s*=\s*">=\s*(3\.\d+)"', pyproject)[1]
+    runs = set(re.findall(r'python-version:\s*"(3\.\d+)"', ci))
+    runs |= {v for group in re.findall(r"python-version:\s*\[([^\]]*)\]", ci) for v in re.findall(r'"(3\.\d+)"', group)}
+    problems = []
+    stated_min = re.compile(r"Python (3\.\d+)(?:\+| or newer| or later)|python-(3\.\d+)%2B")
+    for doc in ("README.md", "docs/GETTING-STARTED.md"):
+        stated = [a or b for a, b in stated_min.findall(docs[doc])]
+        if not stated:
+            problems.append(f"{doc} names no minimum Python")
+        problems += [f"{doc} says Python {v} at least; pyproject.toml requires {minimum}"
+                     for v in sorted(set(stated)) if v != minimum]
+    if minimum not in runs:          # the oldest Python okl installs on must be one CI runs
+        problems.append(f"ci.yml does not run Python {minimum}, the minimum pyproject.toml requires")
+    rows = [line for line in docs["docs/DEVELOPING.md"].splitlines() if line.startswith("| `ci.yml`")]
+    named = {v for row in rows for v in re.findall(r"(?<![\d.])3\.\d+(?![\d.])", row)}
+    if named != runs:
+        problems.append(f"docs/DEVELOPING.md names CI Pythons {sorted(named)}; ci.yml runs {sorted(runs)}")
+    return problems
+
+
+def test_the_python_versions_the_docs_state_are_the_ones_okl_requires_and_ci_runs():
+    """The minimum the README and the guide state is requires-python's, and DEVELOPING.md's CI rows name
+    the Pythons ci.yml runs, every one and no other (#415; lesson py_test_every_version)."""
+    docs = {d: _committed_text(d) for d in ("README.md", "docs/GETTING-STARTED.md", "docs/DEVELOPING.md")}
+    problems = _python_problems(_committed_text("pyproject.toml"), _committed_text(".github/workflows/ci.yml"), docs)
+    assert problems == []
+
+
+def test_the_python_check_fails_on_a_dropped_version_and_a_raised_minimum():
+    """Red where it should be, and quiet on what is not a claim about okl's Python: "the last release for
+    3.10" and a pipeline snippet's image."""
+    pyproject = 'requires-python = ">=3.11"\n'
+    ci = 'python-version: "3.12"\n  python-version: [ "3.11", "3.13" ]\n'
+    docs = {"README.md": "badge python-3.11%2B; Python 3.11+ (0.8.9 is the last release for 3.10)",
+            "docs/GETTING-STARTED.md": "Needs Python 3.11 or newer. image: python:3.13",
+            "docs/DEVELOPING.md": "| `ci.yml` | lint (Python 3.12) |\n| `ci.yml` | others | 3.11 and 3.13 |"}
+    assert _python_problems(pyproject, ci, docs) == []
+    assert _python_problems('requires-python = ">=3.12"\n', ci, docs) == [
+        "README.md says Python 3.11 at least; pyproject.toml requires 3.12",
+        "docs/GETTING-STARTED.md says Python 3.11 at least; pyproject.toml requires 3.12"]
+    dropped = 'python-version: "3.12"\n  python-version: [ "3.11" ]\n'
+    assert _python_problems(pyproject, dropped, docs) == [
+        "docs/DEVELOPING.md names CI Pythons ['3.11', '3.12', '3.13']; ci.yml runs ['3.11', '3.12']"]
+    no_minimum = 'python-version: "3.12"\n  python-version: [ "3.13" ]\n'
+    assert "ci.yml does not run Python 3.11, the minimum pyproject.toml requires" in _python_problems(
+        pyproject, no_minimum, docs)
+    assert _python_problems(pyproject, ci, {**docs, "README.md": "Install it."}) == ["README.md names no minimum Python"]
+
+
 def _subcommands() -> set[str]:
     """The words that name a subcommand (`pr` of `okl intake pr`): the code map writes them beside
     their command, and they have no handler of their own to hold."""

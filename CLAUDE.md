@@ -62,7 +62,9 @@ okl drift                          # rules whose governed source changed after v
   run marked RESULTS NOT USABLE; every cited figure needs a committed receipt in
   `evals/results/`.
 - **The diagram and README move with the system**: `ci/check-diagram-figures.sh` fails
-  any diagram figure that does not name a committed receipt (the rule is
+  any diagram figure that does not name a committed receipt, and (through `ci/check-figures.py`)
+  any decimal figure below 1, in a diagram's card or in README, COSTS-AND-KNOBS, GETTING-STARTED or
+  ARCHITECTURE, that is not a number of the receipt beside it (the rule is
   `n_b550ba9c5c8a`; it governs no files, because that check tests the claims rather than
   noticing an edit). The drawn diagrams in `docs/architecture/` are `.excalidraw`
   sources with the `.svg` render beside each: edit the source, re-export the render, and
