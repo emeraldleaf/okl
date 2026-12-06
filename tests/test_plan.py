@@ -1,0 +1,213 @@
+"""The planning contract: `okl check --plan`, and the review after writing reading it (#546).
+
+Before any code exists, the branch's contract lists the feature's mechanisms; okl lists every lesson in
+scope ordered by the words each shares with them, and the agent writes the lessons it must follow with how
+it could break each. `okl check --change` then lists those lessons first. okl calls no model.
+"""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from okl import core, plan
+from okl.cli import main
+from okl.client import Client
+from okl.store import Node
+
+GIT = ["-c", "user.email=t@t", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
+CONTRACT = """# Contract: feature/x
+
+Retries for the importer.
+
+## Mechanisms
+
+- It retries a failed HTTP request with a deadline,
+  three times at most.
+- It writes the import log to a temp file.
+
+## Lessons
+
+- [n-retry] title n-retry
+  break: the third retry has no deadline
+  check: tests/test_import.py::test_deadline
+- [n-gone] a lesson the store no longer holds
+"""
+
+
+def _git(r: Path, *a: str) -> str:
+    return subprocess.run(["git", "-C", str(r), *GIT, *a], capture_output=True, text=True, check=True).stdout
+
+
+def _n(id, **kw):
+    return Node(id=id, type="Rule", title=kw.pop("title", f"title {id}"), fix=f"do {id}.", scope="org", **kw)
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    """A repo on branch feature/x with one change, okl set up, and three lessons in its store."""
+    if shutil.which("git") is None:
+        pytest.skip("git not available")
+    r = tmp_path / "r"; r.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(r)], check=True)
+    (r / "app.py").write_text("print('hi')\n"); (r / ".gitignore").write_text(".okl/\n")
+    _git(r, "add", "-A"); _git(r, "commit", "-qm", "base")
+    _git(r, "switch", "-qc", "feature/x")
+    (r / "app.py").write_text("print('changed')\n")
+    (r / ".okl").mkdir(); (r / ".okl" / "config.json").write_text(json.dumps({"repo": "r"}))
+    monkeypatch.chdir(r)
+    store = Client()._local_store()
+    for n in (_n("n-cache", title="A cache keyed by prompt"),
+              _n("n-retry", title="A retry needs a deadline", body="Every HTTP retry carries a deadline."),
+              _n("n-temp", title="A temp file is removed when the run ends", triggers="writes a temp file")):
+        store.add_node(n)
+    return r
+
+
+def _contract(repo: Path, text: str = CONTRACT) -> Path:
+    path = repo / ".okl" / "contracts" / plan.file_name("feature/x")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return path
+
+
+def test_a_contract_reads_its_mechanisms_and_lessons_and_nothing_else():
+    """Bullets under Mechanisms, a wrapped one joined; `- [id] line` under Lessons with its break and check.
+    The template's placeholders are not a mechanism or a lesson."""
+    got = plan.parse(CONTRACT)
+    assert got["mechanisms"] == ["It retries a failed HTTP request with a deadline, three times at most.",
+                                 "It writes the import log to a temp file."]
+    assert got["lessons"] == [
+        {"id": "n-retry", "title": "title n-retry", "break": "the third retry has no deadline",
+         "check": "tests/test_import.py::test_deadline"},
+        {"id": "n-gone", "title": "a lesson the store no longer holds", "break": "", "check": ""}]
+    assert plan.parse(plan.template("b")) == {"mechanisms": [], "lessons": []}
+
+
+def test_a_branch_name_cannot_climb_out_of_the_contracts_folder_or_share_a_file():
+    """Percent-encoded: `feature/a` and `feature-a` get different files, and `..` stays a name."""
+    assert plan.file_name("feature/a") != plan.file_name("feature-a")
+    assert "/" not in plan.file_name("../../etc/passwd") and plan.file_name("x").endswith(".md")
+
+
+def test_lessons_are_ordered_by_the_words_they_share_with_the_mechanisms():
+    """Each mechanism ranks every lesson by BM25 and the rankings are fused; a lesson sharing no word
+    keeps its place in the given order, after those that do."""
+    text = {"a": "nothing in common", "b": "retry deadline http request", "c": "temp file log import"}
+    assert plan.order(["a", "b", "c"], text, ["retries a failed HTTP request with a deadline"])[0] == "b"
+    assert plan.order(["a", "b", "c"], text, ["writes the import log to a temp file"])[0] == "c"
+    assert plan.order(["a", "b", "c"], text, ["no shared words at all"]) == ["a", "b", "c"]
+
+
+def test_with_no_contract_yet_it_prints_the_one_to_start_from_and_exits_0(repo, capsys):
+    """The command ran and there is nothing to list: the template, and where it goes."""
+    assert main(["check", "--plan"]) == 0
+    out = capsys.readouterr().out
+    assert "No contract for branch feature/x yet" in out and "feature%2Fx.md" in out and "## Mechanisms" in out
+    _contract(repo, "# Contract\n\n## Mechanisms\n\n## Lessons\n")
+    assert main(["check", "--plan"]) == 0
+    assert "lists no mechanism" in capsys.readouterr().out
+
+
+def test_the_plan_lists_every_lesson_ordered_by_the_mechanisms(repo, capsys):
+    """The steps, the mechanisms and every lesson in scope, the retry lesson first for a retry feature."""
+    _contract(repo)
+    assert main(["check", "--plan"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("## OKL plan — r · branch feature/x · 2 mechanism(s), 3 lesson(s)")
+    assert all(step in out for step in plan.PLAN_STEPS) and "- It writes the import log to a temp file." in out
+    listed = [line.split("]")[0][3:] for line in out.splitlines() if line.startswith("- [")]
+    assert sorted(listed) == ["n-cache", "n-retry", "n-temp"] and listed[-1] == "n-cache"
+    assert main(["check", "--plan", "--format", "json"]) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert got["branch"] == "feature/x" and got["planned"][0]["id"] == "n-retry"
+    assert [e["id"] for e in got["lessons"]] == listed
+
+
+def test_the_plan_refuses_with_exit_2_and_nothing_on_stdout(repo, capsys):
+    """No branch, a contract that is a link, or a flag that does not apply: exit 2, the reason on stderr."""
+    _contract(repo)
+    for extra in (["--limit", "5"], ["--format", "hook"], ["--page", "2", "--format", "json"], ["--page", "0"]):
+        assert main(["check", "--plan", *extra]) == 2, extra
+        got = capsys.readouterr()
+        assert got.out == "" and got.err.startswith("okl check --plan:"), extra
+    path = _contract(repo)
+    target = repo / "elsewhere.md"; target.write_text(CONTRACT)
+    path.unlink(); path.symlink_to(target)
+    assert main(["check", "--plan"]) == 2
+    got = capsys.readouterr()
+    assert got.out == "" and "is a link" in got.err
+    _git(repo, "switch", "-q", "--detach")
+    assert main(["check", "--plan"]) == 2
+    got = capsys.readouterr()
+    assert got.out == "" and "no branch is checked out" in got.err
+
+
+def test_a_long_plan_comes_in_pages_and_a_changed_plan_refuses_a_later_page(repo, capsys, monkeypatch):
+    """Every lesson lands on exactly one page, and a page asked of a plan whose mechanisms changed is refused."""
+    monkeypatch.setattr(core, "REVIEW_PAGE_CHARS", 2500)
+    _contract(repo)
+    store = Client()._local_store()
+    for i in range(40):
+        store.add_node(_n(f"n-more-{i:02}", title=f"another lesson number {i} with words to fill a line"))
+    assert main(["check", "--plan"]) == 0
+    first = capsys.readouterr().out
+    fp = plan.fingerprint(json.loads(_json(capsys)))
+    assert f"--of {fp}" in first and "on " in first and "pages" in first
+    total = int(first.split(" pages,")[0].rsplit(" ", 1)[1])
+    seen = [line for line in first.splitlines() if line.startswith("- [")]
+    for page in range(2, total + 1):
+        assert main(["check", "--plan", "--page", str(page), "--of", fp]) == 0
+        seen += [line for line in capsys.readouterr().out.splitlines() if line.startswith("- [")]
+    ids = [line.split("]")[0][3:] for line in seen if not line.startswith("- It")]
+    assert len(ids) == len(set(ids)) == 43
+    _contract(repo, CONTRACT.replace("temp file", "scratch folder"))
+    assert main(["check", "--plan", "--page", "2", "--of", fp]) == 2
+    assert "the plan changed since page 1" in capsys.readouterr().err
+
+
+def _json(capsys) -> str:
+    assert main(["check", "--plan", "--format", "json"]) == 0
+    return capsys.readouterr().out
+
+
+def test_the_review_after_writing_checks_the_contracts_lessons_first(repo, capsys):
+    """The contract's lessons come first with their breaks, step 2 says to check them first, each lesson
+    is listed once, and one the store no longer holds is marked so."""
+    assert main(["check", "--change"]) == 0
+    plain = capsys.readouterr().out
+    assert core.CONTRACT_STEP not in plain and "plan's contract" not in plain
+    _contract(repo)
+    assert main(["check", "--change"]) == 0
+    out = capsys.readouterr().out
+    assert f"2. {core.CONTRACT_STEP}" in out
+    assert out.index("### The plan's contract (2)") < out.index("[n-retry]") < out.index("Every other lesson in scope (2)")
+    assert "— break: the third retry has no deadline — check: tests/test_import.py::test_deadline" in out
+    assert out.count("[n-retry]") == 1 and "[n-gone] a lesson the store no longer holds *(not among" in out
+    assert main(["check", "--change", "--format", "json"]) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert [e["id"] for e in got["contract"]["lessons"]] == ["n-retry", "n-gone"]
+    assert [e["listed"] for e in got["contract"]["lessons"]] == [True, False]
+
+
+def test_the_contract_changes_the_reviews_fingerprint_and_only_when_there_is_one():
+    """A review without a contract keeps the fingerprint it had; one with a contract gets another."""
+    result = {"repo": "r", "files": ["a.py"], "governing": [], "lessons": [{"id": "x", "title": "t", "fix": ""}]}
+    before = core.review_fingerprint(result)
+    assert before == core.review_fingerprint(dict(result, contract=None))
+    planned = dict(result, contract={"path": "p", "lessons": [{"id": "x", "title": "t", "break": "b", "check": ""}]})
+    assert core.review_fingerprint(planned) != before
+
+
+def test_a_worktree_reads_its_branchs_contract_from_the_main_checkout(repo, tmp_path, capsys, monkeypatch):
+    """A linked worktree has no .okl/ of its own: its branch's contract is the main checkout's."""
+    _git(repo, "add", "-A"); _git(repo, "commit", "-qm", "change")
+    _git(repo, "switch", "-q", "main")
+    tree = tmp_path / "tree"
+    _git(repo, "worktree", "add", "-q", str(tree), "feature/x")
+    _contract(repo)
+    monkeypatch.chdir(tree)
+    assert main(["check", "--plan", "--format", "json"]) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert got["branch"] == "feature/x" and Path(got["contract"]).parent == repo / ".okl" / "contracts"

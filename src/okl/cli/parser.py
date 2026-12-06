@@ -144,7 +144,8 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     pp.set_defaults(func=cmd_push)
 
     pk = sub.add_parser("check", help="the lessons for a task before it starts, for the files about to be read "
-                                      "or edited, or for a change just written (--change)")
+                                      "or edited, for a feature being planned (--plan), or for a change just "
+                                      "written (--change)")
     what = pk.add_mutually_exclusive_group(required=True)
     what.add_argument("--task", help="the task about to start: the lessons whose words match it")
     what.add_argument("--path", action="append", metavar="FILE",
@@ -159,13 +160,21 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                            "model. A step under measurement (REPORT §4at). With --format hook, only the "
                            "Stop hook's note, unless `review_after_writing` is off in .okl/config.json "
                            "(OKL_REVIEW_AFTER_WRITING=1 or 0 for one session)")
+    what.add_argument("--plan", action="store_true",
+                      help="before writing (#546): the mechanisms listed in this branch's contract "
+                           "(.okl/contracts/<branch>.md, the main checkout's, never committed) and every lesson "
+                           "in scope one line each, ordered by the words it shares with them, with the steps "
+                           "of planning: pick the lessons the feature could break, write how it could break "
+                           "each and the check that would show it held, and agree them with the person. With "
+                           "no contract yet, prints one to start from. The review after writing (--change) "
+                           "checks the contract's lessons first. Calls no model")
     pk.add_argument("--page", type=int, default=1,
-                    help="with --change: the page of the review to print (default 1). A list too long to "
+                    help="with --change or --plan: the page to print (default 1). A list too long to "
                          "arrive whole as one command's output is printed on pages, and page 1 names the "
                          "command for each further page (REPORT §4bk)")
     pk.add_argument("--of", metavar="FINGERPRINT",
-                    help="with --change --page: the review page 1 named; a page of a review that changed "
-                         "since then (its lessons, or which govern a changed file) is refused, exit 2")
+                    help="with --change or --plan, and --page: the fingerprint page 1 named; a page of a "
+                         "review or plan that changed since then is refused, exit 2")
     pk.add_argument("--repo")
     pk.add_argument("--hook-event", dest="hook_event", choices=["UserPromptSubmit", "PostToolUse", "SessionStart"],
                     help="with --format hook: the Claude Code event the output answers (default: "

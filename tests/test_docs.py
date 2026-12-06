@@ -1228,6 +1228,12 @@ OPEN_QUESTIONS = {
         "on-edit-as-a-reach-channel",
     ("README.md", "found the break 0.429 of the time against 0.279 ([REPORT §4bl](evals/REPORT.md)), not yet measured in sessions"):
         "path-question-in-review-sessions",
+    # #546: okl check --plan orders by words over mechanisms an agent wrote with a person; #497 measured
+    # only a model's sentences, and planning #415 with it is the first real use.
+    ("docs/ARCHITECTURE.md", "and this order itself is not yet measured"): "plan-order-reach",
+    ("docs/COMMANDS.md", "order is not measured yet), with the steps"): "plan-order-reach",
+    ("src/okl/plan.py", "over mechanisms an agent wrote with a person, is not measured yet"): "plan-order-reach",
+    ("docs/COSTS-AND-KNOBS.md", "catches more than the review alone is not measured yet"): "plan-contract-effect",
 }
 # The phrase, used for something that is not a question waiting on an answer, with why.
 NOT_OPEN = {

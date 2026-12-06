@@ -94,6 +94,20 @@ def mark_review_read() -> None:
         (cfg.parent / REVIEW_UNREAD).replace(cfg.parent / "review-last.md")
 
 
+CONTRACTS = "contracts"
+
+
+def contracts_dir() -> Path | None:
+    """Where the planning contracts are kept (`okl check --plan`, #546): `contracts/` beside the config,
+    the main checkout's in a linked worktree, so a branch's contract is found from any of them. None
+    with no config, or where the config's folder or `contracts/` is a link: a contract read through one
+    could be any file on the machine, handed to the agent as the plan."""
+    cfg = _find_config()
+    if cfg is None or cfg.parent.is_symlink() or (cfg.parent / CONTRACTS).is_symlink():
+        return None
+    return cfg.parent / CONTRACTS
+
+
 REVIEW_NOTE = ("## OKL: the lesson review of your last push reported this\n"
                "It ran in the background, so the push was not held. Read each lesson it reports broken; fix the "
                "ones that are right, and say which you leave and why.\n\n")

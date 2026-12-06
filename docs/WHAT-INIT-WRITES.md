@@ -24,6 +24,7 @@ touches only the current directory, and only these:
 | `.claude/hooks/posttooluse-okl-read.sh` | **executable**; runs after the agent reads a file, briefs the lessons that govern it |
 | `.claude/hooks/posttooluse-okl-edit.sh` | **executable**; runs after the agent edits a file in the repo, runs every lesson check you approved with `okl on-edit add`, the file's lessons first (none until you approve one) |
 | `.claude/skills/okl-review/SKILL.md` | the review after writing as a skill: run `okl check --change` where the work is, read every page, follow its steps. The Stop hook names it. Kept, like the hooks, once you edit it (`--force` replaces it) |
+| `.claude/skills/okl-plan/SKILL.md` | the planning contract as a skill: before a feature is written, list its mechanisms in the branch's contract, run `okl check --plan`, pick the lessons it could break and write how, and agree them with the person. Nothing runs it by itself: you or your agent start it. The contract it writes lives in `.okl/contracts/`, never committed. Kept once you edit it (`--force` replaces it) |
 | `.claude/settings.json` | registers those four hooks (merged in place; your existing keys are preserved) |
 | `.mcp.json` | registers the okl MCP server — only when the `mcp` extra is installed |
 | `.github/workflows/okl-verify.yml` | **a CI workflow** running the drift gate on pull requests — only with `--ci`, or where an earlier okl installed it |

@@ -116,6 +116,8 @@ MCP_LAUNCHER = Path(".claude/hooks/okl-mcp.sh")
 # The review after writing as a skill: the Stop hook names it, so init installs it beside the hooks.
 REVIEW_SKILL = Path(".claude/skills/okl-review/SKILL.md")
 REVIEW_SKILL_SRC = Path(__file__).parent.parent / "scaffold" / "claude" / "skills" / "okl-review" / "SKILL.md"
+PLAN_SKILL = Path(".claude/skills/okl-plan/SKILL.md")
+PLAN_SKILL_SRC = Path(__file__).parent.parent / "scaffold" / "claude" / "skills" / "okl-plan" / "SKILL.md"
 
 # The GitHub Actions drift workflow: where init installs it, and the copy okl ships.
 WORKFLOW = Path(".github") / "workflows" / "okl-verify.yml"
@@ -219,6 +221,7 @@ def _uninstall_files(act: str, dry_run: bool) -> list[str]:
              (Path(".claude/hooks/posttooluse-okl-edit.sh"), scaffold / "hooks" / "posttooluse-okl-edit.sh"),
              (MCP_LAUNCHER, scaffold / "hooks" / "okl-mcp.sh"),
              (REVIEW_SKILL, REVIEW_SKILL_SRC),
+             (PLAN_SKILL, PLAN_SKILL_SRC),
              (WORKFLOW, WORKFLOW_SRC)]
     hooks, _ = _git_hooks_dir()
     if hooks is not None:
@@ -231,7 +234,7 @@ def _uninstall_files(act: str, dry_run: bool) -> list[str]:
         if state == ownership.OKL:
             if not dry_run:
                 dst.unlink()
-                if dst == REVIEW_SKILL:
+                if dst in (REVIEW_SKILL, PLAN_SKILL):
                     _remove_if_empty(dst.parent)   # the skill's own folder, never .claude/skills
             print(f"✓ {act} {dst}")
             workflow_removed = workflow_removed or dst == WORKFLOW
@@ -570,6 +573,7 @@ def _init_dry_run(args: argparse.Namespace) -> int:
         print("  .claude/hooks/posttooluse-okl-read.sh        executable; runs after the agent reads a file")
         print("  .claude/hooks/posttooluse-okl-edit.sh        executable; runs approved lesson checks after an edit")
         print("  .claude/skills/okl-review/SKILL.md      the review after writing as a skill; the Stop hook names it")
+        print("  .claude/skills/okl-plan/SKILL.md        the planning contract as a skill (okl check --plan)")
         print("  .claude/settings.json                   registers those four hooks (merged, existing keys kept)")
         print("  .claude/hooks/okl-mcp.sh                     executable; starts the okl MCP server the way the hooks do")
         print("  .mcp.json                               registers the okl MCP server (both only if the [mcp] extra is installed)")
@@ -977,6 +981,8 @@ def _install_claude_wiring(claude: Path, force: bool = False) -> None:
         _place_owned(hooks / name, (scaffold_hooks / name).read_text(), label, force)
     _place_owned(claude / REVIEW_SKILL.relative_to(".claude"), REVIEW_SKILL_SRC.read_text(),
                  "review-after-writing skill (okl-review; the Stop hook names it)", force)
+    _place_owned(claude / PLAN_SKILL.relative_to(".claude"), PLAN_SKILL_SRC.read_text(),
+                 "planning-contract skill (okl-plan; okl check --plan)", force)
     if _merge_hook_settings(claude):
         print("✓ registered the hooks in .claude/settings.json (UserPromptSubmit, Stop, PostToolUse on Read "
               "and on edits)")

@@ -142,6 +142,7 @@ okl doctor                  # flags other memory tools, double wiring, a warm mo
 | Briefing when a file is read | a hook after each Read: the lessons governing the file, once a session | `okl_check` with `path` | `okl check --path` |
 | A lesson's check after an edit (opt-in) | a hook after each edit in the repo runs every check you approved with `okl on-edit add`, those of the lessons governing the edited file first, and hands a failure back | not yet: an agent's own hook can call `okl on-edit run <file>` | `okl on-edit run <file>` |
 | Review after writing (on by default) | the Stop hook asks for it once the work changed files here, or another worktree of the repo had a commit or an uncommitted edit in the last hour, and points at the `okl-review` skill; `okl init --no-review-after-writing` turns it off | not yet: the list is about 20k tokens in a 300-lesson store, and the review starts a fresh sub-agent for each lesson it checks | `okl check --change` |
+| Planning contract (opt-in, a prototype) | the `okl-plan` skill, which you or the agent start before a feature; the review after writing checks its lessons first | not yet as a tool: the agent runs `okl check --plan` | `okl check --plan` |
 | Recording what was learned | the Stop hook asks once per session that changed files | the `okl_record` tool | `okl record` |
 | Proof and drift | `okl verify`, `okl reverify`, `okl drift` | the same commands | the same commands |
 | The gate | the pre-push hook | the pre-push hook | the pre-push hook, or the CI workflow (`okl init --ci`) |
@@ -154,6 +155,11 @@ Setting up another agent: [Getting started](docs/GETTING-STARTED.md#using-anothe
 - **You prompt as usual.** In Claude Code, the pre-task hook runs `okl check` on what you typed and puts
   the relevant lessons in the agent's context before it starts, and shows you one line —
   *okl · briefed 9 lesson(s): …* — so you can see it working (`OKL_QUIET=1` hides it).
+- **Before a feature, plan it against the lessons** (opt-in, a prototype). The `okl-plan` skill
+  has the agent write the feature's mechanisms into the branch's contract (`.okl/contracts/`, never
+  committed) and run `okl check --plan`, which lists every lesson ordered by the words it shares
+  with them. The agent picks the lessons the feature could break and writes how, and you approve
+  the contract before any code. The review after writing then checks those lessons first.
 - **When you learn something worth keeping** — a decision, a convention the agent broke,
   a bug you fixed — say so and the agent records it (`okl_record`, or `okl record`), with
   the files it governs. In Claude Code the Stop hook also asks once, at the end of a
