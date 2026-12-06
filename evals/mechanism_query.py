@@ -19,7 +19,7 @@ The bar: mech-fused from the diff puts the right lesson in the top 30 on at leas
 than whole-diff fused, in the same run, and more tasks move up in rank than down. Reach only: it says
 nothing of whether a check then recognises the break.
 
-    python3 evals/mechanism_query.py [--receipt]
+    python3 evals/mechanism_query.py [--receipt]   # again to give each unanswered call its one more try
 """
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from pathlib import Path
@@ -46,7 +47,7 @@ import sandbox as sb
 from okl import core, semantic
 
 OUT = g.REPO / "evals" / "bench" / "private" / "realwork" / "mechanisms.jsonl"
-MODEL, EFFORT, TIMEOUT, WORKERS, STOP_AFTER_EMPTY = "haiku", "medium", 300, 3, 3
+MODEL, EFFORT, TIMEOUT, WORKERS, STOP_AFTER_EMPTY, TRIES = "haiku", "medium", 300, 3, 3, 2
 GH_REPO = "emeraldleaf/okl"
 PREREGISTERED = "https://github.com/emeraldleaf/okl/issues/497#issuecomment-7447397784"
 BAR_TOP, BAR_MORE = 30, 7
@@ -161,10 +162,45 @@ def issue_text(task: dict[str, Any], issues: list[dict[str, Any]]) -> tuple[str,
 
 
 # --- the model's mechanisms, kept so a second run calls nobody -------------------------------------
-def cached() -> dict[tuple[str, str, str], dict[str, Any]]:
-    """The answered calls, by task, source and prompt: a changed prompt is a new call."""
+# Every call is written to OUT with what it cost, an answer or not (lesson paid-call-cost-and-answer-kept).
+# A call with no mechanisms it can read uses a try (`unanswered`) and is run once more on the next start,
+# and no more: "no retries beyond the harness's own" in the pre-registration is this number, held here
+# (lesson prereg-rule-held-by-the-script). Three in a row with none look like a usage limit: the run
+# stops, and those calls use no try (`stopped`).
+def key(row: dict[str, Any]) -> tuple[str, str, str]:
+    """A call's identity: task, source and prompt, so a changed prompt is a new call."""
+    return row["id"], row["source"], row.get("sha") or row["prompt_sha256"]
+
+
+def lines() -> list[dict[str, Any]]:
+    """Every call this model at this effort made, answered or not."""
     rows = [json.loads(x) for x in OUT.read_text().splitlines()] if OUT.exists() else []
-    return {(r["id"], r["source"], r["prompt_sha256"]): r for r in rows if r.get("mechanisms")}
+    return [r for r in rows if r.get("model") == MODEL and r.get("effort") == EFFORT]
+
+
+def cached() -> dict[tuple[str, str, str], dict[str, Any]]:
+    """The answered calls, by task, source and prompt."""
+    return {key(r): r for r in lines() if r.get("mechanisms") and not r.get("unanswered") and not r.get("stopped")}
+
+
+def tries_used() -> Counter[tuple[str, str, str]]:
+    """How many tries each call has used without an answer."""
+    return Counter(key(r) for r in lines() if r.get("unanswered"))
+
+
+def spent(row: dict[str, Any], kind: str) -> dict[str, Any]:
+    """The line kept for a call with no mechanisms: what it cost, and whether it used a try (`unanswered`)
+    or was part of a stop and used none (`stopped`)."""
+    return {k: row.get(k) for k in ("id", "source", "prompt_sha256", "model", "effort", "models", "usd", "error",
+                                    "said")} | {kind: True}
+
+
+def write(rows: list[dict[str, Any]]) -> None:
+    """Append rows to OUT."""
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    with OUT.open("a") as out:
+        for r in rows:
+            out.write(json.dumps(r) + "\n")
 
 
 def ask(job: dict[str, Any], room: Path) -> dict[str, Any]:
@@ -177,37 +213,44 @@ def ask(job: dict[str, Any], room: Path) -> dict[str, Any]:
 
 
 def call_all(jobs: list[dict[str, Any]]) -> int:
-    """Every job not yet answered, WORKERS at a time; stops when STOP_AFTER_EMPTY in a row give nothing.
-    Stopping keeps the answers of calls already under way: one cannot be cancelled, leaving the pool
-    waits for it, and thrown away, its answer was paid for again by the next run."""
-    have = cached()
-    todo = [j for j in jobs if (j["id"], j["source"], j["sha"]) not in have]
+    """Every job not yet answered that has a try left, WORKERS at a time. A call with no mechanisms is
+    held until the next one answers, then written as a try used; STOP_AFTER_EMPTY in a row stop the run
+    and use no try. A stop cancels the queued calls first and then waits for the running ones, whose
+    answers are kept: waiting before cancelling lets a freed worker start the next queued call."""
+    have, used = cached(), tries_used()
+    todo = [j for j in jobs if key(j) not in have and used[key(j)] < TRIES]
     print(f"{len(todo)} of {len(jobs)} calls to run", flush=True)
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    empty, seen = 0, set()
-
-    def keep(row: dict[str, Any]) -> None:
-        if row["mechanisms"]:
-            with OUT.open("a") as out:
-                out.write(json.dumps(row) + "\n")
-
+    empty, unanswered, seen = 0, [], set()
     with tempfile.TemporaryDirectory(prefix="okl-497-") as room, ThreadPoolExecutor(WORKERS) as pool:
         futures = {pool.submit(ask, j, Path(room)): j for j in todo}
         for n, f in enumerate(as_completed(futures), 1):
             seen.add(f)
             row = f.result()
             empty = 0 if row["mechanisms"] else empty + 1
-            keep(row)
+            if row["mechanisms"]:
+                write([spent(lost, "unanswered") for lost in unanswered] + [row])
+                unanswered = []
+            else:
+                unanswered.append(row)
             print(f"  [{n}/{len(todo)}] {row['id']} {row['source']}: "
                   f"{len(row['mechanisms'] or [])} mechanisms{' ERROR ' + str(row['error'])[:80] if row['error'] else ''}"
                   + ("" if row["mechanisms"] else f"\n      said: {' '.join(row['said'].split())[-240:]}"), flush=True)
             if empty >= STOP_AFTER_EMPTY:
                 print("three calls in a row gave no mechanisms: stopping (a usage limit looks like this)")
-                for other in futures:
-                    if other not in seen and not other.cancel():
-                        keep(other.result())       # under way or just ended: waited for, and kept
+                running = [o for o in futures if o not in seen and not o.cancel()]
+                late = [o.result() for o in running]
+                write([r if r["mechanisms"] else spent(r, "stopped") for r in late]
+                      + [spent(r, "stopped") for r in unanswered])
                 return 2
+    write([spent(lost, "unanswered") for lost in unanswered])
     return 0
+
+
+def last_place(task: dict[str, Any]) -> dict[str, int]:
+    """The mechanism arms' places for a call out of tries: it named no mechanism, so it reached nothing,
+    and the task counts against the claim."""
+    ids, _governing, _text = pp.listed(task)
+    return {a + s: len(ids) for a in ARMS for s in ("", "+governing")}
 
 
 # --- ranking ---------------------------------------------------------------------------------------
@@ -286,26 +329,33 @@ def main() -> int:
             for s in info["near_defect"]:
                 print(f"   near:    {s[:160]}")
         return 0
-    asked_before = len(cached())
+    asked_before = len(lines())
     if call_all(jobs) != 0:
         return 2
-    asked_now = len(cached()) - asked_before
-    have = cached()
-    answers = {(j["id"], j["source"]): have.get((j["id"], j["source"], j["sha"])) for j in jobs}
-    missing = [k for k, v in answers.items() if v is None]
-    if missing:
-        print(f"no mechanisms for {missing}: run again before reading a result", file=sys.stderr)
+    asked_now = len(lines()) - asked_before
+    have, used = cached(), tries_used()
+    answers = {(j["id"], j["source"]): have.get(key(j)) for j in jobs}
+    left = [(j["id"], j["source"]) for j in jobs if key(j) not in have and used[key(j)] < TRIES]
+    if left:
+        print(f"no mechanisms yet for {left}, which have a try left: run again before reading a result",
+              file=sys.stderr)
         return 2
+    out_of_tries = sorted(f"{k[0]}:{k[1]}" for k, v in answers.items() if v is None)
+    if out_of_tries:
+        print(f"out of tries, counted last: {out_of_tries}", file=sys.stderr)
+    mine = {key(j) for j in jobs}
+    tries = [r for r in lines() if key(r) in mine]
     model = semantic.load_model()
     rows = []
     for t in tasks:
         row = pp.one(t, model)
-        row |= by_mechanism(t, answers[(t["id"], "diff")]["mechanisms"], model)
-        row["mechanisms_diff"] = len(answers[(t["id"], "diff")]["mechanisms"])
-        if (t["id"], "issue") in answers:
-            got = by_mechanism(t, answers[(t["id"], "issue")]["mechanisms"], model)
-            row |= {"issue:" + k: v for k, v in got.items()}
-            row["mechanisms_issue"] = len(answers[(t["id"], "issue")]["mechanisms"])
+        for source in ("diff", "issue"):
+            if (t["id"], source) not in answers:
+                continue
+            said = (answers[(t["id"], source)] or {}).get("mechanisms") or []
+            got = by_mechanism(t, said, model) if said else last_place(t)
+            row |= got if source == "diff" else {"issue:" + k: v for k, v in got.items()}
+            row[f"mechanisms_{source}"] = len(said)
         rows.append(row)
         print(f"{t['id']} fused {row['fused']} mech-fused {row['mech-fused']}"
               + (f" issue {row['issue:mech-fused']}" if "issue:mech-fused" in row else ""), file=sys.stderr, flush=True)
@@ -330,19 +380,28 @@ def main() -> int:
         print(f"{a:<26}" + "".join(f"{r[f'top{k}']:<9}" for k in pp.KS) + str(r["median_rank"]))
     print(f"\nbar: mech-fused top {BAR_TOP} {'+' if gain >= 0 else ''}{gain} tasks (needed +{BAR_MORE}); "
           f"moved up {move['up']}, down {move['down']}, same {move['same']}: {'MET' if bar['met'] else 'NOT MET'}")
-    usd = sum(v["usd"] for v in answers.values() if v)
-    print(f"model calls in the receipt: {len(answers)}, API-priced ${usd:.2f}")
+    # Every try's cost, the ones with no answer too. A try written before the harness kept failed ones
+    # carries no cost (usd null) and is counted apart, so the total is what is known, said to be so.
+    usd = sum(r.get("usd") or 0.0 for r in tries)
+    unknown = sum(r.get("usd") is None for r in tries)
+    print(f"model calls: {len(tries)} for {len(answers)} prompts, API-priced ${usd:.2f}"
+          + (f" ({unknown} with no cost kept)" if unknown else ""))
     if args.receipt:
         out = g.REPO / "evals" / "results" / f"mechanism-query-{datetime.now(UTC):%Y%m%d-%H%M}.json"
         # The mechanisms are kept by prompt (OUT), so a receipt written later reuses the calls an earlier run
-        # made for the same prompts: calls_this_run says how many this one made.
+        # made for the same prompts: calls.this_run says how many this one made.
         receipt = run.stamp({
             "written_by": "evals/mechanism_query.py", "at": g.o.git("rev-parse", "HEAD").strip(),
             "preregistered": PREREGISTERED, "embedding_model": semantic.MODEL_ID, "mechanism_model": MODEL,
-            "effort": EFFORT, "models_seen": sorted({m for v in answers.values() if v for m in v.get("models") or []}),
+            "effort": EFFORT, "models_seen": sorted({m for r in tries for m in r.get("models") or []}),
             "api_priced_usd": round(usd, 2), "run_commits": sorted({r["okl_commit"] for r in rows}),
-            "calls": len(answers), "calls_this_run": asked_now, "prompts_sha256": {f"{k[0]}:{k[1]}": v["prompt_sha256"]
-                                                                                   for k, v in answers.items() if v},
+            "prompts": len(answers), "tries": TRIES,
+            "calls": {"all": len(tries), "answered": sum(bool(v) for v in answers.values()),
+                      "unanswered": sum(bool(r.get("unanswered")) for r in tries),
+                      "in_a_stop": sum(bool(r.get("stopped")) for r in tries), "cost_not_kept": unknown,
+                      "this_run": asked_now},
+            "out_of_tries": out_of_tries,
+            "prompts_sha256": {f"{k[0]}:{k[1]}": v["prompt_sha256"] for k, v in answers.items() if v},
             "bar": bar, "rates": all_rates, "rates_on_issue_tasks": subset, "issues": issues, "rows": rows})
         out.write_text(json.dumps(receipt, indent=1) + "\n")
         print(f"wrote {out.relative_to(g.REPO)}")
