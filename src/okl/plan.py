@@ -13,8 +13,9 @@ module's own order, over mechanisms an agent wrote with a person, is not measure
 The order is a hint: a model picking from the whole list did better still (27 of 43, REPORT §4bl), so the
 agent reads every lesson. okl calls no model.
 
-The contract is a file under the main checkout's `.okl/`, which okl's own `.gitignore` keeps out of git:
-lesson text never reaches a commit or a public pull request through it.
+The contract is a file under the main checkout's `.okl/`, which the `.gitignore` okl init writes there keeps
+out of git, so its lesson text reaches no commit or public pull request. A repo set up by hand may have none:
+`okl check --plan` asks git whether the contract is ignored and says so on page 1 when it is not.
 """
 from __future__ import annotations
 
@@ -32,10 +33,16 @@ from . import core
 from .store import Node
 
 RRF_K = 60                                   # reciprocal rank fusion's constant, as #497 measured it
+NAME_CHARS = 120                             # the readable part of a contract's file name
+LINE_CHARS = 2_000                           # one printed line at most; a longer one is cut with a note
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}")
-LESSON = re.compile(r"^\s*[-*]\s*\[([^\]\s]+)\]\s*(.*)$")
+LESSON = re.compile(r"^\s*(?:[-*]|\d+[.)])\s*\[([^\]\s]+)\]\s*(.*)$")
 FIELD = re.compile(r"^\s+(?:[-*]\s*)?(break|check)\s*:\s*(.*)$", re.IGNORECASE)
 SECTION = re.compile(r"^##\s+(.*?)\s*$")
+
+
+class ContractError(Exception):
+    """A contract okl will not read: one that is a link, or one the filesystem will not give it."""
 
 PLAN_STEPS = (
     "The feature's mechanisms are listed below, from the contract file: what it will call and from where, "
@@ -52,9 +59,9 @@ PLAN_STEPS = (
     "Show the contract to the person before any code is written: they confirm, drop or add lessons and edit "
     "the breaks. A decision made while planning that should outlive this feature is a lesson: record it "
     "(`okl record`), so it is not silently reversed later.",
-    "Then write the code. The review after writing (`okl check --change`) reads this contract and checks "
-    "each of its lessons first, against the break it names, then picks from the rest for what the plan did "
-    "not foresee.",
+    "Then write the code. When you review it (`okl check --change`, which the Stop hook asks for where the "
+    "review after writing is on), the review reads this contract and checks each of its lessons first, "
+    "against the break it names, then picks from the rest for what the plan did not foresee.",
 )
 
 
@@ -72,51 +79,106 @@ def template(branch: str) -> str:
 
 def branch(repo_dir: str) -> str | None:
     """The branch checked out in `repo_dir`, or None on a detached HEAD or outside git: a contract is
-    kept per branch, so one with no branch has nowhere to be found by the review."""
+    kept per branch, so one with no branch has nowhere to be found by the review. The full ref, not
+    `--short`: with a tag of the same name, `--short` answers `heads/<name>`, and the contract was looked
+    for under that. An answer that is not one `refs/heads/` line is no branch."""
     try:
-        p = subprocess.run(["git", "-C", repo_dir, "symbolic-ref", "--quiet", "--short", "HEAD"],
+        p = subprocess.run(["git", "-C", repo_dir, "symbolic-ref", "--quiet", "HEAD"],
                            capture_output=True, text=True, timeout=30)
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired):
         return None
-    return (p.stdout.strip() or None) if p.returncode == 0 else None
+    ref = p.stdout.strip()
+    if p.returncode != 0 or "\n" in ref or not ref.startswith("refs/heads/"):
+        return None
+    return ref.removeprefix("refs/heads/") or None
 
 
 def file_name(branch_name: str) -> str:
-    """The contract's file name for a branch: percent-encoded, so `feature/a` and `feature-a` never share
-    one and no branch name can climb out of the folder."""
-    return quote(branch_name, safe="") + ".md"
+    """The contract's file name for a branch: percent-encoded and cut to NAME_CHARS, then a hash of the
+    exact name. So `feature/a` and `feature-a`, or `Feat-A` and `feat-a` where the filesystem ignores
+    case, never share one; a branch of any length is a legal file name; and none climbs out of the folder."""
+    return f"{quote(branch_name, safe='')[:NAME_CHARS]}-{hashlib.sha256(branch_name.encode()).hexdigest()[:10]}.md"
+
+
+def read(where: Path, branch_name: str) -> tuple[Path, str | None]:
+    """This branch's contract file and its text, or None for the text where there is none yet. Every
+    reader goes through here, so the rules hold for all of them (lesson
+    integrity-check-in-the-shared-reader): a contract that is a link, or one the filesystem will not give
+    (a folder okl cannot open, a name it refuses), raises ContractError, never a traceback."""
+    path = where / file_name(branch_name)
+    try:
+        if where.is_symlink() or path.is_symlink():
+            raise ContractError(f"{path} is a link, or sits in one; okl reads no contract through one")
+        if not path.exists():
+            return path, None
+        return path, path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise ContractError(f"{path} could not be read: {e}") from e
+
+
+def ignored(path: Path) -> bool | None:
+    """Whether git ignores the contract at `path`, asked of the checkout that holds it; None where git
+    cannot say. A contract git does not ignore would be committed with its lessons' text."""
+    try:
+        p = subprocess.run(["git", "-C", str(path.parent.parent.parent), "check-ignore", "-q", "--", str(path)],
+                           capture_output=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return {0: True, 1: False}.get(p.returncode)
+
+
+def _mechanism_line(line: str, mechanisms: list[str]) -> None:
+    """One line under `## Mechanisms`: a bullet is a mechanism, an indented line continues the last one."""
+    bullet = re.match(r"^\s*[-*]\s+(.*)$", line)
+    if bullet:
+        mechanisms.append(bullet[1].strip())
+    elif line.strip() and line[:1].isspace() and mechanisms:      # a bullet wrapped onto a new line
+        mechanisms[-1] = f"{mechanisms[-1]} {line.strip()}"
+    elif line.strip():
+        mechanisms.append(line.strip())
+
+
+def _lesson_line(line: str, lessons: list[dict[str, str]], unread: list[str], last: str) -> str:
+    """One non-empty line under `## Lessons`, and what it was: a lesson's line, its `break:` or `check:`,
+    an indented continuation of the last of those, or a line nobody can read, kept in `unread`."""
+    got, field = LESSON.match(line), FIELD.match(line)
+    if got:
+        if got[1] == "lesson-id":                 # the template's placeholder, and what follows it
+            return "placeholder"
+        lessons.append({"id": got[1], "title": got[2].strip(), "break": "", "check": ""})
+        return "title"
+    if last == "placeholder":
+        return last
+    if field and lessons:
+        lessons[-1][field[1].lower()] = field[2].strip()
+        return field[1].lower()
+    if line[:1].isspace() and lessons and last in ("title", "break", "check"):   # wrapped onto a new line
+        lessons[-1][last] = f"{lessons[-1][last]} {line.strip()}".strip()
+        return last
+    unread.append(line.strip())
+    return ""
 
 
 def parse(text: str) -> dict[str, Any]:
     """A contract's mechanisms (each bullet under `## Mechanisms`) and lessons (each `- [id] line` under
-    `## Lessons`, with its indented `break:` and `check:`). Anything else is the person's prose, kept in
-    the file and not read. The template's placeholder lesson is not a lesson."""
+    `## Lessons`, with its indented `break:` and `check:`; an indented line after one continues it).
+    `## Mechanism` and `## Lesson` count too. Every other non-empty line under Lessons is returned in
+    `unread`, so a contract the parser cannot follow is said, never taken for one with no lessons; prose
+    elsewhere is the person's and not read. The template's placeholders are neither."""
     mechanisms: list[str] = []
     lessons: list[dict[str, str]] = []
-    section = ""
+    unread: list[str] = []
+    section, last = "", ""
     for line in text.splitlines():
         head = SECTION.match(line)
         if head:
-            section = head[1].strip().lower()
-            continue
-        if section == "mechanisms":
-            bullet = re.match(r"^\s*[-*]\s+(.*)$", line)
-            if bullet:
-                mechanisms.append(bullet[1].strip())
-            elif line.strip() and line[:1].isspace() and mechanisms:      # a bullet wrapped onto a new line
-                mechanisms[-1] = f"{mechanisms[-1]} {line.strip()}"
-            elif line.strip():
-                mechanisms.append(line.strip())
-        elif section == "lessons":
-            got = LESSON.match(line)
-            if got and got[1] != "lesson-id":
-                lessons.append({"id": got[1], "title": got[2].strip(), "break": "", "check": ""})
-                continue
-            field = FIELD.match(line)
-            if field and lessons:
-                lessons[-1][field[1].lower()] = field[2].strip()
+            section, last = head[1].strip().lower().removesuffix("s"), ""
+        elif section == "mechanism":
+            _mechanism_line(line, mechanisms)
+        elif section == "lesson" and line.strip():
+            last = _lesson_line(line, lessons, unread, last)
     return {"mechanisms": [m for m in mechanisms if not m.startswith("one sentence per mechanism")],
-            "lessons": lessons}
+            "lessons": lessons, "unread": unread}
 
 
 # --- ordering by shared words, as #497 measured it ------------------------------------------------------
@@ -166,26 +228,55 @@ def order(ids: list[str], text: dict[str, str], mechanisms: list[str]) -> list[s
 
 
 # --- the plan as the agent reads it ---------------------------------------------------------------------
+def _cut(text: str, limit: int = LINE_CHARS) -> str:
+    """`text` cut at `limit` characters with a note: one line longer than a page would arrive as a preview."""
+    return text if len(text) <= limit else text[:limit].rstrip() + " … (cut here: the rest is in the contract file)"
+
+
+def _top(result: dict[str, Any]) -> list[str]:
+    """Page 1's fixed part: the steps, where the contract is, and whether git keeps it out of commits."""
+    top = ["", "Before you write the code, agree with the person which lessons it must follow:",
+           *[f"{i}. {step}" for i, step in enumerate(PLAN_STEPS, 1)], "", f"Contract file: {result.get('contract')}"]
+    if result.get("ignored") is False:
+        top.append("> WARNING: git does not ignore this file here, so `git add` would commit the contract with its "
+                   "lessons' text. Add `.okl/` to `.gitignore` (okl init writes `.okl/.gitignore`) before you "
+                   "commit.")
+    return [*top, ""]
+
+
+def _body(result: dict[str, Any]) -> list[str]:
+    """Everything else, in pages: what the contract holds so far, the mechanisms and every lesson. A line
+    longer than LINE_CHARS is cut with a note, so no page outgrows its cap."""
+    planned = result.get("planned") or []
+    unread = result.get("unread") or []
+    mechanisms = result.get("mechanisms") or []
+    lessons = result.get("lessons") or []
+    body = [_cut(f"The contract so far: {len(planned)} lesson(s)"
+                 + (": " + ", ".join(e["id"] for e in planned) if planned else ", none yet"))]
+    if unread:
+        body.append(_cut(f"> {len(unread)} line(s) under `## Lessons` were not read as a lesson, a `break:` or a "
+                         f"`check:`, and the review will not see them: {' | '.join(unread)}"))
+    body += ["", f"Mechanisms ({len(mechanisms)}):", *[_cut(f"- {m}") for m in mechanisms], ""]
+    if not lessons:
+        return [*body, "> No lesson in this store applies to this repo, so there is nothing to plan against."]
+    return [*body, f"### Every lesson in scope ({len(lessons)}), by the words it shares with the mechanisms",
+            *[_cut(core._also_line(e)) for e in lessons]]
+
+
 def fingerprint(result: dict[str, Any]) -> str:
-    """What the plan's page breaks depend on: the lessons in their order and the mechanisms page 1 shows."""
-    key = [[e["id"] for e in result.get("lessons") or []], result.get("mechanisms") or []]
-    return hashlib.sha256(json.dumps(key).encode()).hexdigest()[:8]
+    """What the plan's page breaks depend on: every line it prints, so a changed mechanism, lesson title or
+    contract refuses a later page instead of cutting it elsewhere."""
+    return hashlib.sha256(json.dumps([_top(result), _body(result)]).encode()).hexdigest()[:8]
 
 
 def pages(result: dict[str, Any], command: str = "okl check --plan") -> list[str]:
-    """`okl check --plan` for the agent: the steps, the mechanisms and every lesson in scope one line each,
-    on pages of at most core.REVIEW_PAGE_CHARS, each arriving whole as one command's output (REPORT §4bk),
-    page 1 naming the command for each further page."""
+    """`okl check --plan` for the agent: the steps, then what the contract holds, the mechanisms and every
+    lesson in scope one line each, on pages of at most core.REVIEW_PAGE_CHARS, each arriving whole as one
+    command's output (REPORT §4bk), page 1 naming the command for each further page."""
     lessons = result.get("lessons") or []
-    mechanisms = result.get("mechanisms") or []
-    head = (f"## OKL plan — {result.get('repo')} · branch {result.get('branch')} · {len(mechanisms)} mechanism(s), "
-            f"{len(lessons)} lesson(s)")
-    top = ["", "Before you write the code, agree with the person which lessons it must follow:",
-           *[f"{i}. {step}" for i, step in enumerate(PLAN_STEPS, 1)], "",
-           f"Contract file: {result.get('contract')}", "", "Mechanisms:", *[f"- {m}" for m in mechanisms], ""]
-    body = ([f"### Every lesson in scope ({len(lessons)}), by the words it shares with the mechanisms",
-             *[core._also_line(e) for e in lessons]] if lessons
-            else ["> No lesson in this store applies to this repo, so there is nothing to plan against."])
+    head = (f"## OKL plan — {result.get('repo')} · branch {result.get('branch')} · "
+            f"{len(result.get('mechanisms') or [])} mechanism(s), {len(lessons)} lesson(s)")
+    top, body = _top(result), _body(result)
     fp = fingerprint(result)
     cmd = lambda n: f"{command} --page {n} --of {fp}"  # noqa: E731
 
@@ -217,10 +308,10 @@ def pages(result: dict[str, Any], command: str = "okl check --plan") -> list[str
 
 def page(result: dict[str, Any], number: int, command: str = "okl check --plan", of: str | None = None) -> str:
     """One page of `pages`. Raises core.ReviewPageError for a page it does not have, or when `of` names a
-    fingerprint other than this plan's: the mechanisms or the lessons changed since page 1 was read."""
+    fingerprint other than this plan's: something it prints changed since page 1 was read."""
     if of is not None and of != fingerprint(result):
-        raise core.ReviewPageError(f"the plan changed since page 1 (its mechanisms or its lessons differ); run "
-                                   f"{core._code(command)} again and read every page it names")
+        raise core.ReviewPageError(f"the plan changed since page 1 (its contract, mechanisms or lessons differ); "
+                                   f"run {core._code(command)} again and read every page it names")
     got = pages(result, command)
     if not 1 <= number <= len(got):
         raise core.ReviewPageError(f"page {number}: this plan has {len(got)} page{'s' if len(got) != 1 else ''}")

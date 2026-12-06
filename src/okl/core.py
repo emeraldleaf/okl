@@ -1849,13 +1849,19 @@ def review_steps(result: dict[str, Any]) -> tuple[str, ...]:
     return (REVIEW_STEPS[0], CONTRACT_STEP, *REVIEW_STEPS[2:])
 
 
+_CONTRACT_LINE_CHARS = 2_000   # one contract lesson's line at most: a longer one would outgrow its page
+
+
 def _contract_lines(contract: dict[str, Any]) -> list[str]:
-    """One line per contract lesson: its id and title as the plan wrote them, the break and the check."""
+    """One line per contract lesson: its id and title as the plan wrote them, the break and the check,
+    cut with a note past _CONTRACT_LINE_CHARS so no page outgrows REVIEW_PAGE_CHARS."""
     out = []
     for e in contract["lessons"]:
         gone = "" if e.get("listed", True) else " *(not among this repo's lessons now: `okl show` it, or drop it)*"
-        out.append(f"- [{e['id']}] {e['title']}{gone}" + (f" — break: {e['break']}" if e.get("break") else "")
-                   + (f" — check: {e['check']}" if e.get("check") else ""))
+        line = (f"- [{e['id']}] {e['title']}{gone}" + (f" — break: {e['break']}" if e.get("break") else "")
+                + (f" — check: {e['check']}" if e.get("check") else ""))
+        out.append(line if len(line) <= _CONTRACT_LINE_CHARS
+                   else line[:_CONTRACT_LINE_CHARS].rstrip() + " … (cut here: the rest is in the contract file)")
     return out
 
 
@@ -1900,8 +1906,8 @@ def review_fingerprint(result: dict[str, Any]) -> str:
     the fingerprint to each further page's command, and a page whose review differs is refused, since
     its breaks would fall elsewhere and a lesson could land on no page the agent reads."""
     key = [[e["id"] for e in result.get("lessons") or []], sorted(result.get("governing") or [])]
-    if result.get("contract"):     # listed first, so its lines move every break after them
-        key.append(_contract_lines(result["contract"]))
+    if result.get("contract"):     # listed first, under a heading naming its path: both move every break
+        key.append([result["contract"].get("path"), *_contract_lines(result["contract"])])
     return hashlib.sha256(json.dumps(key).encode()).hexdigest()[:8]
 
 

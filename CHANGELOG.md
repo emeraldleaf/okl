@@ -5,15 +5,16 @@
 - **A planning contract: the lessons a feature must follow, agreed before any code** (#546, a
   prototype). The review after writing finds a broken lesson only after the code exists, from a
   diff. `okl check --plan` works from the plan instead: the feature's mechanisms, one sentence
-  each, in the branch's contract (`.okl/contracts/<branch>.md`, the main checkout's, never
+  each, in the branch's contract (a file in `.okl/contracts/`, the main checkout's, never
   committed). It lists every lesson in scope ordered by the words it shares with them, with the
   steps: pick the lessons the feature could break, write how it could break each and the check that
   would show it held, and agree it with the person. On #497's 43 tasks, keyword search over a
   model's mechanism sentences put the right lesson in the top ten on 13, against 9 for keyword search
   over the whole diff and 8 for search by meaning over the same sentences, so the order is by words.
   It is a hint, and the agent reads every page. Where the branch has a contract, `okl check --change` lists its lessons first with their
-  breaks and checks them first, then picks ten from the rest as before. `okl init` installs the
-  `okl-plan` skill that runs it. okl calls no model. Not measured yet: the next step is planning
+  breaks and checks them first, then picks ten from the rest as before. The review before a push
+  (`ci/lesson-review.sh`) does not read the contract yet. `okl init` installs the `okl-plan` skill
+  that runs it. okl calls no model. Not measured yet: the next step is planning
   #415 with it and recording what the review still found broken.
 
 - **The review before a push can put its outcome on the pull request** (#547). On a pull request,

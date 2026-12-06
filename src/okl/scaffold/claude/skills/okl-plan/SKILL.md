@@ -1,5 +1,5 @@
 ---
-# okl-fingerprint: sha256:4349f646777a7eb43be131d665ea5135ad7596785dd62c3604bdf4ca8e3e1494
+# okl-fingerprint: sha256:e0817ceaffc5f8cb74cc75cf9c58637d667cf43246323e94f479f09c5437908f
 name: okl-plan
 description: Before writing a feature, agree with the person which of this repo's okl lessons it must follow and how it could break each, as a contract the review after writing checks first. Use when planning a feature or a non-trivial change, in plan mode, or when asked to plan against the lessons.
 allowed-tools: Bash(okl check:*), Bash(okl show:*), Bash(python3 -m okl check:*), Bash(python3 -m okl show:*)
@@ -53,15 +53,19 @@ offer to record it (`okl record`).
 
 ## 6. Then build
 
-Write the code. When the Stop hook asks for the review after writing, `okl check --change`
-lists the contract's lessons first, with their breaks, and still picks from the rest for what
-the plan did not foresee. Where the plan changed during the work, update the contract file: the
-review reads it as it is then.
+Write the code. When you review it (`okl check --change`, which the Stop hook asks for where
+the review after writing is on), the review lists the contract's lessons first, with their
+breaks, and still picks from the rest for what the plan did not foresee. Where the plan changed
+during the work, update the contract file: the review reads it as it is then. The review before
+a push (`ci/lesson-review.sh`) does not read the contract yet.
 
 ## When it cannot run
 
-- No branch checked out, no okl config here, or a store okl cannot read (it exits 2 and says
-  why): say so.
+- No branch checked out, no okl config here, a contract okl will not read, or a store it cannot
+  read (it exits 2 and says why): say so.
+- `okl check --plan` refused as a usage error that names only `--task`, `--path` and `--change`:
+  the installed okl is older than the planning contract. Say so; the plan was not checked against
+  the lessons.
 - No okl command starts: say so, and name what you tried.
 
 Never report a plan as checked against the lessons when `okl check --plan` did not run.

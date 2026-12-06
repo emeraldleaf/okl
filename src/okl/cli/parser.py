@@ -162,7 +162,7 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                            "(OKL_REVIEW_AFTER_WRITING=1 or 0 for one session)")
     what.add_argument("--plan", action="store_true",
                       help="before writing (#546): the mechanisms listed in this branch's contract "
-                           "(.okl/contracts/<branch>.md, the main checkout's, never committed) and every lesson "
+                           "(a file in .okl/contracts/, the main checkout's, never committed) and every lesson "
                            "in scope one line each, ordered by the words it shares with them, with the steps "
                            "of planning: pick the lessons the feature could break, write how it could break "
                            "each and the check that would show it held, and agree them with the person. With "

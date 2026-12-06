@@ -184,10 +184,7 @@ def _review_after_writing(client: Client, args: argparse.Namespace) -> int:
     contract = plan.for_review(found[1], found[0], {e["id"] for e in lessons}) if found else None
     if contract:
         result["contract"] = contract
-    # The page commands repeat what this one was given, quoted for a shell: the agent pastes them, and a
-    # branch or repo name is the user's text (lesson n_adea7f2c7373).
-    command = shlex.join(["okl", "check", "--change", *([args.change] if args.change else []),
-                          *(["--repo", args.repo] if args.repo else [])])
+    command = _page_command(args, "--change", *([args.change] if args.change else []))
     try:
         text = None if args.format == "json" else core.review_page(result, getattr(args, "page", 1), command,
                                                                    getattr(args, "of", None))
@@ -202,51 +199,69 @@ def _review_after_writing(client: Client, args: argparse.Namespace) -> int:
 
 
 def _branch_contract() -> tuple[Path, dict[str, Any]] | None:
-    """This branch's planning contract (`okl check --plan`), parsed, or None where there is none: no
-    branch, no .okl/ to keep one in, no file, or a link. One that exists and cannot be read is said on
-    stderr, so a review that ran without it does not look like one that had none."""
+    """This branch's planning contract (`okl check --plan`) for the review, parsed, or None where there is
+    none: no branch, no .okl/ to keep one in, or no file. One okl will not read (a link, or one the
+    filesystem refuses), and lines under `## Lessons` it could not read, are said on stderr, so a review
+    that ran without them does not look like one that had none to read."""
     name = plan.branch(".")
     where = contracts_dir()
     if name is None or where is None:
         return None
-    path = where / plan.file_name(name)
-    if path.is_symlink() or not path.is_file():
-        return None
     try:
-        return path, plan.parse(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError) as e:
-        print(f"okl: the plan's contract {path} could not be read ({e}); reviewing without it", file=sys.stderr)
+        path, text = plan.read(where, name)
+    except plan.ContractError as e:
+        print(f"okl: the plan's contract was not read, so the review runs without it: {e}", file=sys.stderr)
         return None
+    if text is None:
+        return None
+    contract = plan.parse(text)
+    if contract["unread"]:
+        print(f"okl: {len(contract['unread'])} line(s) under `## Lessons` in {path} were not read as a lesson, a "
+              "`break:` or a `check:`, so the review does not see them", file=sys.stderr)
+    return path, contract
 
 
-def _plan_contract() -> tuple[str, Path, dict[str, Any]] | int:
-    """This branch's contract for `okl check --plan`: (branch, path, parsed), or the exit code once it
-    has said why there is none to plan from. With no contract yet it prints the one to start from, and
-    with no mechanism in it says to write them: both exit 0, the command ran and there is nothing to list."""
+def _continuation(args: argparse.Namespace) -> bool:
+    """Whether this asks for a later page of a listing page 1 already printed."""
+    return getattr(args, "page", 1) != 1 or getattr(args, "of", None) is not None
+
+
+def _plan_contract(args: argparse.Namespace) -> tuple[str, Path, dict[str, Any]] | int:
+    """This branch's contract for `okl check --plan`: (branch, path, parsed), or the exit code once it has
+    said why there is none to plan from. With no contract yet it prints the one to start from, and with no
+    mechanism in it says to write them: both exit 0 on a first page, since the command ran and there is
+    nothing to list (as JSON under --format json), and 2 on a later page, whose plan is gone."""
     name = plan.branch(".")
     where = contracts_dir()
-    path = where / plan.file_name(name) if name is not None and where is not None else None
     why = ("no branch is checked out here (a detached HEAD, or not a git repository), and a contract is kept "
            "per branch so the review finds it: switch to the feature's branch first" if name is None
-           else "there is no .okl/ to keep the contract in (no config, or it is a link)" if path is None
-           else f"{path} is a link; okl reads no contract through one" if path.is_symlink() else None)
+           else "there is no .okl/ to keep the contract in (no config, or it is a link)" if where is None
+           else None)
+    try:
+        path, text = plan.read(where, name) if name is not None and where is not None else (None, None)
+    except plan.ContractError as e:
+        why = str(e)
     if why or path is None or name is None:
         print(f"okl check --plan: {why}", file=sys.stderr)
         return 2
-    if not path.exists():
+    contract = plan.parse(text) if text is not None else None
+    if contract is not None and contract["mechanisms"]:
+        return name, path, contract
+    if _continuation(args):
+        print(f"okl check --plan: {path} {'is gone' if contract is None else 'lists no mechanism'} since page 1; "
+              "run `okl check --plan` again", file=sys.stderr)
+        return 2
+    state = "no contract" if contract is None else "no mechanisms"
+    if args.format == "json":
+        _print_json({"branch": name, "contract": str(path), "state": state, "ignored": plan.ignored(path),
+                     **({"template": plan.template(name)} if contract is None else {})})
+    elif contract is None:
         print(f"No contract for branch {name} yet. Write the feature's mechanisms into {path} (create the "
               f"folder), starting from this, then run `okl check --plan` again:\n\n{plan.template(name)}")
-        return 0
-    try:
-        contract = plan.parse(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError) as e:
-        print(f"okl check --plan: {path} could not be read: {e}", file=sys.stderr)
-        return 2
-    if not contract["mechanisms"]:
+    else:
         print(f"{path} lists no mechanism under `## Mechanisms`. Write one sentence per mechanism there, "
               "each a bullet, then run `okl check --plan` again.")
-        return 0
-    return name, path, contract
+    return 0
 
 
 def _plan(client: Client, args: argparse.Namespace) -> int:
@@ -254,13 +269,14 @@ def _plan(client: Client, args: argparse.Namespace) -> int:
     words each shares with them, with the steps of planning (#546). okl calls no model: the agent picks
     and the person approves. Exit 0 when it ran (with no contract yet it prints the one to start from);
     2 with no branch to keep a contract for, no .okl/ to keep it in, a contract that is a link or
-    unreadable, a store that cannot be read, or a flag that does not apply."""
+    unreadable, a later page of a plan that changed, a store that cannot be read, or a flag that does
+    not apply."""
     refused = _review_flags_refused(args, "plan") or (
         "--format hook is for the hooks; the plan has none" if args.format == "hook" else None)
     if refused:
         print(f"okl check --plan: {refused}", file=sys.stderr)
         return 2
-    found = _plan_contract()
+    found = _plan_contract(args)
     if isinstance(found, int):
         return found
     name, path, contract = found
@@ -273,12 +289,12 @@ def _plan(client: Client, args: argparse.Namespace) -> int:
     repo = args.repo or client.repo
     by_id = {e["id"]: e for e in core.review_menu(nodes, repo, client.interests or None)}
     ordered = plan.order(list(by_id), {n.id: plan.lesson_text(n) for n in nodes}, contract["mechanisms"])
-    result = {"repo": repo, "branch": name, "contract": str(path), "mechanisms": contract["mechanisms"],
-              "lessons": [by_id[i] for i in ordered], "planned": contract["lessons"]}
-    command = shlex.join(["okl", "check", "--plan", *(["--repo", args.repo] if args.repo else [])])
+    result = {"repo": repo, "branch": name, "contract": str(path), "ignored": plan.ignored(path),
+              "mechanisms": contract["mechanisms"], "planned": contract["lessons"], "unread": contract["unread"],
+              "lessons": [by_id[i] for i in ordered]}
     try:
-        text = None if args.format == "json" else plan.page(result, getattr(args, "page", 1), command,
-                                                            getattr(args, "of", None))
+        text = None if args.format == "json" else plan.page(result, getattr(args, "page", 1),
+                                                            _page_command(args, "--plan"), getattr(args, "of", None))
     except core.ReviewPageError as e:
         print(f"okl check --plan: {e}", file=sys.stderr)
         return 2
@@ -287,6 +303,15 @@ def _plan(client: Client, args: argparse.Namespace) -> int:
     else:
         print(text, end="")
     return 0
+
+
+def _page_command(args: argparse.Namespace, *mode: str) -> str:
+    """The command a later page repeats, quoted for a shell: the agent pastes it, and a branch, repo or
+    interests list is the user's text (lesson n_adea7f2c7373). It carries every flag that changes which
+    lessons are listed, or the later page would list others and be refused."""
+    interests = getattr(args, "interests", None)
+    return shlex.join(["okl", "check", *mode, *(["--repo", args.repo] if args.repo else []),
+                       *(["--interests", interests] if interests is not None else [])])
 
 
 def _print_briefing(result: dict[str, Any], args: argparse.Namespace) -> None:

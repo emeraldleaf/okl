@@ -82,13 +82,28 @@ def test_a_contract_reads_its_mechanisms_and_lessons_and_nothing_else():
         {"id": "n-retry", "title": "title n-retry", "break": "the third retry has no deadline",
          "check": "tests/test_import.py::test_deadline"},
         {"id": "n-gone", "title": "a lesson the store no longer holds", "break": "", "check": ""}]
-    assert plan.parse(plan.template("b")) == {"mechanisms": [], "lessons": []}
+    assert got["unread"] == []
+    assert plan.parse(plan.template("b")) == {"mechanisms": [], "lessons": [], "unread": []}
+
+
+def test_a_contract_written_loosely_is_still_read_and_what_is_not_read_is_said():
+    """`## Lesson` for `## Lessons`, a numbered bullet, a break wrapped onto a second line; a line no rule
+    reads is returned, never dropped in silence."""
+    got = plan.parse("## Mechanism\n- one\n## Lesson\n1. [n-a] title a\n  break: the first half\n"
+                     "    and the second half\n  check: a test\nThis line is prose under Lessons.\n")
+    assert got["mechanisms"] == ["one"]
+    assert got["lessons"] == [{"id": "n-a", "title": "title a", "break": "the first half and the second half",
+                               "check": "a test"}]
+    assert got["unread"] == ["This line is prose under Lessons."]
 
 
 def test_a_branch_name_cannot_climb_out_of_the_contracts_folder_or_share_a_file():
-    """Percent-encoded: `feature/a` and `feature-a` get different files, and `..` stays a name."""
+    """Percent-encoded and hashed: `feature/a` and `feature-a`, or names differing only in case, get
+    different files; `..` stays a name; a branch of any length is a file name a filesystem takes."""
     assert plan.file_name("feature/a") != plan.file_name("feature-a")
-    assert "/" not in plan.file_name("../../etc/passwd") and plan.file_name("x").endswith(".md")
+    assert plan.file_name("Feat-A").lower() != plan.file_name("feat-a").lower()
+    assert "/" not in plan.file_name("../../etc/passwd") and plan.file_name("x").startswith("x-")
+    assert len(plan.file_name("/".join(["segment"] * 100)).encode()) < 255
 
 
 def test_lessons_are_ordered_by_the_words_they_share_with_the_mechanisms():
@@ -104,7 +119,8 @@ def test_with_no_contract_yet_it_prints_the_one_to_start_from_and_exits_0(repo, 
     """The command ran and there is nothing to list: the template, and where it goes."""
     assert main(["check", "--plan"]) == 0
     out = capsys.readouterr().out
-    assert "No contract for branch feature/x yet" in out and "feature%2Fx.md" in out and "## Mechanisms" in out
+    assert "No contract for branch feature/x yet" in out and plan.file_name("feature/x") in out
+    assert "## Mechanisms" in out and plan.file_name("feature/x").startswith("feature%2Fx-")
     _contract(repo, "# Contract\n\n## Mechanisms\n\n## Lessons\n")
     assert main(["check", "--plan"]) == 0
     assert "lists no mechanism" in capsys.readouterr().out
@@ -211,3 +227,100 @@ def test_a_worktree_reads_its_branchs_contract_from_the_main_checkout(repo, tmp_
     assert main(["check", "--plan", "--format", "json"]) == 0
     got = json.loads(capsys.readouterr().out)
     assert got["branch"] == "feature/x" and Path(got["contract"]).parent == repo / ".okl" / "contracts"
+
+
+def test_a_contract_okl_cannot_read_is_refused_by_the_plan_and_said_by_the_review(repo, capsys):
+    """A folder okl cannot open raised a PermissionError traceback in both commands (found by planning this
+    feature with itself): the plan exits 2 with one line, the review runs without it and says so."""
+    import os
+    if os.geteuid() == 0:
+        pytest.skip("root reads any folder")
+    path = _contract(repo)
+    path.parent.chmod(0)
+    try:
+        assert main(["check", "--plan"]) == 2
+        got = capsys.readouterr()
+        assert got.out == "" and "could not be read" in got.err and "Traceback" not in got.err
+        assert main(["check", "--change"]) == 0
+        got = capsys.readouterr()
+        assert "plan's contract" not in got.out and "the review runs without it" in got.err
+    finally:
+        path.parent.chmod(0o755)
+
+
+def test_the_review_says_when_a_contract_is_a_link_or_has_lines_it_cannot_read(repo, capsys):
+    """The plan refused a linked contract and the review skipped it in silence; both readers now go through
+    plan.read, and a line under Lessons nobody reads is named."""
+    path = _contract(repo)
+    target = repo / "elsewhere.md"; target.write_text(CONTRACT)
+    path.unlink(); path.symlink_to(target)
+    assert main(["check", "--change"]) == 0
+    got = capsys.readouterr()
+    assert "plan's contract" not in got.out and "is a link" in got.err
+    path.unlink()
+    _contract(repo, CONTRACT + "Some prose under Lessons.\n")
+    assert main(["check", "--change"]) == 0
+    got = capsys.readouterr()
+    assert "### The plan's contract (2)" in got.out and "1 line(s) under `## Lessons`" in got.err
+
+
+def test_a_tag_named_like_the_branch_does_not_move_its_contract(repo, capsys):
+    """`symbolic-ref --short` answers `heads/<name>` when a tag shares the name: the full ref is read."""
+    _git(repo, "tag", "feature/x")
+    assert plan.branch(str(repo)) == "feature/x"
+    _git(repo, "switch", "-q", "--detach")
+    assert plan.branch(str(repo)) is None
+
+
+def test_no_page_outgrows_the_cap_however_long_the_mechanisms_or_a_break(repo, capsys):
+    """Sixty mechanisms of 700 characters made page 1 44,356 characters: the mechanisms page with the
+    lessons, a line past LINE_CHARS is cut with a note, and so is a contract line in the review."""
+    many = "\n".join(f"- mechanism {i} " + "word " * 140 for i in range(60))
+    _contract(repo, CONTRACT.replace("- It writes the import log to a temp file.", many + "\n- " + "x" * 30_000))
+    assert main(["check", "--plan"]) == 0
+    first = capsys.readouterr().out
+    fp = first.split("--of ")[1].split("`")[0]
+    total = int(first.split(" pages,")[0].rsplit(" ", 1)[1])
+    printed = [first]
+    for n in range(2, total + 1):
+        assert main(["check", "--plan", "--page", str(n), "--of", fp]) == 0
+        printed.append(capsys.readouterr().out)
+    assert max(len(page) for page in printed) <= core.REVIEW_PAGE_CHARS, [len(page) for page in printed]
+    assert sum(page.count("- mechanism ") for page in printed) == 60          # paged, none dropped
+    assert sum(page.count("(cut here: the rest is in the contract file)") for page in printed) == 1
+    _contract(repo, CONTRACT.replace("the third retry has no deadline", "y" * 30_000))
+    assert main(["check", "--change"]) == 0
+    out = capsys.readouterr().out
+    assert len(out) < 10_000 and "(cut here: the rest is in the contract file)" in out
+
+
+def test_with_no_contract_json_is_json_and_a_later_page_of_a_gone_plan_is_refused(repo, capsys):
+    """--format json stays parseable before there is a plan, and a later page asked after the contract
+    went away exits 2 instead of printing the starter again."""
+    assert main(["check", "--plan", "--format", "json"]) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert got["state"] == "no contract" and "## Mechanisms" in got["template"] and got["branch"] == "feature/x"
+    assert main(["check", "--plan", "--page", "2", "--of", "abcd1234"]) == 2
+    got = capsys.readouterr()
+    assert got.out == "" and "since page 1" in got.err
+
+
+def test_a_later_pages_command_keeps_an_interests_override(repo, capsys, monkeypatch):
+    """Without it, page 2 listed the configured interests' lessons and was refused."""
+    monkeypatch.setattr(core, "REVIEW_PAGE_CHARS", 2500)
+    _contract(repo)
+    store = Client()._local_store()
+    for i in range(30):
+        store.add_node(_n(f"n-more-{i:02}", title=f"another lesson number {i} with words to fill a line"))
+    assert main(["check", "--plan", "--interests", ""]) == 0
+    assert "okl check --plan --interests '' --page 2 --of" in capsys.readouterr().out
+
+
+def test_the_plans_steps_and_the_skill_hold_where_the_review_after_writing_is_off():
+    """init --no-review-after-writing still installs the skill: nothing it or the plan says may claim the
+    Stop hook asks for the review where it does not."""
+    skill = (Path(__file__).resolve().parents[1] / "src" / "okl" / "scaffold" / "claude" / "skills" / "okl-plan"
+             / "SKILL.md").read_text()
+    for text in (" ".join(plan.PLAN_STEPS), " ".join(skill.split())):
+        assert "where the review after writing is on" in text or "where\nthe review after writing is on" in text
+        assert "When the Stop hook asks" not in text
