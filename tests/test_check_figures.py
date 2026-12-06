@@ -71,6 +71,9 @@ def test_what_counts_as_a_figure_and_as_a_receipt():
     text = ("0.294 and 0.72 of tasks; $0.85 a session; release 0.8.9 and 0.20.0; Python 3.11; postgres:17.6; "
             "2026-12-06")
     assert cf.FIGURE.findall(text) == ["0.294", "0.72"]
+    # A figure that ends its sentence is still a figure; a version is still not (CodeRabbit).
+    assert cf.FIGURE.findall("It passed 0.999. Then release 0.8.9 shipped.") == ["0.999"]
+    assert cf.receipt_numbers("r-20260101-1200.txt", "rate 0.42. done") == [0.42]
     text = ("see evals/results/reach-20261108-1548.json and review-graded-20261116-0321.json, not okl-drift.json "
             "or a-20260101-1200.json.bak. It ends one sentence: b-20260101-1200.json.")
     assert cf.receipts(text) == ["b-20260101-1200.json", "reach-20261108-1548.json", "review-graded-20261116-0321.json"]

@@ -43,8 +43,9 @@ DOCS = (README, COSTS, GETTING_STARTED, "docs/ARCHITECTURE.md")
 # One pass, no backtracking; a full stop after the name ends its sentence, one before a word does not.
 FILE_NAME = re.compile(r"(?<![\w.-])[A-Za-z0-9_.-]+\.(?:json|txt)(?![\w-]|\.\w)")
 DATED = re.compile(r"-\d{8}-\d{4}\.(?:json|txt)$")
-FIGURE = re.compile(r"(?<![\w.$])0\.\d+(?![\w.])")
-NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])")
+# A full stop then a digit continues a version (0.8.9); any other full stop ends the sentence (0.999.).
+FIGURE = re.compile(r"(?<![\w.$])0\.\d+(?!\w|\.\d)")
+NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?!\w|\.\d)")
 
 # A figure beside no receipt that holds it, kept as it was on 2026-12-06 with where it comes from.
 # Name the receipt beside a figure and its pin goes; a pin whose figure is gone fails, so this list

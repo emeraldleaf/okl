@@ -1434,7 +1434,8 @@ def _command_entries(text: str) -> dict[str, list[str]]:
 def _says_default(entry: str, flag: str, default: object) -> tuple[bool, bool]:
     """(whether `entry` states `default` beside `flag`, whether it states another one): read in each
     clause after a mention of the flag, up to the next flag or the sentence's end, as its first
-    parenthesis or a `default X`."""
+    parenthesis or a `default X`. Where the word "default" is there, only the value after it is the
+    default ("(default 2, use 1 for the first page)" states 2); a bare parenthesis, "(20)", is the value."""
     said = []
     for m in re.finditer(re.escape(flag) + r"(?![\w-])", entry):
         clause = re.split(r"\s--[a-z]|[.;](?:\s|$)", entry[m.end():], maxsplit=1)[0]
@@ -1447,7 +1448,11 @@ def _says_default(entry: str, flag: str, default: object) -> tuple[bool, bool]:
             return any(float(n) == float(default) for n in re.findall(r"(?<![\w.])-?\d+(?:\.\d+)?", text))
         return (re.search(r"(?<![\w.])" + re.escape(str(default)) + r"(?![\w])", text) is not None
                 or DEFAULT_IN_WORDS.get(str(default), "\0") in text)
-    return any(right(t) for t in said), any("default" in t and not right(t) for t in said)
+
+    def value(text: str) -> str:            # what follows "default", up to the next comma or semicolon
+        labelled = re.search(r"default:?\s*([^,;]*)", text)
+        return labelled[1] if labelled else text
+    return any(right(value(t)) for t in said), any("default" in t and not right(value(t)) for t in said)
 
 
 def _default_problems(defaults: list[tuple[str, str, object]], commands_md: str,
@@ -1463,10 +1468,10 @@ def _default_problems(defaults: list[tuple[str, str, object]], commands_md: str,
         texts = [t for p, ts in entries.items() if p == path or path.startswith(p + " ") or p.startswith(path + " ")
                  for t in ts]
         verdicts = [_says_default(t, flag, default) for t in texts]
-        if any(ok for ok, _ in verdicts):
-            continue
-        if any(other for _, other in verdicts):
+        if any(other for _, other in verdicts):        # wrong in one entry is wrong, though another is right
             problems.append(f"COMMANDS.md states another default for `{path} {flag}` than the code's {default!r}")
+        elif any(ok for ok, _ in verdicts):
+            continue
         elif (path, flag) not in not_stated:
             problems.append(f"`{path} {flag}` defaults to {default!r} and COMMANDS.md does not say so: state it "
                             "in its entry, or name it in DEFAULT_NOT_STATED with why")
@@ -1506,6 +1511,15 @@ def test_the_default_check_fails_on_a_wrong_a_missing_and_a_misplaced_default():
     assert _default_problems([("okl search", "--limit", 20)], md, {}) != []   # dedup's 20 is not search's
     assert _default_problems([], md, {("okl gone", "--x"): "why"}) == [
         "DEFAULT_NOT_STATED names `okl gone --x`, which has no literal default now: remove it"]
+    # The value after "default" is the default, not another number in the parenthesis (CodeRabbit).
+    example = "okl check            # --page (default 2, use 1 for the first page): page N.\n"
+    assert _default_problems([("okl check", "--page", 1)], example, {}) == [
+        "COMMANDS.md states another default for `okl check --page` than the code's 1"]
+    # Wrong in one entry is wrong, though another entry states it right.
+    two = "okl check --change   # --page (default 1): page N.\nokl check --plan     # --page (default 2).\n"
+    assert _default_problems([("okl check", "--page", 1)], two, {}) == [
+        "COMMANDS.md states another default for `okl check --page` than the code's 1"]
+    assert _default_problems([("okl check", "--page", 1)], two.replace("default 2", "default 1"), {}) == []
 
 
 def _committed_text(rel: str) -> str:
