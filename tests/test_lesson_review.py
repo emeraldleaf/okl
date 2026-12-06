@@ -1518,7 +1518,7 @@ def test_a_review_that_did_not_run_sets_an_error_and_a_status_that_cannot_be_set
     assert _statuses(setup)[5].endswith("not set: no-such-gh-anywhere is not on PATH")
     _wait(lambda: len(_statuses(setup)) == 7)
     cut = _set(_gh_calls(log)[-1])["description"]
-    assert len(cut) == 140 and cut.startswith("Nothing changed since bbb") and cut.endswith("…"), cut
+    assert len(cut) == 140 and cut.startswith("Nothing is committed since bbb") and cut.endswith("…"), cut
 
 
 def test_a_commit_pushed_while_a_review_of_the_same_change_runs_gets_its_status_when_it_ends(setup):
@@ -1612,3 +1612,16 @@ def test_gits_pre_push_hook_asks_for_the_status_where_the_repo_does(setup):
     older = push(**CLEAN, GH_LOG=env["GH_LOG"], OKL_REVIEW_STATUS="1")
     assert older.returncode == 0 and pushed(), older.stdout + older.stderr
     assert "no commit status -- ci/lesson-review.sh in this repo is from before it" in older.stderr, older.stderr
+
+
+def test_before_a_push_a_commit_the_working_tree_reverted_is_still_reviewed(setup):
+    """The work in progress showed nothing changed where the working tree had undone a committed change,
+    and the review reported the commit pushed as reviewed with nothing checked (the CodeRabbit sweep before
+    0.21.0). Before a push the commits decide: the change is reviewed."""
+    repo = setup["repo"]
+    (repo / "a.py").write_text("x = 1\n")                         # the working tree undoes the committed change
+    got = setup["run"]("--before-push", **HOLD, **CLEAN)
+    assert got.returncode == 0, got.stdout + got.stderr
+    assert "Nothing changed since" not in got.stdout and "nothing to check the change against" not in got.stdout
+    pick = [p for _c, p in setup["prompts"]() if "--- THE LESSONS, ONE LINE EACH ---" in p]
+    assert pick and "CHANGE-MARKER" in pick[0], "the committed change was not what the pick read"

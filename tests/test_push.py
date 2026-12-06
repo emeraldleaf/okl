@@ -1002,6 +1002,47 @@ def test_retirements_are_split_across_requests_under_the_copys_cap():
         store.close()
 
 
+def test_a_retired_tag_declaration_reaches_an_empty_copy_before_the_lessons_carrying_its_tag(deployed):
+    """Only a live declaration went first, so a retired one, which still declares its tag, came after the
+    lessons carrying it, and an empty copy refused them, and every push stopped there (the CodeRabbit sweep
+    before 0.21.0). Each lesson now goes after the declarations of its tags, in the push and on the copy."""
+    store = Client()._local_store()
+    core.record(store, type="Vocabulary", title="customtag", scope="org", id="z-tag")
+    core.record(store, type="Rule", title="Keep the custom tag", scope="org", tags="customtag", id="a-rule")
+    core.retire(store, "z-tag", "no longer used for new lessons", obsolete=True)
+    empty = Store("sqlite:///:memory:")
+    try:                                                                                # the lesson sent first
+        core.import_rows(empty, [_row(store, "a-rule"), _row(store, "z-tag")], [],
+                         [asdict(w) for w in store.retirements("z-tag")])
+        assert _rows(empty) == _rows(store)
+    finally:
+        empty.close()
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0                     # and through a push
+    assert _rows(deployed.copy) == _rows(store)
+    assert deployed.copy.retirements("z-tag") == store.retirements("z-tag")
+
+
+def test_a_lesson_retired_more_often_than_one_request_holds_reaches_the_copy_whole(deployed):
+    """Every retirement of a lesson went in the request carrying it, so one retired more often than the
+    copy's cap was refused for good (the CodeRabbit sweep before 0.21.0). The newest go with the lesson and
+    the rest in requests of their own, each under the cap."""
+    from okl.client import _batches
+    store = Client()._local_store()
+    core.record(store, type="Rule", title="Retry with a budget", scope="org", id="often")
+    core.retire(store, "often", "reason 0", obsolete=True)
+    for k in range(1, core.IMPORT_MAX_ROWS + 1):
+        store.log_retirement("often", "obsolete", f"reason {k}")
+    batches = _batches(store, [asdict(store.get_node("often"))], [])
+    assert all(len(b["retirements"]) <= core.IMPORT_MAX_ROWS for b in batches)
+    assert [r["reason"] for r in batches[0]["retirements"]][-1] == f"reason {core.IMPORT_MAX_ROWS}"
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    # Logged within one millisecond here, so the copy lists them in the order they arrived; by time, all.
+    def by_time(rs):
+        return sorted(rs, key=lambda w: (w.at, w.reason))
+    assert by_time(deployed.copy.retirements("often")) == by_time(store.retirements("often"))
+    assert len(deployed.copy.retirements("often")) == core.IMPORT_MAX_ROWS + 1
+
+
 def test_an_edge_an_older_okl_kept_is_left_out_and_said_not_allowed_to_block_the_push(deployed, capsys):
     """An edge with an empty end, which an older okl took and this one refuses, made the copy refuse every
     push for good (CodeRabbit CLI review). It is left out, counted on stderr, and kept locally."""
