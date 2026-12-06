@@ -48,9 +48,9 @@
       "title": "okl's docs are agent-neutral; Claude Code-only parts are labelled as such",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1796529122361,
-      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit 670026d8ad27 @ 2026-12-06T03:52Z",
-      "verified_commit": "670026d8ad271f2701b5c71a75b2dd343dc3020c"
+      "verified_at": 1796533424022,
+      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit a5f5a0424524 @ 2026-12-06T05:03Z",
+      "verified_commit": "a5f5a0424524b1a0b0051e2b6112caa817776a6c"
     },
     {
       "id": "n_07faa4565128",
@@ -68,9 +68,9 @@
       "title": "A test that imports an undeclared package passes only where that package happens to be installed",
       "scope": "org",
       "files": "tests/,pyproject.toml,.github/workflows/ci.yml",
-      "verified_at": 1796530348149,
-      "verified_by": "`python3 ci/check-test-imports.py` exit 0, matched 'NO UNDECLARED IMPORT' on commit 0080e8a988ef @ 2026-12-06T04:12Z",
-      "verified_commit": "0080e8a988ef0ee0b11145778521e593200a415a"
+      "verified_at": 1796533424778,
+      "verified_by": "`python3 ci/check-test-imports.py` exit 0, matched 'NO UNDECLARED IMPORT' on commit a5f5a0424524 @ 2026-12-06T05:03Z",
+      "verified_commit": "a5f5a0424524b1a0b0051e2b6112caa817776a6c"
     },
     {
       "id": "n_9ba48d85ed19",
@@ -98,9 +98,9 @@
       "title": "Security alerts (Dependabot, code scanning) reach no one unless a step reads them",
       "scope": "org",
       "files": "docs/DEVELOPING.md",
-      "verified_at": 1796269850367,
-      "verified_by": "`awk '/^## Releasing/{r=1;next} r&&/^(## |2\\. )/{exit} r&&/^1\\. /{s=1} s{print}' docs/DEVELOPING.md | tr '\\n' ' ' | grep -o 'dependabot/alerts?state=open.*code-scanning/alerts?state=open.*--jq length.*should print 0'` exit 0, matched 'should print 0' on commit 73ad13e3a1e2 @ 2026-12-03T03:50Z",
-      "verified_commit": "73ad13e3a1e21a7389c130eddb05c9b15c4c147d"
+      "verified_at": 1796533423877,
+      "verified_by": "`awk '/^## Releasing/{r=1;next} r&&/^(## |2\\. )/{exit} r&&/^1\\. /{s=1} s{print}' docs/DEVELOPING.md | tr '\\n' ' ' | grep -o 'dependabot/alerts?state=open.*code-scanning/alerts?state=open.*--jq length.*should print 0'` exit 0, matched 'should print 0' on commit a5f5a0424524 @ 2026-12-06T05:03Z",
+      "verified_commit": "a5f5a0424524b1a0b0051e2b6112caa817776a6c"
     },
     {
       "id": "n_d45d7bf64896",
@@ -108,9 +108,9 @@
       "title": "Entered a crowded category deliberately: differentiate on verification-of-memory, compose with memory infra, never compete on recall",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1796529122557,
-      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit 670026d8ad27 @ 2026-12-06T03:52Z",
-      "verified_commit": "670026d8ad271f2701b5c71a75b2dd343dc3020c"
+      "verified_at": 1796533424261,
+      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit a5f5a0424524 @ 2026-12-06T05:03Z",
+      "verified_commit": "a5f5a0424524b1a0b0051e2b6112caa817776a6c"
     },
     {
       "id": "n_ead8e0a2b43d",
