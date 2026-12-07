@@ -1063,6 +1063,64 @@ def test_a_tag_declaration_replaced_by_a_lesson_carrying_its_tag_reaches_a_copy_
     assert deployed.copy.retirements(tag) == store.retirements(tag)
 
 
+def _lands_alone(rows: list[dict], retirements: list[dict]) -> list[dict]:
+    """The rows as an empty copy holds them after one import of them, sent in this order."""
+    empty = Store("sqlite:///:memory:")
+    try:
+        core.import_rows(empty, rows, [], retirements)
+        return _rows(empty)
+    finally:
+        empty.close()
+
+
+@pytest.mark.parametrize(("rule", "tag", "fillers"), [("a-rule", "z-tag", 0), ("b-r", "a-v", 0), ("a-rule", "z-tag", 98)])
+def test_a_tag_declaration_replaced_by_a_lesson_carrying_its_tag_reaches_an_empty_copy(deployed, capsys, rule, tag, fillers):
+    """The lesson needs the declaration for its tag, and the declaration needs the lesson as its replacement,
+    so a copy that held neither refused the push with a named 400, and every later push stopped there (the
+    review round on #556). The declaration now arrives live first, as it was before it was retired, then the
+    lesson, then the declaration again, retired with its record: a status still changes only with the
+    retirement that says it. The push sends that order and the copy makes it from the two rows alone, each on
+    its own, whichever side of a request's cut the live declaration falls. Sent twice, it is one lesson."""
+    store = Client()._local_store()
+    core.record(store, type="Vocabulary", title="customtag", scope="org", id=tag)
+    for i in range(fillers):
+        core.record(store, type="Rule", title=f"Filler {i}", scope="org", id=f"m-{i:03d}")
+    core.record(store, type="Rule", title="Carry the custom tag", scope="org", tags="customtag", id=rule)
+    core.retire(store, tag, "folded into the lesson", by=rule)
+    why = [asdict(w) for w in store.retirements(tag)]
+    for sent in ([_row(store, tag), _row(store, rule)], [_row(store, rule), _row(store, tag)]):   # the copy alone
+        assert _lands_alone(sent, why) == sorted(sent, key=lambda r: r["id"])
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    sent = [(n["id"], n["status"]) for path, body in deployed.sent if path == "/sync" for n in body["nodes"]]
+    assert [s for s in sent if s[0] in (tag, rule)] == [(tag, None), (rule, None), (tag, "superseded")]  # the push alone
+    assert f"pushed {fillers + 2} lesson(s) and 1 edge(s) to okl.test; 0 lesson(s)" in capsys.readouterr().out
+    assert _rows(deployed.copy) == _rows(store)
+    assert deployed.copy.retirements(tag) == store.retirements(tag)
+    before = len(deployed.sent)
+    assert main(["push"]) == 0 and len(deployed.sent) == before        # nothing new: nothing sent, never live again
+
+
+def test_a_tag_declaration_in_a_cycle_of_three_lessons_reaches_an_empty_copy(deployed):
+    """A declaration replaced by one lesson, that lesson replaced by a second, and the second carrying the
+    declared tag: each of the three waits for the next, so no order of them could reach a copy holding none.
+    The declaration arrives live first, as in a cycle of two."""
+    store = Client()._local_store()
+    core.record(store, type="Vocabulary", title="customtag", scope="org", id="v-tag")
+    core.record(store, type="Rule", title="The first replacement", scope="org", id="a-first")
+    core.retire(store, "v-tag", "folded into a lesson", by="a-first")
+    core.record(store, type="Rule", title="Carry the custom tag", scope="org", tags="customtag", id="b-second")
+    core.retire(store, "a-first", "said better", by="b-second")
+    rows = [_row(store, i) for i in ("a-first", "b-second", "v-tag")]
+    why = [asdict(w) for i in ("v-tag", "a-first") for w in store.retirements(i)]
+    for order in ((0, 1, 2), (2, 1, 0), (1, 0, 2), (2, 0, 1)):                                  # the copy alone
+        assert _lands_alone([rows[i] for i in order], why) == rows
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    sent = [(n["id"], n["status"]) for path, body in deployed.sent if path == "/sync" for n in body["nodes"]]
+    assert sent == [("v-tag", None), ("b-second", None), ("a-first", "superseded"), ("v-tag", "superseded")]
+    assert _rows(deployed.copy) == _rows(store)
+    assert [deployed.copy.retirements(i) for i in ("v-tag", "a-first")] == [store.retirements(i) for i in ("v-tag", "a-first")]
+
+
 def test_a_lesson_retired_more_often_than_one_request_holds_reaches_the_copy_whole(deployed):
     """Every retirement of a lesson went in the request carrying it, so one retired more often than the
     copy's cap was refused for good (the CodeRabbit sweep before 0.21.0). The newest go with the lesson and

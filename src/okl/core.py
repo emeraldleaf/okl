@@ -1509,7 +1509,9 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
     live, which `okl update`, `okl record` and `okl seed` refuse too. Only a lesson new to the
     copy may arrive retracted with no record, as `record` takes one (a seed pack's retraction).
     A lesson's reason is written before the lesson, as `retire` does: a batch that stops part-way
-    never leaves a retired lesson with nothing logged, which a later push would not resend.
+    never leaves a retired lesson with nothing logged, which a later push would not resend. A
+    declaration superseded by a lesson that carries its tag is written live first, then the lesson,
+    then the declaration retired with its reason (import_order).
     """
     why = _imported_retirements(retirements or [])
     if len(nodes) > IMPORT_MAX_ROWS or len(edges) > IMPORT_MAX_ROWS or len(why) > IMPORT_MAX_ROWS:
@@ -1533,7 +1535,9 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
         except ValueError as e:
             raise ValueError(f"imported lesson {row['id']!r}: {e}") from e
         _check_status_change(store, store.get_node(node.id), node, sent.get(node.id, []))
-        for retirement in sent.pop(node.id, []):
+        # The record goes with the retired row. A declaration that goes live first, ahead of the lesson that
+        # replaced it (import_order), would otherwise log a replacement this copy does not hold yet.
+        for retirement in sent.pop(node.id, []) if node.status in RETIRED_STATUSES else []:
             store.copy_retirement(retirement)
         try:
             store.add_node(node)
@@ -1558,9 +1562,15 @@ def import_order(rows: list[dict[str, Any]], replaced_by: dict[str, str],
     the store does not hold. A Vocabulary row's title is the tag it declares, live or retired, as
     Store.declared_tags counts it: put first only when live, a retired declaration came after the
     lessons carrying its tag, and on an empty copy they were refused (the CodeRabbit sweep before
-    0.21.0). One declaration of a tag is enough, a live one first. Ties keep the order given, and so
-    does a cycle, which no store can take whole: a declaration superseded by a lesson that carries the
-    tag, pushed to a copy that declares neither."""
+    0.21.0). One declaration of a tag is enough, a live one first. Ties keep the order given.
+
+    No order can place a declaration superseded by a lesson that carries its tag, itself or through the
+    lessons that replaced it in turn, on a store that declares the tag nowhere: each waits for the
+    other, and the copy refused the push for good (the review round on #556). Such a declaration goes
+    twice: live first, as it was before it was retired, for the lessons carrying its tag, and retired
+    after its replacement. A lesson new to a store may arrive live, and its record of why goes with its
+    retired row (import_rows), so its status still changes only with the retirement that says it. Any
+    other cycle, which `okl retire` never makes, keeps the order given."""
     declares: dict[str, list[int]] = {}      # a tag: the rows declaring it, by position
     first: dict[str, int] = {}                # an id: the first row with it
     for i, r in enumerate(rows):
@@ -1570,39 +1580,69 @@ def import_order(rows: list[dict[str, Any]], replaced_by: dict[str, str],
 
     held = {t.strip().lower() for t in held_tags}
 
-    def needs(i: int) -> list[int]:
+    def tag_deps(i: int) -> list[int]:
         row = rows[i]
+        if row.get("type") == "Vocabulary":     # checked against the package's floor alone (Store.add_node)
+            return []
         tags = {t.strip().lower() for t in str(row.get("tags") or "").split(",") if t.strip()} - held
         deps = []
         for t in sorted(tags):
-            # Never a declaration this row replaces: its retirement needs the row on the copy first.
             # Depending on every declaration of a tag made cycles where one declaration would do.
-            ok = [d for d in declares.get(t, [])
-                  if rows[d]["id"] != row["id"] and replaced_by.get(rows[d]["id"]) != row["id"]]
+            ok = [d for d in declares.get(t, []) if rows[d]["id"] != row["id"]]
             live = [d for d in ok if rows[d].get("status") not in RETIRED_STATUSES]
             deps += (live or ok)[:1]
-        by = first.get(replaced_by.get(row["id"], ""))
-        return [*deps, by] if by is not None and rows[by]["id"] != row["id"] else deps
+        return deps
 
-    # Depth first without recursion, so a long chain of replacements in a big push cannot overflow
-    # the stack. A row met again while it is being placed (a cycle) is left where it falls.
-    out: list[dict[str, Any]] = []
+    def replacement(i: int) -> list[int]:     # only a superseded row waits for the lesson that replaced it
+        by = first.get(replaced_by.get(rows[i]["id"], "")) if rows[i].get("status") == "superseded" else None
+        return [by] if by is not None and rows[by]["id"] != rows[i]["id"] else []
+
+    tagged = [tag_deps(i) for i in range(len(rows))]
+    graph = [[*tagged[i], *replacement(i)] for i in range(len(rows))]
+    # A declaration in such a cycle has a live copy of its own (a position past the rows), which waits for
+    # nothing, and the lessons carrying its tag wait for that copy instead.
+    live_first = {d: len(rows) + k for k, d in enumerate(
+        d for d in range(len(rows))
+        if rows[d].get("type") == "Vocabulary" and rows[d].get("status") == "superseded" and _waits_for_itself(graph, d))}
+    graph = [[*(live_first.get(d, d) for d in tagged[i]), *replacement(i)] for i in range(len(rows))]
+    copies = {at: {**rows[d], "status": None} for d, at in live_first.items()}
+    return [copies[i] if i in copies else rows[i] for i in _depth_first(graph + [[] for _ in live_first], len(rows))]
+
+
+def _waits_for_itself(graph: list[list[int]], d: int) -> bool:
+    """Whether position `d` waits, through what it waits for, for itself."""
+    stack, met = list(graph[d]), set()
+    while stack:
+        j = stack.pop()
+        if j == d:
+            return True
+        if j not in met:
+            met.add(j)
+            stack.extend(graph[j])
+    return False
+
+
+def _depth_first(graph: list[list[int]], roots: int) -> list[int]:
+    """Each position below `roots` and what it waits for, each after what it waits for, ties in the order given.
+    Without recursion, so a long chain of replacements in a big push cannot overflow the stack. A position
+    met again while it is being placed (a cycle) is left where it falls."""
+    out: list[int] = []
     seen: set[int] = set()
-    for root in range(len(rows)):
+    for root in range(roots):
         if root in seen:
             continue
         seen.add(root)
-        stack = [(root, iter(needs(root)))]
+        stack = [(root, iter(graph[root]))]
         while stack:
             i, deps = stack[-1]
             for dep in deps:
                 if dep not in seen:
                     seen.add(dep)
-                    stack.append((dep, iter(needs(dep))))
+                    stack.append((dep, iter(graph[dep])))
                     break
             else:
                 stack.pop()
-                out.append(rows[i])
+                out.append(i)
     return out
 
 

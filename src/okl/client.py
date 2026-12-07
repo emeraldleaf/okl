@@ -919,8 +919,8 @@ class Client:
         edges, skipped = _edges_to_push(store, edges_there)
         if not dry_run:
             _send(target, _batches(store, nodes, edges), len(nodes) + len(edges))
-        return {"nodes": len(nodes), "edges": len(edges), "unchanged": len(mine) - len(nodes),
-                "skipped_edges": skipped}
+        lessons = len({n["id"] for n in nodes})      # a declaration sent live first, then retired, is one
+        return {"nodes": lessons, "edges": len(edges), "unchanged": len(mine) - lessons, "skipped_edges": skipped}
 
     def _all_edges(self) -> list[dict[str, Any]]:  # the rows are checked by _okl_rows
         """Every edge the service holds, read a page at a time: the service caps a page."""
@@ -1071,7 +1071,8 @@ def _lessons_to_push(store: Store, target: Client, mine: list[dict[str, Any]],
     changed = sorted((row for row in mine if not _same_row(row, there.get(row["id"])) or lacks_why(row)),
                      key=lambda r: r["id"])
     # Each after the declarations of its tags, live or retired, and a replacement before what it replaces
-    # (core.import_order; CodeRabbit CLI review of #505, and the sweep before 0.21.0).
+    # (core.import_order; CodeRabbit CLI review of #505, and the sweep before 0.21.0). A declaration that
+    # waits for a lesson carrying its tag is in the list twice: live first, and retired after that lesson.
     declared = {str(r.get("title") or "") for r in there.values() if r.get("type") == "Vocabulary"}
     return core.import_order(changed, named, declared - {""})
 
