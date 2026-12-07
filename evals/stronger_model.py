@@ -164,6 +164,23 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path) -> dict[str, Any
     return row | {"breaks": breaks, "ok": breaks is not None}
 
 
+def stale(rows: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> list[tuple[str, str, str, str]]:
+    """Each answer whose prompt is not the one this checkout sends for its call now. The score's other checks
+    compare the rows with each other, so answers all made at one commit passed them after a later commit changed
+    a prompt's input, and the receipt, which names today's inputs, read usable (the CodeRabbit sweep before 0.21.0)."""
+    by_id = {t["id"]: t for t in tasks}
+    now: dict[tuple[str, str, str], str | None] = {}
+    out = []
+    for r in rows:
+        key = (r["id"], r["kind"], r["lesson"])
+        if key not in now:
+            task = by_id.get(r["id"])
+            now[key] = None if task is None else hashlib.sha256(prompt(r, task).encode()).hexdigest()[:16]
+        if r.get("prompt_sha256") != now[key]:
+            out.append(ident(r))
+    return out
+
+
 def run(limit: int | None) -> int:
     """Every call not yet answered that has a try left, three at a time."""
     wrong = g.built_as_recorded()
@@ -260,14 +277,15 @@ def score(write_receipt: bool) -> int:
     one_commit = len({r.get("okl_commit") for r in rows}) <= 1
     one_model = all(MODELS[m] in tokens[m] and all(MODELS[m] in (r.get("models") or []) for r in rows if r["model"] == m)
                     for m in MODELS)
-    complete = waiting == 0 and min(share.values()) >= FLOOR and same_prompts and one_model and one_commit
+    old = stale(rows, tasks)       # and that one commit's prompts are the ones sent now, whose inputs the receipt names
+    complete = waiting == 0 and min(share.values()) >= FLOOR and same_prompts and one_model and one_commit and not old
     if not complete:
         # Said before any figure: a rate over the calls that happened to answer is not the run's rate
         # (lesson qz_judge_crash).
         print(f"RESULTS NOT USABLE: {len(rows)} of {len(planned)} calls answered, {waiting} with a try left; "
               f"the least-answered cell has {min(share.values()):.2f} of its calls; the two models read the same "
               f"prompts: {same_prompts}; each alias was answered by its one model: {one_model}; every answer from one "
-              f"commit: {one_commit}", file=sys.stderr)
+              f"commit: {one_commit}; every answer's prompt is the one sent now: {not old}", file=sys.stderr)
     plain = {m: outcomes(rows, m, ids, against_strong=True) for m in MODELS}
 
     def table(which: list[str]) -> dict[str, Any]:
@@ -277,6 +295,7 @@ def score(write_receipt: bool) -> int:
         "section": SECTION, "usable": complete, "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "inputs": g.inputs(),
         "asked_for": MODELS, "output_tokens_on_answered_calls": tokens, "effort": EFFORT, "calls": len(rows), "of": len(planned),
         "answered_share": {k: round(v, 3) for k, v in share.items()}, "same_prompts": same_prompts,
+        "answers_whose_prompt_is_not_the_one_sent_now": len(old),
         "left_out_of_the_reading": LEAKY, "counts_on_the_clean_tasks": table(clean), "counts_on_all_tasks": table(ids),
         "api_priced_usd": {m: {k: round(sum(r.get("usd") or 0.0 for r in paid.lines(OUT) if r["model"] == m and r["kind"] == k), 2)
                                for k in ("pick", "check")} for m in MODELS},
