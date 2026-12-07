@@ -15,6 +15,14 @@
   `pytest -n auto`, like the local run, so a pull request waits a few minutes for its tests
   instead of about thirteen.
 
+- **An uncommitted `.gitattributes` no longer hides the change from the review before a push.** git
+  reads attributes from the working tree even to compare two commits, so a `*.py -diff` you had not
+  committed turned the diff `ci/lesson-review.sh --before-push` gave the reviewer into "Binary files
+  differ", and the committed change never reached it. Its two diffs now read the attributes of the
+  commit being pushed: git 2.40 or later is told the commit, and an older git runs them in a temporary
+  work tree that holds only that commit's `.gitattributes` files. Nothing in your repository is
+  touched.
+
 ## 0.21.0
 
 - **The docs' figures, defaults and Python versions are held to what they come from** (#415).

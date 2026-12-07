@@ -1625,3 +1625,30 @@ def test_before_a_push_a_commit_the_working_tree_reverted_is_still_reviewed(setu
     assert "Nothing changed since" not in got.stdout and "nothing to check the change against" not in got.stdout
     pick = [p for _c, p in setup["prompts"]() if "--- THE LESSONS, ONE LINE EACH ---" in p]
     assert pick and "CHANGE-MARKER" in pick[0], "the committed change was not what the pick read"
+
+
+@pytest.mark.parametrize("older_git", [False, True], ids=["git", "a git older than 2.40"])
+def test_before_a_push_an_uncommitted_gitattributes_never_hides_the_committed_change(setup, older_git):
+    """git reads .gitattributes from the working tree even to diff two commits, so an uncommitted `*.py -diff`
+    turned the diff the review reads before a push into "Binary files differ", and the committed change never
+    reached the reviewer (the review round on #556). The attributes are the commit's now, so one the commit
+    holds still applies: named by GIT_ATTR_SOURCE to git 2.40 or later, and for an older git, which ignores
+    the variable (a stand-in here), from a work tree holding only the commit's .gitattributes files."""
+    repo, extra = setup["repo"], {}
+    (repo / "gen").mkdir()
+    (repo / "gen" / ".gitattributes").write_text("* -diff\n")
+    (repo / "gen" / "out.py").write_text("z = 3  # GENERATED-MARKER\n")
+    _git(repo, "add", "gen"); _git(repo, "commit", "-qm", "generated code, committed as not for diffs")
+    (repo / ".gitattributes").write_text("*.py -diff\n")                  # in the working tree alone
+    if older_git:
+        shim = setup["tmp"] / "older-git"; shim.mkdir()
+        real = shutil.which("git", path=setup["env"]["PATH"])
+        (shim / "git").write_text(f'#!/bin/sh\nunset GIT_ATTR_SOURCE\nexec "{real}" "$@"\n'); (shim / "git").chmod(0o755)
+        extra["PATH"] = f"{shim}:{setup['env']['PATH']}"
+    got = setup["run"]("--before-push", **HOLD, **CLEAN, **extra)
+    assert got.returncode == 0, got.stdout + got.stderr
+    prompts = [p for _c, p in setup["prompts"]()]
+    pick = [p for p in prompts if "--- THE LESSONS, ONE LINE EACH ---" in p]
+    assert pick and "CHANGE-MARKER" in pick[0], "the committed change did not reach the reviewer"
+    assert not any("GENERATED-MARKER" in p for p in prompts), "an attribute the commit holds was not read"
+    assert _git(repo, "status", "--porcelain") == "?? .gitattributes"      # nothing written to the repository
