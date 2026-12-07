@@ -207,10 +207,10 @@ def test_a_run_or_a_score_over_picks_made_with_other_rule_lines_is_refused(monke
              "prompt_sha256": "p", "rewritten": [], "picked": ["L1"], "ok": True, "reached": True,
              "test_lessons_not_its_own": 0, "usd": 0.0, "error": None} for c in la.calls()]
     out.write_text("".join(json.dumps(r | {"lines_sha256": "0" * 16 if n < 100 else sha}) + "\n" for n, r in enumerate(rows)))
-    with pytest.raises(SystemExit, match="other rule lines"):
-        la.run(None)
-    with pytest.raises(SystemExit, match="other rule lines"):
-        la.score(False)
+    for step in (lambda: la.run(None), lambda: la.score(False)):
+        with pytest.raises(SystemExit) as e:                                 # exit 2: the step could not run
+            step()
+        assert e.value.code == 2 and "picks.jsonl holds picks made with other rule lines" in capsys.readouterr().err
     out.write_text("".join(json.dumps(r | {"lines_sha256": sha}) + "\n" for r in rows))
     assert la.score(False) == 0                                                  # one file of lines: scored as before
     capsys.readouterr()
