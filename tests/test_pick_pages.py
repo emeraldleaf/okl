@@ -5,8 +5,10 @@ n_119528a07fa5). The list it cuts is rendered here by okl's own renderer, so the
 the run meets (lesson qz_fixtures).
 """
 import importlib.util
+import itertools
 import json
 import sys
+import threading
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -65,6 +67,16 @@ def test_a_pick_is_kept_only_when_it_names_a_lesson_the_call_was_shown():
     assert pp.kept(["n_01", "n_02", "n_05", "n_06", "n_07"], shown, 3) == ["n_01", "n_02", "n_05"]
     assert pp.kept([], shown, 5) == []
     assert pp.kept(None, shown, 5) is None          # no pick at all is not an empty pick
+
+
+def test_a_pick_that_names_no_lesson_it_was_shown_is_no_pick_and_an_empty_pick_is_an_answer():
+    """Ids that all fail to resolve are a reply that cannot be read, not a page that chose none; an empty
+    list is a choice, which a page prompt allows. Some names resolving keeps those."""
+    shown = ["n_01", "seed:pack:k03"]
+    assert pp.kept(["not-a-lesson-id"], shown, 5) is None
+    assert pp.kept(["n_99", "", "`n_98`"], shown, 5) is None
+    assert pp.kept([], shown, 5) == []
+    assert pp.kept(["n_99", "k03"], shown, 5) == ["seed:pack:k03"]
 
 
 def test_a_shortened_id_that_fits_two_lessons_is_not_guessed():
@@ -213,7 +225,8 @@ def test_an_unanswered_page_gets_one_more_try_and_then_counts_as_no_pick(monkeyp
     """A page with no pick it can read is run once more, and no more; only then is the last pick made, from
     the other pages, and a later run changes nothing."""
     def answers(variant, ids):
-        return None if variant == "page2" else ids[:4] if variant.startswith("page") else ids[:10]
+        # ids[:4] stand on page one; another page naming them names nothing it was shown, which is no pick
+        return None if variant == "page2" else ids[:4] if variant == "page1" else [] if variant.startswith("page") else ids[:10]
     ids, asked, _ = _a_run(monkeypatch, tmp_path, answers)
     assert pp.run(None) == 0
     assert asked.count("page2") == 1 and not any(r["variant"] == "final" for r in pp.read_rows())
@@ -249,4 +262,81 @@ def test_three_unanswered_calls_in_a_row_stop_the_run_and_use_no_try(monkeypatch
     held against its call."""
     ids, asked, _ = _a_run(monkeypatch, tmp_path, lambda variant, ids: None)
     assert pp.run(None) == 2
-    assert pp.tries_used() == {} and pp.read_rows() == [] and not (tmp_path / "rows.jsonl").exists()
+    assert pp.tries_used() == {} and pp.read_rows() == []
+    assert len(pp._lines()) == 3 and all(r.get("stopped") and not r.get("unanswered") for r in pp._lines())
+
+
+def test_a_stop_keeps_the_answers_of_calls_it_could_not_cancel_and_what_the_stopped_ones_cost(monkeypatch, tmp_path):
+    """A page call already running when the third unreadable reply stops the batch still answers, and the
+    pool waits for it on the way out: before the CodeRabbit sweep before 0.21.0 its answer was never
+    written and the next run paid for the page again. A call caught in the stop is kept apart from a try
+    used, with what it cost."""
+    _a_run(monkeypatch, tmp_path, lambda variant, ids: None)
+    monkeypatch.setattr(pp, "WORKERS", 3)
+    order, started, stopping = itertools.count(1), [], threading.Event()
+
+    def say(*args, **kwargs):
+        if args and "stopping" in str(args[0]):
+            stopping.set()
+
+    def ask(argv, text, *, model, effort, timeout, cwd):
+        n = next(order)
+        started.append(n)
+        if n == 1:
+            # Held until the run has said it is stopping, so it is running at the stop whatever the machine's
+            # speed: a fixed sleep would pass or fail by timing (lesson tq_flaky_time_random_sleep).
+            assert stopping.wait(30)
+        reply = json.dumps({"picked": pp.ids_in(text)[:1]}) if n == 1 else "no json here"
+        return {"result": reply, "models": ["m"], "cost_usd": 0.1}
+
+    monkeypatch.setattr(pp, "print", say, raising=False)
+    monkeypatch.setattr(pp.sb, "ask", ask)
+    assert pp.run(None) == 2
+    lines = pp._lines()
+    assert len(pp.read_rows()) == 1 and pp.tries_used() == {}                     # the held call's answer, kept
+    assert sum(bool(r.get("stopped")) for r in lines) == len(started) - 1 >= 3
+    assert round(sum(r.get("usd") or 0.0 for r in lines), 2) == round(0.1 * len(started), 2)
+
+
+def test_a_page_whose_every_pick_names_no_lesson_it_was_shown_uses_a_try_and_runs_again(monkeypatch, tmp_path):
+    """{"picked": ["not-a-lesson-id"]} kept nothing and was read as a page that chose none, so the task
+    recorded a miss with no retry (the CodeRabbit sweep before 0.21.0). It is no pick, and uses a try;
+    a page that answers an empty list chose none, which its prompt allows, and that is its answer."""
+    def answers(variant, ids):
+        return ["not-a-lesson-id"] if variant == "page2" else [] if variant.startswith("page") else ids[:10]
+    ids, asked, _ = _a_run(monkeypatch, tmp_path, answers)
+    assert pp.run(None) == 0 and pp.tries_used() == {("t1", "page2"): 1}
+    assert {r["variant"]: r["picked"] for r in pp.read_rows() if r["variant"].startswith("page")} == \
+        {"page1": [], "page3": [], "page4": []}
+    assert pp.run(None) == 0 and asked.count("page2") == 2 and pp.tries_used() == {("t1", "page2"): 2}
+
+
+def test_the_score_costs_every_call_the_ones_with_no_pick_too(monkeypatch, tmp_path, capsys):
+    """The review of the follow-ups to #555: a try used and a call caught in a stop keep what they cost, and the
+    score summed the answered rows alone. An answer at 0.1, a try used at 0.2 and a stopped call at 0.3 cost 0.6."""
+    task = {"id": "t1", "lesson": "n_01"}
+    rows = [{"id": "t1", "variant": "whole", "effort": "medium", "okl_commit": "abc1234", "models": ["m"], "raw": ["n_01"],
+             "picked": ["n_01"], "exact": True, "right_shown": True, "shown": 40, "usd": 0.1, "error": None, "ok": True},
+            {"id": "t1", "variant": "page1", "effort": "medium", "usd": 0.2, "error": None, "unanswered": True},
+            {"id": "t1", "variant": "page2", "effort": "medium", "usd": 0.3, "error": None, "stopped": True}]
+    (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    monkeypatch.setattr(pp, "OUT", tmp_path / "rows.jsonl")
+    monkeypatch.setattr(pp.lf, "tasks", lambda: [task])
+    monkeypatch.setattr(pp, "earlier_ten", dict)
+    monkeypatch.setattr(pp.g, "inputs", dict)
+    monkeypatch.setattr(pp.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
+    assert pp.score(False) == 2                                                 # one arm of three answered
+    assert json.loads(capsys.readouterr().out)["api_priced_usd"] == 0.6
+
+
+def test_a_row_written_before_a_reply_naming_nothing_shown_was_no_pick_is_read_as_a_try_used(monkeypatch, tmp_path):
+    """A reply naming ids, none of them a lesson the call was shown, became no pick, but a row an earlier run
+    wrote for one held its ids and kept none, and a resume took it as answered (CodeRabbit's review of #558). It
+    is read as a try used now; an empty reply, a choice of none, and the last pick made with no call stay answers."""
+    rows = [{"id": "t1", "variant": "page1", "raw": ["not-a-lesson-id"], "picked": [], "usd": 0.2, "error": None},
+            {"id": "t1", "variant": "page2", "raw": [], "picked": [], "usd": 0.1, "error": None},
+            {"id": "t1", "variant": "final", "raw": None, "picked": [], "usd": 0.0, "error": None, "no_call": True}]
+    (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    monkeypatch.setattr(pp, "OUT", tmp_path / "rows.jsonl")
+    assert [r["variant"] for r in pp.read_rows()] == ["page2", "final"]
+    assert pp.tries_used() == {("t1", "page1"): 1}

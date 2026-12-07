@@ -206,19 +206,22 @@ def test_a_decoy_excess_of_exactly_the_guard_is_allowed_however_it_is_computed()
     assert sm.reading(0.3, (0.1, 0.1), (0.5, 0.5), 13 / 30 - 9 / 30) == "inconclusive"
 
 
-def test_a_score_over_answers_from_two_commits_is_not_usable(monkeypatch, tmp_path, capsys):
+def _answered(commit_of, breaks) -> list[dict]:
+    """Every planned call answered, each with the hash of the prompt it would be sent today."""
+    import hashlib
+    by_id = {t["id"]: t for t in TASKS}
+    return [{**c, "okl_commit": commit_of(n), "prompt_sha256": hashlib.sha256(sm.prompt(c, by_id[c["id"]]).encode()).hexdigest()[:16],
+             "models": [sm.MODELS[c["model"]]], "output_tokens": {sm.MODELS[c["model"]]: 10}, "usd": 0.1, "error": None,
+             "ok": True, "reached": True, "breaks": breaks(c)} for n, c in enumerate(sm.calls())]
+
+
+def test_a_score_over_answers_from_two_commits_is_not_usable(small, monkeypatch, tmp_path, capsys):
     """Answers from two commits may come from two prompt versions: the score says not usable, exits 2, and
     gives no reading, even when every cell is full and every pair has one prompt hash."""
     monkeypatch.setattr(sm, "OUT", tmp_path / "rows.jsonl")
-    monkeypatch.setattr(sm.lf, "tasks", lambda: TASKS)
-    monkeypatch.setattr(sm.lf, "lessons_section", lambda task: LIST)
     monkeypatch.setattr(sm.g, "inputs", dict)
     monkeypatch.setattr(sm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda out: out)})())
-    rows = []
-    for n, c in enumerate(sm.calls()):
-        rows.append({**c, "okl_commit": "aaa1111" if n < 9 else "bbb2222", "prompt_sha256": f"{c['id']}{c['kind']}{c['role']}",
-                     "models": [sm.MODELS[c["model"]]], "output_tokens": {sm.MODELS[c["model"]]: 10}, "usd": 0.1,
-                     "error": None, "ok": True, "reached": True, "breaks": c["role"] == "right"})
+    rows = _answered(lambda n: "aaa1111" if n < 9 else "bbb2222", lambda c: c["role"] == "right")
     (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     assert sm.score(False) == 2
     said = capsys.readouterr()
@@ -227,16 +230,57 @@ def test_a_score_over_answers_from_two_commits_is_not_usable(monkeypatch, tmp_pa
     assert sm.score(False) == 0 and '"on_the_clean_tasks"' in capsys.readouterr().out
 
 
-def test_the_exit_code_follows_the_guards_verdict(monkeypatch, tmp_path):
+def test_a_score_over_answers_whose_prompt_changed_after_they_were_made_is_not_usable(small, monkeypatch, tmp_path, capsys):
+    """The CodeRabbit sweep before 0.21.0: the score's checks compared the rows with each other, so answers all made
+    at one commit passed them after a later commit changed a prompt's input, and the receipt, which names that later
+    commit's inputs, read usable. Each answer's prompt is now compared with the one its call would be sent today."""
+    monkeypatch.setattr(sm, "OUT", tmp_path / "rows.jsonl")
+    monkeypatch.setattr(sm.g, "inputs", dict)
+    monkeypatch.setattr(sm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda out: out)})())
+    rows = _answered(lambda n: "aaa1111", lambda c: c["role"] == "right")       # every answer from one commit
+    (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    monkeypatch.setattr(sm.lf, "lesson_text", lambda task, lesson: f"the text of {lesson}, reworded by a later commit")
+    assert sm.score(False) == 2
+    said = capsys.readouterr()
+    assert "every answer's prompt is the one sent now: False" in said.err and '"usable": false' in said.out
+    assert '"answers_whose_prompt_is_not_the_one_sent_now": 12' in said.out           # the checks; the picks are as sent
+
+
+def test_the_exit_code_follows_the_guards_verdict(small, monkeypatch, tmp_path):
     """A run whose code moved while it was scored is marked not usable by the guard, and exits 2."""
     monkeypatch.setattr(sm, "OUT", tmp_path / "rows.jsonl")
-    monkeypatch.setattr(sm.lf, "tasks", lambda: TASKS)
-    monkeypatch.setattr(sm.lf, "lessons_section", lambda task: LIST)
     monkeypatch.setattr(sm.g, "inputs", dict)
-    monkeypatch.setattr(sm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda out: out | {"usable": False})})())
-    rows = [{**c, "okl_commit": "aaa1111", "prompt_sha256": f"{c['id']}{c['kind']}{c['role']}", "models": [sm.MODELS[c["model"]]],
-             "output_tokens": {sm.MODELS[c["model"]]: 10}, "usd": 0.1, "error": None, "ok": True, "reached": True,
-             "breaks": False} for c in sm.calls()]
+    rows = _answered(lambda n: "aaa1111", lambda c: False)
     (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    monkeypatch.setattr(sm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda out: out)})())
+    assert sm.score(False) == 0                                                  # the rows alone: usable
+    monkeypatch.setattr(sm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda out: out | {"usable": False})})())
     assert sm.score(False) == 2
+
+
+def test_answers_to_a_plan_that_has_since_changed_are_stale_though_their_own_rows_rebuild_the_prompts_they_read(
+        small, monkeypatch, tmp_path, capsys):
+    """CodeRabbit on the follow-ups to #555: `stale` rebuilt each prompt from the row's own fields, so after the plan
+    changed (a new seed drawing each task another decoy) an answer still reproduced its old hash and the score read
+    usable. Each answer is compared with the prompt today's plan sends for its call, an answer for a call the plan
+    no longer holds is stale, and a run refuses to resume over such answers before it makes any call."""
+    monkeypatch.setattr(sm, "OUT", tmp_path / "rows.jsonl")
+    monkeypatch.setattr(sm.g, "inputs", dict)
+    monkeypatch.setattr(sm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda out: out)})())
+    rows = _answered(lambda n: "aaa1111", lambda c: c["role"] == "right")
+    (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert sm.score(False) == 0
+    capsys.readouterr()
+    first = {t["id"]: sm.decoy(t, TASKS) for t in TASKS}
+    monkeypatch.setattr(sm, "decoy", lambda task, tasks: next(i for i in ("L4", "L3", "L1") if i != first[task["id"]]
+                                                              and i not in {x["lesson"] for x in tasks if x["pr"] == task["pr"]}))
+    assert sm.score(False) == 2
+    assert '"answers_whose_prompt_is_not_the_one_sent_now": 6' in capsys.readouterr().out   # each decoy check, on both models
+    gone = {**rows[0], "model": "opus"}                                          # a call this run's plan does not hold
+    assert sm.stale([gone], TASKS, sm.calls()) == [sm.ident(gone)]
+    monkeypatch.setattr(sm.g, "built_as_recorded", list)
+    monkeypatch.setattr(sm, "LEAKY", {})
+    monkeypatch.setattr(sm.paid, "run", lambda *a, **k: pytest.fail("the run resumed over answers to another plan"))
+    assert sm.run(None) == 2
+    assert "6 answers whose prompt is not the one" in capsys.readouterr().err
 

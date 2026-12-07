@@ -171,3 +171,145 @@ def test_a_usage_limit_stops_the_run_at_once_and_uses_no_try_even_between_answer
     assert [ident(c) for c in paid.left(CALLS, out, ident, 2)] == [ident(c) for c in CALLS if ident(c) not in answered]
     assert paid.limited({"error": "You've hit your session limit · resets 2am"}) and not paid.limited({"error": "timed out"})
 
+
+def _pool(on_submit):
+    """The pool `run` uses, with `on_submit(call)` told of each call before it is handed over."""
+    class Pool(paid.ThreadPoolExecutor):
+        def submit(self, fn, /, *args, **kwargs):
+            on_submit(args[0])
+            return super().submit(fn, *args, **kwargs)
+    return Pool
+
+
+def test_a_call_is_handed_to_the_pool_only_after_the_results_before_it_were_read_so_a_limit_starts_no_other(tmp_path, monkeypatch):
+    """With the whole schedule queued up front, a worker freed by a refused call started the next paid call
+    before the refusal was read, and no cancel stops a call already running (the CodeRabbit sweep before
+    0.21.0): one worker hands over one call, and a usage limit on it leaves every other call unstarted."""
+    out, started, submitted = tmp_path / "rows.jsonl", [], []
+
+    def one(call):
+        started.append(call["id"])
+        limit = "You've hit your session limit · resets 2am" if call["id"] == "t1" else None
+        return {**call, "okl_commit": "abc1234", "ok": limit is None, "error": limit, "usd": 0.1}
+
+    monkeypatch.setattr(paid, "ThreadPoolExecutor", _pool(lambda call: submitted.append(call["id"])))
+    assert paid.run(CALLS, one, out, ident, workers=1, tries=2, stop_after=3, say=lambda s: None) == 2
+    assert submitted == ["t1"] and started == ["t1"]
+    assert paid.no_answer(out) == {"used_a_try": 0, "in_a_stop": 1} and paid.cost(out) == 0.1
+    assert len(paid.left(CALLS, out, ident, 2)) == 6                              # the refused call too keeps both tries
+
+
+def test_a_run_with_no_failure_keeps_every_worker_busy_and_never_more_calls_out_than_workers(tmp_path, monkeypatch):
+    """Handing over a call only once a result is read must not make a good run serial: the first three
+    calls run together, and at no handover are more than `workers` calls out and unread."""
+    out, together, submitted, read, out_at_handover = tmp_path / "rows.jsonl", threading.Barrier(3), [], [], []
+
+    def handed(call):
+        out_at_handover.append(len(submitted) - len(read))
+        submitted.append(call["id"])
+
+    def one(call):
+        if call["id"] in ("t1", "t2", "t3"):
+            together.wait(30)            # breaks, and the call has no answer, unless all three run at once
+        return {**call, "okl_commit": "abc1234", "ok": True, "error": None, "usd": 0.1}
+
+    def say(text):
+        if text.startswith("  ["):
+            read.append(text)
+
+    monkeypatch.setattr(paid, "ThreadPoolExecutor", _pool(handed))
+    assert paid.run(CALLS, one, out, ident, workers=3, tries=2, stop_after=3, say=say) == 0
+    assert len(paid.answered(out)) == 6 and sorted(submitted) == [c["id"] for c in CALLS]
+    assert max(out_at_handover) == 2                                              # with this one, three out at most
+
+
+def test_an_interrupt_while_calls_are_handed_over_keeps_the_rows_of_those_already_handed(tmp_path, monkeypatch):
+    """Ctrl-C can come while calls are being handed to the pool, before any result is read. The pool still
+    waits on the way out for the calls it holds, so they are paid for; before the CodeRabbit sweep before
+    0.21.0 none of their rows was written, and a resume paid for them again."""
+    out, started, both = tmp_path / "rows.jsonl", [], threading.Event()
+
+    def handed(call):
+        if call["id"] == "t3":
+            assert both.wait(30)         # the first two are running, so no cancel can stop them
+            raise KeyboardInterrupt
+
+    def one(call):
+        started.append(call["id"])
+        if len(started) == 2:
+            both.set()
+        return {**call, "okl_commit": "abc1234", "ok": True, "error": None, "usd": 0.1}
+
+    monkeypatch.setattr(paid, "ThreadPoolExecutor", _pool(handed))
+    with pytest.raises(KeyboardInterrupt):
+        paid.run(CALLS, one, out, ident, workers=3, tries=2, stop_after=3, say=lambda s: None)
+    assert sorted(started) == ["t1", "t2"]
+    assert sorted(r["id"] for r in paid.answered(out)) == ["t1", "t2"] and paid.cost(out) == 0.2
+    assert [ident(c) for c in paid.left(CALLS, out, ident, 2)] == [(f"t{n}", "a") for n in range(3, 7)]
+
+
+
+@pytest.mark.parametrize("where", ["as the finished calls are read", "after a row is written"])
+def test_an_interrupt_between_two_steps_of_the_loop_keeps_each_paid_row_and_writes_none_twice(tmp_path, monkeypatch, where):
+    """The CodeRabbit review of the follow-ups to #555: `wait` handed back the finished calls and the loop took them
+    out of the running set at once, so Ctrl-C before their rows were read found them in neither place a stop reads,
+    and their paid answers were lost; Ctrl-C after a row was written and before it left the rows in hand wrote it
+    twice. A finished call stays where a stop reads it until its row is written, and a stop writes no call twice."""
+    out, real_wait, real_write = tmp_path / "rows.jsonl", paid.wait, paid._write
+    if where == "as the finished calls are read":
+        class Interrupted(set):
+            def __iter__(self):              # Ctrl-C lands as the loop reads the calls `wait` handed back
+                raise KeyboardInterrupt
+
+        monkeypatch.setattr(paid, "wait", lambda fs, return_when: (Interrupted(real_wait(fs, return_when=return_when)[0]), set()))
+    else:
+        writes = itertools.count()
+
+        def write(path, rows):               # Ctrl-C lands once the first row is in the file
+            real_write(path, rows)
+            if next(writes) == 0:
+                raise KeyboardInterrupt
+
+        monkeypatch.setattr(paid, "_write", write)
+    with pytest.raises(KeyboardInterrupt):
+        _run(_one(lambda n, c: True), out)
+    assert [ident(r) for r in paid.lines(out)] == [("t1", "a")] and paid.cost(out) == 0.1
+    assert [ident(c) for c in paid.left(CALLS, out, ident, 2)] == [(f"t{n}", "a") for n in range(2, 7)]
+
+
+def test_finished_calls_are_read_in_the_order_they_finished_so_a_success_breaks_the_streak(tmp_path, monkeypatch):
+    """`wait` hands back the finished calls as a set, which has no order: after two failures, a success and a
+    failure that finished together, read failure first, stopped the run at three though the success had broken
+    the streak (CodeRabbit's review of #558). Here `wait` hands them back newest first; the run reads them in the
+    order they finished."""
+    out, t3_done = tmp_path / "rows.jsonl", threading.Event()
+
+    def one(call):
+        if call["id"] == "t4":
+            t3_done.wait(30)                       # t4 finishes after t3, so t3 took its number first
+        ok = call["id"] == "t3"
+        return {**call, "okl_commit": "abc1234", "ok": ok, "error": None if ok else "no reply", "usd": 0.1}
+
+    class Pool(paid.ThreadPoolExecutor):
+        def submit(self, fn, /, *args, **kwargs):
+            f = super().submit(fn, *args, **kwargs)
+            if args[0]["id"] == "t3":
+                f.add_done_callback(lambda _: t3_done.set())
+            return f
+
+    class NewestFirst(set):
+        def __iter__(self):
+            def finished_at(f):
+                got = f.result()
+                return int((got[1] if isinstance(got, tuple) else got)["id"][1:])
+            return iter(sorted(super().__iter__(), key=finished_at, reverse=True))
+
+    def every_one_finished(fs, return_when):
+        for f in list(fs):
+            f.result(timeout=30)
+        return NewestFirst(fs), set()
+
+    monkeypatch.setattr(paid, "ThreadPoolExecutor", Pool)
+    monkeypatch.setattr(paid, "wait", every_one_finished)
+    assert paid.run(CALLS[:4], one, out, ident, workers=2, tries=2, stop_after=3, say=lambda s: None) == 0
+    assert [r["id"] for r in paid.lines(out) if paid.usable(r)] == ["t3"]

@@ -525,11 +525,48 @@ if not lessons:
 exclude = (ENV.get("REVIEW_EXCLUDE") or
            "*.lock **/*.lock package-lock.json **/package-lock.json yarn.lock pnpm-lock.yaml").split()
 start = change.get("merge_base") or BASE
+
+
+def as_committed(args):
+    """`git <args>` reading the attributes of the commit pushed, never the working tree's. git reads
+    .gitattributes from the working tree even to diff two commits, so an uncommitted `*.py -diff` made the
+    diff the reviewer read "Binary files differ", and the committed change never reached it (the review
+    round on #556). On every git, the command runs in a temporary work tree holding only the commit's
+    .gitattributes files, with an empty index, which git reads them from where the work tree has none.
+    GIT_ATTR_SOURCE names the commit too, to git 2.41 or later; an older git ignores it without a word. The
+    user's own and the system's attributes files are not read either; .git/info/attributes still is, as git
+    has no switch for it. A path the commit's tree names is copied only into the temporary tree: a malformed
+    tree can name an absolute path, and os.path.join drops the tree before one (the review of the
+    follow-ups to #555)."""
+    tip, gitdir = TIP or "HEAD", run(["git", "rev-parse", "--git-dir"]).stdout.strip()
+    if not gitdir:
+        return run(["git", *args])
+    with tempfile.TemporaryDirectory() as tmp:
+        tree = os.path.join(tmp, "tree")
+        os.mkdir(tree)
+        for entry in subprocess.run(["git", "ls-tree", "-r", "-z", tip], capture_output=True).stdout.split(b"\0"):
+            meta, _, path = entry.partition(b"\t")
+            parts = path.split(b"/")
+            if meta.split()[:2] in ([b"100644", b"blob"], [b"100755", b"blob"]) and parts[-1] == b".gitattributes" \
+                    and all(parts) and not {b".", b".."} & set(parts):
+                into = os.path.abspath(os.path.join(tree, os.fsdecode(path)))
+                if os.path.commonpath([tree, into]) != tree:
+                    continue
+                os.makedirs(os.path.dirname(into), exist_ok=True)
+                with open(into, "wb") as f:
+                    f.write(subprocess.run(["git", "cat-file", "blob", meta.split()[2]], capture_output=True).stdout)
+        env = dict(ENV, GIT_DIR=os.path.abspath(gitdir), GIT_WORK_TREE=tree, GIT_INDEX_FILE=os.path.join(tmp, "index"),
+                   GIT_ATTR_SOURCE=tip, GIT_ATTR_NOSYSTEM="1")
+        return subprocess.run(["git", "-c", f"core.attributesFile={os.devnull}", *args], cwd=tree, env=env,
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+
 if BEFORE_PUSH:
     # A push carries commits. Reviewed with the work in progress, as the review after writing is, an
     # uncommitted edit or a scratch file decided whether the push was held, and changed what counted
     # as the same change (lesson n_57cc4b427f05: a verdict on what ships reads what is committed).
-    files = [f for f in run(["git", "diff", "--name-only", "-z", "--no-ext-diff", start, TIP or "HEAD", "--"]).stdout.split("\0") if f]
+    # Its attributes too: as_committed.
+    files = [f for f in as_committed(["diff", "--name-only", "-z", "--no-ext-diff", start, TIP or "HEAD", "--"]).stdout.split("\0") if f]
     if not files:
         finish("%s\n\nNothing is committed since %s, so there was nothing to review." % (HEAD, cell(BASE, 200)), 0,
                status=("success", "Nothing is committed since %s, so there was nothing to review" % BASE))
@@ -540,7 +577,7 @@ if BEFORE_PUSH:
     # would log it as one (lesson eval-scripts-no-exposure, found by this mode's fourth real run).
     if set(files) != set(change.get("files") or []):
         governing = set()
-    diff = run(["git", "diff", "--no-ext-diff", start, TIP or "HEAD", "--", ".", *[":(exclude,glob)" + p for p in exclude]]).stdout
+    diff = as_committed(["diff", "--no-ext-diff", start, TIP or "HEAD", "--", ".", *[":(exclude,glob)" + p for p in exclude]]).stdout
 else:
     diff = run(["git", "diff", "--no-ext-diff", start, "--", ".", *[":(exclude,glob)" + p for p in exclude]]).stdout
     # A new file not yet added to git is in okl's list but in no `git diff`, so a check run before the

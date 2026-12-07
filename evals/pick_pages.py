@@ -28,13 +28,13 @@ import re
 import sys
 import tempfile
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from pathlib import Path
 from statistics import mean
 from typing import Any
 
 import lesson_finding as lf
+import paid_calls as paid
 import replay_turn as rt
 import review_graded as g
 import review_graded_diagnose as diag
@@ -140,7 +140,12 @@ def resolve(raw: object, allowed: list[str]) -> str | None:
 
 
 def kept(raw: list[str] | None, allowed: list[str], limit: int) -> list[str] | None:
-    """The picks that name a lesson in `allowed`, each once, cut to `limit`; None where there was no pick."""
+    """The picks that name a lesson in `allowed`, each once, cut to `limit`; None where there was no pick.
+
+    A reply that names ids and none of them a lesson it was shown is no pick either: {"picked":
+    ["not-a-lesson-id"]} once kept nothing and was read as a choice of none, so the task recorded a miss and
+    no retry (the CodeRabbit sweep before 0.21.0). An empty list is a choice of none, which a page's prompt
+    allows, and stays an answer. The rule and code-order experiments read their picks here too."""
     if raw is None:
         return None
     out: list[str] = []
@@ -148,7 +153,7 @@ def kept(raw: list[str] | None, allowed: list[str], limit: int) -> list[str] | N
         i = resolve(r, allowed)
         if i is not None and i not in out:
             out.append(i)
-    return out[:limit]
+    return out[:limit] if out or not raw else None
 
 
 def candidates(section: str, page_picks: list[list[str] | None]) -> list[str]:
@@ -184,14 +189,21 @@ def _lines() -> list[dict[str, Any]]:
     return [json.loads(line) for line in OUT.read_text().splitlines()] if OUT.exists() else []
 
 
+def _named_nothing_shown(row: dict[str, Any]) -> bool:
+    """A row written before `kept` read a reply naming no lesson it was shown as no pick: it holds ids and kept
+    none. Read now as a try used, as the same reply is on a fresh call (CodeRabbit's review of #558). An empty
+    reply, a choice of none, and the last pick a task makes with no call stay answers."""
+    return not row.get("no_call") and bool(row.get("raw")) and row.get("picked") == []
+
+
 def read_rows() -> list[dict[str, Any]]:
-    """Every answered call so far."""
-    return [r for r in _lines() if not r.get("unanswered")]
+    """Every answered call so far: not a try used, and not a call caught in a stop."""
+    return [r for r in _lines() if not r.get("unanswered") and not r.get("stopped") and not _named_nothing_shown(r)]
 
 
 def tries_used() -> Counter[tuple[str, str]]:
     """How many times each call came back with no pick it could read."""
-    return Counter((r["id"], r["variant"]) for r in _lines() if r.get("unanswered"))
+    return Counter((r["id"], r["variant"]) for r in _lines() if r.get("unanswered") or _named_nothing_shown(r))
 
 
 def page_picks(task_id: str, rows: list[dict[str, Any]]) -> list[list[str] | None]:
@@ -226,9 +238,10 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path, cands: list[str]
     got = sb.ask(argv, text, model=MODEL, effort=call["effort"], timeout=TIMEOUT, cwd=room)
     reply = got.get("result") or ""
     raw = lf.picked(reply)
+    picked = kept(raw, allowed, limit)
     return {**call, "okl_commit": run_guard.commit(), "model": MODEL, "models": got.get("models"),
             "prompt_sha256": hashlib.sha256(text.encode()).hexdigest()[:16], "shown": len(allowed),
-            "right_shown": task["lesson"] in allowed, "raw": raw, "picked": kept(raw, allowed, limit),
+            "right_shown": task["lesson"] in allowed, "raw": raw, "picked": picked, "ok": picked is not None,
             "exact": None if raw is None else task["lesson"] in raw[:limit],
             "usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "said": reply[-400:]}
 
@@ -240,39 +253,25 @@ def skipped_final(task: dict[str, Any], cands: list[str]) -> dict[str, Any]:
             "raw": None, "picked": cands, "exact": None, "usd": 0.0, "error": None, "said": "", "no_call": True}
 
 
+def ident(call: dict[str, Any]) -> tuple[str, str]:
+    """What makes a call one: its task and variant."""
+    return call["id"], call["variant"]
+
+
 def _batch(todo: list[tuple[dict[str, Any], list[str] | None]], by_id: dict[str, dict[str, Any]], room: Path) -> bool:
-    """Run `todo` three at a time, appending each answered row; False when three in a row gave no answer.
+    """Run `todo` three at a time, appending each answered row; False when the run stopped.
 
     A call with no pick it can read is written as a try used, so that it gets one more and no more: the
     first version left that to how often `run` was started (CodeRabbit on #529). Three in a row look like
-    a usage limit and not like three bad replies, so those are not written and use no try."""
-    empty, unanswered = 0, []
-    with ThreadPoolExecutor(WORKERS) as pool:
-        futures = {pool.submit(one, c, by_id[c["id"]], room, cands): c for c, cands in todo}
-        for n, f in enumerate(as_completed(futures), 1):
-            row = f.result()
-            usable = not row["error"] and row["picked"] is not None
-            empty = 0 if usable else empty + 1
-            if usable:
-                with OUT.open("a") as out:
-                    for lost in unanswered:
-                        out.write(json.dumps(lost) + "\n")
-                    out.write(json.dumps(row) + "\n")
-                unanswered = []
-            else:
-                unanswered.append({k: row.get(k) for k in ("id", "variant", "effort", "page", "okl_commit", "error")}
-                                  | {"unanswered": True})
-            print(f"  [{n}/{len(todo)}] {row['id']} {row['variant']}: {len(row['picked'] or [])} kept"
-                  f"{' ERROR ' + str(row['error'])[:80] if row['error'] else ''}", flush=True)
-            if empty >= STOP_AFTER_EMPTY:
-                print("three calls in a row gave no answer: stopping (a usage limit looks like this)")
-                for other in futures:
-                    other.cancel()
-                return False
-    with OUT.open("a") as out:
-        for lost in unanswered:
-            out.write(json.dumps(lost) + "\n")
-    return True
+    a usage limit and not like three bad replies, and a call refused for the limit says so: either stops
+    the run, and the calls in the stop use no try. The loop is evals/paid_calls.py's. This script's own
+    copy cancelled the queue at a stop and returned, so a page call already running was paid for and its
+    answer never written, and the next run paid for the page again (the CodeRabbit sweep before 0.21.0):
+    a stop now keeps what running calls answer, and writes each call caught in it as `stopped`, with what
+    it cost and no try used."""
+    cands_of = {ident(c): cands for c, cands in todo}
+    return paid.run([c for c, _ in todo], lambda c: one(c, by_id[c["id"]], room, cands_of[ident(c)]), OUT, ident,
+                    workers=WORKERS, tries=TRIES, stop_after=STOP_AFTER_EMPTY, say=lambda s: print(s, flush=True)) == 0
 
 
 def run(limit: int | None) -> int:
@@ -352,9 +351,15 @@ def contrast(a: dict[str, float], b: dict[str, float], seed: str) -> dict[str, A
             "gained": sum(d > 0 for d in diffs), "lost": sum(d < 0 for d in diffs), "reading": reading(gain, low, high)}
 
 
+def earlier_rows() -> list[dict[str, Any]]:
+    """§4bl's rows, from its receipt as the commit holds it: read from the working tree, bytes saved over the
+    receipt and never committed were read as that run's (the review of the follow-ups to #555)."""
+    return json.loads(run_guard.committed(REPO / "evals" / "results" / EARLIER, REPO))["rows"]
+
+
 def earlier_ten() -> dict[str, bool]:
     """Per task, whether §4bl's pick of ten held the right lesson: the same prompt in an earlier sitting."""
-    rows = json.loads((REPO / "evals" / "results" / EARLIER).read_text())["rows"]
+    rows = earlier_rows()
     return {r["id"]: bool(r["reached"]) for r in rows
             if r["kind"] == "pick" and r["variant"] == "n10" and r.get("reached") is not None}
 
@@ -446,7 +451,9 @@ def score(write: bool) -> int:
         "usd_per_call": {k: round(mean(v), 4) for k, v in spent.items() if v},
         "usd_per_task": {"whole": round(mean(spent["whole"]), 4) if spent["whole"] else None,
                          "pages": round((sum(spent["page"]) + sum(spent["final"])) / max(1, stages["tasks"]), 4)},
-        "api_priced_usd": round(sum(r["usd"] for r in rows), 2),
+        # Every row's cost: a try used and a call caught in a stop were paid for too, and summing the answered
+        # rows alone left them out (the review of the follow-ups to #555).
+        "api_priced_usd": paid.cost(OUT),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "run_commits": sorted({r["okl_commit"] for r in rows}),
         "rows": [{k: r.get(k) for k in ("id", "variant", "effort", "page", "okl_commit", "model", "models", "prompt_sha256",
@@ -465,7 +472,7 @@ def score(write: bool) -> int:
 
 def earlier_pairs() -> list[tuple[float, float]]:
     """Per task, §4bl's reach at ten and at thirty: the one earlier pair of picks on these tasks."""
-    rows = json.loads((REPO / "evals" / "results" / EARLIER).read_text())["rows"]
+    rows = earlier_rows()
     got: dict[str, dict[str, float]] = {}
     for r in rows:
         if r["kind"] == "pick" and r.get("reached") is not None:

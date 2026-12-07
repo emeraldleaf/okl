@@ -8,9 +8,9 @@
       "title": "The README's stated check defaults (limit 12; formats agent, actions, json, hook) match the code",
       "scope": "repo:okl",
       "files": "README.md,src/okl/core.py,src/okl/cli/,src/okl/client.py,src/okl/service.py,src/okl/mcp_server.py",
-      "verified_at": 1796574620132,
-      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit e5a1df418da0 @ 2026-12-06T16:30Z",
-      "verified_commit": "e5a1df418da05423a8366510e8b383ee57f4ef56"
+      "verified_at": 1796620396446,
+      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit bae7bb8538eb @ 2026-12-07T05:13Z",
+      "verified_commit": "bae7bb8538eb4a1a650416f0d011334808a6b6d4"
     },
     {
       "id": "doc-init-flags",
@@ -48,9 +48,9 @@
       "title": "okl's docs are agent-neutral; Claude Code-only parts are labelled as such",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1796575649713,
-      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit 7f044e2ad7d6 @ 2026-12-06T16:47Z",
-      "verified_commit": "7f044e2ad7d66893ea42d387e86d7a3b7ef474f4"
+      "verified_at": 1796620395976,
+      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit bae7bb8538eb @ 2026-12-07T05:13Z",
+      "verified_commit": "bae7bb8538eb4a1a650416f0d011334808a6b6d4"
     },
     {
       "id": "n_07faa4565128",
@@ -68,9 +68,9 @@
       "title": "A test that imports an undeclared package passes only where that package happens to be installed",
       "scope": "org",
       "files": "tests/,pyproject.toml,.github/workflows/ci.yml",
-      "verified_at": 1796575650510,
-      "verified_by": "`python3 ci/check-test-imports.py` exit 0, matched 'NO UNDECLARED IMPORT' on commit 7f044e2ad7d6 @ 2026-12-06T16:47Z",
-      "verified_commit": "7f044e2ad7d66893ea42d387e86d7a3b7ef474f4"
+      "verified_at": 1796620826321,
+      "verified_by": "`python3 ci/check-test-imports.py` exit 0, matched 'NO UNDECLARED IMPORT' on commit 17cfc12deb61 @ 2026-12-07T05:20Z",
+      "verified_commit": "17cfc12deb61cdfa2e8b2f370d345b42b68947e4"
     },
     {
       "id": "n_9ba48d85ed19",
@@ -98,9 +98,9 @@
       "title": "Security alerts (Dependabot, code scanning) reach no one unless a step reads them",
       "scope": "org",
       "files": "docs/DEVELOPING.md",
-      "verified_at": 1796570702275,
-      "verified_by": "`awk '/^## Releasing/{r=1;next} r&&/^(## |2\\. )/{exit} r&&/^1\\. /{s=1} s{print}' docs/DEVELOPING.md | tr '\\n' ' ' | grep -o 'dependabot/alerts?state=open.*code-scanning/alerts?state=open.*--jq length.*should print 0'` exit 0, matched 'should print 0' on commit 7b0990b6c91c @ 2026-12-06T15:25Z",
-      "verified_commit": "7b0990b6c91c94834d8f548763f0953bb5cbf6a0"
+      "verified_at": 1796620395785,
+      "verified_by": "`awk '/^## Releasing/{r=1;next} r&&/^(## |2\\. )/{exit} r&&/^1\\. /{s=1} s{print}' docs/DEVELOPING.md | tr '\\n' ' ' | grep -o 'dependabot/alerts?state=open.*code-scanning/alerts?state=open.*--jq length.*should print 0'` exit 0, matched 'should print 0' on commit bae7bb8538eb @ 2026-12-07T05:13Z",
+      "verified_commit": "bae7bb8538eb4a1a650416f0d011334808a6b6d4"
     },
     {
       "id": "n_d45d7bf64896",
@@ -108,9 +108,9 @@
       "title": "Entered a crowded category deliberately: differentiate on verification-of-memory, compose with memory infra, never compete on recall",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1796575649952,
-      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit 7f044e2ad7d6 @ 2026-12-06T16:47Z",
-      "verified_commit": "7f044e2ad7d66893ea42d387e86d7a3b7ef474f4"
+      "verified_at": 1796620396223,
+      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit bae7bb8538eb @ 2026-12-07T05:13Z",
+      "verified_commit": "bae7bb8538eb4a1a650416f0d011334808a6b6d4"
     },
     {
       "id": "n_ead8e0a2b43d",

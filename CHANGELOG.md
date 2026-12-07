@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- **`okl push` reaches an empty copy when a tag's declaration was replaced by a lesson that carries
+  the tag.** The lesson needs the tag declared, and the retired declaration needs its replacement on
+  the copy, so a copy that held neither refused the push, and every later push stopped at the same
+  place. The push now sends the declaration live first, then the lesson, then the declaration again,
+  retired with its record of why, and a copy puts a request holding the two in that order itself. A
+  longer chain that comes back to the tag (the declaration replaced by one lesson, that lesson by
+  another that carries the tag) lands the same way. A status still changes on the copy only with the
+  retirement that says so, a retired lesson never goes back to live, and the push counts the
+  declaration as one lesson.
+- **An uncommitted `.gitattributes` no longer hides the change from the review before a push.** git
+  reads attributes from the working tree even to compare two commits, so a `*.py -diff` you had not
+  committed turned the diff `ci/lesson-review.sh --before-push` gave the reviewer into "Binary files
+  differ", and the committed change never reached it. Its two diffs now read the attributes of the
+  commit being pushed: they run in a temporary work tree that holds only that commit's
+  `.gitattributes` files, on any git (git 2.41 or later is told the commit as well). Nothing in your
+  repository is touched.
+- **For people working on okl itself: CI runs the suite across cores too.** Its test jobs use
+  `pytest -n auto`, like the local run, so a pull request waits a few minutes for its tests
+  instead of about thirteen.
+
 ## 0.21.0
 
 - **The docs' figures, defaults and Python versions are held to what they come from** (#415).

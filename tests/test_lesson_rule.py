@@ -186,12 +186,100 @@ def test_what_is_reported_after_the_run_names_the_told_tasks_and_where_wrong_pic
     assert got["wrong_picks_by_test_lesson"] == {"plain": {"L2": 1}, "one-case": {}, "two-case": {"L2": 1}}
 
 
-def test_a_pick_reads_only_lines_that_are_committed_as_they_stand(monkeypatch, tmp_path):
+def _refused(capsys, step, why):
+    """`step` exits 2, okl's code for a run that could not run, with `why` said on stderr. A SystemExit given its
+    text exits 1, the code of a run that ran and found something (the review of the follow-ups to #555)."""
+    with pytest.raises(SystemExit) as e:
+        step()
+    assert e.value.code == 2 and why in capsys.readouterr().err
+
+
+def test_a_pick_reads_only_lines_that_are_committed_as_they_stand(monkeypatch, tmp_path, capsys):
     """Lines written after a pick could be written to fit it: the run refuses a file git does not hold as it is."""
     monkeypatch.setattr(lr, "LINES", tmp_path / "rule-lines.json")
     (tmp_path / "rule-lines.json").write_text(json.dumps({"lines": LINES}))
-    with pytest.raises(SystemExit):
-        lr.read_lines()
+    _refused(capsys, lr.read_lines, "rule-lines.json is not committed as it stands")
+
+
+def _committed(tmp_path, monkeypatch, lines, name="rule-lines.json"):
+    """A made-up repository whose one commit holds a file of rule lines, and lesson_rule pointed at it."""
+    import subprocess
+    repo, who = tmp_path / "repo", ["-c", "user.email=t@example.invalid", "-c", "user.name=t"]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / name).write_text(json.dumps({"lines": lines}))
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(repo), *who, "commit", "-qm", "lines", "--no-verify"], check=True)
+    monkeypatch.setattr(lr, "REPO", repo)
+    monkeypatch.setattr(lr, "LINES", repo / name)
+    return repo / name
+
+
+def test_a_file_of_lines_whose_name_git_could_take_for_an_option_is_still_read_as_committed(monkeypatch, tmp_path):
+    """CodeRabbit on the follow-ups to #555: `git ls-files --error-unmatch <path>` had no `--` before the path, so a
+    path git can take for an option was refused as not committed though the commit held it."""
+    path = _committed(tmp_path, monkeypatch, LINES, name="-rule-lines.json")
+    monkeypatch.chdir(path.parent)
+    monkeypatch.setattr(lr, "REPO", Path())                                   # the repository, relative to here
+    monkeypatch.setattr(lr, "LINES", Path(path.name))
+    assert lr.read_lines()[0] == LINES
+
+
+def test_a_pick_reads_the_lines_from_the_commit_and_never_bytes_saved_after_the_check_found_them_clean(monkeypatch, tmp_path):
+    """The CodeRabbit sweep before 0.21.0 (lesson n_57cc4b427f05, audits read the repo, not the working tree): the
+    lines were read from the file after `git status` found it clean, so an editor saving between the two had its
+    uncommitted bytes hashed and sent. They are read from the commit the check was made at. Here git is told not
+    to look at the file, so its status is clean while the file holds bytes no commit holds, as after such a save."""
+    import hashlib
+    import subprocess
+    path = _committed(tmp_path, monkeypatch, LINES)
+    sha = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    subprocess.run(["git", "-C", str(path.parent), "update-index", "--skip-worktree", path.name], check=True)
+    path.write_text(json.dumps({"lines": {"t1": {"one-case": "saved", "two-case": "saved after the check"}}}))
+    assert lr.read_lines() == (LINES, sha)
+
+
+def _picks(sha_of):
+    """A full file of answered picks, the n-th made with the lines `sha_of(n)` names."""
+    return [{**c, "lines_sha256": sha_of(n), "okl_commit": "abc1234", "model": lr.MODEL, "effort": lr.EFFORT,
+             "models": ["claude-sonnet-5-5"], "prompt_sha256": "p", "rewritten": 1, "picked": ["L1"], "ok": True,
+             "reached": True, "wrong_test_lessons": 0, "usd": 0.0, "error": None} for n, c in enumerate(lr.calls())]
+
+
+def test_a_run_or_a_score_over_picks_made_with_other_rule_lines_is_refused(monkeypatch, tmp_path, capsys):
+    """The CodeRabbit sweep before 0.21.0: a pick's identity leaves the rule lines out, so a resume after new lines
+    were committed took the old lines' picks as done, and the score marked the two treatments usable as one. Each
+    file of picks is bound to one file of lines: a run or a score with another is refused before it reads a row."""
+    import hashlib
+    sha = hashlib.sha256(_committed(tmp_path, monkeypatch, LINES).read_bytes()).hexdigest()[:16]
+    out = tmp_path / "picks.jsonl"
+    monkeypatch.setattr(lr, "OUT", out)
+    monkeypatch.setattr(lr, "WRITTEN", tmp_path / "lines.jsonl")
+    monkeypatch.setattr(lr.g, "built_as_recorded", list)
+    monkeypatch.setattr(lr.g, "inputs", dict)
+    monkeypatch.setattr(lr, "held", lambda: [t for t in lr.lf.tasks() if t["id"] in lr.PAIRS])
+    monkeypatch.setattr(lr, "section", lambda *a: ("", 0))                  # the private reviews are not read here
+    monkeypatch.setattr(lr.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
+    monkeypatch.setattr(lr.paid, "run", lambda *a, **k: pytest.fail("the run resumed over picks made with other lines"))
+    out.write_text("".join(json.dumps(r) + "\n" for r in _picks(lambda n: "0" * 16 if n < 80 else sha)))
+    _refused(capsys, lambda: lr.run(None), "picks.jsonl holds picks made with other rule lines")
+    _refused(capsys, lambda: lr.score(False), "picks.jsonl holds picks made with other rule lines")
+    out.write_text("".join(json.dumps(r) + "\n" for r in _picks(lambda n: sha)))
+    assert lr.score(False) == 0                                                  # one file of lines: scored as before
+    capsys.readouterr()
+
+
+def test_an_answer_or_a_try_used_that_names_no_rule_lines_is_refused_and_a_stopped_call_is_not(tmp_path, capsys):
+    """CodeRabbit on the follow-ups to #555: `bound` took a row with no lines hash for one made with the committed
+    lines, so an answer or a used try that named no lines passed and counted. A row that counts must name the lines
+    it was made with; a call caught in a stop counts for nothing, and may name none."""
+    out, sha = tmp_path / "picks.jsonl", "a" * 16
+    stopped = {"id": "t1", "arm": "plain", "repeat": 1, "usd": 0.1, "error": None, "stopped": True}
+    out.write_text(json.dumps(stopped) + "\n")
+    assert lr.bound(out, sha) is None
+    for row in ({"id": "t1", "arm": "plain", "repeat": 2, "picked": ["L1"], "ok": True, "usd": 0.1, "error": None},
+                {"id": "t1", "arm": "plain", "repeat": 3, "ok": False, "usd": 0.1, "error": None, "unanswered": True}):
+        out.write_text(json.dumps(stopped) + "\n" + json.dumps(row) + "\n")
+        _refused(capsys, lambda: lr.bound(out, sha), "picks.jsonl holds picks made with other rule lines (none named)")
 
 
 def test_the_run_is_each_held_out_task_in_three_arms_three_times(monkeypatch):
