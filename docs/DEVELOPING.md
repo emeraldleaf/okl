@@ -169,11 +169,14 @@ That is expected; see CONTRIBUTING.
     whose delimiter is not quoted, behind a wrapper such as env, sudo or timeout, however `gh`
     and its words are quoted or spelled), and none of the text the shell does not run (quoted
     strings, a quoted heredoc, what echo prints, a comment). It reads the branch from `--head`,
-    or from the folder the `cd`s in the same command lead to, or from where the command runs.
+    or from the folder the `cd`s in the same command lead to (each `if` or `case` arm from
+    where its condition left the shell, a subshell's `cd` and `pushd` undone when it closes, a
+    quoted folder name as written), or from where the command runs.
     It runs before the command, so it stops what it cannot tell, and the reason names it: a
     branch checked out earlier in the same command with no `--head`
     (`git checkout x && gh pr create`), `--head owner:branch` for another owner, a `cd` that
-    may not have run, a command a variable names, and a `gh pr create` in code a shell runs
+    may not have run or that only some arms make, a folder a variable other than `$HOME`
+    names, a command a variable names, and a `gh pr create` in code a shell runs
     from a string or from its input (`eval`, `bash -c '...'`, `sh -c`, a here-string, a
     heredoc or a pipe into a shell) or that a command such as xargs or `find -exec` runs. Run
     `gh pr create` as a command of its own and it is read. A docs-only change says so in the

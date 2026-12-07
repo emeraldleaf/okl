@@ -266,13 +266,38 @@ EOF
     ("gh pr c\\reate --fill", "feature"),
     ("cd .. | true; gh pr create --fill", "feature"),
     ("cd .. & gh pr create --fill", "feature"),
+    # CodeRabbit's review of #558: pushd's stack closes with the subshell, pipeline or background
+    # job it was changed in, and stays after a brace group.
+    ("pushd ..; (pushd repo/ci); popd; gh pr create --fill", "feature"),
+    ("pushd ..; (popd); popd; gh pr create --fill", "feature"),
+    ("pushd ..; pushd repo | true; popd; gh pr create --fill", "feature"),
+    ("pushd ..; pushd repo & popd; gh pr create --fill", "feature"),
+    ("{ pushd ..; }; popd; gh pr create --fill", "feature"),
+    # Bash runs one arm of an `if` or a `case`: each begins where the condition left the shell.
+    ("if false; then cd ..; else gh pr create --fill; fi", "feature"),
+    ("if true; then cd ..; elif gh pr create --fill; then :; fi", "feature"),
+    ("case x in y) cd ..;; x) gh pr create --fill;; esac", "feature"),
+    ("if true; then cd {repo}; else cd {repo}; fi; gh pr create --fill", "feature"),
+    ("if true; then cd {repo}; gh pr create --fill; fi", "feature"),
+    # A quoted folder is the folder as written; an unquoted `~` or `$HOME` is home.
+    ("cd '$HOME' && gh pr create --fill", "feature"),
+    ("cd \\~ && gh pr create --fill", "feature"),
+    ('cd "~" && gh pr create --fill', "feature"),
+    ("cd ~/repo && gh pr create --fill", "feature"),
+    ('cd "$HOME/repo" && gh pr create --fill', "feature"),
+    ("cd ${HOME}/repo && gh pr create --fill", "feature"),
 ], ids=["cd", "cd-quoted-then-push", "head", "head-with-owner", "head-on-the-next-line", "inside-if", "cd-twice",
         "checked-out-then-named", "body-with-quotes", "substitution-in-double-quotes", "substitution-with-assignment",
         "backticks", "nested-substitutions", "cd-in-a-subshell", "cd-in-a-quoted-substitution", "cd-in-a-subshell-after-cd",
         "case-pattern-in-a-subshell", "head-after-a-substitution", "head-after-an-unquoted-substitution",
         "substitution-in-a-heredoc", "backticks-in-a-heredoc", "ansi-c-quote", "env", "timeout", "nohup", "sudo", "nice",
         "time-p", "while", "until", "elif", "coproc", "case-arm", "path-to-gh", "gh-here", "escaped-gh", "the-new-alias",
-        "quoted-create", "quoted-pr", "escape-in-create", "cd-in-a-pipeline", "cd-in-the-background"])
+        "quoted-create", "quoted-pr", "escape-in-create", "cd-in-a-pipeline", "cd-in-the-background",
+        "pushd-in-a-subshell-then-popd", "popd-in-a-subshell-then-popd", "pushd-in-a-pipeline-then-popd",
+        "pushd-in-the-background-then-popd", "pushd-in-a-brace-group-then-popd", "else-after-a-cd-in-then",
+        "elif-after-a-cd-in-then", "case-arm-after-a-cd-in-another", "every-arm-cds-to-the-same-folder",
+        "cd-earlier-in-the-same-arm", "single-quoted-home", "escaped-tilde", "double-quoted-tilde", "tilde",
+        "home-in-double-quotes", "home-in-braces"])
 def test_the_agent_hook_finds_the_branch_the_pull_request_is_for(branch, command, checked_out):
     """The agent opens pull requests from another folder (`cd <worktree> && gh pr create`) or for a
     named branch (`--head`): the hook reads the branch from the command, not from where the session
@@ -283,10 +308,14 @@ def test_the_agent_hook_finds_the_branch_the_pull_request_is_for(branch, command
     wrapper (env, timeout, sudo...), a loop's or a `case` arm's start, a path to gh, a quoted or
     escaped word, and in a heredoc whose delimiter is not quoted; a substitution's words are its
     own, and a `cd` in a pipeline or in the background stays there (the review of the follow-ups
-    to that sweep)."""
+    to that sweep). pushd's stack is given back with the folder when a subshell closes, each arm
+    of an `if` or a `case` begins where its condition left the shell, and a folder named in quotes
+    is named as written (CodeRabbit's review of #558)."""
     repo, _ = branch
     _git(repo, "remote", "add", "origin", "git@example.invalid:me/okl.git")
     _git(repo, "checkout", "-q", checked_out)
+    for written in ("$HOME", "~"):   # folders named as written, for the cases that quote them
+        (repo / written).mkdir()
     elsewhere = repo.parent if "{repo}" in command else repo
     r = _asked(repo, command.replace("{repo}", str(repo)), cwd=elsewhere)
     assert r.returncode == 2 and "NO REVIEW RECORDED for branch 'feature'" in r.stderr and r.stdout == "", r.stderr
@@ -321,12 +350,21 @@ def test_the_agent_hook_finds_the_branch_the_pull_request_is_for(branch, command
     "bash -c 'gh pr view 12' && eval \"gh pr list\"",
     "case gh in pr) echo create;; esac",
     "bash -c 'ls *.py' && gh pr list && echo 'gh pr create'",
+    # CodeRabbit's review of #558.
+    "env --split-string='gh pr view 12' && echo 'gh pr create'",
+    "pushd {other}; { pushd ..; }; popd; gh pr create --fill",
+    "if true; then cd {other}; else cd {other}; fi; gh pr create --fill",
+    "case x in x) cd {other}; gh pr create --fill;; esac",
+    "cd ~/other && gh pr create --fill",
+    'cd "$HOME/other" && gh pr create --fill',
 ], ids=["commit-message", "grep", "an-argument", "heredoc", "other-gh-commands", "waived", "waived-quoted", "another-repo-named",
         "another-repository", "no-repository", "quoted-words-around-a-substitution", "waived-in-a-substitution",
         "another-repository-in-a-subshell", "commit-message-from-a-quoted-heredoc", "quoted-argument", "ansi-c-argument",
         "printf-arguments", "unquoted-heredoc-that-mentions-it", "quoted-heredoc-with-a-substitution",
         "double-quoted-heredoc-with-backticks", "escaped-heredoc-with-a-substitution", "comment", "for-list",
-        "array", "piped-to-grep", "strings-that-open-no-pull-request", "case-words", "quoted-glob-in-a-string"])
+        "array", "piped-to-grep", "strings-that-open-no-pull-request", "case-words", "quoted-glob-in-a-string",
+        "env-split-string-that-opens-no-pull-request", "pushd-in-a-brace-group-stays", "every-arm-leads-to-another-repository",
+        "cd-in-a-case-arm-to-another-repository", "tilde-to-another-repository", "home-in-double-quotes-to-another-repository"])
 def test_the_agent_hook_lets_through_what_is_not_a_pull_request_for_this_repository(branch, tmp_path, command):
     """On a branch with no review the hook still says nothing (exit 0, no output) to a command that
     only mentions `gh pr create`, to one that says its waiver, and to a pull request for another
@@ -384,13 +422,27 @@ def test_the_agent_hook_lets_through_what_is_not_a_pull_request_for_this_reposit
     ("gh pr {create,} --fill", "cannot tell what `gh ... {create,}` runs"),
     ('xargs gh pr <<< "create --fill"', "cannot tell which branch `xargs`"),
     ("trap 'gh pr create --fill' EXIT", "cannot tell what `trap` runs"),
+    # CodeRabbit's review of #558: env's code in the same word as its option, pushd's stack after an
+    # arm that may not have run, an arm that may go on from the one before, an expansion the hook
+    # cannot resolve (a folder named as the unexpanded word is there, so this is not a guess).
+    ("env --split-string='gh pr create --fill'", "cannot tell what `env --split-string` runs"),
+    ("env -S'gh pr create --fill'", "cannot tell what `env -S` runs"),
+    ("env -iS'gh pr create --fill'", "cannot tell what `env -S` runs"),
+    ("env -S 'gh pr create --fill'", "cannot tell what `env -S` runs"),
+    ("env --split-string 'gh pr create --fill'", "cannot tell what `env --split-string` runs"),
+    ("pushd ..; if false; then pushd repo/ci; fi; popd; gh pr create --fill", "cannot tell which folder `popd`"),
+    ("case x in x) cd ..;& y) gh pr create --fill;; esac", "cannot tell which folder"),
+    ("if true; then cd ..; else cd ci; fi; gh pr create --fill", "cannot tell which folder"),
+    ("cd $NOPE && gh pr create --fill", "cannot tell which folder `cd $NOPE`"),
 ], ids=["empty-waiver", "waiver-on-another-command", "waiver-in-the-body", "waiver-on-the-first-of-two", "this-repo-named",
         "this-repo-named-with-its-host", "folder-missing", "folder-unknown", "branch-missing", "another-owners-branch",
         "checked-out-first", "pull-request-checked-out-first", "eval-a-string", "eval-words", "xargs", "bash-c",
         "sh-c-after-options", "here-string-to-bash", "heredoc-to-bash", "piped-to-sh", "watch", "command-from-a-variable",
         "command-in-an-ansi-c-escape", "find-exec", "head-from-a-substitution", "repo-from-a-variable", "env-chdir",
         "cd-at-a-pipelines-end", "cd-after-or", "cd-in-an-if", "brace-expanded-gh", "brace-expanded-create",
-        "xargs-gives-the-subcommand", "trap"])
+        "xargs-gives-the-subcommand", "trap", "env-split-string-attached", "env-S-attached", "env-S-in-a-cluster",
+        "env-S", "env-split-string", "pushd-in-an-if-then-popd", "case-fall-through-after-a-cd", "arms-that-cd-apart",
+        "folder-from-an-unset-variable"])
 def test_the_agent_hook_stops_what_it_cannot_tell_and_a_waiver_that_was_not_said(branch, command, says):
     """A waiver counts only as a non-empty assignment on the `gh pr create` command itself, and
     only for that one. Where the hook cannot tell which branch is meant, it stops the command and
@@ -400,9 +452,12 @@ def test_the_agent_hook_stops_what_it_cannot_tell_and_a_waiver_that_was_not_said
     here-string, a heredoc or a pipe fed to a shell), a command a variable names, a command that
     may run its own arguments (`find -exec`, xargs), a `cd` at a pipeline's end (bash drops it,
     zsh keeps it) and a `cd` that may not have run (after `||`, in an `if`) are stopped, not
-    guessed (the review of the follow-ups to the sweep before 0.21.0)."""
+    guessed (the review of the follow-ups to the sweep before 0.21.0); so are a `gh pr create` in
+    code `env -S` holds however it is written, a folder that depends on which arm ran, and a
+    folder an unset variable names (CodeRabbit's review of #558)."""
     repo, _ = branch
     _git(repo, "remote", "add", "origin", "git@example.invalid:me/okl.git")
+    (repo / "$NOPE").mkdir()
     r = _asked(repo, command)
     assert r.returncode == 2 and says in r.stderr and "PULL REQUEST NOT OPENED" in r.stderr and r.stdout == "", r.stderr
 

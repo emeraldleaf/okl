@@ -21,8 +21,11 @@ pull request body that mentions `gh pr create` is not one. A command substitutio
 backticks, runs, even inside double quotes or in a heredoc whose delimiter is not quoted, so its
 commands are read, in a subshell of their own, with their own words. The branch is the one
 `--head` names, else the one checked out in the folder the `cd`s (and `pushd`, `popd`) before it
-lead to, else the one checked out where the command runs. A `cd` in a subshell, a substitution, a
-pipeline or the background stays there, as it does in the shell. Each `gh pr create` in the call
+lead to, else the one checked out where the command runs. A `cd` or a `pushd` in a subshell, a
+substitution, a pipeline or the background stays there, with pushd's stack, as it does in the
+shell; one in a brace group does not. Each arm of an `if` or a `case` begins where its condition
+left the shell. A folder is read as written: a `~` at its start outside quotes and `$HOME` outside
+single quotes are home, and quoted text is itself. Each `gh pr create` in the call
 is read, with its own waiver. A script file's own commands, a string another program runs as code
 (`python -c`, ssh), an alias, and a function defined before this call are not seen.
 
@@ -35,8 +38,9 @@ a pipe fed to a shell) that holds `gh pr create`, gh or a shell that xargs runs 
 its input, a `gh pr create` that a command such as `find -exec` may run with words of its own, a
 command or `--head` or `--repo` that an expansion decides, when the call mentions a pull request,
 a folder it cannot tell (`cd -`, a
-`cd` that may not have run because it follows `&&` or `||` or is in an `if`, a loop or a `case`,
-a `cd` at a pipeline's end, which bash drops and zsh keeps, `env -C`, `sudo -D`), and a command
+`cd` that may not have run because it follows `&&` or `||` or is in a loop, an `if` or a `case`
+whose arms leave the shell in different folders, a `cd` at a pipeline's end, which bash drops and
+zsh keeps, a folder another expansion names, `cd $DIR`, `env -C`, `sudo -D`), and a command
 it could not read at all: each is stopped, and the reason says which.
 
 A waiver is said in the command itself, where whoever approves the command reads it:
@@ -128,6 +132,18 @@ GH_FLAGS = {"--head": "head", "-H": "head", "--repo": "repo", "-R": "repo"}
 Folder = Path | str
 MAYBE = ("review-before-pr: cannot tell which folder the pull request is opened from: a `cd` that may not have run "
          "(after `&&` or `||`, or in an `if`, a loop or a `case`) moved the shell. Open it in a call of its own.")
+PIPED = ("review-before-pr: cannot tell which folder a `cd` in a pipeline leaves the command in (bash drops it, zsh "
+         "keeps it), so not which branch the pull request is for.")
+# Where a shell is: its folder, and pushd's stack beneath it (the top last). The two move together:
+# a subshell that closes gives both back (CodeRabbit's review of #558 found its stack kept).
+Place = tuple[Folder, tuple[Folder, ...]]
+
+
+def _either(places: list[Place], reason: str = MAYBE) -> Place:
+    """Where the shell is when it may be at any of `places`: the folder they all share, else
+    `reason`; the stack they all share, else none, so a `popd` cannot tell where it returns to."""
+    folders, stacks = {p[0] for p in places}, {p[1] for p in places}
+    return (places[0][0] if len(folders) == 1 else reason), (places[0][1] if len(stacks) == 1 else ())
 
 
 class RefusedError(Exception):
@@ -168,14 +184,20 @@ class Run:
 class Frame:
     """A compound command the shell is inside, and where each list and pipeline in it began."""
     kind: str                     # "top", "(", "{", "if", "loop", "for" or "case"
-    saved: Folder                 # where it began: a subshell `(` returns there when it closes
-    pipeline_start: Folder
-    list_start: Folder
-    sure: Folder                  # where the first command of the list it is reading left the shell
+    saved: Place                  # where it began: a subshell `(` returns there when it closes
+    phase: str = ""               # one of NO_COMMANDS while its words run nothing
+    pipeline_start: Place = field(init=False)
+    list_start: Place = field(init=False)
+    sure: Place = field(init=False)   # where the first command of the list it is reading left the shell
+    entry: Place = field(init=False)  # where an arm begins: after an `if`'s condition, or a `case`'s start
+    arms: list[Place] = field(default_factory=list)   # where each arm read so far left the shell
+    otherwise: bool = False       # the `if` has an `else`, so one of its arms runs
     pipelines: int = 0            # the pipelines of that list read so far
     either: bool = False          # that list has had a `||`
     piped: bool = False           # the pipeline it is reading has had a `|`
-    phase: str = ""               # one of NO_COMMANDS while its words run nothing
+
+    def __post_init__(self) -> None:
+        self.pipeline_start = self.list_start = self.sure = self.entry = self.saved
 
 
 def _plain(text: str) -> str:
@@ -256,9 +278,20 @@ def _name(word: Word) -> str | None:
     return PurePath(word.said).name if word.literal else None
 
 
-def _is(option: str, names: frozenset[str]) -> bool:
-    """Whether an option is one of `names`, written alone, with `=value`, or with its value attached."""
-    return any(option == n or option.startswith(n + "=") or (len(n) == 2 and option.startswith(n)) for n in names)
+def _flags(option: str, wrapper: Wrapper) -> list[tuple[str, str | None]]:
+    """The options one word holds, each with the value written in the same word (None when it is
+    the next word, or the option takes none): `--name=value`, `--name`, or short options run
+    together (`-iS'code'`), which end at the first that takes a value: the rest of the word is it."""
+    if option.startswith("--"):
+        name, equals, value = option.partition("=")
+        return [(name, value if equals else None)]
+    found: list[tuple[str, str | None]] = []
+    for k in range(1, len(option)):
+        flag = "-" + option[k]
+        if flag in wrapper.values:
+            return [*found, (flag, option[k + 1:] or None)]
+        found.append((flag, None))
+    return found
 
 
 def _joined(words: list[Word]) -> Word:
@@ -288,23 +321,31 @@ def unwrap(words: list[Word]) -> Run | None:
 
 def _past_options(words: list[Word], i: int, wrapper: Wrapper, run: Run) -> int:
     """Where the command a wrapper runs begins, past the wrapper's options and its own words. A
-    wrapper that runs a string of code (`env -S`, watch) records it in `run.fed`."""
+    wrapper that runs a string of code (`env -S`, watch) records it in `run.fed`: the string is the
+    option's own value when the word holds it (`--split-string='gh pr create'`, `-S'...'`), with
+    the words after it, which CodeRabbit's review of #558 found the hook did not read."""
     while i < len(words):
         word, option = words[i], words[i].said
         if run.name == "env" and ASSIGNMENT.match(word.raw):
             run.assigned.append(word)
-        elif option == "--":
+            i += 1
+            continue
+        if option == "--":
             i += 1
             break
-        elif not option.startswith("-") or option == "-":
+        if not option.startswith("-") or option == "-":
             break
-        elif _is(option, wrapper.split):
-            run.fed.append((f"`{run.name} {option}`", _joined(words[i + 1:])))
-            return len(words)
-        elif _is(option, wrapper.chdir):
-            run.elsewhere = (f"review-before-pr: cannot tell which folder `{run.name} {option}` runs the command in, "
-                             "so not which branch the pull request is for.")
-        i += 2 if option in wrapper.values else 1
+        flags = _flags(option, wrapper)
+        for name, value in flags:
+            if name in wrapper.split:
+                code = words[i + 1:] if value is None else [Word(value, value, word.literal), *words[i + 1:]]
+                run.fed.append((f"`{run.name} {name}`", _joined(code)))
+                return len(words)
+            if name in wrapper.chdir:
+                run.elsewhere = (f"review-before-pr: cannot tell which folder `{run.name} {option}` runs the command "
+                                 "in, so not which branch the pull request is for.")
+        name, value = flags[-1] if flags else (option, None)
+        i += 2 if name in wrapper.values and value is None else 1
     i += wrapper.positional
     if wrapper.joins:
         run.fed.append((f"`{run.name}`", _joined(words[i:])))
@@ -359,12 +400,59 @@ def _gh_flags(words: list[Word]) -> dict[str, Word]:
     return found
 
 
-def _moved(folder: Folder, said: str, verb: str = "cd") -> Folder:
-    """Where `cd <said>` from `folder` leads, or the reason the hook cannot tell."""
-    cannot = f"review-before-pr: cannot tell which folder `{verb} {said}` is, so not which branch the pull request is for."
-    if said == "-":
+def _path(raw: str) -> str | None:
+    """The folder a `cd` or `pushd` word names once the shell has expanded it, read from the word
+    as written; None when the hook cannot tell. A `~` at its start outside quotes is home, and so is
+    `$HOME` or `${HOME}` outside single quotes; quoted text is as written, so `cd '$HOME'` names a
+    folder called `$HOME` (CodeRabbit's review of #558 found the hook expanded it a second time).
+    Any other expansion (another variable, a substitution, `~user`, a glob) is the shell's to
+    decide, so the hook does not guess it."""
+    home = os.environ.get("HOME") or None
+    out: list[str] = []
+    bare: list[str] = []      # its characters outside quotes, for a glob or a brace expansion
+    i, quoted = 0, False      # quoted: inside double quotes
+    if raw.startswith("~"):
+        if raw[1:2] not in ("", "/") or home is None:
+            return None
+        out.append(home)
+        i = 1
+    while i < len(raw):
+        c = raw[i]
+        if c == '"' or (raw.startswith('$"', i) and not quoted):
+            quoted, i = not quoted, i + 1 + (c == "$")
+        elif c == "\\":
+            escaped = raw[i + 1:i + 2]
+            out.append(escaped.replace("\n", "") if not quoted or escaped in '"\\$`\n' else c + escaped)
+            i += 2
+        elif not quoted and (c == "'" or raw.startswith("$'", i)):
+            start = i + 1 + (c == "$")
+            end = raw.find("'", start)
+            if end < 0 or (c == "$" and "\\" in raw[start:end]):
+                return None   # an ANSI-C escape spells a character the hook does not decode
+            out.append(raw[start:end])
+            i = end + 1
+        elif c == "$" and re.match(r"[\w{(@*#?$!-]", raw[i + 1:i + 2]):   # an expansion; else `$` is itself
+            home_here = re.match(r"\$(?:HOME(?!\w)|\{HOME\})", raw[i:])
+            if home_here is None or home is None or (not quoted and re.search(r"[\s*?[]", home)):
+                return None
+            out.append(home)
+            i += home_here.end()
+        elif c == "`":
+            return None
+        else:
+            out.append(c)
+            bare.append(c if not quoted else " ")
+            i += 1
+    return None if _spells("".join(bare)) else "".join(out)
+
+
+def _moved(folder: Folder, raw: str, verb: str = "cd") -> Folder:
+    """Where `cd <raw>` from `folder` leads, or the reason the hook cannot tell."""
+    cannot = f"review-before-pr: cannot tell which folder `{verb} {raw}` is, so not which branch the pull request is for."
+    said = _path(raw)
+    if said is None or said == "-":
         return cannot
-    path = Path(os.path.expandvars(said)).expanduser()
+    path = Path(said)
     if isinstance(folder, str) and not path.is_absolute():
         return folder
     # `..` is taken off the path as written, as cd does by default (-L), so one folder is one path.
@@ -416,15 +504,24 @@ class Shell:
     """One shell reading code: the folder it is in, the compound commands it is inside, and the
     simple command it is reading. Each `gh pr create` it reaches is checked when the command ends."""
 
-    def __init__(self, call: Call, source: Source, folder: Folder, dirs: list[Folder] | None = None) -> None:
-        self.call, self.source, self.folder = call, source, folder
-        self.dirs = list(dirs or [])            # pushd's stack
-        self.frames = [Frame("top", folder, folder, folder, folder)]
+    def __init__(self, call: Call, source: Source, folder: Folder, dirs: tuple[Folder, ...] = ()) -> None:
+        self.call, self.source = call, source
+        self.folder, self.dirs = folder, dirs   # dirs: pushd's stack
+        self.frames = [Frame("top", self.place)]
         self.words: list[Word] = []
         self.redirects: list[Redirect] = []
         self.piped_in = False                   # the command being read reads a pipe
         self.after = ""                         # what a reserved word said of the next word
         self.last = ""                          # the last operator
+
+    @property
+    def place(self) -> Place:
+        """The folder and pushd's stack, which every subshell, pipeline and arm keeps or gives back together."""
+        return self.folder, self.dirs
+
+    @place.setter
+    def place(self, place: Place) -> None:
+        self.folder, self.dirs = place
 
     def subshell(self, source: Source | None = None) -> "Shell":
         """A shell that starts where this one is: a substitution's, or one that reads a string."""
@@ -596,8 +693,30 @@ class Shell:
         if word in CLOSES:
             self.close(*CLOSES[word])
             return True
+        if word in ("then", "elif", "else"):
+            self.arm(word)
+            return True
         self.after = {"function": "name", "time": "options", "coproc": "coproc"}.get(word, "")
-        return bool(self.after) or word in ("!", "then", "elif", "else", "do")
+        return bool(self.after) or word in ("!", "do")
+
+    def arm(self, word: str) -> None:
+        """`then`, `elif` or `else` in an `if`. Bash runs one arm, so each begins where the condition
+        before it left the shell, not where the arm before it did: a `cd` in a `then` was carried
+        into the `else` (CodeRabbit's review of #558)."""
+        frame = self.frames[-1]
+        if frame.kind != "if":
+            return
+        self.end_list(background=False)
+        if word == "then":
+            frame.entry = self.place
+        else:
+            frame.arms.append(self.place)
+            frame.otherwise = word == "else"
+            self.restart(frame, frame.entry)
+
+    def restart(self, frame: Frame, place: Place) -> None:
+        """A list in `frame` begins at `place`: an arm of an `if` or a `case`."""
+        self.place = frame.list_start = frame.pipeline_start = frame.sure = place
 
     def header(self, frame: Frame, w: Word) -> None:
         """A word of a `case` before its commands (its subject, `in`, a pattern) or of a `for`
@@ -631,7 +750,11 @@ class Shell:
         else:
             self.end_list(background=op == "&")
             if frame.kind == "case" and op in (";;", ";&", ";;&"):
+                # An arm ends. The next begins where the `case` did; after `;&` or `;;&` it may
+                # instead go on from where this one left the shell.
                 frame.phase = "pattern"
+                frame.arms.append(self.place)
+                self.restart(frame, frame.entry if op == ";;" else _either([frame.entry, self.place]))
         return end
 
     def joined(self, either: bool) -> None:
@@ -641,8 +764,8 @@ class Shell:
         frame = self.frames[-1]
         if either:
             frame.either = True
-            if self.folder != frame.sure:
-                self.folder = MAYBE
+            if self.place != frame.sure:
+                self.place = _either([self.place, frame.sure])
 
     def closing_paren(self) -> bool:
         """A `)`: the end of a `case` pattern, or of the subshell it closes. True when no `(` of
@@ -659,43 +782,46 @@ class Shell:
 
     def open(self, kind: str, phase: str = "") -> None:
         """A compound command begins: `(`, `{`, `if`, a loop or `case`."""
-        self.frames.append(Frame(kind, self.folder, self.folder, self.folder, self.folder, phase=phase))
+        self.frames.append(Frame(kind, self.place, phase=phase))
 
     def close(self, *kinds: str) -> bool:
         """The innermost open compound command of one of `kinds` ends, with any left open inside
-        it. A subshell's folder ends with it; a `cd` in an `if`, a loop or a `case` may not have
-        run. False when none is open."""
+        it. A subshell's folder and stack end with it; a brace group's stay. After an `if` or a
+        `case` the shell is where the arm that ran left it, which the hook cannot tell unless every
+        way through leads to the same place; a `cd` in a loop may not have run. False when none is
+        open."""
         for k in range(len(self.frames) - 1, 0, -1):
             if self.frames[k].kind in kinds:
                 while len(self.frames) > k:
                     self.end_list(background=False)
                     frame = self.frames.pop()
                     if frame.kind == "(":
-                        self.folder = frame.saved
-                    elif frame.kind != "{" and self.folder != frame.saved:
-                        self.folder = MAYBE
+                        self.place = frame.saved
+                    elif frame.kind in ("if", "case"):
+                        self.place = _either([*frame.arms, self.place, *([] if frame.otherwise else [frame.entry])])
+                    elif frame.kind != "{":
+                        self.place = _either([self.place, frame.saved])
                 return True
         return False
 
     def pipe(self) -> None:
-        """`|`: the command before it ran in a subshell of its own, so a `cd` in it is gone."""
+        """`|`: the command before it ran in a subshell of its own, so a `cd` or `pushd` in it is gone."""
         frame = self.frames[-1]
         frame.piped = True
-        self.folder = frame.pipeline_start
+        self.place = frame.pipeline_start
         self.piped_in = True
 
     def end_pipeline(self) -> None:
         """A pipeline ends. Its last command ran in a subshell in bash and in the shell itself in
         zsh, so a `cd` there leaves a folder the hook cannot tell."""
         frame = self.frames[-1]
-        if frame.piped and self.folder != frame.pipeline_start:
-            self.folder = ("review-before-pr: cannot tell which folder a `cd` in a pipeline leaves the command in "
-                           "(bash drops it, zsh keeps it), so not which branch the pull request is for.")
+        if frame.piped and self.place != frame.pipeline_start:
+            self.place = _either([self.place, frame.pipeline_start], PIPED)
         if frame.pipelines == 0:
-            frame.sure = self.folder
+            frame.sure = self.place
         frame.pipelines += 1
         frame.piped = False
-        frame.pipeline_start = self.folder
+        frame.pipeline_start = self.place
 
     def end_list(self, background: bool) -> None:
         """A list ends, at `;`, a newline or `&`. A `cd` after its first command ran only if the
@@ -703,11 +829,11 @@ class Shell:
         background ran in a subshell."""
         self.end_pipeline()
         frame = self.frames[-1]
-        if self.folder != frame.sure:
-            self.folder = MAYBE
+        if self.place != frame.sure:
+            self.place = _either([self.place, frame.sure])
         if background:
-            self.folder = frame.list_start
-        frame.list_start = frame.pipeline_start = frame.sure = self.folder
+            self.place = frame.list_start
+        frame.list_start = frame.pipeline_start = frame.sure = self.place
         frame.pipelines, frame.either = 0, False
 
     # What a command does ----------------------------------------------------------------------
@@ -747,25 +873,29 @@ class Shell:
         """`cd`, `pushd` and `popd` move the shell. One after a `||` in its list may not have run,
         even for the commands joined to it by `&&`: in `true || cd /tmp && gh pr create` the pull
         request is opened where the call began."""
-        before = self.folder
+        before = self.place
         self.go(run)
-        if self.frames[-1].either and self.folder != before:
-            self.folder = MAYBE
+        if self.frames[-1].either and self.place != before:
+            self.place = _either([self.place, before])
 
     def go(self, run: Run) -> None:
-        """Where `cd`, `pushd` or `popd` takes the shell. `cd` alone goes home; `pushd` with no
-        folder or with `+N` turns its stack, which the hook does not follow."""
-        args = [w.said for w in run.args]
+        """Where `cd`, `pushd` or `popd` takes the shell; each folder is read from its word as
+        written. `cd` alone goes home; `pushd` with no folder or with `+N` turns its stack, and
+        `popd` with an option or `+N` takes from it, which the hook does not follow."""
         if run.name == "cd":
-            self.folder = _moved(self.folder, next((a for a in args if a not in ("-L", "-P", "-e", "-@", "--")), "~"))
+            given = next((w for w in run.args if w.said not in ("-L", "-P", "-e", "-@", "--")), None)
+            self.folder = _moved(self.folder, given.raw if given else "~")
         elif run.name == "pushd":
-            self.dirs.append(self.folder)
-            given = args[0] if args else "+0"
-            self.folder = _moved(self.folder, given, "pushd") if given[0] not in "+-" else (
-                f"review-before-pr: cannot tell which folder `pushd {given}` leads to, so not which branch the pull request is for.")
+            given = run.args[0] if run.args else Word("+0", "+0")
+            if given.said.startswith(("+", "-")):
+                self.place = (f"review-before-pr: cannot tell which folder `pushd {given.raw}` leads to, so not which "
+                              "branch the pull request is for."), ()
+            else:
+                self.place = _moved(self.folder, given.raw, "pushd"), (*self.dirs, self.folder)
         elif run.name == "popd":
-            self.folder = self.dirs.pop() if self.dirs and not args else (
-                "review-before-pr: cannot tell which folder `popd` returns to, so not which branch the pull request is for.")
+            self.place = (self.dirs[-1], self.dirs[:-1]) if self.dirs and not run.args else (
+                ("review-before-pr: cannot tell which folder `popd` returns to, so not which branch the pull request "
+                 "is for."), ())
 
     def unsure(self, what: str) -> None:
         """A command name, gh subcommand, `--head` or `--repo` that a variable or a substitution
@@ -819,7 +949,8 @@ class Shell:
     def found(self, action: Callable[["Shell"], object], source: Source | None = None) -> bool:
         """Whether `action`, done by a shell that only looks, reaches a `gh pr create` or something
         it cannot tell."""
-        finder = Shell(Call(self.call.root, find=True, mentions=self.call.mentions), source or self.source, self.folder)
+        finder = Shell(Call(self.call.root, find=True, mentions=self.call.mentions), source or self.source, self.folder,
+                       self.dirs)
         try:
             action(finder)
         except RefusedError:
