@@ -275,7 +275,9 @@ okl recap --reviews  # the review log, from those rows, a row per review and the
                      #   keeps in this clone's git directory: the changes it reviewed in full, its second
                      #   looks, and the lessons it reported broken most often, each counted once per change
                      #   reviewed in full and marked where no check of its own proves it. A lesson reported
-                     #   broken is the checker's verdict, not a confirmed break. The same --since and --limit
+                     #   broken is the checker's verdict, not a confirmed break. It says how many runs kept
+                     #   every verdict and finding in runs.jsonl, beside the records, and how many reviews
+                     #   before that log kept only the ids reported broken. The same --since and --limit
                      #   apply; in JSON it is the key "at_a_push", null where that review never ran here.
 okl embed            # build or refresh one local vector per record for --hybrid briefings
                      #   (needs the `hybrid` extra; downloads a 131 MB static model once;

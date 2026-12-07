@@ -18,6 +18,20 @@
   commit being pushed: they run in a temporary work tree that holds only that commit's
   `.gitattributes` files, on any git (git 2.41 or later is told the commit as well). Nothing in your
   repository is touched.
+- **The review before a push keeps what every run found.** Its records kept the ids of the lessons
+  it reported broken and nothing of why, and only the last report's text survived, so nothing could
+  say later whether a verdict was a real break. Each run that calls the model now adds one line to
+  `runs.jsonl` in the repository's git directory: the branch and commits, the lessons picked, and
+  every lesson's verdict, file, line and the checker's finding, with what was left unchecked and why.
+  A run that ends unfinished, holds the push or gets no verdict keeps its line too: its calls were
+  paid for. It stays on your machine. `okl recap --reviews` says how many runs kept their findings.
+- **The review log keeps a row for each review, not one for each session.** `okl recap --log-review`
+  kept one row a session, describing its last review, so in a long session every earlier review was
+  written over: a session that ran the review twenty times logged one. Each review now has its own
+  row, with the time it began, and `okl recap --reviews` counts reviews and the sessions they came
+  from. A store from before is changed when okl opens it, on SQLite and Postgres, and keeps its rows.
+  On a Postgres store that has been changed, an older okl can no longer write its review log (it
+  names the old key); on SQLite it still can.
 - **For people working on okl itself: CI runs the suite across cores too.** Its test jobs use
   `pytest -n auto`, like the local run, so a pull request waits a few minutes for its tests
   instead of about thirteen.
