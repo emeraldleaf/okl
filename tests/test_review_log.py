@@ -328,8 +328,8 @@ def test_a_review_that_launches_stops_and_resumes_per_lesson_is_logged_whole(tmp
 
 def test_an_unasked_run_before_the_note_is_not_the_asked_review(tmp_path):
     """The agent ran the review on its own, then the Stop hook asked for it and the agent ran it
-    again. The first reviewed another state: only the run after the note is logged, with its own
-    sub-agents, tokens and time."""
+    again. The first reviewed another state: the note's review is the last reading, with its own
+    sub-agents, tokens and time, and the run before it is a reading of its own, asked for by nobody."""
     root = repo_root(tmp_path)
     early = call("tu-early", "Bash", command="okl check --change")
     lead = [turn(20, "e1", early, usage=(500, 0, 0, 0)), result(21, "tu-early", REVIEW_OUT),
@@ -345,7 +345,7 @@ def test_an_unasked_run_before_the_note_is_not_the_asked_review(tmp_path):
 
 def test_a_note_with_no_review_after_it_is_asked_and_not_run(tmp_path):
     """The agent ran the review before the note and not after it: the session was asked, and the review
-    it was asked for did not run. The earlier run is not logged as this session's review."""
+    it was asked for did not run. The earlier run is a reading of its own, not this note's review."""
     t = write(tmp_path, [
         user(0, "x"),
         turn(20, "e1", call("tu-early", "Bash", command="okl check --change"), usage=(500, 0, 0, 0)),
@@ -357,6 +357,7 @@ def test_a_note_with_no_review_after_it_is_asked_and_not_run(tmp_path):
 
     assert (r.asked, r.ran, r.loggable) == (True, False, True)
     assert (r.files_changed, r.lessons_listed, r.tokens, r.duration_s, r.checks) == (None, None, None, None, [])
+    assert [(x.asked, x.ran) for x in reviewlog.read_reviews(t) or []] == [(False, True), (True, False)]
 
 
 def test_a_subagent_resumed_after_the_window_ends_is_read_only_up_to_the_end(tmp_path):

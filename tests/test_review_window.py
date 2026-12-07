@@ -1,8 +1,9 @@
-"""Which review is the one logged, and when it ends (#464, third round).
+"""Which reviews are logged, and when each ends (#464, third round; #129).
 
 A note asks for one review. It is the first command that ran `okl check --change` after the note and
-before the next prompt a person typed; a prompt first means the request was skipped, and with several
-notes in a session the row is the last one's. The review ends at the next typed prompt, or at a
+before the next prompt a person typed; a prompt first means the request was skipped. Each note is a
+reading of its own, run or skipped, and so is the first run before any note (`read_reviews`);
+`read_review` is the last of them. The review ends at the next typed prompt, at the next note, or at a
 Stop-hook summary at which no sub-agent it started is still running, and Claude Code 2.1.302 reports a
 background sub-agent finished in four shapes (tests/review_transcripts.py): all of them release one.
 """
@@ -50,7 +51,7 @@ def _run(sec: int, tid: str = "tu-run", usage: int = 1) -> list[str]:
 ], ids=["typed", "older shape", "an image"])
 def test_a_prompt_before_the_run_means_the_request_was_skipped(tmp_path, first, later):
     """The person typed before the review ran: the note's request was skipped, and a run after that, which
-    reviews work nobody asked it to, is not logged as the session's review."""
+    reviews work nobody asked it to, is no reading at all."""
     t = write(tmp_path, [first(0), feedback(100), later(200), *_run(300),
                          turn(310, "m2", call("tu-a", "Agent", prompt=shown("les-a")), usage=(1, 1, 1, 1))])
 
@@ -58,11 +59,12 @@ def test_a_prompt_before_the_run_means_the_request_was_skipped(tmp_path, first, 
 
     assert (r.asked, r.ran, r.loggable) == (True, False, True)
     assert (r.tokens, r.duration_s, r.checks) == (None, None, [])
+    assert len(reviewlog.read_reviews(t) or []) == 1
 
 
-def test_with_three_notes_the_last_ones_review_is_the_row(tmp_path):
-    """The first note's run, the second note (skipped by a prompt) and the third: the row describes the
-    third, with its own sub-agents, tokens and time. The earlier notes and their runs are not logged."""
+def test_with_three_notes_the_last_ones_review_is_the_last_reading(tmp_path):
+    """The first note's run, the second note (skipped by a prompt) and the third: the last reading
+    describes the third, with its own sub-agents, tokens and time."""
     root = repo_root(tmp_path)
     lead = [feedback(10), *_run(15, "tu-first", usage=500), typed(20, "now this"),
             feedback(30), typed(40, "and this")]
@@ -72,6 +74,70 @@ def test_with_three_notes_the_last_ones_review_is_the_row(tmp_path):
     assert (r.asked, r.ran) == (True, True)
     assert [c["agent"] for c in r.checks] == ["aaa", "bbb"]
     assert (r.tokens, r.duration_s) == (111, 190)
+
+
+def test_with_three_notes_each_is_a_reading_of_its_own(tmp_path):
+    """#129: the same session read whole is three reviews, oldest first, each with its own figures and
+    keyed by the call that ran it, or by its note when nothing ran."""
+    root = repo_root(tmp_path)
+    lead = [feedback(10), *_run(15, "tu-first", usage=500), typed(20, "now this"),
+            feedback(30), typed(40, "and this")]
+    t = two_agents(tmp_path, root, lead=lead)
+
+    got = reviewlog.read_reviews(t, repo_dir=str(root))
+
+    assert got is not None
+    assert [(r.asked, r.ran) for r in got] == [(True, True), (True, False), (True, True)]
+    assert [r.review for r in got][::2] == ["tu-first", "tu-rev"]
+    assert got[1].review.startswith("note@") and len({r.review for r in got}) == 3
+    assert (got[0].tokens, got[0].duration_s, got[0].checks) == (1500, 1, [])
+    assert [c["agent"] for c in got[2].checks] == ["aaa", "bbb"] and got[2].tokens == 111
+    assert [r.session for r in got] == ["sess-1"] * 3
+    assert [r.started_at is not None for r in got] == [True, True, True]
+    assert got[0].started_at < got[1].started_at < got[2].started_at
+
+
+def test_two_notes_and_two_reviews_each_keep_their_own_sub_agents(tmp_path):
+    """Two notes, each answered by a review that starts one sub-agent: each reading has its own, and a
+    run not ended when the next note comes ends at that note."""
+    a1, a2 = (call("tu-a1", "Agent", prompt=shown("les-a")), call("tu-a2", "Agent", prompt=shown("les-b")))
+    t = write(tmp_path, [
+        typed(0, "fix it"), feedback(10), *_run(20, "tu-r1"),
+        turn(30, "m2", a1), result(31, "tu-a1", "done", agentId="aaa"),
+        feedback(100), *_run(120, "tu-r2"),
+        turn(130, "m4", a2), result(131, "tu-a2", "done", agentId="bbb")],
+        {"aaa": ({"toolUseId": "tu-a1"}, [turn(32, "a1", say("no bearing"))]),
+         "bbb": ({"toolUseId": "tu-a2"}, [turn(132, "b1", say("no bearing"))])})
+
+    got = reviewlog.read_reviews(t)
+
+    assert got is not None
+    assert [(r.review, r.asked, r.ran) for r in got] == [("tu-r1", True, True), ("tu-r2", True, True)]
+    assert [[c["agent"] for c in r.checks] for r in got] == [["aaa"], ["bbb"]]
+    assert [c["lessons"] for c in got[0].checks] == [["les-a"]]
+    assert got[0].duration_s == 12      # its run at 20 to its own sub-agent's last line, not the next review's
+
+
+def test_a_run_before_any_note_is_a_reading_beside_the_notes(tmp_path):
+    """The first run before any note is a review nobody asked for, and a reading of its own; the note's
+    review after it is another."""
+    t = write(tmp_path, [typed(0, "fix it"), *_run(10, "tu-own", usage=3), typed(50, "next"),
+                         feedback(60), *_run(70, "tu-asked", usage=7)])
+
+    got = reviewlog.read_reviews(t)
+
+    assert got is not None
+    assert [(r.review, r.asked, r.ran, r.tokens) for r in got] == [
+        ("tu-own", False, True, 9), ("tu-asked", True, True, 21)]
+
+
+def test_a_transcript_with_no_review_is_no_reading_and_one_that_cannot_be_read_is_none(tmp_path):
+    """Nothing asked and nothing run: an empty list; a missing transcript: None, never an exception."""
+    t = write(tmp_path, [typed(0, "fix it"), turn(5, "m1", say("ok"))])
+
+    assert reviewlog.read_reviews(t) == []
+    assert reviewlog.read_reviews(tmp_path / "gone.jsonl") is None
+    assert reviewlog.read_review(tmp_path / "gone.jsonl").readable is False
 
 
 def test_three_notes_the_last_skipped_and_an_earlier_one_run_is_asked_and_not_run(tmp_path):

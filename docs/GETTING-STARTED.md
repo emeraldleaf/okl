@@ -211,13 +211,14 @@ ten. Whether that catches more than the review alone is not measured yet (#546).
 In Claude Code, okl also keeps a log of what that review did, so the default can be judged on real
 sessions. At a later stop of the session, the Stop hook reads the session's transcript and its
 sub-agents' (under `~/.claude/projects`), silently and for no more than about five seconds, and writes
-one row about it to your store: whether the review was asked for and ran, how many of its pages came
+a row for each review to your store, one per time the hook asked for it and one for a review run before it asked:
+whether it was asked for and ran, how many of its pages came
 back when it came in pages, which lessons each sub-agent
 checked, whether it edited anything in the repository and which files, the tests it ran, and the tokens
 and time it took, counted from the review's command to the next prompt you typed, or the stop after the
 last of its sub-agents has reported. No code, no command line
 and no text from the session is stored, only ids, paths, counts and model names. The store is your
-local file unless `OKL_DATABASE_URL` names a shared database, and then the row goes there.
+local file unless `OKL_DATABASE_URL` names a shared database, and then the rows go there.
 `okl recap --reviews` reads the rows back, and ends with the review at a push where that runs: the changes it
 reviewed in this clone and the lessons it reported broken most often, from the records it keeps in the git
 directory. An edit after a check means the review acted on that lesson,

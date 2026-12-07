@@ -817,15 +817,18 @@ def _recap_reviews(client: Client, repo_dir: str, args: argparse.Namespace) -> i
     return 0
 
 
-def _say_logged(reading: Any, written: bool, transcript: str) -> None:
+def _say_logged(readings: list[Any] | None, written: bool, transcript: str) -> None:
     """One line on what `okl recap --log-review` did, on stderr; the Stop hook discards it."""
-    if not reading.readable:
+    if readings is None:
         print(f"okl recap: cannot read {transcript}; nothing logged.", file=sys.stderr)
     elif not written:
         print("nothing logged: the session neither asked for a review nor ran one.", file=sys.stderr)
     else:
-        print(f"logged session {reading.session}: review {'run' if reading.ran else 'asked for, not run'}, "
-              f"{len(reading.checks)} sub-agents.", file=sys.stderr)
+        logged = [r for r in readings if r.loggable]
+        n, ran, agents = len(logged), sum(r.ran for r in logged), sum(len(r.checks) for r in logged)
+        print(f"logged session {logged[0].session}: {n} review{'' if n == 1 else 's'} ({ran} run, "
+              f"{n - ran} asked for and not run), {agents} sub-agent{'' if agents == 1 else 's'}.",
+              file=sys.stderr)
 
 
 def _recap_report(client: Client, repo_dir: str, args: argparse.Namespace) -> int:

@@ -10,14 +10,16 @@ That format is Claude Code's and undocumented, so every read here fails soft: wh
 is left out, and nothing raises into the Stop hook this rides on. A reading holds ids, paths, counts,
 model names and booleans only: no code, no command line and no text from the session.
 
-A row describes one review, the last one the Stop hook asked for. A note asks for one: the first
-command that ran `okl check --change` after it and before the next prompt a person typed. A prompt
-first means the request was skipped (asked, not ran), and a run after that prompt is nobody's review.
-With several notes in one session the last one counts, and the earlier notes and their runs are not
-logged. A run before any note keeps the rule it had: the first one, unasked.
+A row describes one review (#129): each note the Stop hook printed asks for one, and gets a row of its
+own, and so does the first run before any note. A note's review is the first command that ran `okl
+check --change` after it and before the next prompt a person typed. A prompt first means the request
+was skipped (asked, not ran), and a run after that prompt is nobody's review. A run before any note
+keeps the rule it had: the first one, unasked. A long session asks for many reviews, and until #129 its
+row kept only the last: a session worked in for weeks logged one review of the dozens it ran.
 
-The review is a window of the transcript. It opens at that run and ends at the next prompt a person
-typed, or at a Stop-hook summary with no sub-agent it started still pending, whichever comes first.
+Each review is a window of the transcript. It opens at that run and ends at the next prompt a person
+typed, or at a Stop-hook summary with no sub-agent it started still pending, whichever comes first; a
+window not ended when the next note comes ends there, since that note asks for the next review.
 A background sub-agent is pending from its Agent call until a notification reports it finished, in
 whichever of the shapes Claude Code writes one in (see `_reported`). Tokens, time and sub-agents are
 counted inside the window, and a sub-agent's own lines up to its end: a session that goes on to other
@@ -87,8 +89,12 @@ class ReviewReading:
 
     session: str
     readable: bool = False             # the transcript could be opened
-    asked: bool = False                # the Stop hook's note is in it
+    asked: bool = False                # a note of the Stop hook's asked for this review
     ran: bool = False                  # the agent ran `okl check --change` itself
+    # Which review of the session: the id of the call that ran it, or of the note that asked for one
+    # that never ran. Stable as the transcript grows, so a later stop logs the same review again.
+    review: str = ""
+    started_at: int | None = None      # when it began, in epoch ms: the run, or the note; None: no time in the line
     files_changed: int | None = None   # from the review's own output, when readable
     lessons_listed: int | None = None
     pages_total: int | None = None     # the review's pages, 1 when it came whole (#481); None: unread
@@ -104,6 +110,25 @@ class ReviewReading:
         """Whether there is a review, or a request for one, to log: a session with neither says
         nothing about the review, so it gets no row."""
         return self.readable and (self.asked or self.ran)
+
+
+@dataclass
+class _Window:
+    """One review of the session as the pass left it: what one note asked for, or the first run before
+    any note. `ran` is whether a command ran it; one that did not has only its key and its time."""
+
+    key: str
+    asked: bool
+    ran: bool
+    start: float | None = None
+    end_ts: float | None = None
+    files: int | None = None
+    listed: int | None = None
+    pages_total: int | None = None
+    pages_read: set[int] = field(default_factory=set)
+    failed: int = 0
+    agents: dict[str, dict[str, Any]] = field(default_factory=dict)
+    tally: _Tally | None = None
 
 
 # --- small readers ---------------------------------------------------------------------------------
@@ -422,9 +447,10 @@ class _Main:
 
     A note's review is the first command that ran `okl check --change` after that note and before the
     next prompt a person typed. A prompt first means the request was skipped, and a run after it is
-    nobody's review. With several notes in one session the row describes the last: the earlier notes,
-    and any run after them, are thrown away, tallies and all. A run before any note keeps the rule it
-    had: the first command that ran it, unasked, until a note says another review was asked for.
+    nobody's review. Each note's review, run or skipped, is kept as a window of its own when the next
+    note comes, with its own tallies, and so is the first run before any note (`windows`). A note's two
+    lines (the hook's summary and its feedback) are one request, and so is the hook asking again before
+    anything ran or anyone typed.
 
     The review ends at the next prompt a person typed, or at a Stop-hook summary with no sub-agent the
     review started still pending. In Claude Code every Agent call returns at once as `async_launched`
@@ -435,9 +461,11 @@ class _Main:
 
     def __init__(self) -> None:
         self.asked = False           # a note is in the transcript
-        self.noted = False           # ... so a review counts only for the last note
+        self.noted = False           # ... so a run counts only as a note's review
         self.waiting = False         # the last note's review has not run, and no prompt has skipped it
         self.origin_era = False      # a user line has carried `origin`: no origin is no typed prompt
+        self.windows: list[_Window] = []                # the reviews already closed, oldest first
+        self.request: tuple[str, float | None] | None = None   # the open note's key and time
         self._clear()
 
     def _clear(self) -> None:
@@ -480,7 +508,7 @@ class _Main:
         if not self._worth_parsing(line, has_note) or (d := _loads(line)) is None:
             return
         if has_note and _carries_note(d):
-            self._note()
+            self._note(d)
         if self.started:
             if not self.ended:
                 self._step(d)
@@ -489,13 +517,50 @@ class _Main:
         elif self.waiting and _is_human_prompt(d, self.origin_era):
             self.waiting = False        # the person typed before the review ran: the request was skipped
 
-    def _note(self) -> None:
-        """The Stop hook asked for the review. Whatever ran before, for no note or an earlier one, is not
-        this note's review. (The note comes in two lines, the hook's summary and its feedback, before
-        anything can run: the second finds nothing to throw away.)"""
+    def _note(self, d: dict[str, Any]) -> None:
+        """The Stop hook asked for a review. Whatever ran before, for no note or an earlier one, is that
+        one's review, and is kept as it stands. The note comes in two lines, the hook's summary and its
+        feedback, before anything can run: the second is the same request, and so is the hook asking again
+        before the agent ran anything or a person typed."""
         self.asked = True
+        if self.request is not None and self.waiting and not self.started:
+            return
+        when = _ts(d)
+        self._close(when)
+        uid = d.get("uuid")
+        self.request = (f"note:{uid}" if isinstance(uid, str) and uid else f"note@{when}", when)
         self._clear()
         self.noted = self.waiting = True
+
+    def _close(self, at: float | None) -> None:
+        """Keep the review in hand as a window: the run open or ended, or a note's request that never ran.
+        A run not ended when the next note comes ends at that note (`at`); at the transcript's end it
+        stays open, as it always did, and its sub-agents are read whole."""
+        if self.started:
+            if not self.ended and at is not None:
+                self.ended, self.end_ts = True, at
+            key = self.review_id if isinstance(self.review_id, str) and self.review_id else (
+                self.request[0] if self.request else f"run@{self.start}")
+            self.windows.append(_Window(
+                key=key, asked=self.request is not None, ran=True, start=self.start, end_ts=self.end_ts,
+                files=self.files, listed=self.listed, pages_total=self.pages_total, pages_read=self.pages_read,
+                failed=self.failed, agents=self.agents, tally=self.tally))
+        elif self.request is not None:
+            self.windows.append(_Window(key=self.request[0], asked=True, ran=False, start=self.request[1]))
+        self.request = None
+
+    def finish(self) -> None:
+        """The transcript ended: keep the review in hand, and make every window's key unique (two notes
+        with no id written in the same second would share one)."""
+        self._close(None)
+        seen: set[str] = set()
+        for w in self.windows:
+            key, n = w.key, 1
+            while key in seen:
+                n += 1
+                key = f"{w.key}#{n}"
+            w.key = key
+            seen.add(key)
 
     def _step(self, d: dict[str, Any]) -> None:
         """Read one line of an open window, or end it."""
@@ -609,63 +674,82 @@ class _Main:
             self.listed = int(m.group(1))
 
 
-def read_review(transcript: str | Path, *, repo_dir: str | None = None,
-                known_ids: set[str] | None = None) -> ReviewReading:
-    """What the session's transcript says about its review after writing; never raises.
+def read_reviews(transcript: str | Path, *, repo_dir: str | None = None,
+                 known_ids: set[str] | None = None) -> list[ReviewReading] | None:
+    """Every review the session's transcript shows, oldest first: one per note the Stop hook printed,
+    run or not, and the first run before any note. None when the transcript cannot be read, and an
+    empty list for one that holds no review and no request for one. Never raises.
 
     `repo_dir` makes the edited paths and test targets relative to the repository, and is what a
     path must be inside to be kept. `known_ids`, when given, keeps only lesson ids the store has,
     so nothing but a lesson's id reaches a row from a command line.
     """
-    path = Path(transcript)
-    reading = ReviewReading(session=path.stem)
     try:
-        return _read(path, reading, repo_dir, known_ids)
+        return _read_all(Path(transcript), repo_dir, known_ids)
     except Exception:  # noqa: BLE001 - a log of the review must never fail the stop it rides on
-        return reading
+        return None
 
 
-def _read(path: Path, reading: ReviewReading, repo_dir: str | None,
-          known_ids: set[str] | None) -> ReviewReading:
+def read_review(transcript: str | Path, *, repo_dir: str | None = None,
+                known_ids: set[str] | None = None) -> ReviewReading:
+    """The session's last review, as `read_reviews` reads it, or a reading that says the transcript
+    could not be read (`readable` false) or held no review (`loggable` false); never raises."""
+    got = read_reviews(transcript, repo_dir=repo_dir, known_ids=known_ids)
+    session = Path(transcript).stem
+    if got is None:
+        return ReviewReading(session=session)
+    return got[-1] if got else ReviewReading(session=session, readable=True)
+
+
+def _read_all(path: Path, repo_dir: str | None, known_ids: set[str] | None) -> list[ReviewReading] | None:
     main = _Main()
     try:
         with path.open("rb") as f:
             for line in f:
                 main.feed(line)
     except OSError:
+        return None
+    main.finish()
+    sub_dir = path.parent / path.stem / "subagents"
+    metas = _metas(sub_dir) if any(w.agents for w in main.windows) else {}
+    return [_reading(path.stem, w, sub_dir, metas, repo_dir=repo_dir, known_ids=known_ids) for w in main.windows]
+
+
+def _reading(session: str, w: _Window, sub_dir: Path, metas: dict[str, tuple[str, dict[str, Any]]], *,
+             repo_dir: str | None, known_ids: set[str] | None) -> ReviewReading:
+    """One window as a reading: its counts, pages, tokens and time, and a check per sub-agent it started."""
+    reading = ReviewReading(session=session, readable=True, asked=w.asked, ran=w.ran, review=w.key,
+                            started_at=None if w.start is None else int(w.start * 1000))
+    if not w.ran or w.tally is None:
         return reading
-    reading.readable, reading.asked, reading.ran = True, main.asked, main.started
-    if not main.started:
-        return reading
-    reading.files_changed, reading.lessons_listed = main.files, main.listed
-    if main.pages_total is not None:
-        reading.pages_total = main.pages_total
-        reading.pages_read = len({p for p in main.pages_read if 1 <= p <= main.pages_total})
-    reading.failed_launches = main.failed
-    tokens, cache, seen_tokens, last = main.tally.tokens, main.tally.cache_read, main.tally.seen, main.tally.last
-    for check, read in _checks(main, path.parent / path.stem / "subagents", repo_dir, known_ids):
+    reading.files_changed, reading.lessons_listed = w.files, w.listed
+    if w.pages_total is not None:
+        reading.pages_total = w.pages_total
+        reading.pages_read = len({p for p in w.pages_read if 1 <= p <= w.pages_total})
+    reading.failed_launches = w.failed
+    tokens, cache, seen_tokens, last = w.tally.tokens, w.tally.cache_read, w.tally.seen, w.tally.last
+    for check, read in _checks(w, metas, sub_dir, repo_dir, known_ids):
         reading.checks.append(check)
         if read:
             tokens, cache, seen_tokens = tokens + int(check["tokens"]), cache + int(check["cache_read_tokens"]), True
             if read["last"] is not None:
                 last = read["last"] if last is None else max(last, read["last"])
     reading.tokens, reading.cache_read_tokens = (tokens, cache) if seen_tokens else (None, None)
-    if main.start is not None and last is not None:
-        reading.duration_s = max(0, round(last - main.start))
+    if w.start is not None and last is not None:
+        reading.duration_s = max(0, round(last - w.start))
     return reading
 
 
-def _checks(main: _Main, sub_dir: Path, repo_dir: str | None,
+def _checks(w: _Window, metas: dict[str, tuple[str, dict[str, Any]]], sub_dir: Path, repo_dir: str | None,
             known_ids: set[str] | None) -> list[tuple[dict[str, Any], dict[str, Any] | None]]:
     """Each sub-agent the review started, in order, as the row keeps it with what its transcript held.
     Each is matched to its meta file by the tool call that started it; without one, by the agent id
     the call's own result named."""
-    metas = _metas(sub_dir) if main.agents else {}
     out = []
-    for tool_id, call in main.agents.items():
+    for tool_id, call in w.agents.items():
         agent_id, meta = metas.get(tool_id, (call.get("agent_id"), {}))
         out.append(_check(sub_dir, agent_id, meta, call, repo_dir=repo_dir, known_ids=known_ids,
-                          until=main.end_ts))
+                          until=w.end_ts))
     return out
 
 

@@ -1796,8 +1796,8 @@ def _backend_conformance(store, label):
     store.log_check(a, True, "pytest -q", "exit 0", covers="instance")
     assert store.coverage_claims()[(a, "pytest -q")] == "instance", f"{label}: the latest claim stands"
 
-    # ASSERT (12) — the review log keeps one row per (session, repo): logging the pair again replaces
-    # it, the repo filter is exact, flags read back as bools, a count left out reads back None, and the
+    # ASSERT (12) — the review log keeps one row per (session, repo, review): logging the same again
+    # replaces it, the repo filter is exact, flags read back as bools, a count left out reads back None, and the
     # checks come back as logged (#464).
     one = {"agent": "x", "model": "opus", "lessons": [a], "edited": True, "edited_files": ["f.py"],
            "tests": [], "tokens": 7, "read": True}
@@ -1822,6 +1822,31 @@ def _backend_conformance(store, label):
         store._impl.log_review(ReviewRun(at=5_000, session_id=session, repo="tie-repo", asked=True, ran=False))
     assert [x.session_id for x in store.reviews("tie-repo")] == ["B-sess", "a-sess", "b-sess"], \
         f"{label}: review ties must order as bytes"
+
+    # ASSERT (12b) — a row is one review (#129): two reviews of one session are two rows, read back by
+    # time and then by key, the review last and as bytes; the same review logged again replaces its row;
+    # a row logged with no review is review ""; replace_reviews swaps one session's rows in one go and
+    # leaves every other row, and with none given it deletes them.
+    store.log_review("two-sess", "two-repo", asked=True, ran=True, review="tu-b", at=7_000, tokens=2)
+    store.log_review("two-sess", "two-repo", asked=True, ran=False, review="tu-B", at=7_000)
+    store.log_review("two-sess", "two-repo", asked=True, ran=False, review="tu-a", at=7_000)
+    store.log_review("two-sess", "two-repo", asked=False, ran=True, at=6_000)
+    assert [(x.review, x.at) for x in store.reviews("two-repo")] == [
+        ("", 6_000), ("tu-B", 7_000), ("tu-a", 7_000), ("tu-b", 7_000)], f"{label}: two reviews of one session"
+    store.log_review("two-sess", "two-repo", asked=True, ran=True, review="tu-b", at=7_000, tokens=3)
+    assert [x.tokens for x in store.reviews("two-repo") if x.review == "tu-b"] == [3], \
+        f"{label}: a review logged again must be replaced, not added"
+    store.log_review("one-sess", "two-repo", asked=True, ran=False, review="tu-a", at=1)
+    store.log_review("two-sess", "elsewhere", asked=True, ran=False, review="tu-a", at=1)
+    store.replace_reviews("two-sess", "two-repo", [
+        ReviewRun(at=9_000, session_id="two-sess", repo="two-repo", asked=True, ran=True, review="tu-2", tokens=5),
+        ReviewRun(at=8_000, session_id="two-sess", repo="two-repo", asked=True, ran=False, review="tu-1")])
+    assert [(x.session_id, x.review, x.tokens) for x in store.reviews("two-repo")] == [
+        ("one-sess", "tu-a", None), ("two-sess", "tu-1", None), ("two-sess", "tu-2", 5)], \
+        f"{label}: replace_reviews must swap one session's rows"
+    store.replace_reviews("two-sess", "two-repo", [])
+    assert [x.session_id for x in store.reviews("two-repo")] == ["one-sess"], f"{label}: replace with none deletes"
+    assert [x.review for x in store.reviews("elsewhere")] == ["tu-a"], f"{label}: another repo's row stays"
 
     # Semantic vectors (#258): one per record per model, replaced on re-put, dropped on delete,
     # read back byte for byte.
@@ -1907,6 +1932,48 @@ def test_a_postgres_check_log_from_before_run_times_gains_the_column_on_open():
             kinds = c.execute("SELECT data_type FROM information_schema.columns WHERE table_schema = %s "
                               "AND table_name = 'check_run' AND column_name = 'seconds'", (schema,)).fetchall()
         assert kinds == [("double precision",)], kinds
+    finally:
+        with psycopg.connect(url, autocommit=True) as teardown:
+            teardown.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+
+
+def test_a_postgres_review_log_from_before_129_gains_the_key_on_open():
+    """A Postgres review log keyed by (session, repo) gains `review` and the key (session, repo,
+    review) when opened: its row is kept as review "", a session's second review is a row of its own,
+    and a second open changes nothing (lesson n_967ef9825472). In a scratch schema."""
+    url = _postgres_url()
+    import psycopg
+    schema = "okl_review_key_test"
+    with psycopg.connect(url, autocommit=True) as setup:
+        setup.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+        setup.execute(f"CREATE SCHEMA {schema}")
+        setup.execute(f"""CREATE TABLE {schema}.review_run(
+            session_id TEXT NOT NULL, repo TEXT NOT NULL, at BIGINT NOT NULL,
+            asked BOOLEAN NOT NULL, ran BOOLEAN NOT NULL, files_changed BIGINT,
+            lessons_listed BIGINT, tokens BIGINT, cache_read_tokens BIGINT, duration_s BIGINT,
+            failed_launches BIGINT NOT NULL DEFAULT 0, checks TEXT NOT NULL,
+            pages_total BIGINT, pages_read BIGINT, PRIMARY KEY (session_id, repo))""")
+        setup.execute(f"INSERT INTO {schema}.review_run(session_id, repo, at, asked, ran, tokens, checks) "
+                      "VALUES('s1', 'r', 5, true, true, 100, '[]')")
+    sep = "&" if "?" in url else "?"
+    scoped = f"{url}{sep}options=-csearch_path%3D{schema}"
+
+    def key() -> list:
+        with psycopg.connect(url, autocommit=True) as c:
+            return c.execute(
+                "SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid "
+                "AND a.attnum = ANY(i.indkey) WHERE i.indrelid = %s::regclass AND i.indisprimary "
+                "ORDER BY array_position(i.indkey, a.attnum)", (f"{schema}.review_run",)).fetchall()
+    try:
+        pg = Store(scoped)
+        assert [(x.session_id, x.review, x.tokens) for x in pg.reviews("r")] == [("s1", "", 100)]
+        pg.log_review("s1", "r", asked=True, ran=True, review="tu-r1", at=6)
+        pg.close()
+        first = key()
+        again = Store(scoped)
+        assert key() == first == [("session_id",), ("repo",), ("review",)]
+        assert [(x.session_id, x.review) for x in again.reviews("r")] == [("s1", ""), ("s1", "tu-r1")]
+        again.close()
     finally:
         with psycopg.connect(url, autocommit=True) as teardown:
             teardown.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
@@ -2165,6 +2232,8 @@ def test_postgres_tsvector_covers_tags_and_migrates_its_index():
             self.calls.append(" ".join(sql.split()))
         def fetchone(self):
             return (self.indexdef,) if self.indexdef else None
+        def fetchall(self):      # review_run's key, already as #129 left it: its migration is tested apart
+            return [("session_id",), ("repo",), ("review",)]
         def __enter__(self): return self
         def __exit__(self, *a): return False
 

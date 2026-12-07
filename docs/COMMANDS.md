@@ -225,9 +225,11 @@ okl check --plan [--repo R] [--interests T] [--page N --of FINGERPRINT]
                      #   contract yet. The okl-plan skill runs it.
 okl recap --transcript <path> --log-review
                      # in Claude Code: read the session's transcript, and its sub-agents' under
-                     #   ~/.claude/projects, and keep one row about its review after writing in the
-                     #   store (the local file, or the database OKL_DATABASE_URL names), replaced when
-                     #   the same session is logged again: whether Claude Code's Stop hook asked for
+                     #   ~/.claude/projects, and keep one row for each review after writing in it in the
+                     #   store (the local file, or the database OKL_DATABASE_URL names), the session's
+                     #   rows replaced together when it is logged again. A row is one review: one for each
+                     #   note the Stop hook printed, run or skipped, and one for the first run before any
+                     #   note. Each says whether Claude Code's Stop hook asked for
                      #   the review and the agent ran `okl check --change`, the files and lessons it
                      #   listed, and for each sub-agent the review started its model, the lessons it
                      #   opened, whether it edited anything in the repository and which files (the
@@ -242,9 +244,9 @@ okl recap --transcript <path> --log-review
                      #   shapes Claude Code writes it), so the stops between one lesson and the next
                      #   do not end it. The review is the first command that ran `okl check --change`
                      #   after the hook's note and before your next prompt; a prompt first means the
-                     #   request was skipped (asked, not run). With several notes in a session the row
-                     #   describes the last one: the earlier notes, and their runs, are not logged.
-                     #   With no note at all, the first run counts. An Agent call that returned an
+                     #   request was skipped (asked, not run), and a run after that prompt is no row. A
+                     #   review that has not ended when the next note comes ends at that note. Before any note,
+                     #   the first run is a row, asked for by nobody. An Agent call that returned an
                      #   error started no sub-agent and is no check (the row does not count it). Ids, paths,
                      #   counts and model names only: no code, no command
                      #   line, no text from the session. The Stop hook runs it at a later stop, silently
@@ -258,7 +260,8 @@ okl recap --transcript <path> --log-review
                      #   given beside it; OKL_SERVICE_URL or `service_url` set (a shared service keeps
                      #   no such log); a review_log setting that is not on or off; the store cannot
                      #   be opened or written.
-okl recap --reviews  # the review log, from those rows: how often the review was asked for and run,
+okl recap --reviews  # the review log, from those rows, a row per review and the sessions they came from
+                     #   said apart: how often the review was asked for and run,
                      #   how many reviews came in pages and how many of those read every page,
                      #   lessons checked per review, how many checks were followed by an edit, tokens (the work, with the cache reads apart)
                      #   and seconds per review, and per lesson how often it was checked and how often

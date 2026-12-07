@@ -15,6 +15,7 @@ import json
 import re
 import statistics
 import subprocess
+import time
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -322,29 +323,36 @@ def render_report(r: dict[str, Any]) -> str:
 
 # --- the review log (#464) -------------------------------------------------------------------------
 #
-# What each session's review after writing did, read from the Claude Code transcript at the end of
-# the session and kept in the local store, so the default can be judged on real sessions. The agent
-# runs the review and okl calls no model, so only the transcript sees it. The parser is reviewlog.py;
-# this is the part that reaches the store and reads the log back.
+# What each review after writing did, read from the Claude Code transcript at a later stop and kept in
+# the local store, so the default can be judged on real sessions. The agent runs the review and okl
+# calls no model, so only the transcript sees it. The parser is reviewlog.py; this is the part that
+# reaches the store and reads the log back. A row is one review (#129): a session worked in for weeks
+# asks for dozens, and a row per session kept the last of them.
 
 
 def log_review(store: Store, repo: str, transcript: str | Path, repo_dir: str | None = None
-               ) -> tuple[reviewlog.ReviewReading, bool]:
-    """Read `transcript` and write the session's review row; (the reading, whether a row was written).
+               ) -> tuple[list[reviewlog.ReviewReading] | None, bool]:
+    """Read `transcript` and write a row for each review in it; (the readings, None when the transcript
+    could not be read, and whether rows were written).
 
-    A session that neither asked for a review nor ran one is not written. A session logged again
-    replaces its row: the transcript has grown since the stop before.
+    A session that neither asked for a review nor ran one gets no row, and one that cannot be read
+    keeps whatever it had. A session logged again has all its rows replaced, in one transaction: the
+    transcript has grown since the stop before, and the row it got before #129 (review "") goes too,
+    so no review is counted twice.
     """
     known = {n.id for n in store.all_nodes()}
-    reading = reviewlog.read_review(transcript, repo_dir=repo_dir, known_ids=known)
-    if not reading.loggable:
-        return reading, False
-    store.log_review(reading.session, repo, asked=reading.asked, ran=reading.ran,
-                     files_changed=reading.files_changed, lessons_listed=reading.lessons_listed,
-                     tokens=reading.tokens, cache_read_tokens=reading.cache_read_tokens,
-                     duration_s=reading.duration_s, failed_launches=reading.failed_launches,
-                     checks=reading.checks, pages_total=reading.pages_total, pages_read=reading.pages_read)
-    return reading, True
+    readings = reviewlog.read_reviews(transcript, repo_dir=repo_dir, known_ids=known)
+    logged = [r for r in readings or [] if r.loggable]
+    if not logged:
+        return readings, False
+    now = int(time.time() * 1000)
+    store.replace_reviews(logged[0].session, repo, [ReviewRun(
+        at=r.started_at if r.started_at is not None else now, session_id=r.session, repo=repo,
+        asked=r.asked, ran=r.ran, review=r.review, files_changed=r.files_changed,
+        lessons_listed=r.lessons_listed, tokens=r.tokens, cache_read_tokens=r.cache_read_tokens,
+        duration_s=r.duration_s, failed_launches=r.failed_launches, checks=tuple(r.checks),
+        pages_total=r.pages_total, pages_read=r.pages_read) for r in logged])
+    return readings, True
 
 
 def _checks_of(rows: list[ReviewRun]) -> list[dict[str, Any]]:
@@ -376,7 +384,7 @@ def reviews_report(store: Store, repo: str, *, since_ms: int = 0, top: int = 5) 
             t["edited"] += bool(c.get("read") and c.get("edited"))
     ranked = sorted(by_lesson.items(), key=lambda kv: (-kv[1]["checked"], -kv[1]["edited"], kv[0]))
     return {
-        "repo": repo, "since": since_ms, "sessions": len(rows),
+        "repo": repo, "since": since_ms, "reviews": len(rows), "sessions": len({r.session_id for r in rows}),
         "asked": sum(r.asked for r in rows), "asked_and_ran": sum(r.asked and r.ran for r in rows),
         "asked_not_run": sum(r.asked and not r.ran for r in rows),
         "ran_unasked": sum(r.ran and not r.asked for r in rows),
@@ -594,11 +602,13 @@ def _n(count: int, word: str) -> str:
 
 def render_reviews(r: dict[str, Any]) -> str:
     """The review log as Markdown, for a terminal or a pull request."""
-    out = [f"## okl review log · {r['repo']} · {_n(r['sessions'], 'session')} logged", "",
+    out = [f"## okl review log · {r['repo']} · {_n(r['reviews'], 'review')} logged, from "
+           f"{_n(r['sessions'], 'session')}", "",
            "The review after writing, read from the transcripts of Claude Code sessions. Other agents "
-           "leave no transcript okl can read, so this covers Claude Code sessions only. A session "
-           "that neither asked for the review nor ran one is not logged."]
-    if not r["sessions"]:
+           "leave no transcript okl can read, so this covers Claude Code sessions only. Each review the "
+           "Stop hook asked for is a row, run or not, and so is a review run before any was asked for; a "
+           "session that neither asked for the review nor ran one is not logged."]
+    if not r["reviews"]:
         out += ["", "Nothing is logged for this repo yet. The Stop hook logs a session at a later stop "
                 "once the review was asked for or run."]
         return "\n".join(out) + "\n"
@@ -606,10 +616,10 @@ def render_reviews(r: dict[str, Any]) -> str:
     unread = (f" ({r['files_changed_unread']} where the review's own output could not be read)"
               if r["files_changed_unread"] else "")
     out += ["",
-            f"**Asked for:** {_n(r['asked'], 'session')}. It ran in {r['asked_and_ran']} "
-            f"({_pct(r['asked_and_ran'], r['asked'])}) and was skipped in {r['asked_not_run']}{more}.",
-            f"**Reviews run:** {r['ran']}, {r['ran_on_changed_files']} against sessions that changed "
-            f"files{unread}."]
+            f"**Asked for:** {_n(r['asked'], 'review')}: {r['asked_and_ran']} ran "
+            f"({_pct(r['asked_and_ran'], r['asked'])}) and {r['asked_not_run']} "
+            f"{'was' if r['asked_not_run'] == 1 else 'were'} skipped{more}.",
+            f"**Reviews run:** {r['ran']}, {r['ran_on_changed_files']} against changed files{unread}."]
     spread = r["lessons_per_review"]
     if spread:
         out.append(f"**Lessons checked per review:** median {spread['median']:g}, mean {spread['mean']:g}, "

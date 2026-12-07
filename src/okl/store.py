@@ -20,7 +20,7 @@ import re
 import time
 import uuid
 import weakref
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Protocol, runtime_checkable
 
@@ -480,9 +480,12 @@ class CheckRun:
 
 @dataclass(frozen=True)
 class ReviewRun:
-    """What one session's review after writing did, as `okl recap --log-review` read it from the
-    session's transcript (#464): one row per (session, repo), replaced when the same session is
-    logged again.
+    """What one review after writing did, as `okl recap --log-review` read it from the session's
+    transcript (#464): one row per (session, repo, review), so a session that asked for many reviews
+    keeps each (#129). `review` is which one: the id of the call that ran it, or of the note that asked
+    for one that never ran; a row logged before #129 has "" and stood for the session's last review.
+    Logging a session again replaces all of its rows: the transcript grows, so the last reading is the
+    whole one.
 
     Only ids, paths, counts, model names and booleans: nothing a session said or wrote. Its own
     table, like the check log, so an older okl rewriting a lesson's row cannot lose it.
@@ -494,11 +497,12 @@ class ReviewRun:
     edit either way).
     """
 
-    at: int                    # epoch milliseconds, when it was logged
+    at: int                    # epoch milliseconds: when the review began, or, where the transcript has no time, when it was logged
     session_id: str
     repo: str
     asked: bool                # the Stop hook's note asked for the review
     ran: bool                  # the agent ran `okl check --change`
+    review: str = ""           # which review of the session; "" for a row from before #129
     files_changed: int | None = None     # None: not readable from the transcript
     lessons_listed: int | None = None
     tokens: int | None = None            # the work, with its sub-agents': input, output and cache creation
@@ -667,19 +671,25 @@ class Store:
         return self._impl.checks(node_id)
 
     # -- review runs (#464) ----------------------------------------------------------
-    def log_review(self, session_id: str, repo: str, *, asked: bool, ran: bool,
-                   files_changed: int | None = None, lessons_listed: int | None = None,
+    def log_review(self, session_id: str, repo: str, *, asked: bool, ran: bool, review: str = "",
+                   at: int | None = None, files_changed: int | None = None, lessons_listed: int | None = None,
                    tokens: int | None = None, cache_read_tokens: int | None = None,
                    duration_s: int | None = None, failed_launches: int = 0,
                    checks: Iterable[dict[str, Any]] = (), pages_total: int | None = None,
                    pages_read: int | None = None) -> None:
-        """Write the review log row for (`session_id`, `repo`), replacing the one an earlier stop
-        of the same session wrote: the transcript grows, so the last reading is the whole one."""
+        """Write the row for one review, (`session_id`, `repo`, `review`), replacing one logged under the
+        same key. `at` is when the review began; None is now."""
         self._impl.log_review(ReviewRun(
-            at=_now_ms(), session_id=session_id, repo=repo, asked=asked, ran=ran,
-            files_changed=files_changed, lessons_listed=lessons_listed, tokens=tokens,
+            at=_now_ms() if at is None else at, session_id=session_id, repo=repo, asked=asked, ran=ran,
+            review=review, files_changed=files_changed, lessons_listed=lessons_listed, tokens=tokens,
             cache_read_tokens=cache_read_tokens, duration_s=duration_s, failed_launches=failed_launches,
             checks=tuple(checks), pages_total=pages_total, pages_read=pages_read))
+
+    def replace_reviews(self, session_id: str, repo: str, runs: Iterable[ReviewRun]) -> None:
+        """Make `runs` the session's rows in `repo`, in one transaction: every row it had goes, the one a
+        session logged before #129 kept included, so a review is never counted twice, and a log cut off
+        part way leaves the rows as they were."""
+        self._impl.replace_reviews(session_id, repo, list(runs))
 
     def reviews(self, repo: str | None = None) -> list[ReviewRun]:
         """Every logged review run, oldest first. `repo` filters exactly; None means all."""
@@ -822,6 +832,7 @@ class _Backend(Protocol):
     def coverage_claims(self) -> dict[tuple[str, str], str]: ...
     def checks(self, node_id: str) -> list[CheckRun]: ...
     def log_review(self, run: ReviewRun) -> None: ...
+    def replace_reviews(self, session_id: str, repo: str, runs: list[ReviewRun]) -> None: ...
     def reviews(self, repo: str | None) -> list[ReviewRun]: ...
     def put_embedding(self, node_id: str, model: str, text_hash: str, vector: bytes) -> None: ...
     def embeddings(self, model: str) -> list[tuple[str, str, bytes]]: ...
@@ -872,10 +883,30 @@ def _row_to_check(r: dict) -> CheckRun:
                     commit=r["commit_id"], seconds=r.get("seconds"), covers=r.get("covers"))
 
 
+# The review log's columns, in the order every write names them; `review` joined the key in #129.
+_REVIEW_COLUMNS = ("session_id", "repo", "review", "at", "asked", "ran", "files_changed", "lessons_listed",
+                   "tokens", "cache_read_tokens", "duration_s", "failed_launches", "checks", "pages_total",
+                   "pages_read")
+_REVIEW_LIST = ", ".join(_REVIEW_COLUMNS)
+_SQLITE_REVIEW_TABLE = """
+    session_id TEXT NOT NULL, repo TEXT NOT NULL, review TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL,
+    asked INTEGER NOT NULL, ran INTEGER NOT NULL, files_changed INTEGER,
+    lessons_listed INTEGER, tokens INTEGER, cache_read_tokens INTEGER, duration_s INTEGER,
+    failed_launches INTEGER NOT NULL DEFAULT 0, checks TEXT NOT NULL, pages_total INTEGER, pages_read INTEGER,
+    PRIMARY KEY (session_id, repo, review)"""
+
+
+def _review_values(run: ReviewRun, flag: Callable[[bool], Any]) -> tuple[Any, ...]:
+    """A ReviewRun as the values of `_REVIEW_COLUMNS`; `flag` stores a boolean as its backend does."""
+    return (run.session_id, run.repo, run.review, run.at, flag(run.asked), flag(run.ran), run.files_changed,
+            run.lessons_listed, run.tokens, run.cache_read_tokens, run.duration_s, run.failed_launches,
+            json.dumps(list(run.checks)), run.pages_total, run.pages_read)
+
+
 def _row_to_review(r: dict) -> ReviewRun:
     """A review_run row as a ReviewRun; SQLite stores the flags as 0/1, Postgres as booleans."""
     return ReviewRun(at=r["at"], session_id=r["session_id"], repo=r["repo"], asked=bool(r["asked"]),
-                     ran=bool(r["ran"]), files_changed=r["files_changed"],
+                     ran=bool(r["ran"]), review=r.get("review") or "", files_changed=r["files_changed"],
                      lessons_listed=r["lessons_listed"], tokens=r["tokens"],
                      cache_read_tokens=r["cache_read_tokens"], duration_s=r["duration_s"],
                      failed_launches=r["failed_launches"] or 0, checks=tuple(json.loads(r["checks"] or "[]")),
@@ -994,17 +1025,14 @@ class _SQLiteBackend(_Backend):
         self._add_column("check_run", "covers", "TEXT")
         # reverify can run a check hundreds of times; reads are always one lesson's runs.
         c.execute("CREATE INDEX IF NOT EXISTS check_run_node ON check_run(node_id, at)")
-        # What each session's review after writing did (#464): one row per session and repo,
-        # replaced when the session is logged again. A store from before it gains the table.
-        c.execute("""CREATE TABLE IF NOT EXISTS review_run(
-            session_id TEXT NOT NULL, repo TEXT NOT NULL, at INTEGER NOT NULL,
-            asked INTEGER NOT NULL, ran INTEGER NOT NULL, files_changed INTEGER,
-            lessons_listed INTEGER, tokens INTEGER, cache_read_tokens INTEGER, duration_s INTEGER,
-            failed_launches INTEGER NOT NULL DEFAULT 0,
-            checks TEXT NOT NULL, PRIMARY KEY (session_id, repo))""")
+        # What each review after writing did (#464): one row per review, keyed by its session, repo and
+        # which review it was (#129), the session's rows replaced when it is logged again. A store from
+        # before it gains the table.
+        c.execute(f"CREATE TABLE IF NOT EXISTS review_run({_SQLITE_REVIEW_TABLE})")
         # How many pages the review had and how many came back (#481); a store from before gains them.
         for column in ("pages_total", "pages_read"):
             self._add_column("review_run", column, "INTEGER")
+        self._key_reviews()
         # One vector per record per embedding model (#258); derived from the node table
         # by `okl embed`, so a store from before it simply gains the empty table.
         c.execute("""CREATE TABLE IF NOT EXISTS embedding(
@@ -1048,6 +1076,39 @@ class _SQLiteBackend(_Backend):
                 raise
             self._has_fts = False
         c.commit()
+
+    def _review_key_old(self) -> bool:
+        """Whether review_run's key lacks `review`: a table from before #129, or one with no key at all."""
+        keyed = {r[1] for r in self.conn.execute("PRAGMA table_info(review_run)").fetchall() if r[5]}
+        return "review" not in keyed
+
+    def _key_reviews(self) -> None:
+        """Give a review_run from before #129 the key it has now (lesson n_967ef9825472). It keyed a row
+        by session and repo alone, so a session that asked for many reviews kept only the last. SQLite
+        cannot change a key in place: the table is built again with `review` in its key and its rows
+        copied, each as review "", in one write transaction checked again once it is held, so two
+        processes opening the store at once rebuild it once. A second open finds the key and does nothing."""
+        c = self.conn
+        if not self._review_key_old():
+            return
+        if c.in_transaction:
+            c.commit()
+        c.execute("BEGIN IMMEDIATE")
+        try:
+            if self._review_key_old():
+                c.execute("DROP TABLE IF EXISTS review_run_keyed")
+                c.execute(f"CREATE TABLE review_run_keyed({_SQLITE_REVIEW_TABLE})")
+                had = {r[1] for r in c.execute("PRAGMA table_info(review_run)").fetchall()}
+                picked = ", ".join(col if col in had else "''" for col in _REVIEW_COLUMNS)
+                # OR REPLACE: a table with no key at all could hold a session twice; the later row wins
+                c.execute(f"INSERT OR REPLACE INTO review_run_keyed({_REVIEW_LIST}) "  # noqa: S608 - fixed names
+                          f"SELECT {picked} FROM review_run ORDER BY rowid")
+                c.execute("DROP TABLE review_run")
+                c.execute("ALTER TABLE review_run_keyed RENAME TO review_run")
+            c.commit()
+        except BaseException:
+            c.rollback()
+            raise
 
     def _add_column(self, table: str, column: str, kind: str) -> None:
         """Give a table from before `column` existed that column (lesson n_967ef9825472). Two
@@ -1285,26 +1346,33 @@ class _SQLiteBackend(_Backend):
                 "FROM check_run WHERE node_id=? ORDER BY at, rowid", (node_id,)).fetchall()
             return [_row_to_check(dict(r)) for r in rows]
 
+    _REVIEW_INSERT = (f"INSERT OR REPLACE INTO review_run({_REVIEW_LIST}) "
+                      f"VALUES({','.join('?' * len(_REVIEW_COLUMNS))})")
+
     def log_review(self, run: ReviewRun) -> None:
         with self._lock:
-            self.conn.execute(
-                "INSERT OR REPLACE INTO review_run(session_id, repo, at, asked, ran, files_changed, "
-                "lessons_listed, tokens, cache_read_tokens, duration_s, failed_launches, checks, "
-                "pages_total, pages_read) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (run.session_id, run.repo, run.at, int(run.asked), int(run.ran), run.files_changed,
-                 run.lessons_listed, run.tokens, run.cache_read_tokens, run.duration_s, run.failed_launches,
-                 json.dumps(list(run.checks)), run.pages_total, run.pages_read))
+            self.conn.execute(self._REVIEW_INSERT, _review_values(run, int))
             self.conn.commit()
+
+    def replace_reviews(self, session_id: str, repo: str, runs: list[ReviewRun]) -> None:
+        with self._lock:
+            try:
+                self.conn.execute("DELETE FROM review_run WHERE session_id=? AND repo=?", (session_id, repo))
+                for run in runs:
+                    self.conn.execute(self._REVIEW_INSERT, _review_values(run, int))
+                self.conn.commit()
+            except BaseException:
+                self.conn.rollback()      # a log cut off part way (the Stop hook's deadline) leaves the old rows
+                raise
 
     def reviews(self, repo: str | None) -> list[ReviewRun]:
         with self._lock:
-            sql = ("SELECT session_id, repo, at, asked, ran, files_changed, lessons_listed, tokens, "
-                   "cache_read_tokens, duration_s, failed_launches, checks, pages_total, pages_read "
-                   "FROM review_run")
+            sql = f"SELECT {_REVIEW_LIST} FROM review_run"  # noqa: S608 - fixed names
             # Ties break on the key, which both backends hold: a replaced row gets a new rowid on SQLite
             # and keeps its id on Postgres, so neither says which came first.
-            rows = (self.conn.execute(sql + " WHERE repo=? ORDER BY at, repo, session_id", (repo,))
-                    if repo is not None else self.conn.execute(sql + " ORDER BY at, repo, session_id"))
+            order = " ORDER BY at, repo, session_id, review"
+            rows = (self.conn.execute(sql + " WHERE repo=?" + order, (repo,))
+                    if repo is not None else self.conn.execute(sql + order))
             return [_row_to_review(dict(r)) for r in rows.fetchall()]
 
     def close(self) -> None:
@@ -1395,15 +1463,17 @@ class _PostgresBackend(_Backend):
             # What the check is claimed to cover (#524); a store from before it gains the column.
             cur.execute("ALTER TABLE check_run ADD COLUMN IF NOT EXISTS covers TEXT")
             cur.execute("CREATE INDEX IF NOT EXISTS check_run_node ON check_run(node_id, at)")
+            # One row per review, keyed by its session, repo and which review it was (#464, #129).
             cur.execute("""CREATE TABLE IF NOT EXISTS review_run(
-                session_id TEXT NOT NULL, repo TEXT NOT NULL, at BIGINT NOT NULL,
+                session_id TEXT NOT NULL, repo TEXT NOT NULL, review TEXT NOT NULL DEFAULT '', at BIGINT NOT NULL,
                 asked BOOLEAN NOT NULL, ran BOOLEAN NOT NULL, files_changed BIGINT,
                 lessons_listed BIGINT, tokens BIGINT, cache_read_tokens BIGINT, duration_s BIGINT,
                 failed_launches BIGINT NOT NULL DEFAULT 0, checks TEXT NOT NULL,
-                PRIMARY KEY (session_id, repo))""")
+                PRIMARY KEY (session_id, repo, review))""")
             # How many pages the review had and how many came back (#481); a store from before gains them.
             for column in ("pages_total", "pages_read"):
                 cur.execute(f"ALTER TABLE review_run ADD COLUMN IF NOT EXISTS {column} BIGINT")
+            self._key_reviews(cur)
             cur.execute("""CREATE TABLE IF NOT EXISTS embedding(
                 node_id TEXT NOT NULL, model TEXT NOT NULL, text_hash TEXT NOT NULL,
                 vector BYTEA NOT NULL, PRIMARY KEY (node_id, model))""")
@@ -1561,27 +1631,53 @@ class _PostgresBackend(_Backend):
                            "FROM check_run WHERE node_id = %s ORDER BY at, id", (node_id,))
         return [_row_to_check(r) for r in rows]
 
+    # Every column but the key takes the new row's value on a conflict.
+    _REVIEW_UPSERT = (f"INSERT INTO review_run({_REVIEW_LIST}) "
+                      f"VALUES({','.join(['%s'] * len(_REVIEW_COLUMNS))}) "
+                      "ON CONFLICT(session_id, repo, review) DO UPDATE SET "
+                      + ", ".join(f"{c}=EXCLUDED.{c}" for c in _REVIEW_COLUMNS[3:]))
+
+    def _key_reviews(self, cur: Any) -> None:
+        """Give a review_run from before #129 the key it has now (lesson n_967ef9825472): the column, then
+        the key, swapped under a lock and checked again once it is held, so two processes opening the
+        store at once swap it once, and a second open finds it and does nothing. An older okl's upsert
+        names the old key, so a store shared with one stops taking that okl's review log."""
+        cur.execute("ALTER TABLE review_run ADD COLUMN IF NOT EXISTS review TEXT NOT NULL DEFAULT ''")
+        if self._review_keyed(cur):
+            return
+        with self.conn.transaction():
+            cur.execute("LOCK TABLE review_run IN ACCESS EXCLUSIVE MODE")
+            if self._review_keyed(cur):
+                return
+            cur.execute("SELECT conname FROM pg_constraint WHERE conrelid = 'review_run'::regclass AND contype = 'p'")
+            row = cur.fetchone()
+            if row:
+                cur.execute(f'ALTER TABLE review_run DROP CONSTRAINT "{row[0]}"')
+            cur.execute("ALTER TABLE review_run ADD PRIMARY KEY (session_id, repo, review)")
+
+    @staticmethod
+    def _review_keyed(cur: Any) -> bool:
+        """Whether review_run's primary key holds `review`."""
+        cur.execute("SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid "
+                    "AND a.attnum = ANY(i.indkey) WHERE i.indrelid = 'review_run'::regclass AND i.indisprimary")
+        return "review" in {r[0] for r in cur.fetchall()}
+
     def log_review(self, run: ReviewRun) -> None:
         with self.conn.cursor() as cur:
-            cur.execute("INSERT INTO review_run(session_id, repo, at, asked, ran, files_changed, "
-                        "lessons_listed, tokens, cache_read_tokens, duration_s, failed_launches, checks, "
-                        "pages_total, pages_read) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
-                        "ON CONFLICT(session_id, repo) DO UPDATE SET at=EXCLUDED.at, "
-                        "asked=EXCLUDED.asked, ran=EXCLUDED.ran, files_changed=EXCLUDED.files_changed, "
-                        "lessons_listed=EXCLUDED.lessons_listed, tokens=EXCLUDED.tokens, "
-                        "cache_read_tokens=EXCLUDED.cache_read_tokens, duration_s=EXCLUDED.duration_s, "
-                        "failed_launches=EXCLUDED.failed_launches, checks=EXCLUDED.checks, "
-                        "pages_total=EXCLUDED.pages_total, pages_read=EXCLUDED.pages_read",
-                        (run.session_id, run.repo, run.at, run.asked, run.ran, run.files_changed,
-                         run.lessons_listed, run.tokens, run.cache_read_tokens, run.duration_s,
-                         run.failed_launches, json.dumps(list(run.checks)), run.pages_total, run.pages_read))
+            cur.execute(self._REVIEW_UPSERT, _review_values(run, bool))
+
+    def replace_reviews(self, session_id: str, repo: str, runs: list[ReviewRun]) -> None:
+        # One transaction: a log cut off part way (the Stop hook's deadline) leaves the old rows.
+        with self.conn.transaction(), self.conn.cursor() as cur:
+            cur.execute("DELETE FROM review_run WHERE session_id = %s AND repo = %s", (session_id, repo))
+            for run in runs:
+                cur.execute(self._REVIEW_UPSERT, _review_values(run, bool))
 
     def reviews(self, repo: str | None) -> list[ReviewRun]:
-        sql = ("SELECT session_id, repo, at, asked, ran, files_changed, lessons_listed, tokens, "
-               "cache_read_tokens, duration_s, failed_launches, checks, pages_total, pages_read FROM review_run")
+        sql = f"SELECT {_REVIEW_LIST} FROM review_run"  # noqa: S608 - fixed names
         # COLLATE "C": bytes, as SQLite orders text, not the database's locale, which puts "a" and "B"
         # the other way about
-        order = ' ORDER BY at, repo COLLATE "C", session_id COLLATE "C"'
+        order = ' ORDER BY at, repo COLLATE "C", session_id COLLATE "C", review COLLATE "C"'
         rows = (self._fetch(sql + " WHERE repo = %s" + order, (repo,))
                 if repo is not None else self._fetch(sql + order, ()))
         return [_row_to_review(r) for r in rows]
