@@ -205,14 +205,34 @@ def write(limit: int | None) -> int:
 
 # --- the picks -------------------------------------------------------------------------------------------
 
+def committed(path: Path) -> bytes:
+    """`path` as one commit holds it, once the working tree holds it as committed. The bytes come from that commit,
+    not the file: read from the file, bytes an editor saved after `git status` returned clean were hashed and sent
+    though no commit held them (the CodeRabbit sweep before 0.21.0; lesson n_57cc4b427f05, audits read the repo,
+    not the working tree)."""
+    head = subprocess.run(["git", "-C", str(REPO), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    tracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--error-unmatch", str(path)], capture_output=True)
+    dirty = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain", "--", str(path)], capture_output=True, text=True)
+    if tracked.returncode or dirty.stdout.strip():
+        raise SystemExit(f"{path.name} is not committed as it stands: commit the lines before any pick")
+    return subprocess.run(["git", "-C", str(REPO), "show", f"{head}:{path.relative_to(REPO).as_posix()}"],
+                          capture_output=True, check=True).stdout
+
+
 def read_lines() -> tuple[dict[str, dict[str, str]], str]:
     """The committed lines and the file's hash. A pick may only read lines that are committed as they stand."""
-    tracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--error-unmatch", str(LINES)], capture_output=True)
-    dirty = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain", "--", str(LINES)], capture_output=True, text=True)
-    if tracked.returncode or dirty.stdout.strip():
-        raise SystemExit(f"{LINES.name} is not committed as it stands: commit the lines before any pick")
-    raw = LINES.read_bytes()
+    raw = committed(LINES)
     return json.loads(raw)["lines"], hashlib.sha256(raw).hexdigest()[:16]
+
+
+def bound(out: Path, sha: str) -> None:
+    """Refuse a file of picks any row of which was made with other rule lines than `sha`. A pick's identity leaves
+    the lines out, so a resume after the lines changed took the first lines' picks as done, and the score pooled
+    the two treatments as one (the CodeRabbit sweep before 0.21.0)."""
+    other = sorted({r["lines_sha256"] for r in paid.lines(out) if r.get("lines_sha256", sha) != sha})
+    if other:
+        raise SystemExit(f"{out.name} holds picks made with other rule lines ({', '.join(other)}) than the committed "
+                         f"file holds now ({sha}): move it aside to start again with these lines")
 
 
 def line_for(task: dict[str, Any], lesson: str, arm: str, tasks: list[dict[str, Any]],
@@ -282,11 +302,13 @@ def run(limit: int | None) -> int:
     held()
     tasks = lf.tasks()
     lines, sha = read_lines()
+    bound(OUT, sha)
     for t in (t for t in tasks if t["id"] in PAIRS):          # each task gets its treatment, checked before any call
         for arm in ARMS:
             section(t, arm, tasks, lines)
+    planned = [c | {"lines_sha256": sha} for c in calls()]    # so a try used, too, names the lines it was used on
     with tempfile.TemporaryDirectory(prefix="okl-4bp-") as room:
-        return paid.run(calls(), lambda c: one(c, tasks, lines, sha, Path(room)), OUT, ident,
+        return paid.run(planned, lambda c: one(c, tasks, lines, sha, Path(room)), OUT, ident,
                         workers=WORKERS, tries=TRIES, stop_after=STOP_AFTER_EMPTY, limit=limit)
 
 
@@ -382,6 +404,7 @@ def after_the_run(rows: list[dict[str, Any]], reach: dict[str, dict[str, float]]
 def score(write_receipt: bool) -> int:
     """Reach in each arm, the two contrasts and their readings, the slots the rewritten lines took, and the splits."""
     guard = run_guard.start()
+    bound(OUT, read_lines()[1])
     rows, tasks = paid.answered(OUT), held()
     by = {"change": {t["id"]: change_of(t) for t in tasks}, "lesson": {t["id"]: t["lesson"] for t in tasks}}
     ids = sorted(PAIRS)

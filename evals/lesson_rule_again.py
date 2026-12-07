@@ -21,7 +21,6 @@ import hashlib
 import json
 import random
 import re
-import subprocess
 import sys
 import tempfile
 from datetime import UTC, datetime
@@ -130,12 +129,9 @@ def write(limit: int | None) -> int:
 
 
 def read_lines() -> tuple[dict[str, str], str]:
-    """The committed lines and the file's hash. A pick may only read lines that are committed as they stand."""
-    tracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--error-unmatch", str(LINES)], capture_output=True)
-    dirty = subprocess.run(["git", "-C", str(REPO), "status", "--porcelain", "--", str(LINES)], capture_output=True, text=True)
-    if tracked.returncode or dirty.stdout.strip():
-        raise SystemExit(f"{LINES.name} is not committed as it stands: commit the lines before any pick")
-    raw = LINES.read_bytes()
+    """The committed lines and the file's hash. A pick may only read lines that are committed as they stand, and
+    reads them from the commit, as §4bp's does."""
+    raw = lr.committed(LINES)
     return json.loads(raw)["lines"], hashlib.sha256(raw).hexdigest()[:16]
 
 
@@ -205,6 +201,7 @@ def run(limit: int | None) -> int:
     if not SURFACE:
         raise SystemExit("the surface reading is not in the script: it is made, and committed, before any pick")
     lines, sha = read_lines()
+    lr.bound(OUT, sha)                             # a resume with other lines would pool two treatments, as in §4bp
     for t in repeat + harm:                        # each task gets its treatment, checked before any call
         _, done = section(t, "two-case", tasks, lines)
         if (t["lesson"] in done) != (t["id"] in REPEAT):
@@ -212,8 +209,9 @@ def run(limit: int | None) -> int:
     lost = [t["id"] for t in repeat if not po.whole(t, po.change(t, "code-first"))]
     if lost:
         raise SystemExit(f"the change, code first, lacks a defect file entire on: {lost}")
+    planned = [c | {"lines_sha256": sha} for c in calls()]    # so a try used, too, names the lines it was used on
     with tempfile.TemporaryDirectory(prefix="okl-4bq-") as room:
-        return paid.run(calls(), lambda c: one(c, tasks, lines, sha, Path(room)), OUT, ident,
+        return paid.run(planned, lambda c: one(c, tasks, lines, sha, Path(room)), OUT, ident,
                         workers=WORKERS, tries=TRIES, stop_after=STOP_AFTER_EMPTY, limit=limit)
 
 
@@ -318,6 +316,7 @@ def score(write_receipt: bool) -> int:
     """Both parts' reach, contrasts and readings, the two sittings pooled, and the slots the rule lines took."""
     guard = run_guard.start()
     tasks, repeat, harm = sets()
+    lr.bound(OUT, read_lines()[1])
     rows = paid.answered(OUT)
     by = {"change": {t["id"]: lr.change_of(t) for t in tasks}, "lesson": {t["id"]: t["lesson"] for t in tasks}}
     planned = calls()

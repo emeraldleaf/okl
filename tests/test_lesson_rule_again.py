@@ -157,6 +157,71 @@ def test_a_pick_reads_only_lines_that_are_committed_as_they_stand(monkeypatch, t
         la.read_lines()
 
 
+def _committed(tmp_path, monkeypatch, lines):
+    """A made-up repository whose one commit holds a file of rule lines, and the script pointed at it."""
+    import subprocess
+    repo, who = tmp_path / "repo", ["-c", "user.email=t@example.invalid", "-c", "user.name=t"]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "rule-lines.json").write_text(json.dumps({"lines": lines}))
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(repo), *who, "commit", "-qm", "lines", "--no-verify"], check=True)
+    for mod in (la, la.lr):
+        monkeypatch.setattr(mod, "REPO", repo)
+    monkeypatch.setattr(la, "LINES", repo / "rule-lines.json")
+    return repo / "rule-lines.json"
+
+
+def test_a_pick_reads_the_lines_from_the_commit_and_never_bytes_saved_after_the_check_found_them_clean(monkeypatch, tmp_path):
+    """The CodeRabbit sweep before 0.21.0 (lesson n_57cc4b427f05, audits read the repo, not the working tree): the
+    repeat read its lines from the file after `git status` found it clean, as §4bp did, so an editor saving between
+    the two had its uncommitted bytes hashed and sent. They are read from the commit the check was made at."""
+    import hashlib
+    import subprocess
+    path = _committed(tmp_path, monkeypatch, LINES)
+    sha = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    real = subprocess.run
+
+    def saves_after_status(argv, **kwargs):                  # an editor saves just after the status check returns
+        got = real(argv, **kwargs)
+        if "status" in argv:
+            path.write_text(json.dumps({"lines": {"r1": "saved after the check"}}))
+        return got
+
+    monkeypatch.setattr(subprocess, "run", saves_after_status)
+    assert la.read_lines() == (LINES, sha)
+
+
+def test_a_run_or_a_score_over_picks_made_with_other_rule_lines_is_refused(monkeypatch, tmp_path, capsys):
+    """The CodeRabbit sweep before 0.21.0: §4bq's picks, like §4bp's, leave the rule lines out of their identity, so a
+    resume after new lines were committed took the old lines' picks as done and the score pooled them. A run or a
+    score with lines other than those its file of picks was made with is refused before it reads a row."""
+    import hashlib
+    first = la.first_sitting()                                              # from this repository's receipt
+    monkeypatch.setattr(la, "first_sitting", lambda: first)
+    sha = hashlib.sha256(_committed(tmp_path, monkeypatch, LINES).read_bytes()).hexdigest()[:16]
+    out = tmp_path / "picks.jsonl"
+    monkeypatch.setattr(la, "OUT", out)
+    monkeypatch.setattr(la, "WRITTEN", tmp_path / "lines.jsonl")
+    monkeypatch.setattr(la.g, "built_as_recorded", list)
+    monkeypatch.setattr(la.g, "inputs", dict)
+    monkeypatch.setattr(la, "section", lambda t, arm, tasks, lines: ("", [t["lesson"]] if t["id"] in la.REPEAT else []))
+    monkeypatch.setattr(la.po, "change", lambda task, arm: "")              # the private reviews are not read here
+    monkeypatch.setattr(la.po, "whole", lambda task, change: True)
+    monkeypatch.setattr(la.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
+    monkeypatch.setattr(la.paid, "run", lambda *a, **k: pytest.fail("the run resumed over picks made with other lines"))
+    rows = [{**c, "okl_commit": "abc1234", "model": la.MODEL, "effort": la.EFFORT, "models": ["claude-sonnet-5-5"],
+             "prompt_sha256": "p", "rewritten": [], "picked": ["L1"], "ok": True, "reached": True,
+             "test_lessons_not_its_own": 0, "usd": 0.0, "error": None} for c in la.calls()]
+    out.write_text("".join(json.dumps(r | {"lines_sha256": "0" * 16 if n < 100 else sha}) + "\n" for n, r in enumerate(rows)))
+    with pytest.raises(SystemExit, match="other rule lines"):
+        la.run(None)
+    with pytest.raises(SystemExit, match="other rule lines"):
+        la.score(False)
+    out.write_text("".join(json.dumps(r | {"lines_sha256": sha}) + "\n" for r in rows))
+    assert la.score(False) == 0                                                  # one file of lines: scored as before
+    capsys.readouterr()
+
+
 def test_a_gain_one_lesson_carries_is_gone_when_that_lesson_is_left_out():
     """Left out in turn, the lesson holding the whole gain leaves none; any other leaves it standing."""
     picks = {"a1": ([0.0] * 6, [1.0] * 6), "a2": ([0.0] * 6, [1.0] * 6)} | {f"s{n}": ([1.0] * 6, [1.0] * 6) for n in range(4)}

@@ -194,6 +194,71 @@ def test_a_pick_reads_only_lines_that_are_committed_as_they_stand(monkeypatch, t
         lr.read_lines()
 
 
+def _committed(tmp_path, monkeypatch, lines):
+    """A made-up repository whose one commit holds a file of rule lines, and lesson_rule pointed at it."""
+    import subprocess
+    repo, who = tmp_path / "repo", ["-c", "user.email=t@example.invalid", "-c", "user.name=t"]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "rule-lines.json").write_text(json.dumps({"lines": lines}))
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(repo), *who, "commit", "-qm", "lines", "--no-verify"], check=True)
+    monkeypatch.setattr(lr, "REPO", repo)
+    monkeypatch.setattr(lr, "LINES", repo / "rule-lines.json")
+    return repo / "rule-lines.json"
+
+
+def test_a_pick_reads_the_lines_from_the_commit_and_never_bytes_saved_after_the_check_found_them_clean(monkeypatch, tmp_path):
+    """The CodeRabbit sweep before 0.21.0 (lesson n_57cc4b427f05, audits read the repo, not the working tree): the
+    lines were read from the file after `git status` found it clean, so an editor saving between the two had its
+    uncommitted bytes hashed and sent. They are read from the commit the check was made at."""
+    import hashlib
+    import subprocess
+    path = _committed(tmp_path, monkeypatch, LINES)
+    sha = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    real = subprocess.run
+
+    def saves_after_status(argv, **kwargs):                  # an editor saves just after the status check returns
+        got = real(argv, **kwargs)
+        if "status" in argv:
+            path.write_text(json.dumps({"lines": {"t1": {"one-case": "saved", "two-case": "saved after the check"}}}))
+        return got
+
+    monkeypatch.setattr(subprocess, "run", saves_after_status)
+    assert lr.read_lines() == (LINES, sha)
+
+
+def _picks(sha_of):
+    """A full file of answered picks, the n-th made with the lines `sha_of(n)` names."""
+    return [{**c, "lines_sha256": sha_of(n), "okl_commit": "abc1234", "model": lr.MODEL, "effort": lr.EFFORT,
+             "models": ["claude-sonnet-5-5"], "prompt_sha256": "p", "rewritten": 1, "picked": ["L1"], "ok": True,
+             "reached": True, "wrong_test_lessons": 0, "usd": 0.0, "error": None} for n, c in enumerate(lr.calls())]
+
+
+def test_a_run_or_a_score_over_picks_made_with_other_rule_lines_is_refused(monkeypatch, tmp_path, capsys):
+    """The CodeRabbit sweep before 0.21.0: a pick's identity leaves the rule lines out, so a resume after new lines
+    were committed took the old lines' picks as done, and the score marked the two treatments usable as one. Each
+    file of picks is bound to one file of lines: a run or a score with another is refused before it reads a row."""
+    import hashlib
+    sha = hashlib.sha256(_committed(tmp_path, monkeypatch, LINES).read_bytes()).hexdigest()[:16]
+    out = tmp_path / "picks.jsonl"
+    monkeypatch.setattr(lr, "OUT", out)
+    monkeypatch.setattr(lr, "WRITTEN", tmp_path / "lines.jsonl")
+    monkeypatch.setattr(lr.g, "built_as_recorded", list)
+    monkeypatch.setattr(lr.g, "inputs", dict)
+    monkeypatch.setattr(lr, "held", lambda: [t for t in lr.lf.tasks() if t["id"] in lr.PAIRS])
+    monkeypatch.setattr(lr, "section", lambda *a: ("", 0))                  # the private reviews are not read here
+    monkeypatch.setattr(lr.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
+    monkeypatch.setattr(lr.paid, "run", lambda *a, **k: pytest.fail("the run resumed over picks made with other lines"))
+    out.write_text("".join(json.dumps(r) + "\n" for r in _picks(lambda n: "0" * 16 if n < 80 else sha)))
+    with pytest.raises(SystemExit, match="other rule lines"):
+        lr.run(None)
+    with pytest.raises(SystemExit, match="other rule lines"):
+        lr.score(False)
+    out.write_text("".join(json.dumps(r) + "\n" for r in _picks(lambda n: sha)))
+    assert lr.score(False) == 0                                                  # one file of lines: scored as before
+    capsys.readouterr()
+
+
 def test_the_run_is_each_held_out_task_in_three_arms_three_times(monkeypatch):
     """Nine picks a task, in a seeded order that is the same each time."""
     got = lr.calls()
