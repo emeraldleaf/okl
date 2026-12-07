@@ -174,20 +174,14 @@ def _committed(tmp_path, monkeypatch, lines):
 def test_a_pick_reads_the_lines_from_the_commit_and_never_bytes_saved_after_the_check_found_them_clean(monkeypatch, tmp_path):
     """The CodeRabbit sweep before 0.21.0 (lesson n_57cc4b427f05, audits read the repo, not the working tree): the
     repeat read its lines from the file after `git status` found it clean, as §4bp did, so an editor saving between
-    the two had its uncommitted bytes hashed and sent. They are read from the commit the check was made at."""
+    the two had its uncommitted bytes hashed and sent. They are read from the commit the check was made at. Here git
+    is told not to look at the file, so its status is clean while the file holds bytes no commit holds."""
     import hashlib
     import subprocess
     path = _committed(tmp_path, monkeypatch, LINES)
     sha = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
-    real = subprocess.run
-
-    def saves_after_status(argv, **kwargs):                  # an editor saves just after the status check returns
-        got = real(argv, **kwargs)
-        if "status" in argv:
-            path.write_text(json.dumps({"lines": {"r1": "saved after the check"}}))
-        return got
-
-    monkeypatch.setattr(subprocess, "run", saves_after_status)
+    subprocess.run(["git", "-C", str(path.parent), "update-index", "--skip-worktree", path.name], check=True)
+    path.write_text(json.dumps({"lines": {"r1": "saved after the check"}}))
     assert la.read_lines() == (LINES, sha)
 
 
