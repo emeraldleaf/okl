@@ -275,3 +275,41 @@ def test_an_interrupt_between_two_steps_of_the_loop_keeps_each_paid_row_and_writ
         _run(_one(lambda n, c: True), out)
     assert [ident(r) for r in paid.lines(out)] == [("t1", "a")] and paid.cost(out) == 0.1
     assert [ident(c) for c in paid.left(CALLS, out, ident, 2)] == [(f"t{n}", "a") for n in range(2, 7)]
+
+
+def test_finished_calls_are_read_in_the_order_they_finished_so_a_success_breaks_the_streak(tmp_path, monkeypatch):
+    """`wait` hands back the finished calls as a set, which has no order: after two failures, a success and a
+    failure that finished together, read failure first, stopped the run at three though the success had broken
+    the streak (CodeRabbit's review of #558). Here `wait` hands them back newest first; the run reads them in the
+    order they finished."""
+    out, t3_done = tmp_path / "rows.jsonl", threading.Event()
+
+    def one(call):
+        if call["id"] == "t4":
+            t3_done.wait(30)                       # t4 finishes after t3, so t3 took its number first
+        ok = call["id"] == "t3"
+        return {**call, "okl_commit": "abc1234", "ok": ok, "error": None if ok else "no reply", "usd": 0.1}
+
+    class Pool(paid.ThreadPoolExecutor):
+        def submit(self, fn, /, *args, **kwargs):
+            f = super().submit(fn, *args, **kwargs)
+            if args[0]["id"] == "t3":
+                f.add_done_callback(lambda _: t3_done.set())
+            return f
+
+    class NewestFirst(set):
+        def __iter__(self):
+            def finished_at(f):
+                got = f.result()
+                return int((got[1] if isinstance(got, tuple) else got)["id"][1:])
+            return iter(sorted(super().__iter__(), key=finished_at, reverse=True))
+
+    def every_one_finished(fs, return_when):
+        for f in list(fs):
+            f.result(timeout=30)
+        return NewestFirst(fs), set()
+
+    monkeypatch.setattr(paid, "ThreadPoolExecutor", Pool)
+    monkeypatch.setattr(paid, "wait", every_one_finished)
+    assert paid.run(CALLS[:4], one, out, ident, workers=2, tries=2, stop_after=3, say=lambda s: None) == 0
+    assert [r["id"] for r in paid.lines(out) if paid.usable(r)] == ["t3"]

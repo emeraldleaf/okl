@@ -327,3 +327,16 @@ def test_the_score_costs_every_call_the_ones_with_no_pick_too(monkeypatch, tmp_p
     monkeypatch.setattr(pp.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
     assert pp.score(False) == 2                                                 # one arm of three answered
     assert json.loads(capsys.readouterr().out)["api_priced_usd"] == 0.6
+
+
+def test_a_row_written_before_a_reply_naming_nothing_shown_was_no_pick_is_read_as_a_try_used(monkeypatch, tmp_path):
+    """A reply naming ids, none of them a lesson the call was shown, became no pick, but a row an earlier run
+    wrote for one held its ids and kept none, and a resume took it as answered (CodeRabbit's review of #558). It
+    is read as a try used now; an empty reply, a choice of none, and the last pick made with no call stay answers."""
+    rows = [{"id": "t1", "variant": "page1", "raw": ["not-a-lesson-id"], "picked": [], "usd": 0.2, "error": None},
+            {"id": "t1", "variant": "page2", "raw": [], "picked": [], "usd": 0.1, "error": None},
+            {"id": "t1", "variant": "final", "raw": None, "picked": [], "usd": 0.0, "error": None, "no_call": True}]
+    (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    monkeypatch.setattr(pp, "OUT", tmp_path / "rows.jsonl")
+    assert [r["variant"] for r in pp.read_rows()] == ["page2", "final"]
+    assert pp.tries_used() == {("t1", "page1"): 1}

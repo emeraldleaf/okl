@@ -82,6 +82,8 @@ def committed(path: Path, repo: Path) -> bytes:
     head = git("rev-parse", "HEAD", check=True).stdout.decode().strip()
     tracked = git("ls-files", "--error-unmatch", "--", str(path))
     dirty = git("status", "--porcelain", "--", str(path))
+    if dirty.returncode:     # a status that failed said nothing, and read as clean (CodeRabbit's review of #558)
+        refuse(f"git status could not tell whether {path.name} is committed as it stands")
     if tracked.returncode or dirty.stdout.strip():
         refuse(f"{path.name} is not committed as it stands: commit it before it is read")
     return git("show", f"{head}:{path.relative_to(repo).as_posix()}", check=True).stdout

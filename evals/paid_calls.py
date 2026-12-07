@@ -15,6 +15,7 @@ and `ok` (whether its answer can be read).
 """
 from __future__ import annotations
 
+import itertools
 import json
 from collections import Counter, deque
 from collections.abc import Callable, Hashable
@@ -115,8 +116,16 @@ def run(calls: list[Row], one: Callable[[Row], Row], out: Path, ident: Callable[
             return {**call, "error": f"{type(e).__name__}: {e}", "ok": False, "usd": 0.0}
 
     start = out.stat().st_size if out.exists() else 0
+    finished = itertools.count()
 
-    def keep_and_stop(running: set[Future[Row]], *held: list[Row]) -> None:
+    def timed(call: Row) -> tuple[int, Row]:
+        # Each call takes a number as it finishes. `wait` hands back a set, which has no order: a failure
+        # read before a success that had finished first ended a streak the success had broken (CodeRabbit's
+        # review of #558).
+        row = safe(call)
+        return next(finished), row
+
+    def keep_and_stop(running: set[Future[tuple[int, Row]]], *held: list[Row]) -> None:
         # A call already running cannot be cancelled: cancel the ones not yet started first, then keep
         # what the running ones answer. Nothing in a stop uses a try, and what it cost is still kept.
         # When an interrupt lands between two steps of the loop, a call's row can be in two of these places
@@ -124,7 +133,7 @@ def run(calls: list[Row], one: Callable[[Row], Row], out: Path, ident: Callable[
         # this run has not written it (the CodeRabbit review of the follow-ups to #555). A run makes each
         # call at most once, so a call's identity names one row.
         rows: dict[Hashable, Row] = {}
-        for r in [o.result() for o in running if not _cancel(o)] + [r for rs in held for r in rs]:
+        for r in [o.result()[1] for o in running if not _cancel(o)] + [r for rs in held for r in rs]:
             rows.setdefault(ident(r), r)
         written = {ident(r) for r in _since(out, start)}
         _write(out, [r if usable(r) else spent(r, "stopped") for k, r in rows.items() if k not in written])
@@ -132,19 +141,19 @@ def run(calls: list[Row], one: Callable[[Row], Row], out: Path, ident: Callable[
     empty, n = 0, 0
     waiting: list[Row] = []
     in_hand: list[Row] = []          # rows read from their calls and not yet written or set to wait
-    running: set[Future[Row]] = set()
+    running: set[Future[tuple[int, Row]]] = set()
     with ThreadPoolExecutor(workers) as pool:
         # Handing calls over is inside the guard too: a Ctrl-C there once left the pool to run every call it
         # held on the way out and wrote none of them (the CodeRabbit sweep before 0.21.0).
         try:
             while todo or running:
                 while todo and len(running) < workers:
-                    running.add(pool.submit(safe, todo.popleft()))
+                    running.add(pool.submit(timed, todo.popleft()))
                 # The finished calls leave `running` only once their rows are in hand. Taken out with `wait`'s
                 # answer, a Ctrl-C before their rows were read found them in neither place a stop reads, and
                 # their paid answers were lost (the CodeRabbit review of the follow-ups to #555).
                 done = wait(running, return_when=FIRST_COMPLETED)[0]
-                in_hand = [f.result() for f in done]
+                in_hand = [row for _, row in sorted((f.result() for f in done), key=lambda got: got[0])]
                 running -= done
                 while in_hand:
                     row = in_hand[0]

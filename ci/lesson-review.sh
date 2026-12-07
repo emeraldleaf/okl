@@ -531,9 +531,9 @@ def as_committed(args):
     """`git <args>` reading the attributes of the commit pushed, never the working tree's. git reads
     .gitattributes from the working tree even to diff two commits, so an uncommitted `*.py -diff` made the
     diff the reviewer read "Binary files differ", and the committed change never reached it (the review
-    round on #556). GIT_ATTR_SOURCE names the commit to git 2.40 or later. An older git ignores the variable
-    without a word, so the command also runs in a temporary work tree holding only the commit's
-    .gitattributes files, with an empty index, which git reads them from where the work tree has none. The
+    round on #556). On every git, the command runs in a temporary work tree holding only the commit's
+    .gitattributes files, with an empty index, which git reads them from where the work tree has none.
+    GIT_ATTR_SOURCE names the commit too, to git 2.41 or later; an older git ignores it without a word. The
     user's own and the system's attributes files are not read either; .git/info/attributes still is, as git
     has no switch for it. A path the commit's tree names is copied only into the temporary tree: a malformed
     tree can name an absolute path, and os.path.join drops the tree before one (the review of the

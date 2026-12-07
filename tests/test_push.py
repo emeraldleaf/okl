@@ -321,7 +321,8 @@ def test_the_service_refuses_a_malformed_row_and_names_it(deployed):
     # A null required field and a time that is not epoch milliseconds are refusals (400), not a
     # crash (500) or a row that breaks later reads (CodeRabbit CLI review of #505).
     for bad in ({**good, "id": "s", "scope": None}, {**good, "id": "v", "verified_at": "not-a-time"},
-                {**good, "id": "c", "created_at": "yesterday"}):
+                {**good, "id": "c", "created_at": "yesterday"}, {**good, "id": "l", "status": []},
+                {**good, "id": "d", "status": {}}):
         r = deployed.api.post("/sync", json={"nodes": [bad]}, headers={"Authorization": "Bearer s3cret"})
         assert r.status_code == 400 and repr(bad["id"]) in r.json()["detail"], (bad, r.status_code, r.text)
         assert deployed.copy.get_node(bad["id"]) is None
@@ -1158,6 +1159,22 @@ def test_sending_a_push_again_is_harmless_when_a_declaration_went_live_first(dep
         assert r.status_code == 200, r.text
     assert _rows(deployed.copy) == _rows(store)
     assert deployed.copy.retirements("v-tag") == store.retirements("v-tag")
+
+
+def test_a_declaration_renamed_and_then_replaced_by_a_lesson_carrying_its_new_tag_reaches_a_copy_holding_the_old(deployed):
+    """The copy held a declaration live under its old title. Renamed locally and then replaced by a lesson that
+    carries the new tag, it went live first, and the copy skipped that live copy because it held the lesson,
+    so the lesson's new tag was undeclared and refused, on every push (CodeRabbit's review of #558). A copy
+    holding it under another title takes the live copy."""
+    import dataclasses
+    store = Client()._local_store()
+    core.record(store, type="Vocabulary", title="oldsubject", scope="org", id="v-tag")
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    store.add_node(dataclasses.replace(store.get_node("v-tag"), title="newsubject"))
+    core.record(store, type="Rule", title="Carry the new subject", scope="org", tags="newsubject", id="a-rule")
+    core.retire(store, "v-tag", "folded into the lesson", by="a-rule")
+    assert main(["push"]) == 0
+    assert _rows(deployed.copy) == _rows(store)
 
 
 def test_a_push_stopped_after_a_declarations_live_copy_is_completed_by_the_next(deployed):

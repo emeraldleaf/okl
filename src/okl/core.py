@@ -1559,10 +1559,29 @@ def _to_write(store: Store, ordered: list[dict[str, Any]]) -> list[dict[str, Any
     that lacks the declaration take the lessons carrying its tag; one that holds it already takes the retired
     row alone. Sending a batch again was refused, the live copy arriving over the row the first sending had
     retired (the review of the follow-ups to #555)."""
-    retired_at = {r["id"]: k for k, r in enumerate(ordered) if r.get("status") in RETIRED_STATUSES}
-    return [row for k, row in enumerate(ordered)
-            if row.get("status") in RETIRED_STATUSES or retired_at.get(row["id"], -1) < k
-            or store.get_node(row["id"]) is None]
+    retired_at = {r["id"]: k for k, r in enumerate(ordered) if _retired(r)}
+
+    def live_copy_not_needed(k: int, row: dict[str, Any]) -> bool:
+        if _retired(row) or retired_at.get(row["id"], -1) < k:
+            return False
+        held = store.get_node(row["id"])
+        # Held live under another title, it declares another tag: the copy still needs this one, or the
+        # lessons carrying the new tag are refused, on every push (CodeRabbit's review of #558).
+        return held is not None and (held.status in RETIRED_STATUSES or _tag(held.title) == _tag(row.get("title")))
+    return [row for k, row in enumerate(ordered) if not live_copy_not_needed(k, row)]
+
+
+def _retired(row: dict[str, Any]) -> bool:
+    """Whether an imported row says it is retired. A status that is not a string is not, so it reaches
+    Node.validate, which refuses it by name (a 400): a membership test on a list raised, and /sync answered
+    500 (CodeRabbit's review of #558)."""
+    status = row.get("status")
+    return isinstance(status, str) and status in RETIRED_STATUSES
+
+
+def _tag(title: Any) -> str:
+    """The tag a Vocabulary title declares, as Store.declared_tags reads it."""
+    return str(title or "").strip().lower()
 
 
 def import_order(rows: list[dict[str, Any]], replaced_by: dict[str, str],
@@ -1600,7 +1619,7 @@ def import_order(rows: list[dict[str, Any]], replaced_by: dict[str, str],
         for t in sorted(tags):
             # Depending on every declaration of a tag made cycles where one declaration would do.
             ok = [d for d in declares.get(t, []) if rows[d]["id"] != row["id"]]
-            live = [d for d in ok if rows[d].get("status") not in RETIRED_STATUSES]
+            live = [d for d in ok if not _retired(rows[d])]
             deps += (live or ok)[:1]
         return deps
 

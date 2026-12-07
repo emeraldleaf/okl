@@ -1647,13 +1647,13 @@ def test_before_a_push_a_tree_naming_a_path_outside_the_repository_writes_nothin
     assert not escape.exists(), "a path the commit's tree named outside the temporary tree was written"
 
 
-@pytest.mark.parametrize("older_git", [False, True], ids=["git", "a git older than 2.40"])
+@pytest.mark.parametrize("older_git", [False, True], ids=["git", "a git older than 2.41"])
 def test_before_a_push_an_uncommitted_gitattributes_never_hides_the_committed_change(setup, older_git):
     """git reads .gitattributes from the working tree even to diff two commits, so an uncommitted `*.py -diff`
     turned the diff the review reads before a push into "Binary files differ", and the committed change never
     reached the reviewer (the review round on #556). The attributes are the commit's now, so one the commit
-    holds still applies: named by GIT_ATTR_SOURCE to git 2.40 or later, and for an older git, which ignores
-    the variable (a stand-in here), from a work tree holding only the commit's .gitattributes files."""
+    holds still applies: from a work tree holding only the commit's .gitattributes files, on any git, and
+    named by GIT_ATTR_SOURCE to git 2.41 or later, which an older git ignores (a stand-in here)."""
     repo, extra = setup["repo"], {}
     (repo / "gen").mkdir()
     (repo / "gen" / ".gitattributes").write_text("* -diff\n")

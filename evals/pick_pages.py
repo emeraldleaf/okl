@@ -189,14 +189,21 @@ def _lines() -> list[dict[str, Any]]:
     return [json.loads(line) for line in OUT.read_text().splitlines()] if OUT.exists() else []
 
 
+def _named_nothing_shown(row: dict[str, Any]) -> bool:
+    """A row written before `kept` read a reply naming no lesson it was shown as no pick: it holds ids and kept
+    none. Read now as a try used, as the same reply is on a fresh call (CodeRabbit's review of #558). An empty
+    reply, a choice of none, and the last pick a task makes with no call stay answers."""
+    return not row.get("no_call") and bool(row.get("raw")) and row.get("picked") == []
+
+
 def read_rows() -> list[dict[str, Any]]:
     """Every answered call so far: not a try used, and not a call caught in a stop."""
-    return [r for r in _lines() if not r.get("unanswered") and not r.get("stopped")]
+    return [r for r in _lines() if not r.get("unanswered") and not r.get("stopped") and not _named_nothing_shown(r)]
 
 
 def tries_used() -> Counter[tuple[str, str]]:
     """How many times each call came back with no pick it could read."""
-    return Counter((r["id"], r["variant"]) for r in _lines() if r.get("unanswered"))
+    return Counter((r["id"], r["variant"]) for r in _lines() if r.get("unanswered") or _named_nothing_shown(r))
 
 
 def page_picks(task_id: str, rows: list[dict[str, Any]]) -> list[list[str] | None]:
