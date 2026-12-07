@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **For people working on okl itself: CI runs the suite across cores too.** Its test jobs use
+  `pytest -n auto`, like the local run, so a pull request waits a few minutes for its tests
+  instead of about thirteen.
+
 ## 0.21.0
 
 - **The docs' figures, defaults and Python versions are held to what they come from** (#415).

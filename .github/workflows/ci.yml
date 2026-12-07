@@ -94,7 +94,9 @@ jobs:
         env:
           OKL_TEST_POSTGRES_URL: postgresql://postgres@localhost:5432/okl
           OKL_TEST_POSTGRES_REQUIRED: "1"
-        run: pytest -q --cov=okl 2>&1 | tee "$RUNNER_TEMP/ci-results/pytest.log"
+        # Across the runner's cores (pytest-xdist): minutes instead of about thirteen, and safe with
+        # Postgres, since each of its three tests works in a schema of its own and runs once.
+        run: pytest -q -n auto --cov=okl 2>&1 | tee "$RUNNER_TEMP/ci-results/pytest.log"
 
       # Each guard install.py relies on (every symlink refusal, found by reading the code) is
       # switched off in turn, and a test must fail: reviews kept finding guards that could be
@@ -183,7 +185,7 @@ jobs:
       - name: Tests
         run: |
           mkdir -p "$RUNNER_TEMP/ci-results"
-          pytest -q 2>&1 | tee "$RUNNER_TEMP/ci-results/pytest.log"
+          pytest -q -n auto 2>&1 | tee "$RUNNER_TEMP/ci-results/pytest.log"
 
       - name: Keep the test results for the review
         if: always()
