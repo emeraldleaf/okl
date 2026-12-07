@@ -28,14 +28,13 @@ import random
 import re
 import sys
 import tempfile
-from collections import Counter
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from pathlib import Path
 from statistics import mean
 from typing import Any
 
 import lesson_finding as lf
+import paid_calls as paid
 import pick_pages as pp
 import replay_turn as rt
 import review_graded as g
@@ -244,7 +243,7 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path) -> dict[str, Any
     picked = pp.kept(lf.picked(reply), listed, N)
     return {**call, "okl_commit": run_guard.commit(), "model": MODEL, "effort": EFFORT, "models": got.get("models"),
             "prompt_sha256": hashlib.sha256(text.encode()).hexdigest()[:16],
-            "defect_file_shown": shown(task, change(task, call["arm"])), "picked": picked,
+            "defect_file_shown": shown(task, change(task, call["arm"])), "picked": picked, "ok": picked is not None,
             "reached": None if picked is None else task["lesson"] in picked,
             "usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "said": reply[-400:]}
 
@@ -258,66 +257,27 @@ def read_rows() -> list[dict[str, Any]]:
     return [r for r in _lines() if not r.get("unanswered") and not r.get("stopped")]
 
 
-def usable(row: dict[str, Any]) -> bool:
-    """Whether a call came back with a pick the script can read."""
-    return not row["error"] and row["picked"] is not None
-
-
-def spent(row: dict[str, Any], kind: str) -> dict[str, Any]:
-    """The line kept for a call with no pick: what it cost, and whether it used a try (`unanswered`) or
-    was part of a stop and used none (`stopped`)."""
-    return {k: row.get(k) for k in ("id", "arm", "repeat", "okl_commit", "error", "usd")} | {kind: True}
-
-
 def cost() -> float:
     """What every call cost at API prices, the ones with no pick too: a try that failed was still paid for."""
     return round(sum(r.get("usd") or 0.0 for r in _lines()), 2)
 
 
-def _write(rows: list[dict[str, Any]]) -> None:
-    with OUT.open("a") as out:
-        for r in rows:
-            out.write(json.dumps(r) + "\n")
-
-
 def run(limit: int | None) -> int:
     """Every call not yet answered that has a try left, three at a time. A call with no pick it can read
     is written as a try used and gets one more; three in a row look like a usage limit, stop the run and
-    use no try (lesson prereg-rule-held-by-the-script)."""
+    use no try (lesson prereg-rule-held-by-the-script). The loop is evals/paid_calls.py's: this script's
+    own copy wrote a pick refused for the account's limit as a try used once another call answered, so a
+    limit met again on resume ran the pick out of tries with no answer from the model (the CodeRabbit
+    sweep before 0.21.0). A refusal now stops the run and uses no try, and calls already running keep
+    their answers."""
     wrong = g.built_as_recorded()
     if wrong:
         print(f"the reviews are not the ones the manifest records: {wrong[:3]}", file=sys.stderr)
         return 2
     by_id = {t["id"]: t for t in tasks()}
-    done = {ident(r) for r in read_rows()}
-    used = Counter(ident(r) for r in _lines() if r.get("unanswered"))
-    todo = [c for c in calls() if ident(c) not in done and used[ident(c)] < TRIES][:limit]
-    print(f"{len(todo)} of {len(calls())} calls to run", flush=True)
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    empty, unanswered, seen = 0, [], set()
-    with tempfile.TemporaryDirectory(prefix="okl-4bo-") as room, ThreadPoolExecutor(WORKERS) as pool:
-        futures = {pool.submit(one, c, by_id[c["id"]], Path(room)): c for c in todo}
-        for n, f in enumerate(as_completed(futures), 1):
-            seen.add(f)
-            row = f.result()
-            empty = 0 if usable(row) else empty + 1
-            if usable(row):
-                _write([spent(lost, "unanswered") for lost in unanswered] + [row])
-                unanswered = []
-            else:
-                unanswered.append(row)
-            print(f"  [{n}/{len(todo)}] {row['id']} {row['arm']} {row['repeat']}: {row['reached']}"
-                  f"{' ERROR ' + str(row['error'])[:80] if row['error'] else ''}", flush=True)
-            if empty >= STOP_AFTER_EMPTY:
-                print("three calls in a row gave no answer: stopping (a usage limit looks like this)")
-                # A call already running cannot be cancelled: cancel the queued ones first, then keep what
-                # the running ones answer. Nothing in a stop uses a try, and what it cost is still kept.
-                running = [o for o in futures if o not in seen and not o.cancel()]
-                late = [o.result() for o in running]
-                _write([r if usable(r) else spent(r, "stopped") for r in late] + [spent(r, "stopped") for r in unanswered])
-                return 2
-    _write([spent(lost, "unanswered") for lost in unanswered])
-    return 0
+    with tempfile.TemporaryDirectory(prefix="okl-4bo-") as room:
+        return paid.run(calls(), lambda c: one(c, by_id[c["id"]], Path(room)), OUT, ident, workers=WORKERS,
+                        tries=TRIES, stop_after=STOP_AFTER_EMPTY, limit=limit, say=lambda s: print(s, flush=True))
 
 
 def rates(rows: list[dict[str, Any]], arm: str) -> dict[str, float]:

@@ -139,6 +139,14 @@ def test_an_unanswered_call_gets_one_more_try_and_no_more(monkeypatch, tmp_path)
     assert po.run(None) == 0 and len(asked) == 7
 
 
+def test_a_pick_that_names_no_lesson_it_was_shown_uses_a_try_and_is_not_a_miss(monkeypatch, tmp_path):
+    """A reply whose every id is unknown is no pick (the CodeRabbit sweep before 0.21.0 found it read as a
+    pick of none, a miss with no retry): it uses a try, and its other try answers."""
+    asked = _a_run(monkeypatch, tmp_path, lambda n: ["not-a-lesson-id"] if n == 2 else ["n_1"])
+    assert po.run(None) == 0 and len(po.read_rows()) == 5 and sum(bool(r.get("unanswered")) for r in po._lines()) == 1
+    assert po.run(None) == 0 and len(asked) == 7 and len(po.read_rows()) == 6
+
+
 def test_three_unanswered_calls_in_a_row_stop_the_run_and_use_no_try(monkeypatch, tmp_path):
     """A usage limit looks like three calls in a row with no answer: no row, and nothing held against a call."""
     asked = _a_run(monkeypatch, tmp_path, lambda n: None)
@@ -165,7 +173,7 @@ def test_a_stop_keeps_the_answers_of_calls_it_could_not_cancel(monkeypatch, tmp_
     order, started, stopping = itertools.count(1), [], threading.Event()
 
     def say(*args, **kwargs):
-        if args and str(args[0]).startswith("three calls in a row"):
+        if args and "stopping" in str(args[0]):
             stopping.set()
 
     def ask(argv, text, *, model, effort, timeout, cwd):
@@ -184,6 +192,23 @@ def test_a_stop_keeps_the_answers_of_calls_it_could_not_cancel(monkeypatch, tmp_
     assert len(po.read_rows()) == 1                                 # the held call's answer, kept
     assert sum(bool(r.get("stopped")) for r in lines) == len(started) - 1 >= 3 and not any(r.get("unanswered") for r in lines)
     assert po.cost() == round(0.1 * len(started), 2)                # every call that ran, answered or not
+
+
+def test_a_usage_limit_between_answers_stops_the_run_and_uses_no_try(monkeypatch, tmp_path):
+    """A pick refused for the account's limit says nothing about the model. Before the CodeRabbit sweep
+    before 0.21.0 the next call's answer wrote the refusal as a try used, so a limit met twice on resume
+    ran a pick out of tries with no answer from the model: now it stops the run and uses no try."""
+    asked = _a_run(monkeypatch, tmp_path, lambda n: ["n_1"])
+    answer = po.sb.ask
+
+    def ask(*args, **kwargs):
+        got = answer(*args, **kwargs)
+        return got | {"result": "", "error": "You're out of usage credits"} if len(asked) == 2 else got
+
+    monkeypatch.setattr(po.sb, "ask", ask)
+    assert po.run(None) == 2 and len(asked) == 2 and len(po.read_rows()) == 1
+    assert not any(r.get("unanswered") for r in po._lines()) and sum(bool(r.get("stopped")) for r in po._lines()) == 1
+    assert po.run(None) == 0 and len(asked) == 7 and len(po.read_rows()) == 6     # the refused pick runs again
 
 
 def test_a_file_named_and_left_out_for_room_is_not_a_file_the_check_was_shown():
