@@ -8,9 +8,9 @@
       "title": "The README's stated check defaults (limit 12; formats agent, actions, json, hook) match the code",
       "scope": "repo:okl",
       "files": "README.md,src/okl/core.py,src/okl/cli/,src/okl/client.py,src/okl/service.py,src/okl/mcp_server.py",
-      "verified_at": 1796574620132,
-      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit e5a1df418da0 @ 2026-12-06T16:30Z",
-      "verified_commit": "e5a1df418da05423a8366510e8b383ee57f4ef56"
+      "verified_at": 1796616043299,
+      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit a458c0d874b7 @ 2026-12-07T04:00Z",
+      "verified_commit": "a458c0d874b76a6f888a5c153024758480a53030"
     },
     {
       "id": "doc-init-flags",
@@ -68,9 +68,9 @@
       "title": "A test that imports an undeclared package passes only where that package happens to be installed",
       "scope": "org",
       "files": "tests/,pyproject.toml,.github/workflows/ci.yml",
-      "verified_at": 1796575650510,
-      "verified_by": "`python3 ci/check-test-imports.py` exit 0, matched 'NO UNDECLARED IMPORT' on commit 7f044e2ad7d6 @ 2026-12-06T16:47Z",
-      "verified_commit": "7f044e2ad7d66893ea42d387e86d7a3b7ef474f4"
+      "verified_at": 1796616043897,
+      "verified_by": "`python3 ci/check-test-imports.py` exit 0, matched 'NO UNDECLARED IMPORT' on commit a458c0d874b7 @ 2026-12-07T04:00Z",
+      "verified_commit": "a458c0d874b76a6f888a5c153024758480a53030"
     },
     {
       "id": "n_9ba48d85ed19",
