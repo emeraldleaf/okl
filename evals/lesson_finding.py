@@ -13,8 +13,12 @@ building, not a default: none of its figures says what a review session would do
   a lesson §4bj's review handed a sub-agent for that task, not the right one (or, where none was handed,
   one drawn from the list). A decoy has no grader, so its "breaks" rate bounds false alarms from above.
 
-    python3 evals/lesson_finding.py run [--limit N]
+    python3 evals/lesson_finding.py run [--limit N]     # again to give each unanswered call its one more try
     python3 evals/lesson_finding.py score [--receipt]
+
+Each row carries the hash of the prompt its call sent. An answer counts, for a resume and for the score, only
+while that hash is the one its planned call's prompt has today: an answer read from a review since rebuilt, or
+for a call no longer planned, stays in the file and is never counted.
 """
 from __future__ import annotations
 
@@ -26,13 +30,13 @@ import re
 import sys
 import tempfile
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from pathlib import Path
 from statistics import mean
 from typing import Any
 
 import default_read as dr
+import paid_calls as paid
 import replay_turn as rt
 import review_graded as g
 import review_graded_diagnose as diag
@@ -46,6 +50,7 @@ OUT = REPO / "evals" / "bench" / "private" / "realwork" / "lesson-finding.jsonl"
 PICKS = (10, 30)
 CHECKERS = {"sonnet-ask": ("sonnet", False), "sonnet-paths": ("sonnet", True), "haiku-paths": ("haiku", True)}
 EFFORT, WORKERS, TIMEOUT, STOP_AFTER_EMPTY, SEED = "medium", 3, 600, 3, 4651
+TRIES = 2     # a call with no answer it can read is run again once, and no more (evals/paid_calls.py)
 DIFF_CHARS, FILE_CHARS, FILES_CHARS = 60_000, 12_000, 40_000
 ARGV = ["claude", "-p", "--model", "{model}", "--output-format", "json", "--restricted", "--strict-mcp-config",
         "--tools", ""]
@@ -168,12 +173,43 @@ def ident(c: dict[str, Any]) -> tuple[str, str, str, str]:
     return c["id"], c["kind"], c["variant"], c.get("role", "")
 
 
+def bound(c: dict[str, Any]) -> tuple[str, str, str, str, str | None]:
+    """A call and the prompt it reads: a planned call's prompt as it is today, a row's as its call sent it. An
+    answer is the answer to a planned call only when the two are the same."""
+    return (*ident(c), c.get("prompt_sha256"))
+
+
 def prompt(call: dict[str, Any], task: dict[str, Any]) -> str:
     """The one prompt a call sends."""
     if call["kind"] == "pick":
         return PICK.format(step1=core.REVIEW_STEPS[0], n=call["n"], diff=diff(task), lessons=lessons_section(task))
     return CHECK.format(paths=PATHS if CHECKERS[call["variant"]][1] else "", lesson=lesson_text(task, call["lesson"]),
                         diff=diff(task), files=changed_after(task))
+
+
+def sha(text: str) -> str:
+    """A prompt's hash, as a row records it."""
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def planned() -> list[dict[str, Any]]:
+    """Every call, with the hash of the prompt it sends today."""
+    by_id = {t["id"]: t for t in tasks()}
+    return [c | {"prompt_sha256": sha(prompt(c, by_id[c["id"]]))} for c in calls()]
+
+
+def counted(plan: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
+    """The answers that count, one a planned call at most, each read from the prompt its call is sent today; and
+    how many answers in the file were left out, for a call no longer planned or a prompt since changed."""
+    want = {bound(c) for c in plan}
+    got: dict[tuple[str, str, str, str, str | None], dict[str, Any]] = {}
+    left_out = 0
+    for r in paid.answered(OUT):
+        if bound(r) in want and bound(r) not in got:
+            got[bound(r)] = r
+        else:
+            left_out += 1
+    return list(got.values()), left_out
 
 
 def picked(text: str) -> list[str] | None:
@@ -195,79 +231,50 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path) -> dict[str, Any
     argv = [a.replace("{model}", model) for a in ARGV]
     text = prompt(call, task)
     got = sb.ask(argv, text, model=model, effort=EFFORT, timeout=TIMEOUT, cwd=room)
-    row = {**call, "model": model, "effort": EFFORT, "prompt_sha256": hashlib.sha256(text.encode()).hexdigest()[:16],
-           "models": got.get("models"), "usd": got.get("cost_usd") or 0.0, "error": got.get("error")}
+    row = {**call, "model": model, "effort": EFFORT, "prompt_sha256": sha(text), "models": got.get("models"),
+           "usd": got.get("cost_usd") or 0.0, "error": got.get("error")}
     reply = got.get("result") or ""
     if call["kind"] == "pick":
         ids = picked(reply)
-        row.update(picked=ids, reached=None if ids is None else task["lesson"] in ids)
+        row.update(picked=ids, reached=None if ids is None else task["lesson"] in ids, ok=ids is not None)
     else:
         answer = dr.answer_in(reply)
         row["breaks"] = answer.get("breaks") if answer and isinstance(answer.get("breaks"), bool) else None
+        row["ok"] = row["breaks"] is not None
     row["said"] = reply[-400:]
     return row
 
 
-def _changed_since(start: dict[str, dict[str, Any]] | None) -> list[str]:
-    """Each task whose review or manifest row is not what the run found at its start. Checked against the manifest
-    as it then stood, not as it stands now: a build that rewrites a review and its manifest row together matches
-    the new row (the CodeRabbit sweep before 0.21.0)."""
-    if start is None or g.recorded() != start:
-        return ["the manifest changed during the run"]
-    return [w for t in tasks() if (w := g.built_wrong(t["id"], start))]
-
-
-def _ask(todo: list[dict[str, Any]], answers: list[dict[str, Any]]) -> int:
-    """Each call in `todo`, three at a time, its usable rows put in `answers`; 2 when three in a row give none."""
-    by_id = {t["id"]: t for t in tasks()}
-    empty = 0
-    with tempfile.TemporaryDirectory(prefix="okl-4bl-") as room, ThreadPoolExecutor(WORKERS) as pool:
-        futures = {pool.submit(one, c, by_id[c["id"]], Path(room)): c for c in todo}
-        for n, f in enumerate(as_completed(futures), 1):
-            row = f.result()
-            usable = not row["error"] and (row.get("picked") is not None or row.get("breaks") is not None)
-            empty = 0 if usable else empty + 1
-            if usable:
-                answers.append(row)
-            print(f"  [{n}/{len(todo)}] {row['id']} {row['kind']} {row['variant']} {row.get('role', '')}: "
-                  f"{row.get('reached', row.get('breaks'))}{' ERROR ' + str(row['error'])[:80] if row['error'] else ''}",
-                  flush=True)
-            if empty >= STOP_AFTER_EMPTY:
-                print("three calls in a row gave no answer: stopping (a usage limit looks like this)")
-                for other in futures:
-                    other.cancel()
-                return 2
-    return 0
-
-
 def run(limit: int | None) -> int:
-    """Every call not yet answered, three at a time; stops when three in a row give no answer. This run's answers
-    reach the file only once the reviews are found as they were at its start, so a resume never takes an answer
-    read from a review that changed mid-run as done, and the score never counts one."""
-    start = g.recorded()
+    """Every planned call with no answer to today's prompt and a try left, three at a time, in evals/paid_calls.py's
+    loop: each row written as it comes, with what it cost; a usage limit stops the run at the first refusal and uses
+    no try; three calls in a row with no answer stop it too; calls caught in a stop keep their rows.
+
+    This script's own loop queued every call up front, never read a usage-limit error (Sonnet's and Haiku's calls
+    are mixed, so one model's limit falls between the other's answers), dropped calls still running at a stop,
+    wrote no row for a failed try, and held a run's answers in memory until the reviews were checked at its end, so
+    a crash lost every paid answer and a rejected run threw them away (the review of the follow-ups to #555). A row
+    now carries the hash of the prompt it read, and only an answer whose hash is its planned call's today counts:
+    one read from a review rebuilt mid-run is kept and asked again, and the run exits 2."""
     wrong = g.built_as_recorded()
     if wrong:
         print(f"the reviews are not the ones the manifest records: {wrong[:3]}", file=sys.stderr)
         return 2
-    done = {ident(json.loads(line)) for line in OUT.read_text().splitlines()} if OUT.exists() else set()
-    todo = [c for c in calls() if ident(c) not in done][:limit]
-    print(f"{len(todo)} of {len(calls())} calls to run", flush=True)
-    OUT.parent.mkdir(parents=True, exist_ok=True)
-    answers: list[dict[str, Any]] = []
-    code = 2
-    try:
-        code = _ask(todo, answers)
-    finally:
-        # `built` checks a task once a process, so the reviews are checked again here, on every way out (a stop,
-        # an interrupt), before any answer is written. Answers written by earlier runs are left as they are.
-        wrong = _changed_since(start)
-        if wrong:
-            print(f"the reviews changed during the run, so its rows may mix two versions: {wrong[:3]}; none of "
-                  f"this run's {len(answers)} answers is kept", file=sys.stderr)
-        elif answers:
-            with OUT.open("a") as out:
-                out.writelines(json.dumps(row) + "\n" for row in answers)
-    return 2 if wrong else code
+    by_id = {t["id"]: t for t in tasks()}
+    plan = planned()
+    start = len(paid.lines(OUT))
+    with tempfile.TemporaryDirectory(prefix="okl-4bl-") as room:
+        code = paid.run(plan, lambda c: one(c, by_id[c["id"]], Path(room)), OUT, bound, workers=WORKERS, tries=TRIES,
+                        stop_after=STOP_AFTER_EMPTY, limit=limit, say=lambda s: print(s, flush=True))
+    # `built` checks a task once a process, so a review rebuilt mid-run is read unchecked; the row says so, by a
+    # prompt that is not the one planned for its call at the start.
+    want = {bound(c) for c in plan}
+    moved = [ident(r) for r in paid.lines(OUT)[start:] if bound(r) not in want]
+    if moved:
+        print(f"the reviews changed during the run: {len(moved)} of its rows read a prompt other than the one planned "
+              f"at its start ({moved[:3]}); they are kept, and neither a resume nor the score counts them", file=sys.stderr)
+        return 2
+    return code
 
 
 def _rate(rows: list[dict[str, Any]], key: str, ids: list[str]) -> dict[str, float]:
@@ -300,9 +307,18 @@ def _joined(reach: dict[str, dict[str, float]], said: dict[tuple[str, str], dict
 
 
 def score(write: bool) -> int:
-    """Reach per pick size, "breaks" per checker on the right lesson and the decoy, paired by task."""
+    """Reach per pick size, "breaks" per checker on the right lesson and the decoy, paired by task. It reads only
+    the answers read from the prompt each planned call is sent today, and is not usable until every planned call
+    has one (the review of the follow-ups to #555)."""
     guard = run_guard.start()
-    rows = [json.loads(line) for line in OUT.read_text().splitlines()] if OUT.exists() else []
+    plan = planned()
+    rows, left_out = counted(plan)
+    complete = len(rows) == len(plan)
+    if not complete:
+        # Said before any figure: a rate over the calls that happened to answer is not the run's rate
+        # (lesson qz_judge_crash).
+        print(f"RESULTS NOT USABLE: {len(rows)} of {len(plan)} calls answered from the prompt each is sent now; "
+              f"{left_out} answers in the file left out", file=sys.stderr)
     ids = [t["id"] for t in tasks()]
     pick = {v: [r for r in rows if r["kind"] == "pick" and r["variant"] == v] for v in (f"n{n}" for n in PICKS)}
     check = {(v, role): [r for r in rows if r["kind"] == "check" and r["variant"] == v and r["role"] == role]
@@ -310,8 +326,8 @@ def score(write: bool) -> int:
     reach = {v: _rate(rs, "reached", ids) for v, rs in pick.items()}
     said = {k: _rate(rs, "breaks", ids) for k, rs in check.items()}
     out = {
-        "section": "4bl", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "inputs": g.inputs(),
-        "calls": len(rows), "of": len(calls()), "effort": EFFORT,
+        "section": "4bl", "usable": complete, "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "inputs": g.inputs(),
+        "calls": len(rows), "of": len(plan), "answers_left_out": left_out, "effort": EFFORT,
         "models": sorted({m for r in rows for m in r.get("models") or []}),
         "reach": {v: {"tasks": len(r), "rate": round(mean(r.values()), 3) if r else None} for v, r in reach.items()},
         "reach_n30_minus_n10": _paired(reach["n30"], reach["n10"], "4bl-reach"),
@@ -331,18 +347,19 @@ def score(write: bool) -> int:
                          {**{f"pick {v}": rs for v, rs in pick.items()},
                           **{f"check {v}": [r for (vv, _), rr in check.items() if vv == v for r in rr]
                              for v in CHECKERS}}.items() if rs},
-        "api_priced_usd": round(sum(r["usd"] for r in rows), 2),
+        "api_priced_usd": paid.cost(OUT),            # every row's: a try used, a stopped call and one left out were paid for
+        "calls_with_no_answer": paid.no_answer(OUT),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "rows": [{k: r.get(k) for k in ("id", "kind", "variant", "role", "lesson", "n", "model", "models", "effort",
                                         "prompt_sha256", "picked", "reached", "breaks", "usd")} for r in rows],
     }
-    out = guard.stamp(out)
+    out = guard.stamp(out)          # a run whose code moved is marked not usable there; it never marks one usable
     print(json.dumps({k: v for k, v in out.items() if k != "rows"}, indent=1))
     if write:
         dest = REPO / "evals" / "results" / f"lesson-finding-{datetime.now(UTC):%Y%m%d-%H%M}.json"
         dest.write_text(json.dumps(out, indent=1) + "\n")
         print(f"receipt: {dest.relative_to(REPO)}")
-    return 0 if len(rows) == len(calls()) else 2
+    return 0 if complete and out.get("usable") is not False else 2
 
 
 def main() -> int:

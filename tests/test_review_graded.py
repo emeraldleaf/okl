@@ -610,80 +610,101 @@ def test_a_second_build_writes_no_review_file_with_or_without_write(tmp_path, mo
     capsys.readouterr()
 
 
-def test_a_run_whose_reviews_change_under_it_exits_2(tmp_path, monkeypatch, capsys):
-    """`built` checks a task once per process, so a review rewritten mid-run would be read unchecked (the CodeRabbit
-    CLI review of #542's change). lesson_finding.run asks again when its calls end: rows that may mix two versions of
-    a review are a run that did not do its job, 2."""
+def _finding_run(tmp_path, monkeypatch, during_the_first_call):
+    """lesson_finding over the made-up copy's one task: its pick and then its check of the right lesson, one call at
+    a time, through the real `one` with only the model call stubbed; `during_the_first_call(here)` runs inside the
+    first. Returns the module, the copy's folder, and which call each ask was, in order."""
     lf = _load("lesson_finding")
     here = _graded_copy(tmp_path, monkeypatch, lf.g)
-    call = {"id": "t01", "kind": "pick", "variant": "v", "role": ""}
+    asked = []
 
-    def one(c, task, room):                                                  # the call: a build rewrites mid-run
-        (here / "REVIEW.md").write_text("### Every lesson in scope (0), one line each\n")
-        return {**c, "error": None, "picked": ["L1"], "reached": True}
+    def ask(argv, text, *, model, effort, timeout, cwd):
+        asked.append("pick" if '"picked"' in text else "check")
+        if len(asked) == 1:
+            during_the_first_call(here)
+        return {"result": '{"picked": ["L1"]}' if asked[-1] == "pick" else '{"breaks": true}', "models": [model],
+                "cost_usd": 0.1}
 
-    monkeypatch.setattr(lf.g, "tasks", lambda: [{"id": "t01"}])
-    monkeypatch.setattr(lf, "calls", lambda: [call])
-    monkeypatch.setattr(lf, "one", one)
+    monkeypatch.setattr(lf.g, "tasks", lambda: [{"id": "t01", "lesson": "L1"}])
+    monkeypatch.setattr(lf, "calls", lambda: [{"id": "t01", "kind": "pick", "variant": "n10", "n": 10},
+                                              {"id": "t01", "kind": "check", "variant": "sonnet-ask", "role": "right",
+                                               "lesson": "L1"}])
+    monkeypatch.setattr(lf, "diff", lambda task: "+ the change")             # the made-up task has no commits
+    monkeypatch.setattr(lf, "changed_after", lambda task: "--- a.py")
+    monkeypatch.setattr(lf.sb, "ask", ask)
+    monkeypatch.setattr(lf, "WORKERS", 1)
     monkeypatch.setattr(lf, "OUT", tmp_path / "answers" / "lesson-finding.jsonl")
+    monkeypatch.setattr(lf.g, "inputs", dict)
+    monkeypatch.setattr(lf.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
+    return lf, here, asked
+
+
+def _rewrite(here):
+    """A later build's wording of the review and of its lesson, as a rebuild in the middle of a run leaves them."""
+    (here / "REVIEW.md").write_text("### Every lesson in scope (0), one line each\n")
+    (here / "lessons" / "L1.md").write_text("the lesson as a later build wrote it")
+
+
+def _scored(lf, capsys):
+    """The score's exit code and its summary."""
+    code = lf.score(False)
+    said = capsys.readouterr().out
+    return code, json.loads(said[said.index("{"):])
+
+
+def test_a_run_whose_reviews_change_under_it_exits_2(tmp_path, monkeypatch, capsys):
+    """`built` checks a task once per process, so a review rewritten mid-run would be read unchecked (the CodeRabbit
+    CLI review of #542's change). Each row carries the hash of the prompt it read, and lesson_finding.run compares
+    its rows with the prompts it planned at its start: rows that read two versions of a review are a run that did
+    not do its job, 2."""
+    lf, _, _ = _finding_run(tmp_path, monkeypatch, _rewrite)
     assert lf.run(None) == 2
     assert "the reviews changed during the run" in capsys.readouterr().err
 
 
-def test_a_run_whose_reviews_change_under_it_keeps_none_of_its_answers_and_every_earlier_one(tmp_path, monkeypatch, capsys):
-    """The CodeRabbit sweep before 0.21.0: a run wrote each answer as it came, so one read from a review rewritten
-    mid-run was in the file before the final check said 2, and the next run, with the reviews put back, took it as
-    done and the score counted it. This run's answers are held until the check passes; an earlier run's stay."""
-    lf = _load("lesson_finding")
-    here = _graded_copy(tmp_path, monkeypatch, lf.g)
-    recorded_review = (here / "REVIEW.md").read_text()
-    earlier = {"id": "t01", "kind": "pick", "variant": "n10", "role": "", "error": None, "picked": ["L1"], "reached": True}
-    call = {"id": "t01", "kind": "check", "variant": "v", "role": "right"}
-    out = tmp_path / "answers" / "lesson-finding.jsonl"
-    out.parent.mkdir(); out.write_text(json.dumps(earlier) + "\n")
-
-    def rewrites(c, task, room):                                             # the call: a build rewrites mid-run
-        (here / "REVIEW.md").write_text("### Every lesson in scope (0), one line each\n")
-        return {**c, "error": None, "breaks": True}
-
-    monkeypatch.setattr(lf.g, "tasks", lambda: [{"id": "t01"}])
-    monkeypatch.setattr(lf, "calls", lambda: [{k: earlier[k] for k in ("id", "kind", "variant", "role")}, call])
-    monkeypatch.setattr(lf, "one", rewrites)
-    monkeypatch.setattr(lf, "OUT", out)
+def test_a_run_whose_reviews_change_under_it_keeps_every_answer_and_neither_a_resume_nor_the_score_counts_one_read_from_the_change(
+        tmp_path, monkeypatch, capsys):
+    """The review of the follow-ups to #555: the run held its answers in memory and wrote them only if the reviews
+    were as it found them at its end, so a crash lost every paid answer and a rejected run threw them away. Each
+    row is written as it comes with the hash of the prompt it read, and an answer counts, for a resume and for the
+    score, only while that prompt is the one its call is sent now. Here the reviews are damaged mid-run and put
+    back: the pick read them as recorded and counts; the check read the damage, is kept, and is asked again."""
+    lf, here, asked = _finding_run(tmp_path, monkeypatch, _rewrite)
+    recorded = {p: (here / p).read_text() for p in ("REVIEW.md", "lessons/L1.md")}
     assert lf.run(None) == 2
-    assert [json.loads(line) for line in out.read_text().splitlines()] == [earlier]
-    assert "none of this run's 1 answers is kept" in capsys.readouterr().err
-    (here / "REVIEW.md").write_text(recorded_review)                         # the reviews put back, and run again
-    monkeypatch.setattr(lf.g, "_CHECKED", set())
-    asked = []
-    monkeypatch.setattr(lf, "one", lambda c, task, room: asked.append(lf.ident(c)) or {**c, "error": None, "breaks": False})
-    assert lf.run(None) == 0
-    assert asked == [lf.ident(call)]                                         # the rejected answer was not taken as done
-    assert [json.loads(line).get("breaks") for line in out.read_text().splitlines()] == [None, False]
+    capsys.readouterr()
+    assert [r["kind"] for r in lf.paid.answered(lf.OUT)] == ["pick", "check"]     # both answers kept, as they came
+    for p, text in recorded.items():                                         # the reviews put back
+        (here / p).write_text(text)
+    code, got = _scored(lf, capsys)
+    assert code == 2 and got["usable"] is False and (got["calls"], got["of"], got["answers_left_out"]) == (1, 2, 1)
+    assert got["api_priced_usd"] == 0.2
+    assert lf.run(None) == 0 and asked == ["pick", "check", "check"]         # the resume asks the check again, only
+    code, got = _scored(lf, capsys)
+    assert code == 0 and got["usable"] is True and (got["calls"], got["of"], got["answers_left_out"]) == (2, 2, 1)
+    assert len(lf.paid.lines(lf.OUT)) == 3 and got["api_priced_usd"] == 0.3      # the answer left out stays, and its cost
 
 
-def test_a_run_whose_review_and_manifest_row_are_both_replaced_under_it_exits_2_and_keeps_nothing(tmp_path, monkeypatch,
-                                                                                                    capsys):
-    """The CodeRabbit sweep before 0.21.0: the final check compared the reviews with the manifest as it stood at the
-    end, so a `build --write` mid-run, which rewrites a review and its manifest row together, passed it and the run
-    exited 0 with rows from two versions. The reviews are compared with the manifest as the run found it."""
+def test_a_run_whose_review_and_manifest_row_are_both_replaced_under_it_exits_2_and_counts_only_answers_that_read_the_new_review(
+        tmp_path, monkeypatch, capsys):
+    """The CodeRabbit sweep before 0.21.0: a `build --write` mid-run rewrites a review and its manifest row together,
+    so a check of the reviews against the manifest at the end passed, and the run exited 0 with rows from two
+    versions. Bound to the prompt it read, each answer counts only while that prompt is the one its call is sent now
+    (the review of the follow-ups to #555): the run exits 2, the check, which read the new review, counts, and the
+    pick, which read the old one, is kept and asked again."""
     import hashlib
-    lf = _load("lesson_finding")
-    here = _graded_copy(tmp_path, monkeypatch, lf.g)
-    call = {"id": "t01", "kind": "pick", "variant": "v", "role": ""}
 
-    def rebuilds(c, task, room):                                             # the call: a build --write mid-run
-        (here / "REVIEW.md").write_text("### Every lesson in scope (0), one line each\n")
+    def rebuilds(here):                                                      # a build --write in the first call
+        _rewrite(here)
         row = {"id": "t01", "review_sha256": hashlib.sha256((here / "REVIEW.md").read_bytes()).hexdigest(),
                "lessons_sha256": lf.g.lessons_sha(here)}
         lf.g.MANIFEST.write_text(json.dumps({"store": {}, "tasks": [row]}))
-        return {**c, "error": None, "picked": ["L1"], "reached": True}
 
-    monkeypatch.setattr(lf.g, "tasks", lambda: [{"id": "t01"}])
-    monkeypatch.setattr(lf, "calls", lambda: [call])
-    monkeypatch.setattr(lf, "one", rebuilds)
-    monkeypatch.setattr(lf, "OUT", tmp_path / "answers" / "lesson-finding.jsonl")
+    lf, _, asked = _finding_run(tmp_path, monkeypatch, rebuilds)
     assert lf.run(None) == 2
     assert "the reviews changed during the run" in capsys.readouterr().err
-    assert not lf.OUT.exists() or lf.OUT.read_text() == ""
-    assert lf.g.built_as_recorded() == []                                    # as the manifest now records: the end alone passes
+    assert [r["kind"] for r in lf.paid.answered(lf.OUT)] == ["pick", "check"]     # both answers kept
+    assert lf.g.built_as_recorded() == []                                    # as the manifest now records
+    assert lf.run(None) == 0 and asked == ["pick", "check", "pick"]
+    code, got = _scored(lf, capsys)
+    assert code == 0 and (got["calls"], got["of"], got["answers_left_out"]) == (2, 2, 1)
