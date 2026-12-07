@@ -11,25 +11,16 @@
   another that carries the tag) lands the same way. A status still changes on the copy only with the
   retirement that says so, a retired lesson never goes back to live, and the push counts the
   declaration as one lesson.
+- **An uncommitted `.gitattributes` no longer hides the change from the review before a push.** git
+  reads attributes from the working tree even to compare two commits, so a `*.py -diff` you had not
+  committed turned the diff `ci/lesson-review.sh --before-push` gave the reviewer into "Binary files
+  differ", and the committed change never reached it. Its two diffs now read the attributes of the
+  commit being pushed: git 2.40 or later is told the commit, and an older git runs them in a temporary
+  work tree that holds only that commit's `.gitattributes` files. Nothing in your repository is
+  touched.
 - **For people working on okl itself: CI runs the suite across cores too.** Its test jobs use
   `pytest -n auto`, like the local run, so a pull request waits a few minutes for its tests
   instead of about thirteen.
-
-- **An uncommitted `.gitattributes` no longer hides the change from the review before a push.** git
-  reads attributes from the working tree even to compare two commits, so a `*.py -diff` you had not
-  committed turned the diff `ci/lesson-review.sh --before-push` gave the reviewer into "Binary files
-  differ", and the committed change never reached it. Its two diffs now read the attributes of the
-  commit being pushed: git 2.40 or later is told the commit, and an older git runs them in a temporary
-  work tree that holds only that commit's `.gitattributes` files. Nothing in your repository is
-  touched.
-
-- **An uncommitted `.gitattributes` no longer hides the change from the review before a push.** git
-  reads attributes from the working tree even to compare two commits, so a `*.py -diff` you had not
-  committed turned the diff `ci/lesson-review.sh --before-push` gave the reviewer into "Binary files
-  differ", and the committed change never reached it. Its two diffs now read the attributes of the
-  commit being pushed: git 2.40 or later is told the commit, and an older git runs them in a temporary
-  work tree that holds only that commit's `.gitattributes` files. Nothing in your repository is
-  touched.
 
 ## 0.21.0
 
