@@ -146,6 +146,13 @@ def _either(places: list[Place], reason: str = MAYBE) -> Place:
     return (places[0][0] if len(folders) == 1 else reason), (places[0][1] if len(stacks) == 1 else ())
 
 
+# A backstop under the reading: `git ... checkout|switch` or `gh pr checkout` anywhere in the call's text. The reader
+# notices a checkout only where git or gh is the command it reads, and `flock l git checkout x`, `direnv exec . git
+# switch x` or `find . -exec git checkout x \;` ran one it did not see (the review before the push of #558; lesson
+# pre-command-hook-reads-state-the-command-changes). A text that only mentions one is stopped too: name the branch
+# with --head, or open the pull request in a call of its own.
+CHANGES_BRANCH = re.compile(r"(?<![\w-])git\s[^;&|\n]*?(?<![\w-])(?:checkout|switch)(?![\w-])|(?<![\w-])gh\s+pr\s+checkout(?![\w-])")
+
 class RefusedError(Exception):
     """A `gh pr create` that must not run. The message is the reason the agent is given."""
 
@@ -1015,7 +1022,7 @@ class Shell:
             return None   # a pull request in another repository
         if head:
             return [_head_branch(head, origin)]
-        if self.call.checked_out:
+        if self.call.checked_out or CHANGES_BRANCH.search(self.call.root):
             raise RefusedError("review-before-pr: a branch is checked out earlier in this command, so it cannot tell which "
                                "branch the pull request is for. Open it in a call of its own, or name the branch with --head.")
         return []
