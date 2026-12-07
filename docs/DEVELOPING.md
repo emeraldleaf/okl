@@ -164,14 +164,22 @@ That is expected; see CONTRIBUTING.
     runs before every Bash call (a PreToolUse hook, registered in `.claude/settings.json`) and
     stops `gh pr create` for a branch of this repository with no recorded review, saying how to
     run one. The push-time line only reports, and an agent opened those twelve pull requests.
-    The hook reads the branch from `--head`, or from the folder the `cd`s in the same command
-    lead to, or from where the command runs. It runs before the command, so it stops what it
-    cannot tell: a branch checked out earlier in the same command with no `--head`
-    (`git checkout x && gh pr create`), and `--head owner:branch` for another owner. A
-    docs-only change says so in the command, where
-    whoever approves it reads it: `PR_REVIEW_WAIVED=docs-only gh pr create ...`. It reads the
-    command as text, so a `gh pr create` inside `bash -c '...'` is not seen; nor is a pull
-    request opened in the browser, or by an agent whose settings do not load this hook.
+    The hook reads the command as the shell does: every place a command runs (after `&&`, in a
+    loop or a `case` arm, in a command substitution, even one in double quotes or in a heredoc
+    whose delimiter is not quoted, behind a wrapper such as env, sudo or timeout, however `gh`
+    and its words are quoted or spelled), and none of the text the shell does not run (quoted
+    strings, a quoted heredoc, what echo prints, a comment). It reads the branch from `--head`,
+    or from the folder the `cd`s in the same command lead to, or from where the command runs.
+    It runs before the command, so it stops what it cannot tell, and the reason names it: a
+    branch checked out earlier in the same command with no `--head`
+    (`git checkout x && gh pr create`), `--head owner:branch` for another owner, a `cd` that
+    may not have run, a command a variable names, and a `gh pr create` in code a shell runs
+    from a string or from its input (`eval`, `bash -c '...'`, `sh -c`, a here-string, a
+    heredoc or a pipe into a shell) or that a command such as xargs or `find -exec` runs. Run
+    `gh pr create` as a command of its own and it is read. A docs-only change says so in the
+    command, where whoever approves it reads it: `PR_REVIEW_WAIVED=docs-only gh pr create ...`.
+    A script file's own commands are not read; nor is a pull request opened in the browser, or
+    by an agent whose settings do not load this hook.
   - The record is on your machine alone, so the check says nothing in CI.
 - **Sweep every few merges.** Changes that went in without a CLI review (docs, figures,
   small fixes) get one batched review on an up-to-date `main`:

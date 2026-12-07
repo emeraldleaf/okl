@@ -10,18 +10,34 @@ reports, so the rule was still something nobody ran. This hook is committed
 
 It is okl's own rule for its own repository: `okl init` installs no copy of it.
 
-What it reads. The command as text, with heredoc bodies and quoted strings set aside, so a commit
-message or a pull request body that mentions `gh pr create` is not one; a command substitution,
-`$(...)` or backticks, runs even inside double quotes, so it is read as a command. The branch is the
-one `--head` names, else the one checked out in the folder the `cd`s earlier in the same command
-lead to (a `cd` inside parentheses or a substitution stays there: it ran in a subshell), else the
-one checked out where the command runs. Each `gh pr create` in the call is read, with
-its own waiver. A `gh pr create` inside `bash -c '...'` or behind a variable is not seen.
+What it reads. The command as the shell reads it: words with their quotes and escapes taken off,
+operators, compound commands (`if`, loops, `case`, groups, subshells) and every place a command
+runs, after the wrappers that run one (env, sudo, timeout, nohup, nice, command, exec...).
+`gh pr create` and its alias `gh pr new` are found however the words are quoted or escaped and
+however gh is named (a path, `\\gh`); a word a glob or a brace expansion spells (`{gh,}`) is one
+an expansion decides. Quoted strings, a heredoc whose delimiter is quoted, a
+comment, a `for` list, an array and what echo or printf print are text, so a commit message or a
+pull request body that mentions `gh pr create` is not one. A command substitution, `$(...)` or
+backticks, runs, even inside double quotes or in a heredoc whose delimiter is not quoted, so its
+commands are read, in a subshell of their own, with their own words. The branch is the one
+`--head` names, else the one checked out in the folder the `cd`s (and `pushd`, `popd`) before it
+lead to, else the one checked out where the command runs. A `cd` in a subshell, a substitution, a
+pipeline or the background stays there, as it does in the shell. Each `gh pr create` in the call
+is read, with its own waiver. A script file's own commands, a string another program runs as code
+(`python -c`, ssh), an alias, and a function defined before this call are not seen.
 
 What it stops because it cannot tell. The hook runs before the command, so a branch the command
 itself checks out first (`git checkout x && gh pr create`) is not the one it would read: that is
 stopped unless `--head` names the branch. So is `--head owner:branch` for another owner, since
-the reviews on record are of this repository's own branches.
+the reviews on record are of this repository's own branches. Code run from a string or from a
+shell's input (`eval`, `trap`, `bash -c`, `sh -c`, `env -S`, `watch`, a here-string, a heredoc or
+a pipe fed to a shell) that holds `gh pr create`, gh or a shell that xargs runs with words from
+its input, a `gh pr create` that a command such as `find -exec` may run with words of its own, a
+command or `--head` or `--repo` that an expansion decides, when the call mentions a pull request,
+a folder it cannot tell (`cd -`, a
+`cd` that may not have run because it follows `&&` or `||` or is in an `if`, a loop or a `case`,
+a `cd` at a pipeline's end, which bash drops and zsh keeps, `env -C`, `sudo -D`), and a command
+it could not read at all: each is stopped, and the reason says which.
 
 A waiver is said in the command itself, where whoever approves the command reads it:
 
@@ -37,110 +53,179 @@ import re
 import subprocess
 import sys
 from collections.abc import Callable
-from pathlib import Path
+from dataclasses import dataclass, field
+from pathlib import Path, PurePath
 from typing import NoReturn
 
 CHECK = Path(__file__).resolve().parents[2] / "ci" / "review-before-pr.sh"
-WORD = r"([^\s;&|()<>]+)"
-START = r"(?:^|[;&|({\n])\s*(?:(?:if|then|else|do|!|time|command|exec)\s+)*"
-CREATE = re.compile(START + r"((?:[A-Za-z_]\w*=\S*\s+)*)gh\s+pr\s+(?:(?:-R|--repo)(?:=|\s+)\S+\s+)?create(?![\w-])")
-CD = re.compile(START + r"cd\s+(?:--\s+)?" + WORD)
-HEAD = re.compile(r"\s(?:--head|-H)(?:=|\s+)" + WORD)
-REPO = re.compile(r"\s(?:--repo|-R)(?:=|\s+)" + WORD)
-WAIVED = re.compile(r"(?:^|\s)PR_REVIEW_WAIVED=(\S*)")
-CHANGES_BRANCH = re.compile(r"(?<![\w-])git\s[^;&|\n]*?(?<![\w-])(?:checkout|switch)(?![\w-])|(?<![\w-])gh\s+pr\s+checkout(?![\w-])")
-HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n(?:.*?\n)?[ \t]*\2[ \t]*(?=\n|$)", re.S)
-MARK = re.compile("\x00(\\d+)\x00")
+
+# The shell's operators, longest first. `&&` is read before the redirections, so `&>` stays one.
+OPERATOR = re.compile(r"&&|\|\||;;&|;;|;&|\|&|[|&;()\n]")
+REDIRECT = re.compile(r"(?:\d+|\{[A-Za-z_]\w*\})?(?P<op>&>>|&>|<<<|<<-|<<|<>|<&|>&|>>|>\||<|>)")
+METACHARACTERS = frozenset(" \t\n;&|()<>")
+ASSIGNMENT = re.compile(r"[A-Za-z_]\w*(?:\[[^]]*\])?\+?=")
+# The words `pr` and then `create` (or `new`, its alias) anywhere in a call, once quotes and
+# escapes are off: where an expansion decides what runs, a call that says them is stopped.
+PR_WORD = re.compile(r"(?<![\w-])pr(?![\w-])")
+CREATE_WORD = re.compile(r"(?<![\w-])(?:create|new)(?![\w-])")
+
+# Reserved words at the start of a command: the compound command each one opens or closes.
+OPENS = {"if": ("if", ""), "while": ("loop", ""), "until": ("loop", ""), "{": ("{", ""),
+         "for": ("for", "header"), "select": ("for", "header"), "case": ("case", "subject")}
+CLOSES = {"fi": ("if",), "done": ("loop", "for"), "esac": ("case",), "}": ("{",)}
+# The phases of a compound command in which no word runs: a `case`'s subject, its `in` and a
+# pattern, and a `for` header (its name and list).
+NO_COMMANDS = frozenset({"subject", "in", "pattern", "header"})
+
+PRINTERS = frozenset({"echo", "printf", "print", ":", "true", "false", "test", "["})
+SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh", "mksh", "ash", "fish"})
+
+
+@dataclass(frozen=True)
+class Wrapper:
+    """A command that runs the command written after its own options and arguments."""
+    values: frozenset[str] = frozenset()   # its options that take the next word as their value
+    positional: int = 0                    # words after its options that are its own (timeout's duration)
+    chdir: frozenset[str] = frozenset()    # options that run the command in another folder
+    split: frozenset[str] = frozenset()    # options whose value is a command line, read as code
+    by: bool = False                       # it adds words of its own to the command (xargs)
+    joins: bool = False                    # it runs its words joined into one string of code (watch)
+
+
+def _options(spelled: str) -> frozenset[str]:
+    """A set of option names, written as one string separated by spaces."""
+    return frozenset(spelled.split())
+
+
+WRAPPERS = {
+    "env": Wrapper(_options("-u --unset -C --chdir -S --split-string -P"), chdir=_options("-C --chdir"),
+                   split=_options("-S --split-string")),
+    "sudo": Wrapper(_options("-u -g -C -h -p -r -t -U -D -R -T --user --group --close-from --host --prompt --role "
+                             "--type --other-user --chdir --chroot --command-timeout"),
+                    chdir=_options("-D --chdir -R --chroot")),
+    "doas": Wrapper(_options("-u -C")),
+    "nice": Wrapper(_options("-n --adjustment")),
+    "timeout": Wrapper(_options("-k --kill-after -s --signal"), positional=1),
+    "stdbuf": Wrapper(_options("-i -o -e --input --output --error")),
+    "ionice": Wrapper(_options("-c -n -p -P -u --class --classdata")),
+    "caffeinate": Wrapper(_options("-t -w")),
+    "time": Wrapper(_options("-o --output -f --format")),
+    "exec": Wrapper(_options("-a")),
+    "xargs": Wrapper(_options("-I -L -n -P -s -d -E -a -R -S -J --max-args --max-procs --max-lines --max-chars "
+                              "--delimiter --arg-file --eof"), by=True),
+    "watch": Wrapper(_options("-n --interval"), joins=True),
+    **{name: Wrapper() for name in ("nohup", "command", "builtin", "noglob", "nocorrect", "setsid", "chronic",
+                                    "unbuffer")},
+}
+# Words that can start a command line inside another command's words.
+STARTS = frozenset({"gh", "eval", *SHELLS, *WRAPPERS})
+# gh pr create's options that take a value, so a value that looks like `--head` is not read as one.
+GH_VALUES = _options("-H --head -R --repo -B --base -t --title -b --body -F --body-file -a --assignee -l --label "
+                     "-m --milestone -p --project -r --reviewer -T --template --recover")
+GH_FLAGS = {"--head": "head", "-H": "head", "--repo": "repo", "-R": "repo"}
+
+# A folder the hook can tell, or the reason it cannot.
+Folder = Path | str
+MAYBE = ("review-before-pr: cannot tell which folder the pull request is opened from: a `cd` that may not have run "
+         "(after `&&` or `||`, or in an `if`, a loop or a `case`) moved the shell. Open it in a call of its own.")
 
 
 class RefusedError(Exception):
     """A `gh pr create` that must not run. The message is the reason the agent is given."""
 
 
-def skeleton(command: str) -> tuple[str, list[str]]:
-    """The command with each heredoc body dropped and each quoted string replaced by a numbered
-    mark, and the strings the marks stand for. What is left is the words the shell runs. A command
-    substitution inside double quotes runs, so it stays, in parentheses after the string's mark:
-    `url="$(gh pr create)"` hid the command whole, and the hook let it through (the CodeRabbit sweep
-    before 0.21.0). The parentheses keep a `cd` in it to its subshell, as the shell does."""
-    words: list[str] = []
-    return _code(HEREDOC.sub(lambda m: " " + m.group(3), command), words), words
+@dataclass
+class Word:
+    """One word of a command: as written, what it says with its quotes and escapes off, and whether
+    that is all of it (False when a variable or a substitution decides part of it)."""
+    raw: str
+    said: str
+    literal: bool = True
 
 
-def _code(command: str, words: list[str]) -> str:
-    """skeleton() of one stretch of shell, adding the strings it sets aside to `words`."""
-    out: list[str] = []
-    i = 0
-    while i < len(command):
-        c = command[i]
-        if c == "\\" and i + 1 < len(command):
-            out.append(" " if command[i + 1] == "\n" else command[i:i + 2])
-            i += 2
-        elif c == "'":
-            j = command.find("'", i + 1)
-            j = len(command) if j < 0 else j
-            words.append(command[i + 1:j])
-            out.append(f"\x00{len(words) - 1}\x00")
-            i = j + 1
-        elif c == '"':
-            j, runs = _double_quoted(command, i + 1)
-            words.append(command[i + 1:j])
-            out.append(f"\x00{len(words) - 1}\x00")
-            out += [f" ( {_code(body, words)} ) " for body in runs]
-            i = j + 1
-        elif c == "`":
-            j = _backquote_end(command, i + 1)
-            out.append(f" ( {_code(command[i + 1:j], words)} ) ")
-            i = j + 1
-        else:
-            out.append(c)
-            i += 1
-    return "".join(out)
+@dataclass
+class Redirect:
+    """A redirection, with its word: the file, the here-string, or a heredoc's body."""
+    op: str
+    word: Word
 
 
-def _double_quoted(s: str, i: int) -> tuple[int, list[str]]:
-    """Where the double-quoted string that starts at `i` ends (its closing quote), and the bodies
-    of the command substitutions in it, which the shell runs."""
-    runs: list[str] = []
-    while i < len(s) and s[i] != '"':
-        if s[i] == "\\":
-            i += 2
-        elif s.startswith("$(", i) and not s.startswith("$((", i):     # $(( is arithmetic
-            end = _substitution_end(s, i + 2)
-            runs.append(s[i + 2:end])
-            i = end + 1
-        elif s[i] == "`":
-            end = _backquote_end(s, i + 1)
-            runs.append(s[i + 1:end])
-            i = end + 1
-        else:
-            i += 1
-    return min(i, len(s)), runs
+@dataclass
+class Run:
+    """The command a simple command runs, once the assignments before it and the wrappers that run
+    it (env, sudo, timeout...) are read."""
+    name: str | None                  # its name without a folder; None when an expansion decides it
+    word: Word                        # its name as written
+    args: list[Word]
+    assigned: list[Word] = field(default_factory=list)   # NAME=value words it runs with
+    wrappers: list[str] = field(default_factory=list)
+    by: str | None = None             # a wrapper that adds words of its own (xargs)
+    elsewhere: str | None = None      # why it runs in a folder the hook cannot tell (env -C)
+    fed: list[tuple[str, Word]] = field(default_factory=list)   # strings a wrapper runs as code
 
 
-def _substitution_end(s: str, i: int) -> int:
-    """The `)` that closes a `$(` whose body starts at `i`: quotes in the body are its own."""
-    depth = 1
+@dataclass
+class Frame:
+    """A compound command the shell is inside, and where each list and pipeline in it began."""
+    kind: str                     # "top", "(", "{", "if", "loop", "for" or "case"
+    saved: Folder                 # where it began: a subshell `(` returns there when it closes
+    pipeline_start: Folder
+    list_start: Folder
+    sure: Folder                  # where the first command of the list it is reading left the shell
+    pipelines: int = 0            # the pipelines of that list read so far
+    either: bool = False          # that list has had a `||`
+    piped: bool = False           # the pipeline it is reading has had a `|`
+    phase: str = ""               # one of NO_COMMANDS while its words run nothing
+
+
+def _plain(text: str) -> str:
+    """Text with its quote characters and backslashes taken off."""
+    return re.sub(r"[\\'\"]", "", text)
+
+
+def _mentions(text: str) -> bool:
+    """Whether text says the words `pr` and then `create` (or `new`), once its quotes and escapes
+    are off. Two searches, not one pattern: `pr.*create` went back over the whole call for each
+    `pr` in it, and a long command took most of a minute."""
+    plain = _plain(text)
+    first = PR_WORD.search(plain)
+    return bool(first and CREATE_WORD.search(plain, first.end()))
+
+
+def _spells(bare: str) -> bool:
+    """Whether the unquoted characters of a word hold a glob or a brace expansion, which make it
+    other words: `{gh,} pr create` runs gh."""
+    return ("*" in bare or "?" in bare or ("[" in bare and "]" in bare.split("[", 1)[1])
+            or ("{" in bare and "}" in bare and ("," in bare or ".." in bare)))
+
+
+def _blank(s: str, i: int) -> int:
+    """Past the blanks at `i`, and past a backslash-newline, which joins two lines."""
     while i < len(s):
-        c = s[i]
-        if c == "\\":
+        if s[i] in " \t":
+            i += 1
+        elif s.startswith("\\\n", i):
             i += 2
-            continue
-        if c == "'":
-            j = s.find("'", i + 1)
-            i = len(s) if j < 0 else j + 1
-            continue
-        if c == '"':
-            i = _double_quoted(s, i + 1)[0] + 1
-            continue
-        if c == "(":
-            depth += 1
-        elif c == ")":
-            depth -= 1
-            if depth == 0:
-                return i
-        i += 1
-    return len(s)
+        else:
+            break
+    return i
+
+
+def _single_quoted(s: str, i: int) -> tuple[int, str, bool]:
+    """The single-quoted string at `i`, `'...'` or ANSI-C `$'...'`: where it ends, what it says,
+    and whether that is literal. In `$'...'` a backslash escapes the quote too, so `$'it\\'s'`
+    is one string (the review of the follow-ups to the sweep before 0.21.0 found `echo $'it\\'s';
+    gh pr create` hid the command), and an escape there spells a character the hook does not
+    decode, so such a string is not literal."""
+    if s[i] == "'":
+        j = s.find("'", i + 1)
+        j = len(s) if j < 0 else j
+        return j + 1, s[i + 1:j], True
+    j = i + 2
+    while j < len(s) and s[j] != "'":
+        j += 2 if s[j] == "\\" else 1
+    body = s[i + 2:min(j, len(s))]
+    return j + 1, body, "\\" not in body
 
 
 def _backquote_end(s: str, i: int) -> int:
@@ -148,6 +233,683 @@ def _backquote_end(s: str, i: int) -> int:
     while i < len(s) and s[i] != "`":
         i += 2 if s[i] == "\\" else 1
     return min(i, len(s))
+
+
+def _arithmetic_close(s: str, i: int) -> int | None:
+    """Where `))` closes an arithmetic `((` whose body starts at `i`, or None when its parentheses
+    close another way: then it is two subshells, `((cd x); gh pr create)`. An arithmetic `<<` read
+    as a heredoc would hide the lines after it."""
+    depth = 0
+    for k in range(i, len(s)):
+        if s[k] == "(":
+            depth += 1
+        elif s[k] == ")":
+            if depth == 0:
+                return k if s.startswith("))", k) else None
+            depth -= 1
+    return None
+
+
+def _name(word: Word) -> str | None:
+    """The name of the command a word runs, without its folder (`/opt/homebrew/bin/gh` and `./gh`
+    are gh); None when an expansion decides it."""
+    return PurePath(word.said).name if word.literal else None
+
+
+def _is(option: str, names: frozenset[str]) -> bool:
+    """Whether an option is one of `names`, written alone, with `=value`, or with its value attached."""
+    return any(option == n or option.startswith(n + "=") or (len(n) == 2 and option.startswith(n)) for n in names)
+
+
+def _joined(words: list[Word]) -> Word:
+    """Words joined into one string of code, as eval and watch join them."""
+    return Word(" ".join(w.raw for w in words), " ".join(w.said for w in words), all(w.literal for w in words))
+
+
+def unwrap(words: list[Word]) -> Run | None:
+    """The command a simple command runs: past the assignments before it and the wrappers that run
+    it. None for a command of assignments alone."""
+    i = 0
+    while i < len(words) and ASSIGNMENT.match(words[i].raw):
+        i += 1
+    if i == len(words):
+        return None
+    run = Run(_name(words[i]), words[i], words[i + 1:], assigned=words[:i])
+    while (wrapper := WRAPPERS.get(run.name or "")) is not None:
+        j = _past_options(words, i + 1, wrapper, run)
+        if run.fed or j >= len(words):
+            return run
+        run.wrappers.append(run.name or "")
+        run.by = run.by or (run.name if wrapper.by else None)
+        i = j
+        run.word, run.name, run.args = words[i], _name(words[i]), words[i + 1:]
+    return run
+
+
+def _past_options(words: list[Word], i: int, wrapper: Wrapper, run: Run) -> int:
+    """Where the command a wrapper runs begins, past the wrapper's options and its own words. A
+    wrapper that runs a string of code (`env -S`, watch) records it in `run.fed`."""
+    while i < len(words):
+        word, option = words[i], words[i].said
+        if run.name == "env" and ASSIGNMENT.match(word.raw):
+            run.assigned.append(word)
+        elif option == "--":
+            i += 1
+            break
+        elif not option.startswith("-") or option == "-":
+            break
+        elif _is(option, wrapper.split):
+            run.fed.append((f"`{run.name} {option}`", _joined(words[i + 1:])))
+            return len(words)
+        elif _is(option, wrapper.chdir):
+            run.elsewhere = (f"review-before-pr: cannot tell which folder `{run.name} {option}` runs the command in, "
+                             "so not which branch the pull request is for.")
+        i += 2 if option in wrapper.values else 1
+    i += wrapper.positional
+    if wrapper.joins:
+        run.fed.append((f"`{run.name}`", _joined(words[i:])))
+        return len(words)
+    return i
+
+
+def _shell_operand(args: list[Word]) -> tuple[bool, Word | None]:
+    """Whether a shell's options include `-c`, and its first operand: the string `-c` runs, or else
+    a script file. None when it reads its input instead (no operand, or `-s`)."""
+    string = stdin = False
+    k = 0
+    while k < len(args) and args[k].said[:1] in ("-", "+") and args[k].said not in ("-", "+"):
+        option = args[k].said
+        if option == "--":
+            k += 1
+            break
+        short = not option.startswith("--")
+        string = string or (short and "c" in option[1:])
+        stdin = stdin or (short and "s" in option[1:])
+        # -o and -O (alone or ending a cluster, `-euo pipefail`) and the rc-file options take a value.
+        k += 2 if option in ("--rcfile", "--init-file") or (short and option[-1] in "oO") else 1
+    operand = args[k] if k < len(args) else None
+    return string, (None if stdin and not string else operand)
+
+
+def _checks_out(run: Run) -> bool:
+    """Whether a command checks out a branch: `git checkout`, `git switch`, `gh pr checkout`."""
+    said = [w.said for w in run.args]
+    if run.name == "git":
+        return "checkout" in said or "switch" in said
+    return run.name == "gh" and "pr" in said and "checkout" in said
+
+
+def _gh_flags(words: list[Word]) -> dict[str, Word]:
+    """The values of `--head` and `--repo` among a `gh pr create`'s words, the last of each, however
+    each is written (`--head x`, `--head=x`, `-H x`, `-Hx`)."""
+    found: dict[str, Word] = {}
+    k = 0
+    while k < len(words):
+        word = words[k]
+        flag, equals, value = word.said.partition("=")
+        if flag in GH_FLAGS and equals:
+            found[GH_FLAGS[flag]] = Word(word.raw, value, word.literal)
+        elif word.said[:2] in ("-H", "-R") and len(word.said) > 2:
+            found[GH_FLAGS[word.said[:2]]] = Word(word.raw, word.said[2:], word.literal)
+        elif word.said in GH_VALUES:
+            if word.said in GH_FLAGS and k + 1 < len(words):
+                found[GH_FLAGS[word.said]] = words[k + 1]
+            k += 1
+        k += 1
+    return found
+
+
+def _moved(folder: Folder, said: str, verb: str = "cd") -> Folder:
+    """Where `cd <said>` from `folder` leads, or the reason the hook cannot tell."""
+    cannot = f"review-before-pr: cannot tell which folder `{verb} {said}` is, so not which branch the pull request is for."
+    if said == "-":
+        return cannot
+    path = Path(os.path.expandvars(said)).expanduser()
+    if isinstance(folder, str) and not path.is_absolute():
+        return folder
+    # `..` is taken off the path as written, as cd does by default (-L), so one folder is one path.
+    moved = Path(os.path.normpath(path if isinstance(folder, str) else folder / path))
+    return moved if moved.is_dir() else cannot
+
+
+class Call:
+    """What one Bash call shares while it is read: its text, whether a branch was checked out so
+    far, and whether each `gh pr create` is checked or only looked for (`find`, for code run from
+    a string)."""
+
+    def __init__(self, root: str, find: bool = False, mentions: bool | None = None) -> None:
+        self.root = root
+        self.mentions = _mentions(root) if mentions is None else mentions
+        self.find = find
+        self.checked_out = False
+
+
+class Source:
+    """Shell code being read, and the heredoc bodies in it, which the reading steps over at the
+    newline before them."""
+
+    def __init__(self, text: str) -> None:
+        self.text = text
+        self.bodies: dict[int, int] = {}   # a newline's index -> where the bodies after it end
+
+    def heredoc(self, i: int, delimiter: str, strip_tabs: bool) -> tuple[int, int]:
+        """Where the body of a heredoc whose delimiter word ends at `i` begins and ends: on the line
+        after it, or after the body of one earlier on the same line."""
+        s = self.text
+        newline = s.find("\n", i)
+        if newline < 0:
+            return len(s), len(s)
+        start = line = self.bodies.get(newline, newline + 1)
+        while line < len(s):
+            end = s.find("\n", line)
+            end = len(s) if end < 0 else end
+            text = s[line:end]
+            if (text.lstrip("\t") if strip_tabs else text) == delimiter:
+                self.bodies[newline] = min(end + 1, len(s))
+                return start, line
+            line = end + 1
+        self.bodies[newline] = len(s)
+        return start, len(s)
+
+
+class Shell:
+    """One shell reading code: the folder it is in, the compound commands it is inside, and the
+    simple command it is reading. Each `gh pr create` it reaches is checked when the command ends."""
+
+    def __init__(self, call: Call, source: Source, folder: Folder, dirs: list[Folder] | None = None) -> None:
+        self.call, self.source, self.folder = call, source, folder
+        self.dirs = list(dirs or [])            # pushd's stack
+        self.frames = [Frame("top", folder, folder, folder, folder)]
+        self.words: list[Word] = []
+        self.redirects: list[Redirect] = []
+        self.piped_in = False                   # the command being read reads a pipe
+        self.after = ""                         # what a reserved word said of the next word
+        self.last = ""                          # the last operator
+
+    def subshell(self, source: Source | None = None) -> "Shell":
+        """A shell that starts where this one is: a substitution's, or one that reads a string."""
+        return Shell(self.call, source or self.source, self.folder, self.dirs)
+
+    # Reading the text -------------------------------------------------------------------------
+
+    def walk(self, i: int = 0, closer: str = "") -> int:
+        """Read code from `i` to its end, or to the `)` that closes it when `closer` is `)` (a
+        substitution's), and return where it stopped."""
+        s = self.source.text
+        while (i := _blank(s, i)) < len(s):
+            if s[i] == "#":
+                i = len(s) if (end := s.find("\n", i)) < 0 else end
+            elif s[i] == ")":
+                if self.closing_paren() and closer:
+                    return i
+                i += 1
+            elif s.startswith("((", i) and (close := _arithmetic_close(s, i + 2)) is not None:
+                self.expand(i + 2, close, "")
+                i = close + 2
+            else:
+                i = self.token(i)
+        self.finish()
+        return len(s)
+
+    def token(self, i: int) -> int:
+        """Read the operator, redirection or word at `i`; return where it ends."""
+        s = self.source.text
+        if s.startswith(("<(", ">("), i):
+            return self.word(i)
+        if not s.startswith("&&", i) and (m := REDIRECT.match(s, i)):
+            return self.redirect(m.group("op"), m.end())
+        if m := OPERATOR.match(s, i):
+            return self.operator(m.group(), m.end())
+        return self.word(i)
+
+    def read_word(self, i: int) -> tuple[Word, int]:
+        """Read one word from `i`, piece by piece; each command substitution in it is read as code
+        where it stands. A glob or a brace expansion outside its quotes makes it not literal."""
+        s = self.source.text
+        start, said, bare, literal = i, [], [], True
+        while i < len(s):
+            if s[i] == "(" and ASSIGNMENT.fullmatch(s[start:i]):   # name=(...): an array
+                i = self.array(i + 1)
+                return Word(s[start:i], "".join(said), False), i
+            if s[i] in METACHARACTERS and not (i == start and s.startswith(("<(", ">("), i)):
+                break
+            bare.append(s[i] if s[i] not in "\\'\"$`<>" else " ")
+            i, piece, plain = self.piece(i)
+            said.append(piece)
+            literal = literal and plain
+        return Word(s[start:i], "".join(said), literal and not _spells("".join(bare))), i
+
+    def piece(self, i: int) -> tuple[int, str, bool]:
+        """One piece of a word at `i` (an escape, a quoted string, an expansion or a character):
+        where it ends, what it says, and whether that is literal."""
+        s = self.source.text
+        if s[i] == "\\":
+            return i + 2, s[i + 1:i + 2].replace("\n", ""), True
+        if s[i] == "'" or s.startswith("$'", i):
+            return _single_quoted(s, i)
+        if s[i] == '"' or s.startswith('$"', i):
+            end, said, literal = self.expand(i + 1 + (s[i] == "$"), len(s), '"')
+            return end + 1, said, literal
+        if s[i] in "$`<>":
+            return self.dollar(i)
+        return i + 1, s[i], True
+
+    def dollar(self, i: int) -> tuple[int, str, bool]:
+        """An expansion at `i`, read like a piece: a substitution or a parameter expansion is
+        walked where it stands and is not literal; so is a variable."""
+        s = self.source.text
+        if s[i] == "`" or s.startswith(("$(", "${", "<(", ">("), i):
+            end = self.expansion(i)
+            return end, s[i:end], False
+        if s[i] == "$" and i + 1 < len(s) and (s[i + 1].isalnum() or s[i + 1] in "_@*#?$!-"):
+            return i + 1, "$", False
+        return i + 1, s[i], True
+
+    def expansion(self, i: int) -> int:
+        """Walk the command substitution, process substitution, arithmetic or parameter expansion
+        at `i`: its commands run where it stands, in a subshell. Return where it ends."""
+        s = self.source.text
+        if s[i] == "`":
+            end = _backquote_end(s, i + 1)
+            body = re.sub(r"\\([$`\\])", r"\1", s[i + 1:end])
+            self.subshell(Source(body)).walk()
+            return end + 1
+        if s.startswith("${", i):
+            k = i + 2
+            while k < len(s) and s[k] != "}":
+                k = self.piece(k)[0]
+            return k + 1
+        if s.startswith("$((", i) and (close := _arithmetic_close(s, i + 3)) is not None:
+            self.expand(i + 3, close, "")
+            return close + 2
+        return self.subshell().walk(i + 2, closer=")") + 1
+
+    def expand(self, i: int, end: int, quote: str) -> tuple[int, str, bool]:
+        """Read text in which the shell expands `$` and backquotes: a double-quoted string to its
+        closing `quote`, or a heredoc body or arithmetic to `end` (`quote` empty). Each command
+        substitution in it is walked. Return where it stops, what it says, and whether that is
+        literal."""
+        s = self.source.text
+        said, literal = [], True
+        while i < end and (not quote or s[i] != quote):
+            if s[i] == "\\" and i + 1 < end and s[i + 1] in '$`"\\\n':
+                said.append(s[i + 1].replace("\n", ""))
+                i += 2
+            elif s[i] in "$`":
+                i, piece, plain = self.dollar(i)
+                said.append(piece)
+                literal = literal and plain
+            else:
+                said.append(s[i])
+                i += 1
+        return min(i, len(s)), "".join(said), literal
+
+    def array(self, i: int) -> int:
+        """Read the words of an array assignment `name=(...)` from `i`, past its `(`, as words: none
+        of them runs. Return where its `)` ends."""
+        s = self.source.text
+        while (i := _blank(s, i)) < len(s) and s[i] != ")":
+            j = self.read_word(i)[1]
+            i = j if j > i else i + 1
+        return i + 1
+
+    def redirect(self, op: str, i: int) -> int:
+        """Read a redirection and its word. A heredoc's body is stepped over at its newline, and
+        read for substitutions when its delimiter is not quoted: `cat <<EOF` with `$(gh pr create)`
+        in it runs the command (the review of the follow-ups to the sweep before 0.21.0)."""
+        target, i = self.read_word(_blank(self.source.text, i))
+        if op in ("<<", "<<-"):
+            start, end = self.source.heredoc(i, target.said, op == "<<-")
+            if not any(c in target.raw for c in "'\"\\"):
+                self.expand(start, end, "")
+            body = self.source.text[start:end]
+            target = Word(body, body)
+        if self.frames[-1].phase not in NO_COMMANDS:
+            self.redirects.append(Redirect(op, target))
+        return i
+
+    def word(self, i: int) -> int:
+        """Read the word at `i` and add it to the command, or act on it where it is a reserved word,
+        a `case` pattern or a `for` header. Return where it ends."""
+        w, j = self.read_word(i)
+        frame = self.frames[-1]
+        after, self.after = self.after, ""
+        if frame.phase in NO_COMMANDS:
+            self.header(frame, w)
+        elif self.words or self.redirects or not w.literal or not self.reserved(w.said, j, after):
+            self.words.append(w)
+        return max(j, i + 1)
+
+    # The shell's grammar ----------------------------------------------------------------------
+
+    def reserved(self, word: str, j: int, after: str) -> bool:
+        """Act on a word at the start of a command that is a reserved word, or that the reserved
+        word before it (`after`) said to drop; True when it is not the command's name."""
+        if after == "name" or (after == "options" and word in ("-p", "--")):   # `function f`, `time -p`
+            return True
+        s, k = self.source.text, _blank(self.source.text, j)
+        if after == "coproc" and s[k:k + 1] in ("(", "{"):        # the NAME of `coproc NAME { ...; }`
+            return True
+        if word in OPENS:
+            self.open(*OPENS[word])
+            return True
+        if word in CLOSES:
+            self.close(*CLOSES[word])
+            return True
+        self.after = {"function": "name", "time": "options", "coproc": "coproc"}.get(word, "")
+        return bool(self.after) or word in ("!", "then", "elif", "else", "do")
+
+    def header(self, frame: Frame, w: Word) -> None:
+        """A word of a `case` before its commands (its subject, `in`, a pattern) or of a `for`
+        header (its name and list): none of them runs."""
+        if frame.phase == "header":
+            frame.phase = "" if w.said == "do" else "header"
+        elif frame.phase == "subject":
+            frame.phase = "in"
+        elif frame.phase == "in":
+            frame.phase = "pattern"
+        elif w.said == "esac":
+            self.close("case")
+
+    def operator(self, op: str, end: int) -> int:
+        """Act on an operator; return where reading goes on (past the heredoc bodies after a newline)."""
+        if op == "\n":
+            end = self.source.bodies.get(end - 1, end)
+            if not self.words and not self.redirects and self.last in ("&&", "||", "|", "|&"):
+                return end   # a line that goes on after `&&`, `||` or `|`
+        frame = self.frames[-1]
+        if frame.phase in NO_COMMANDS:
+            return end   # `(`, `|` and newlines of a `case` pattern; `;` of a `for` header
+        self.finish()
+        self.last = op
+        if op == "(":
+            self.open("(")
+        elif op in ("|", "|&"):
+            self.pipe()
+        elif op in ("&&", "||"):
+            self.joined(either=op == "||")
+        else:
+            self.end_list(background=op == "&")
+            if frame.kind == "case" and op in (";;", ";&", ";;&"):
+                frame.phase = "pattern"
+        return end
+
+    def joined(self, either: bool) -> None:
+        """`&&` or `||` (`either`) ends a pipeline. What follows `||` runs when what came before it
+        failed, so a `cd` after the list's first command may not have run."""
+        self.end_pipeline()
+        frame = self.frames[-1]
+        if either:
+            frame.either = True
+            if self.folder != frame.sure:
+                self.folder = MAYBE
+
+    def closing_paren(self) -> bool:
+        """A `)`: the end of a `case` pattern, or of the subshell it closes. True when no `(` of
+        this shell's is open, so it closes the shell itself (a substitution). A pattern's `)` read
+        as a subshell's ended `(cd B; case x in x) :;; esac; gh pr create)` before the command,
+        and the hook checked the wrong worktree (CodeRabbit, the review of the follow-ups to the
+        sweep before 0.21.0)."""
+        frame = self.frames[-1]
+        if frame.phase == "pattern":
+            frame.phase = ""
+            return False
+        self.finish()
+        return not self.close("(")
+
+    def open(self, kind: str, phase: str = "") -> None:
+        """A compound command begins: `(`, `{`, `if`, a loop or `case`."""
+        self.frames.append(Frame(kind, self.folder, self.folder, self.folder, self.folder, phase=phase))
+
+    def close(self, *kinds: str) -> bool:
+        """The innermost open compound command of one of `kinds` ends, with any left open inside
+        it. A subshell's folder ends with it; a `cd` in an `if`, a loop or a `case` may not have
+        run. False when none is open."""
+        for k in range(len(self.frames) - 1, 0, -1):
+            if self.frames[k].kind in kinds:
+                while len(self.frames) > k:
+                    self.end_list(background=False)
+                    frame = self.frames.pop()
+                    if frame.kind == "(":
+                        self.folder = frame.saved
+                    elif frame.kind != "{" and self.folder != frame.saved:
+                        self.folder = MAYBE
+                return True
+        return False
+
+    def pipe(self) -> None:
+        """`|`: the command before it ran in a subshell of its own, so a `cd` in it is gone."""
+        frame = self.frames[-1]
+        frame.piped = True
+        self.folder = frame.pipeline_start
+        self.piped_in = True
+
+    def end_pipeline(self) -> None:
+        """A pipeline ends. Its last command ran in a subshell in bash and in the shell itself in
+        zsh, so a `cd` there leaves a folder the hook cannot tell."""
+        frame = self.frames[-1]
+        if frame.piped and self.folder != frame.pipeline_start:
+            self.folder = ("review-before-pr: cannot tell which folder a `cd` in a pipeline leaves the command in "
+                           "(bash drops it, zsh keeps it), so not which branch the pull request is for.")
+        if frame.pipelines == 0:
+            frame.sure = self.folder
+        frame.pipelines += 1
+        frame.piped = False
+        frame.pipeline_start = self.folder
+
+    def end_list(self, background: bool) -> None:
+        """A list ends, at `;`, a newline or `&`. A `cd` after its first command ran only if the
+        commands before it succeeded, so after the list the folder cannot be told; one run in the
+        background ran in a subshell."""
+        self.end_pipeline()
+        frame = self.frames[-1]
+        if self.folder != frame.sure:
+            self.folder = MAYBE
+        if background:
+            self.folder = frame.list_start
+        frame.list_start = frame.pipeline_start = frame.sure = self.folder
+        frame.pipelines, frame.either = 0, False
+
+    # What a command does ----------------------------------------------------------------------
+
+    def finish(self) -> None:
+        """The simple command read so far ends: read what it does."""
+        if not self.words and not self.redirects:
+            return
+        words, redirects, piped = self.words, self.redirects, self.piped_in
+        self.words, self.redirects, self.piped_in = [], [], False
+        run = unwrap(words)
+        if run is not None:
+            self.command(run, redirects, piped)
+
+    def command(self, run: Run, redirects: list[Redirect], piped: bool, *, arguments: bool = True) -> None:
+        """Read what one command does: a folder it moves to, a branch it checks out, a pull request
+        it opens, and code it runs from a string, its input or its own arguments."""
+        if run.name is None:
+            self.unsure(f"`{run.word.raw}`")
+            return
+        if run.by and run.name in STARTS and self.call.mentions:
+            raise RefusedError(_by(run))   # `xargs gh pr <<< create` opens one the words it is given do not show
+        if set(run.wrappers) <= {"builtin", "command"}:
+            self.move(run)
+        if _checks_out(run):
+            self.call.checked_out = True
+        if run.name == "gh" and (options := self.pr_create(run.args)) is not None:
+            self.opened(run, options)
+        for form, code in self.fed(run, redirects, piped):
+            if self.holds_create(code):
+                raise RefusedError(f"review-before-pr: cannot tell what {form} runs: its code holds `gh pr create`, "
+                                   "which the hook does not read there. Run `gh pr create` as a command of its own.")
+        if arguments and run.name not in PRINTERS:
+            self.arguments(run)
+
+    def move(self, run: Run) -> None:
+        """`cd`, `pushd` and `popd` move the shell. One after a `||` in its list may not have run,
+        even for the commands joined to it by `&&`: in `true || cd /tmp && gh pr create` the pull
+        request is opened where the call began."""
+        before = self.folder
+        self.go(run)
+        if self.frames[-1].either and self.folder != before:
+            self.folder = MAYBE
+
+    def go(self, run: Run) -> None:
+        """Where `cd`, `pushd` or `popd` takes the shell. `cd` alone goes home; `pushd` with no
+        folder or with `+N` turns its stack, which the hook does not follow."""
+        args = [w.said for w in run.args]
+        if run.name == "cd":
+            self.folder = _moved(self.folder, next((a for a in args if a not in ("-L", "-P", "-e", "-@", "--")), "~"))
+        elif run.name == "pushd":
+            self.dirs.append(self.folder)
+            given = args[0] if args else "+0"
+            self.folder = _moved(self.folder, given, "pushd") if given[0] not in "+-" else (
+                f"review-before-pr: cannot tell which folder `pushd {given}` leads to, so not which branch the pull request is for.")
+        elif run.name == "popd":
+            self.folder = self.dirs.pop() if self.dirs and not args else (
+                "review-before-pr: cannot tell which folder `popd` returns to, so not which branch the pull request is for.")
+
+    def unsure(self, what: str) -> None:
+        """A command name, gh subcommand, `--head` or `--repo` that a variable or a substitution
+        decides: the hook cannot tell what it is, which matters when the call mentions a pull request."""
+        if self.call.mentions:
+            raise RefusedError(f"review-before-pr: cannot tell what {what} runs: a variable or a substitution decides "
+                               "it, and this command mentions `gh pr create`. Run `gh pr create` as written, in a "
+                               "command of its own.")
+
+    def pr_create(self, args: list[Word]) -> list[Word] | None:
+        """The options of a `gh pr create` (or `gh pr new`, its alias), given the words after `gh`;
+        None for another gh command."""
+        options: list[Word] = []
+        k = 0
+        for names in (("pr",), ("create", "new")):
+            while k < len(args) and args[k].said.startswith("-"):
+                takes = 1 + (args[k].said in ("-R", "--repo"))
+                options += args[k:k + takes]
+                k += takes
+            if k >= len(args):
+                return None
+            if not args[k].literal:
+                self.unsure(f"`gh ... {args[k].raw}`")
+                return None
+            if args[k].said not in names:
+                return None
+            k += 1
+        return options + args[k:]
+
+    def fed(self, run: Run, redirects: list[Redirect], piped: bool) -> list[tuple[str, Word]]:
+        """The code a command runs from strings or from its input, each with the form that runs it:
+        eval's words, trap's string, `bash -c`'s string, what a shell reads from a here-string, a
+        heredoc, a file or a pipe. A script file's own commands are not read."""
+        if run.name == "eval":
+            return [("`eval`", _joined(run.args))]
+        if run.name == "trap":
+            return [("`trap`", w) for w in run.args[:1] if not w.said.startswith("-")]
+        if run.name not in SHELLS:
+            return run.fed
+        string, operand = _shell_operand(run.args)
+        if string:
+            return [(f"`{run.name} -c`", operand)] if operand else []
+        if operand is not None:
+            return []
+        forms = {"<<<": f"`{run.name} <<<`", "<<": f"a heredoc fed to `{run.name}`",
+                 "<<-": f"a heredoc fed to `{run.name}`", "<": f"a file fed to `{run.name}`"}
+        code = [(forms[r.op], r.word if r.op != "<" else Word(r.word.raw, "", literal=False))
+                for r in redirects if r.op in forms]
+        return code + ([(f"input piped to `{run.name}`", Word("", "", literal=False))] if piped else [])
+
+    def found(self, action: Callable[["Shell"], object], source: Source | None = None) -> bool:
+        """Whether `action`, done by a shell that only looks, reaches a `gh pr create` or something
+        it cannot tell."""
+        finder = Shell(Call(self.call.root, find=True, mentions=self.call.mentions), source or self.source, self.folder)
+        try:
+            action(finder)
+        except RefusedError:
+            return True
+        return False
+
+    def holds_create(self, code: Word) -> bool:
+        """Whether code a command runs from a string or its input holds a `gh pr create`. Code a
+        variable or a substitution decides holds one when the call mentions one."""
+        if not code.literal and self.call.mentions:
+            return True
+        return self.found(lambda finder: finder.walk(), Source(code.said))
+
+    def arguments(self, run: Run) -> None:
+        """A command that may run words of its own as a command (`find -exec`, parallel, a wrapper
+        the hook does not know) and has a `gh pr create` among them: the hook cannot tell."""
+        for k, w in enumerate(run.args):
+            if _name(w) not in STARTS:
+                continue
+            rest = unwrap(run.args[k:])
+            if rest and self.found(lambda finder, r=rest: finder.command(r, [], False, arguments=False)):
+                raise RefusedError(f"review-before-pr: cannot tell whether `{run.word.said}` runs the `gh pr create` in "
+                                   "its arguments, or with which words. Run `gh pr create` as a command of its own.")
+
+    # Checking one pull request ----------------------------------------------------------------
+
+    def opened(self, run: Run, options: list[Word]) -> None:
+        """Return when one `gh pr create` may run; raise RefusedError when it must not."""
+        if any(w.said.partition("=")[2].strip() for w in run.assigned if w.said.startswith("PR_REVIEW_WAIVED=")):
+            return
+        if self.call.find:
+            raise RefusedError("found")
+        if run.by:
+            raise RefusedError(_by(run))
+        folder = run.elsewhere or self.folder
+        if isinstance(folder, str):
+            raise RefusedError(folder)
+        branch = self.branch_of(folder, _gh_flags(options))
+        if branch is not None:
+            check(folder, branch)
+
+    def branch_of(self, folder: Path, flags: dict[str, Word]) -> list[str] | None:
+        """The branch to ask the check about: [name] when `--head` names it, [] for the one checked
+        out in `folder`, None for another repository's pull request. RefusedError when it cannot be told."""
+        theirs, ours = repository(folder), repository(CHECK.parents[1])
+        if theirs is None or theirs != ours:
+            return None   # another repository, or none
+        # Owner and name, however each is written: git@host:owner/name.git, https://host/owner/name,
+        # owner/name, host/owner/name.
+        origin = [p for p in re.split(r"[/:]", (git(folder, "remote", "get-url", "origin") or "").lower().removesuffix(".git")) if p][-2:]
+        repo, head = flags.get("repo"), flags.get("head")
+        if repo and not repo.literal:
+            raise RefusedError(f"review-before-pr: cannot tell which repository `--repo {repo.raw}` names, so not "
+                               "whether the pull request is this repository's.")
+        if repo and len(origin) == 2 and repo.said.lower().removesuffix(".git").split("/")[-2:] != origin:
+            return None   # a pull request in another repository
+        if head:
+            return [_head_branch(head, origin)]
+        if self.call.checked_out:
+            raise RefusedError("review-before-pr: a branch is checked out earlier in this command, so it cannot tell which "
+                               "branch the pull request is for. Open it in a call of its own, or name the branch with --head.")
+        return []
+
+
+def _by(run: Run) -> str:
+    """Why a command that xargs runs, adding words from its input, cannot be told."""
+    return (f"review-before-pr: cannot tell which branch `{run.by}` opens a pull request for: it runs "
+            f"`{run.word.said}` with words from its input. Run `gh pr create` as a command of its own.")
+
+
+def _head_branch(head: Word, origin: list[str]) -> str:
+    """The branch `--head` names; RefusedError when an expansion decides it or it is another owner's."""
+    if not head.literal:
+        raise RefusedError(f"review-before-pr: cannot tell which branch `--head {head.raw}` names: a variable or a "
+                           "substitution decides it. Name the branch as written.")
+    owner, _, name = head.said.rpartition(":")
+    if owner and (len(origin) != 2 or owner.lower() != origin[0]):
+        raise RefusedError(f"review-before-pr: cannot tell which branch `--head {owner}:{name}` is. The reviews on record are of "
+                           "this repository's own branches, and that names another owner's.")
+    return name
+
+
+def check(folder: Path, branch: list[str]) -> None:
+    """Run the review check for a branch in its folder; RefusedError when it does not pass."""
+    try:
+        done = subprocess.run(["bash", str(CHECK), "--check", *branch], cwd=folder, capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RefusedError(f"review-before-pr: the check did not run ({type(e).__name__}), so it cannot tell whether the branch was reviewed.") from e
+    if done.returncode != 0:
+        raise RefusedError(done.stderr or f"review-before-pr: the check exited {done.returncode} and said nothing.")
 
 
 def git(folder: Path, *args: str) -> str | None:
@@ -177,6 +939,13 @@ def stop(reason: str) -> NoReturn:
     sys.exit(2)
 
 
+def may_open(command: str) -> bool:
+    """Whether a command could hold a `gh pr create` at all: `gh` once quotes and backslashes are
+    off, or the words `pr` and `create` (a variable may hold gh). Any other command is let through
+    unread."""
+    return "gh" in _plain(command) or _mentions(command)
+
+
 def main() -> None:
     """Read one PreToolUse payload from stdin and let the command through or stop it."""
     try:
@@ -184,84 +953,15 @@ def main() -> None:
         command = payload["tool_input"]["command"]
     except (ValueError, TypeError, KeyError):
         return
-    if not isinstance(command, str) or "create" not in command:
+    if not isinstance(command, str) or not may_open(command):
         return
-    text, words = skeleton(command)
-
-    def said(word: str) -> str:
-        return MARK.sub(lambda m: words[int(m.group(1))], word)
-
-    # Every `gh pr create` in the call, each with its own waiver: one waived command does not
-    # cover the next.
     start = Path(payload.get("cwd") or Path.cwd())
     try:
-        for create in CREATE.finditer(text):
-            clear(create, text, said, start)
+        Shell(Call(command), Source(command), start).walk()
     except RefusedError as why:
         stop(str(why))
-
-
-def clear(create: re.Match[str], text: str, said: Callable[[str], str], start: Path) -> None:
-    """Return when one `gh pr create` in the command may run; raise RefusedError when it must not."""
-    waived = WAIVED.search(" " + create.group(1))
-    if waived and said(waived.group(1)).strip():
-        return
-    folder = folder_of(text[:create.start()], said, start)
-    branch = branch_of(create, text, said, folder)
-    if branch is None:
-        return   # another repository's pull request: not this repository's rule
-    try:
-        check = subprocess.run(["bash", str(CHECK), "--check", *branch], cwd=folder, capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.SubprocessError) as e:
-        raise RefusedError(f"review-before-pr: the check did not run ({type(e).__name__}), so it cannot tell whether the branch was reviewed.") from e
-    if check.returncode != 0:
-        raise RefusedError(check.stderr or f"review-before-pr: the check exited {check.returncode} and said nothing.")
-
-
-def folder_of(before: str, said: Callable[[str], str], start: Path) -> Path:
-    """Where the command will be when it reaches `gh pr create`. RefusedError when that cannot be told.
-    Each cd starts where the last one ended, and one inside parentheses ends with them: it ran in a
-    subshell. `(cd /tmp && pwd); gh pr create` read as a pull request from /tmp, another
-    repository's, and was let through (the CodeRabbit sweep before 0.21.0)."""
-    events = sorted([(m.start(), m.group(0)) for m in re.finditer(r"[()]", before)]
-                    + [(m.start(1), m.group(1)) for m in CD.finditer(before)])
-    folder, scopes = start, []
-    for _, what in events:
-        if what == "(":
-            scopes.append(folder)
-        elif what == ")":
-            folder = scopes.pop() if scopes else folder
-        else:
-            folder = folder / Path(os.path.expandvars(said(what))).expanduser()
-            if not folder.is_dir():
-                raise RefusedError(f"review-before-pr: cannot tell which folder `cd {said(what)}` is, so not which branch the pull request is for.")
-    return folder
-
-
-def branch_of(create: re.Match[str], text: str, said: Callable[[str], str], folder: Path) -> list[str] | None:
-    """The branch to ask the check about: [name] when `--head` names it, [] for the one checked
-    out in `folder`, None for another repository's pull request. RefusedError when it cannot be told."""
-    theirs, ours = repository(folder), repository(CHECK.parents[1])
-    if theirs is None or theirs != ours:
-        return None   # another repository, or none
-    rest = re.split(r"[;&|)\n]", text[create.end():], maxsplit=1)[0]
-    # Owner and name, however each is written: git@host:owner/name.git, https://host/owner/name,
-    # owner/name, host/owner/name.
-    origin = [p for p in re.split(r"[/:]", (git(folder, "remote", "get-url", "origin") or "").lower().removesuffix(".git")) if p][-2:]
-    named = REPO.search(" " + create.group(0) + rest)
-    if named and len(origin) == 2 and said(named.group(1)).lower().removesuffix(".git").split("/")[-2:] != origin:
-        return None   # a pull request in another repository
-    head = HEAD.search(rest)
-    if head:
-        owner, _, name = said(head.group(1)).rpartition(":")
-        if owner and (len(origin) != 2 or owner.lower() != origin[0]):
-            raise RefusedError(f"review-before-pr: cannot tell which branch `--head {owner}:{name}` is. The reviews on record are of "
-                          "this repository's own branches, and that names another owner's.")
-        return [name]
-    if CHANGES_BRANCH.search(text[:create.start()]):
-        raise RefusedError("review-before-pr: a branch is checked out earlier in this command, so it cannot tell which branch the "
-                      "pull request is for. Open it in a call of its own, or name the branch with --head.")
-    return []
+    except Exception as e:  # noqa: BLE001 - a command this hook cannot read is one it cannot clear
+        stop(f"review-before-pr: cannot tell what this command runs: the hook could not read it ({type(e).__name__}).")
 
 
 if __name__ == "__main__":
