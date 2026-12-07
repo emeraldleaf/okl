@@ -605,8 +605,14 @@ def test_an_older_okls_write_still_works_on_a_store_keyed_by_review(tmp_path):
         db.execute(_OLD_INSERT, ("s1", "r", 30, 1, 1, None, None, None, None, None, 0, "[]", None, None))
         db.commit()
 
-    rows = Store(f"sqlite:///{path}").reviews("r")
+    store = Store(f"sqlite:///{path}")
+    rows = store.reviews("r")
     assert [(x.review, x.at, x.ran) for x in rows] == [("tu-r1", 10, True), ("", 30, True)]
+    # The report counts the session's own reviews once: the older okl's row repeats its last review.
+    assert recap.reviews_report(store, "r")["reviews"] == 1
+    store.log_review("s2", "r", asked=True, ran=True, at=40)       # a session only an older okl logged
+    assert recap.reviews_report(store, "r")["reviews"] == 2
+    store.close()
 
 
 def test_a_review_log_with_no_key_at_all_migrates_its_last_row_per_session(tmp_path):
@@ -762,29 +768,55 @@ def _run_line(at: str, findings: list, **more) -> str:
 
 def test_the_runs_log_says_which_reviews_kept_their_findings(pushed, capsys):
     """The records keep the ids reported broken and nothing of why (#129). The runs log keeps every
-    verdict with the checker's finding, from its first line on: the log says how many runs kept theirs,
-    and how many reviews came before it, never reading a missing log as runs that found nothing."""
+    verdict with the checker's finding, from its first line on. The log says how many of the reviews in
+    full kept theirs, measured against all of them (lesson measure-the-population-not-the-slice): a
+    review counts only where the line of the run that made its record is there. Second looks and runs
+    that stopped short are counted apart, and a missing log is never read as runs that found nothing."""
     store = Client()._local_store()
     assert recap.push_runs(str(pushed)) is None, "no log yet is not an empty one"
     none_yet = recap.push_reviews_report(store, str(pushed))
-    assert (none_yet["runs_kept"], none_yet["log_began"], none_yet["reviews_before_log"]) == (0, None, 3)
-    assert ("**Findings kept:** none yet." in recap.render_push_reviews(none_yet)
-            and "The 3 reviews before it kept only the ids of the lessons reported broken." in recap.render_push_reviews(none_yet))
+    assert (none_yet["runs_kept"], none_yet["log_began"], none_yet["reviews_kept"], none_yet["reviews_ids_only"]) == (
+        0, None, 0, 3)
+    assert ("**Findings kept:** none yet: the 3 reviews in full in this window kept only the ids of the lessons "
+            "reported broken." in recap.render_push_reviews(none_yet))
     held = {"id": "les-a", "verdict": "holds", "file": "", "line": 0, "finding": "it holds"}
     broke = {"id": "les-b", "verdict": "breaks", "file": "a.py", "line": 2, "finding": "it breaks"}
-    _keep(pushed, recap.RUNS_LOG, "\n".join([_run_line("2026-11-26T09:00:00Z", [held, broke]), "{cut off",
-                                             _run_line("2026-11-28T09:00:00Z", [held], again=True), ""]))
+    _keep(pushed, recap.RUNS_LOG, "\n".join([
+        _run_line("2026-11-26T09:56:50Z", [held, broke], seconds=200),    # the run that made the 11-26 10:00 record
+        "{cut off",
+        _run_line("2026-11-28T09:00:00Z", [held], again=True),
+        _run_line("2026-11-28T12:00:00Z", [], unfinished=[{"id": "les-a", "why": "timed out"}]),
+        json.dumps({"at": "2026-11-29T12:00:00Z", "again": False, "findings": 5}),   # from no writer of ours
+        ""]))
 
-    assert [r["at"] for r in recap.push_runs(str(pushed))] == ["2026-11-26T09:00:00Z", "2026-11-28T09:00:00Z"]
+    assert [r["at"] for r in recap.push_runs(str(pushed))][:2] == ["2026-11-26T09:56:50Z", "2026-11-28T09:00:00Z"]
     r = recap.push_reviews_report(store, str(pushed))
-    assert (r["runs_kept"], r["verdicts_kept"], r["reviews_before_log"]) == (2, 3, 2)   # the 11-26 review ended after the log began
-    assert r["log_began"] == recap._ms_iso(recap._iso_ms("2026-11-26T09:00:00Z"))
+    assert (r["reviews"], r["reviews_kept"], r["reviews_ids_only"]) == (3, 1, 2)
+    assert (r["runs_kept"], r["verdicts_kept"], r["second_looks_kept"], r["runs_unfinished"]) == (4, 3, 1, 2)
+    assert r["log_began"] == recap._ms_iso(recap._iso_ms("2026-11-26T09:56:50Z"))
     later = recap.push_reviews_report(store, str(pushed), since_ms=recap._iso_ms("2026-11-27T00:00:00Z"))
-    assert (later["runs_kept"], later["verdicts_kept"]) == (1, 1)
+    assert (later["reviews_kept"], later["runs_kept"], later["verdicts_kept"]) == (0, 3, 1)
     assert main(["recap", "--reviews"]) == 0
     out = capsys.readouterr().out
-    assert "**Findings kept:** 2 runs in this window keep 3 verdicts with the checker's finding, in `runs.jsonl`" in out
-    assert "The 2 reviews before it kept only the ids of the lessons reported broken." in out
+    assert ("**Findings kept:** 1 of the 3 reviews in full in this window kept every verdict with the checker's "
+            "finding, in `runs.jsonl` in the same folder, which began") in out
+    assert ("; the other 2 kept only the ids of the lessons reported broken (from before the log began, or a copy "
+            "of the script older than it). The log also keeps 1 second look and 2 runs that stopped before every "
+            "lesson had a verdict: 3 verdicts in all in this window.") in out
+
+
+def test_a_record_is_matched_to_its_run_by_when_the_run_ended_and_how_long_it_took():
+    """A record's time is when its run ended, to the minute; a line's is when its run began, to the
+    second. A run that began and ended inside the record's minute is the record's run, though it began
+    after the time the record gives; one that ended a minute later, or took another time, is not."""
+    record = {"at": "2026-11-26 10:00Z", "seconds": 20}
+    at = recap._push_at(record)
+    assert at is not None
+    line = {"at": "2026-11-26T10:00:30Z", "seconds": 20}
+    assert recap._made(line, at, record)
+    assert not recap._made({**line, "at": "2026-11-26T10:01:45Z"}, at, record), "it ended two minutes on"
+    assert not recap._made({**line, "seconds": 45}, at, {**record, "seconds": 200}), "another run's length"
+    assert not recap._made({**line, "seconds": "20"}, at, record), "no length, no match"
 
 
 def test_the_command_prints_the_push_tally_and_carries_it_in_json(pushed, capsys):

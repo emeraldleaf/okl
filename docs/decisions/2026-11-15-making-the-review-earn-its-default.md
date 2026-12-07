@@ -103,7 +103,9 @@ are counted inside that window, and a sub-agent's own lines up to its end. An Ag
 back as an error started nothing and is no check.
 
 **What it records,** in the store, one row per session and repo, replaced when the session is logged
-again:
+again. *Changed by #129 (2026-12-07):* each review now has a row of its own, keyed by session, repo and
+review, so a session that asked for the review several times keeps a row for each request, not only
+the last, and the session's rows are replaced together when it is logged again. Each row holds:
 - the session, repo and time;
 - whether the review was asked for and whether it ran;
 - the files changed and the number of lessons listed, from the review's own output;

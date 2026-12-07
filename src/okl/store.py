@@ -800,10 +800,12 @@ class _Backend(Protocol):
           a bool on every backend (SQLite stores 0/1). A rewrite of the lesson's row
           leaves its runs alone.
 
-      log_review(run) / reviews(repo)
-        - One row per (session id, repo): logging the same pair again REPLACES it, never adds
-          a second. reviews returns every row oldest first (ties by repo, then session id, as bytes,
-          the same on both backends), `repo` filtering exactly, with
+      log_review(run) / replace_reviews(session, repo, runs) / reviews(repo)
+        - One row per (session id, repo, review): logging the same three again REPLACES that row,
+          never adds a second, and a session's other reviews are rows of their own (#129).
+          replace_reviews swaps all of a session's rows in a repo for the ones given, in one
+          transaction. reviews returns every row oldest first (ties by repo, then session id, then
+          review, as bytes, the same on both backends), `repo` filtering exactly, with
           `asked` and `ran` as bools, the counts None where they were None, and the checks
           as logged. The table is created when a store opens, so a store from before it
           gains it.

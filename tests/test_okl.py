@@ -1944,17 +1944,6 @@ def test_a_postgres_review_log_from_before_129_gains_the_key_on_open():
     url = _postgres_url()
     import psycopg
     schema = "okl_review_key_test"
-    with psycopg.connect(url, autocommit=True) as setup:
-        setup.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
-        setup.execute(f"CREATE SCHEMA {schema}")
-        setup.execute(f"""CREATE TABLE {schema}.review_run(
-            session_id TEXT NOT NULL, repo TEXT NOT NULL, at BIGINT NOT NULL,
-            asked BOOLEAN NOT NULL, ran BOOLEAN NOT NULL, files_changed BIGINT,
-            lessons_listed BIGINT, tokens BIGINT, cache_read_tokens BIGINT, duration_s BIGINT,
-            failed_launches BIGINT NOT NULL DEFAULT 0, checks TEXT NOT NULL,
-            pages_total BIGINT, pages_read BIGINT, PRIMARY KEY (session_id, repo))""")
-        setup.execute(f"INSERT INTO {schema}.review_run(session_id, repo, at, asked, ran, tokens, checks) "
-                      "VALUES('s1', 'r', 5, true, true, 100, '[]')")
     sep = "&" if "?" in url else "?"
     scoped = f"{url}{sep}options=-csearch_path%3D{schema}"
 
@@ -1964,7 +1953,18 @@ def test_a_postgres_review_log_from_before_129_gains_the_key_on_open():
                 "SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid "
                 "AND a.attnum = ANY(i.indkey) WHERE i.indrelid = %s::regclass AND i.indisprimary "
                 "ORDER BY array_position(i.indkey, a.attnum)", (f"{schema}.review_run",)).fetchall()
-    try:
+    try:     # the setup too: one that fails partway still drops the scratch schema
+        with psycopg.connect(url, autocommit=True) as setup:
+            setup.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+            setup.execute(f"CREATE SCHEMA {schema}")
+            setup.execute(f"""CREATE TABLE {schema}.review_run(
+                session_id TEXT NOT NULL, repo TEXT NOT NULL, at BIGINT NOT NULL,
+                asked BOOLEAN NOT NULL, ran BOOLEAN NOT NULL, files_changed BIGINT,
+                lessons_listed BIGINT, tokens BIGINT, cache_read_tokens BIGINT, duration_s BIGINT,
+                failed_launches BIGINT NOT NULL DEFAULT 0, checks TEXT NOT NULL,
+                pages_total BIGINT, pages_read BIGINT, PRIMARY KEY (session_id, repo))""")
+            setup.execute(f"INSERT INTO {schema}.review_run(session_id, repo, at, asked, ran, tokens, checks) "
+                          "VALUES('s1', 'r', 5, true, true, 100, '[]')")
         pg = Store(scoped)
         assert [(x.session_id, x.review, x.tokens) for x in pg.reviews("r")] == [("s1", "", 100)]
         pg.log_review("s1", "r", asked=True, ran=True, review="tu-r1", at=6)

@@ -88,6 +88,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -116,6 +117,9 @@ if BEFORE_PUSH:
         except OSError:
             pass
         try:      # what its calls found so far is kept all the same: they were paid for
+            line = globals().get("RUN")
+            if isinstance(line, dict):
+                line.setdefault("ended", "the review failed: %s" % kind.__name__)
             globals()["keep_run"]()
         except Exception:  # noqa: BLE001 - a crash being reported must not raise again
             pass
@@ -216,15 +220,18 @@ def keep_run():
     """Add this run's line to the runs log in the state folder, once. The per-change and branch records
     keep the ids of the lessons reported broken and nothing of why, and only the last report survived, so
     nothing could later say whether a broken verdict was a real break, or which lesson a check judged held
-    that a later fix showed broken (#129). Every run that called a model gets a line, finished or not, held
-    or not: its answers were paid for (lesson paid-call-cost-and-answer-kept). This script only writes the
+    that a later fix showed broken (#129). Every run that called a model gets a line where the script keeps
+    state (before a push, or LESSON_REVIEW_ONCE=1; never in CI), finished or not, held or not, stopped by a
+    fault or a signal or not: its answers were paid for (lesson paid-call-cost-and-answer-kept). This script only writes the
     log; the records above stay its memory of what is reviewed and what is left. A line that cannot be
     written is said, and changes nothing else."""
     global RUN
     line, RUN = RUN, None
     if not line or not STATE:
         return
-    line["seconds"] = int(time.monotonic() - STARTED)
+    # A copy of the lists the checks still running append to (check), taken in one step each.
+    line = dict(line, findings=list(line.get("findings") or []), unfinished=list(line.get("unfinished") or []),
+                seconds=int(time.monotonic() - STARTED))
     path = os.path.join(STATE, RUNS_LOG)
     try:
         os.makedirs(STATE, exist_ok=True)
@@ -233,11 +240,28 @@ def keep_run():
         with open(path + ".lock", "w", encoding="utf-8") as lock:
             if fcntl:
                 fcntl.flock(lock, fcntl.LOCK_EX)
-            fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o644)
+            fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o644)
+            # A write cut short (a full disk) leaves a line with no end, and the next line joined to it
+            # would be lost with it: start on a line of its own.
+            size = os.fstat(fd).st_size
+            torn = size > 0 and os.lseek(fd, size - 1, os.SEEK_SET) >= 0 and os.read(fd, 1) != b"\n"
             with os.fdopen(fd, "a", encoding="utf-8") as f:
-                f.write(json.dumps(line, sort_keys=True) + "\n")
+                f.write(("\n" if torn else "") + json.dumps(line, sort_keys=True) + "\n")
     except OSError as e:
         warn("this review's findings could not be kept in %s (%s)" % (path, e))
+
+
+def stopped(signum, frame):
+    """A run stopped by a signal (a terminal closed, a job cancelled, a timeout's TERM): its line is
+    kept with what its calls answered so far, as a fault's is, and the review is no longer under way."""
+    if RUN is not None:
+        RUN.setdefault("ended", "stopped by signal %d" % signum)
+    keep_run()
+    try:
+        os.unlink(RUNNING or "")
+    except OSError:
+        pass
+    os._exit(2 if BEFORE_PUSH else 128 + signum)
 
 
 def finish(report, code, after=None, status=None):
@@ -892,12 +916,16 @@ RUN = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(BEGAN)),
        "branch": branch_name if branch_name and branch_name != "HEAD" else None,
        "base": start, "head": TIP or run(["git", "rev-parse", "HEAD"]).stdout.strip() or None,
        "again": RECHECK is not None, "in_scope": len(lessons), "picked": [], "findings": [], "unfinished": []}
+for name in ("SIGTERM", "SIGHUP"):
+    if hasattr(signal, name):
+        signal.signal(getattr(signal, name), stopped)
 if RECHECK is None:
     reply, failed = call(pick_prompt)
 else:    # a later push of a branch already reviewed: the lessons to check are the ones it reported broken
     reply, failed = json.dumps({"explanation": [], "picked": RECHECK}), None
 picked_reply = last_json(reply, lambda o: isinstance(o.get("picked"), list))
 if picked_reply is None:
+    RUN["pick_reply"] = one_line(reply, 2000)
     no_review("the call that picks which lessons to check gave no pick, since %s. Re-run the job before reading "
               "this change as checked against the lessons"
               % (failed or "its reply held no pick (a JSON object with a \"picked\" list)"),
@@ -926,6 +954,10 @@ for raw in picked_reply["picked"]:
         picked.append(i)
 picked = picked[:PICK]
 RUN["picked"] = picked
+# What the pick read the change as, and any id it named that is no lesson here: answers paid for too.
+said = picked_reply.get("explanation") or []
+RUN["explanation"] = [one_line(x, 500) for x in ([said] if isinstance(said, str) else said if isinstance(said, list) else [])[:30]]
+RUN["named_out_of_scope"] = [one_line(u, 200) for u in unknown[:20]]
 if not picked:
     no_review("the call that picks which lessons to check named no lesson in scope (it named %s). Re-run the job "
               "before reading this change as checked against the lessons"
@@ -937,7 +969,37 @@ if isinstance(explanation, str):
 
 
 # --- 3. One fresh call per picked lesson, with the path question ----------------------------------
+def line_number(value):
+    try:
+        return max(int(value or 0), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def kept(r):
+    """A check's answer as the runs log keeps it."""
+    return {"id": r["id"], "verdict": r["verdict"], "file": one_line(r.get("file"), 300),
+            "line": line_number(r.get("line")), "finding": one_line(r.get("finding"), 1000)}
+
+
 def check(lesson_id):
+    """One lesson's check, kept in the run's line the moment it answers: a run stopped later, by a fault
+    or a signal, still keeps what its calls answered (lesson paid-call-cost-and-answer-kept). A check
+    that fails leaves its lesson unchecked, said why, and the others' answers stand."""
+    try:
+        got = check_one(lesson_id)
+    except Exception as e:  # noqa: BLE001 - one lesson's fault must not lose the other lessons' answers
+        got = {"id": lesson_id, "why": "its check failed: %s" % (one_line(e, 200) or type(e).__name__)}
+    line = RUN
+    if line is not None:     # list.append is atomic: the checks run in threads
+        if "verdict" in got:
+            line["findings"].append(kept(got))
+        else:
+            line["unfinished"].append({"id": lesson_id, "why": one_line(got["why"], 300)})
+    return got
+
+
+def check_one(lesson_id):
     shown = run([*OKL, "show", "--", lesson_id])
     if shown.returncode != 0:
         return {"id": lesson_id, "why": "okl show could not read it: " + last_line(shown.stderr)}
@@ -1011,18 +1073,10 @@ over = [i for i in (RECHECK or []) if i in in_scope and i not in picked]
 unfinished = [r["id"] for r in missed] + over
 
 
-def line_number(value):
-    try:
-        return max(int(value or 0), 0)
-    except (TypeError, ValueError):
-        return 0
-
-
 # Every verdict, held and no bearing too: a lesson judged held that a later fix shows broken is a miss of
-# the check, and only a kept verdict can show it (#129).
-RUN["findings"] = [{"id": r["id"], "verdict": r["verdict"], "file": one_line(r.get("file"), 300),
-                    "line": line_number(r.get("line")), "finding": one_line(r.get("finding"), 1000)}
-                   for r in done]
+# the check, and only a kept verdict can show it (#129). Each was kept as it came (check); here they are
+# put in the order the lessons were picked.
+RUN["findings"] = [kept(r) for r in done]
 RUN["unfinished"] = ([{"id": r["id"], "why": one_line(r["why"], 300)} for r in missed]
                      + [{"id": i, "why": "over the %d lessons one run checks" % PICK} for i in over])
 if unfinished:

@@ -369,7 +369,11 @@ def reviews_report(store: Store, repo: str, *, since_ms: int = 0, top: int = 5) 
     """The review log as data: how often the review was asked for and run, how many paged reviews read
     every page, what it checked, how often a check ended in an edit, what it cost, and per lesson how often
     it was checked and acted on."""
-    rows = [r for r in store.reviews(repo) if r.at >= since_ms]
+    logged = store.reviews(repo)
+    # A row with no review key beside a session's own reviews is an okl from before #129 logging that
+    # session's last review again (its write names no review): counted once, as the session's own rows.
+    keyed = {r.session_id for r in logged if r.review}
+    rows = [r for r in logged if (r.review or r.session_id not in keyed) and r.at >= since_ms]
     ran = [r for r in rows if r.ran]
     titles = {n.id: n.title for n in store.all_nodes()}
     checks = _checks_of(rows)
@@ -513,7 +517,7 @@ def push_reviews_report(store: Store, repo_dir: str, *, since_ms: int = 0, top: 
         return r[key] if isinstance(r.get(key), int) and not isinstance(r.get(key), bool) else 0
 
     return {
-        **_findings_kept(repo_dir, [at for at, _ in first], since_ms),
+        **_findings_kept(repo_dir, first, since_ms),
         "since": since_ms, "reviews": len(first), "second_looks": len(rows) - len(first),
         "reviews_reporting_a_break": sum(1 for _, r in first if r.get("broken")),
         "lessons_checked": sum(count(r, v) for _, r in first for v in ("breaks", "holds", "no bearing")),
@@ -528,18 +532,47 @@ def push_reviews_report(store: Store, repo_dir: str, *, since_ms: int = 0, top: 
     }
 
 
-def _findings_kept(repo_dir: str, reviewed_at: list[int], since_ms: int) -> dict[str, Any]:
-    """Which reviews kept their findings: the runs log's, from its first line on. The reviews before it
-    kept the ids of the lessons they reported broken and nothing else, which is not the same as nothing."""
+def _findings_kept(repo_dir: str, first: list[tuple[int, dict[str, Any]]], since_ms: int) -> dict[str, Any]:
+    """Which of the window's reviews in full kept their findings, measured against all of them
+    (lesson measure-the-population-not-the-slice): a review counts as kept when the runs log holds the
+    line of the run that made its record. The rest kept the ids of the lessons they reported broken and
+    nothing else, which is not the same as nothing: they ran before the log began, or with a copy of the
+    script older than it. The log's other lines, second looks and runs that stopped before every lesson
+    had a verdict, are counted apart; a run that stopped before it called a model keeps no line."""
     logged = push_runs(repo_dir)
     began = _run_at(logged[0]) if logged else None
     runs = [r for r in logged or [] if (_run_at(r) or 0) >= since_ms]
+    made: set[int] = set()       # the lines matched to a record, by identity: two lines can be equal
+    for at, record in first:
+        match = next((r for r in logged or [] if not r.get("again") and id(r) not in made and _made(r, at, record)),
+                     None)
+        if match is not None:
+            made.add(id(match))
     return {
+        "reviews_kept": len(made), "reviews_ids_only": len(first) - len(made),
         "runs_kept": len(runs),
-        "verdicts_kept": sum(1 for r in runs for f in r.get("findings") or [] if isinstance(f, dict)),
+        "verdicts_kept": sum(1 for r in runs for f in _list(r.get("findings")) if isinstance(f, dict)),
+        "second_looks_kept": sum(1 for r in runs if r.get("again")),
+        "runs_unfinished": sum(1 for r in runs if not r.get("again") and id(r) not in made),
         "log_began": _ms_iso(began) if began is not None else None,
-        "reviews_before_log": sum(1 for at in reviewed_at if began is None or at < began),
     }
+
+
+def _made(run: dict[str, Any], at: int, record: dict[str, Any]) -> bool:
+    """Whether a runs-log line is the run that made a record. The record's time is when its run ended,
+    to the minute; the line's is when the run began, to the second, with how long it took: the run must
+    end in the record's minute (or just after: the line is written last), and the two durations agree."""
+    start, took = _run_at(run), run.get("seconds")
+    if start is None or not isinstance(took, int) or isinstance(took, bool):
+        return False
+    end = start + took * 1000
+    said = record.get("seconds")
+    return (at <= end < at + 120_000
+            and (not isinstance(said, int) or isinstance(said, bool) or abs(said - took) <= 10))
+
+
+def _list(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
 
 
 def render_push_reviews(r: dict[str, Any] | None) -> str:
@@ -574,14 +607,26 @@ def render_push_reviews(r: dict[str, Any] | None) -> str:
 
 
 def _render_findings_kept(r: dict[str, Any]) -> str:
-    """One line on which reviews kept every verdict and finding, and which kept only the ids reported broken."""
-    before = (f" The {_n(r['reviews_before_log'], 'review')} before it kept only the ids of the lessons "
-              "reported broken." if r["reviews_before_log"] else "")
+    """One line on how many of the reviews in full kept every verdict and finding, how many kept only the
+    ids reported broken, and what else the runs log keeps."""
     if r["log_began"] is None:
-        return ("**Findings kept:** none yet. Each run from now on keeps every lesson's verdict and the "
-                f"checker's finding in `{RUNS_LOG}`, in the same folder.{before}")
-    return (f"**Findings kept:** {_n(r['runs_kept'], 'run')} in this window keep {_n(r['verdicts_kept'], 'verdict')} "
-            f"with the checker's finding, in `{RUNS_LOG}` in the same folder, which began {r['log_began']}.{before}")
+        return (f"**Findings kept:** none yet: the {_n(r['reviews'], 'review')} in full in this window kept only "
+                "the ids of the lessons reported broken. The review script okl installs now keeps every lesson's "
+                f"verdict and the checker's finding in `{RUNS_LOG}`, in the same folder, for each run that called "
+                "a model; a copy of the script older than that keeps none.")
+    out = (f"**Findings kept:** {r['reviews_kept']} of the {_n(r['reviews'], 'review')} in full in this window kept "
+           f"every verdict with the checker's finding, in `{RUNS_LOG}` in the same folder, which began "
+           f"{r['log_began']}")
+    if r["reviews_ids_only"]:
+        out += (f"; the other {r['reviews_ids_only']} kept only the ids of the lessons reported broken (from "
+                "before the log began, or a copy of the script older than it)")
+    more = [x for x in (_n(r["second_looks_kept"], "second look") if r["second_looks_kept"] else "",
+                        _n(r["runs_unfinished"], "run") + " that stopped before every lesson had a verdict"
+                        if r["runs_unfinished"] else "") if x]
+    if more:
+        out += f". The log also keeps {' and '.join(more)}"
+    return (out + f": {_n(r['verdicts_kept'], 'verdict')} in all in this window. A run that stopped before it "
+            "called a model keeps no line.")
 
 
 def _pct(part: int, whole: int) -> str:

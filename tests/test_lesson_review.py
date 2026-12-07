@@ -8,6 +8,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -40,6 +41,9 @@ for lid, verdict in json.loads(os.environ.get("VERDICTS", "{}")).items():
             sys.exit(3)
         if verdict == "SLEEP":
             time.sleep(float(os.environ.get("SLEEP_SECONDS", "60")))
+        if verdict.startswith("UNLINK:"):      # takes away the file UNLINK names (okl, say), then answers
+            os.remove(os.environ["UNLINK"])
+            verdict = verdict.partition(":")[2]
         if verdict.startswith("WAIT"):      # until the test lets it go, by making the file WAIT_FOR names
             end = time.time() + 60
             while time.time() < end and not os.path.exists(os.path.join(os.environ["CALLS_DIR"], os.environ["WAIT_FOR"])):
@@ -660,6 +664,41 @@ def test_every_run_that_called_a_model_keeps_each_verdict_and_finding(setup):
     nowhere = str(setup["tmp"] / "no-such-folder" / "report.md")
     fault = setup["run"]("--before-push", **HOLD, LESSON_REVIEW_REPORT=nowhere, **BREAKS)
     assert fault.returncode == 2 and [f["verdict"] for f in _runs(setup)[0]["findings"]] == ["breaks", "holds"]
+
+
+def test_a_run_stopped_by_a_fault_or_a_signal_keeps_each_answer_it_had(setup):
+    """Each check is kept in the run's line as it answers, so a run that stops partway keeps what its
+    calls answered (lesson paid-call-cost-and-answer-kept): a check that fails leaves its own lesson
+    unchecked and the others' answers stand; a signal keeps the line, says it, and leaves no review
+    marked as under way; and a line left without its end by an earlier write does not swallow the next."""
+    state = _state(setup)
+    state.mkdir(parents=True)
+    (state / "runs.jsonl").write_text('{"at": "2026-12-01T00:00:00Z", "cut')     # a write cut short
+    okl = setup["tmp"] / "bin" / "okl-gone"
+    shutil.copy(setup["tmp"] / "bin" / "okl", okl)
+    failed = setup["run"]("--before-push", **HOLD, PICKED='["l-alpha", "l-beta"]', LESSON_REVIEW_OKL=str(okl),
+                          UNLINK=str(okl), VERDICTS='{"l-alpha": "UNLINK:holds", "l-beta": "holds"}')
+    cut, kept = (state / "runs.jsonl").read_text().splitlines()
+    assert cut.endswith('"cut'), "the cut line is left as it was, and the run's line is one of its own"
+    line = json.loads(kept)
+    assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-alpha", "holds")], failed.stdout + failed.stderr
+    assert [u["id"] for u in line["unfinished"]] == ["l-beta"] and "its check failed" in line["unfinished"][0]["why"]
+    assert line["explanation"] == ["it adds a line to a.py"] and line["named_out_of_scope"] == []
+
+    _forget(setup)
+    p = subprocess.Popen(["bash", str(setup["repo"] / "ci" / "lesson-review.sh"), "--before-push"],
+                         cwd=setup["repo"], env={**setup["env"], **HOLD, "PICKED": '["l-alpha", "l-beta"]',
+                                                 "VERDICTS": '{"l-alpha": "holds", "l-beta": "SLEEP"}',
+                                                 "SLEEP_SECONDS": "10"},
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    _wait(lambda: len(setup["prompts"]()) >= 5)       # two calls before, then the pick, l-alpha, and l-beta's
+    p.send_signal(signal.SIGTERM)
+    out, err = p.communicate(timeout=30)
+    assert p.returncode == 2, out + err
+    (line,) = _runs(setup)
+    assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-alpha", "holds")]
+    assert line["ended"] == f"stopped by signal {int(signal.SIGTERM)}"
+    assert not list(state.glob("*.running")), "a review stopped is no longer under way"
 
 
 def test_the_runs_log_is_not_written_through_a_link_and_a_write_that_fails_changes_nothing(setup):

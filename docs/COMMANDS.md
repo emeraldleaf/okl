@@ -228,8 +228,9 @@ okl recap --transcript <path> --log-review
                      #   ~/.claude/projects, and keep one row for each review after writing in it in the
                      #   store (the local file, or the database OKL_DATABASE_URL names), the session's
                      #   rows replaced together when it is logged again. A row is one review: one for each
-                     #   note the Stop hook printed, run or skipped, and one for the first run before any
-                     #   note. Each says whether Claude Code's Stop hook asked for
+                     #   time the Stop hook asked, run or skipped (a note repeated before anything ran is
+                     #   the same request), and one for the first run before any note. Each says whether
+                     #   Claude Code's Stop hook asked for
                      #   the review and the agent ran `okl check --change`, the files and lessons it
                      #   listed, and for each sub-agent the review started its model, the lessons it
                      #   opened, whether it edited anything in the repository and which files (the
@@ -275,9 +276,10 @@ okl recap --reviews  # the review log, from those rows, a row per review and the
                      #   keeps in this clone's git directory: the changes it reviewed in full, its second
                      #   looks, and the lessons it reported broken most often, each counted once per change
                      #   reviewed in full and marked where no check of its own proves it. A lesson reported
-                     #   broken is the checker's verdict, not a confirmed break. It says how many runs kept
-                     #   every verdict and finding in runs.jsonl, beside the records, and how many reviews
-                     #   before that log kept only the ids reported broken. The same --since and --limit
+                     #   broken is the checker's verdict, not a confirmed break. It says how many of the
+                     #   reviews in full kept every verdict and finding in runs.jsonl, beside the records,
+                     #   how many kept only the ids reported broken, and what else the log keeps (second
+                     #   looks, runs stopped short). The same --since and --limit
                      #   apply; in JSON it is the key "at_a_push", null where that review never ran here.
 okl embed            # build or refresh one local vector per record for --hybrid briefings
                      #   (needs the `hybrid` extra; downloads a 131 MB static model once;
