@@ -1525,7 +1525,7 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
     # replacement its newest retirement names, by time as _check_status_change reads it, never by the
     # order sent (sorted() is stable: a tie keeps the order sent). Otherwise the order sent.
     replaced = {node_id: by for node_id, rs in sent.items() if rs and (by := sorted(rs, key=lambda r: r.at)[-1].by)}
-    for row in import_order(whole, replaced, store.declared_tags()):
+    for row in _to_write(store, import_order(whole, replaced, store.declared_tags())):
         try:
             node = Node(**{k: v for k, v in row.items() if k in known})
         except TypeError as e:
@@ -1552,6 +1552,17 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
         for retirement in rest:
             store.copy_retirement(retirement)
     return {"nodes": len(nodes), "edges": len(edges), "retirements": len(why)}
+
+
+def _to_write(store: Store, ordered: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The rows of an import to write, in order. A declaration's live copy (import_order) only lets a store
+    that lacks the declaration take the lessons carrying its tag; one that holds it already takes the retired
+    row alone. Sending a batch again was refused, the live copy arriving over the row the first sending had
+    retired (the review of the follow-ups to #555)."""
+    retired_at = {r["id"]: k for k, r in enumerate(ordered) if r.get("status") in RETIRED_STATUSES}
+    return [row for k, row in enumerate(ordered)
+            if row.get("status") in RETIRED_STATUSES or retired_at.get(row["id"], -1) < k
+            or store.get_node(row["id"]) is None]
 
 
 def import_order(rows: list[dict[str, Any]], replaced_by: dict[str, str],
@@ -1604,7 +1615,11 @@ def import_order(rows: list[dict[str, Any]], replaced_by: dict[str, str],
     live_first = {d: len(rows) + k for k, d in enumerate(
         d for d in range(len(rows))
         if rows[d].get("type") == "Vocabulary" and rows[d].get("status") == "superseded" and _waits_for_itself(graph, d))}
-    graph = [[*(live_first.get(d, d) for d in tagged[i]), *replacement(i)] for i in range(len(rows))]
+    # And the retired row waits for its own live copy: with two such declarations in one cycle, each waiting
+    # on the other's replacement, the retired row could come first and its live copy be refused after it (the
+    # review of the follow-ups to #555).
+    graph = [[*(live_first.get(d, d) for d in tagged[i]), *replacement(i), *([live_first[i]] if i in live_first else [])]
+             for i in range(len(rows))]
     copies = {at: {**rows[d], "status": None} for d, at in live_first.items()}
     return [copies[i] if i in copies else rows[i] for i in _depth_first(graph + [[] for _ in live_first], len(rows))]
 

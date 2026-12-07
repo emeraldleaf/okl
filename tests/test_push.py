@@ -1121,6 +1121,61 @@ def test_a_tag_declaration_in_a_cycle_of_three_lessons_reaches_an_empty_copy(dep
     assert [deployed.copy.retirements(i) for i in ("v-tag", "a-first")] == [store.retirements(i) for i in ("v-tag", "a-first")]
 
 
+def test_two_tag_declarations_each_replaced_by_a_lesson_carrying_the_others_tag_reach_an_empty_copy(deployed):
+    """Two declarations in one cycle, each replaced by a lesson that carries the other's tag: both go live first,
+    and each retired row could come before its own live copy, which the copy then refused as a lesson it held
+    retired arriving live, on every push (the review of the follow-ups to #555). Each retired row waits for its
+    own live copy now, whatever the ids."""
+    import itertools
+    store = Client()._local_store()
+    core.record(store, type="Vocabulary", title="tagone", scope="org", id="a")
+    core.record(store, type="Vocabulary", title="tagtwo", scope="org", id="b")
+    core.record(store, type="Rule", title="Carry tag two", scope="org", tags="tagtwo", id="c")
+    core.record(store, type="Rule", title="Carry tag one", scope="org", tags="tagone", id="d")
+    core.retire(store, "a", "folded into a lesson", by="c")
+    core.retire(store, "b", "folded into a lesson", by="d")
+    rows = [_row(store, i) for i in "abcd"]
+    why = [asdict(w) for i in "ab" for w in store.retirements(i)]
+    for order in itertools.permutations(range(4)):                                               # the copy alone
+        assert _lands_alone([rows[i] for i in order], why) == rows, order
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    assert _rows(deployed.copy) == _rows(store)
+
+
+def test_sending_a_push_again_is_harmless_when_a_declaration_went_live_first(deployed):
+    """A request that carries a declaration's live copy and then its retired row was refused when sent again:
+    the live copy arrived over the row the first sending had retired (the review of the follow-ups to #555).
+    A copy that holds the lesson already skips the live copy."""
+    store = Client()._local_store()
+    core.record(store, type="Vocabulary", title="customtag", scope="org", id="v-tag")
+    core.record(store, type="Rule", title="Carry the custom tag", scope="org", tags="customtag", id="a-rule")
+    core.retire(store, "v-tag", "folded into the lesson", by="a-rule")
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    bodies = [body for path, body in deployed.sent if path == "/sync"]
+    assert any(n["id"] == "v-tag" and n["status"] is None for b in bodies for n in b["nodes"])     # it went live first
+    for body in bodies:
+        r = deployed.api.post("/sync", json=body, headers={"Authorization": "Bearer s3cret"})
+        assert r.status_code == 200, r.text
+    assert _rows(deployed.copy) == _rows(store)
+    assert deployed.copy.retirements("v-tag") == store.retirements("v-tag")
+
+
+def test_a_push_stopped_after_a_declarations_live_copy_is_completed_by_the_next(deployed):
+    """A request refused after a declaration's live copy leaves the copy holding it live with no record of why,
+    as any lesson that arrived live; the next push sends it again retired, with its reason, and the copy ends
+    as the local store (the review of the follow-ups to #555)."""
+    store = Client()._local_store()
+    core.record(store, type="Vocabulary", title="customtag", scope="org", id="v-tag")
+    core.record(store, type="Rule", title="Carry the custom tag", scope="org", tags="customtag", id="a-rule")
+    core.retire(store, "v-tag", "folded into the lesson", by="a-rule")
+    refused = _sync(deployed, [{**_row(store, "v-tag"), "status": None}, {**_row(store, "a-rule"), "tags": "not-a-tag"}])
+    assert refused.status_code == 400
+    assert deployed.copy.get_node("v-tag").status is None and deployed.copy.retirements("v-tag") == []
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    assert _rows(deployed.copy) == _rows(store)
+    assert deployed.copy.retirements("v-tag") == store.retirements("v-tag")
+
+
 def test_a_lesson_retired_more_often_than_one_request_holds_reaches_the_copy_whole(deployed):
     """Every retirement of a lesson went in the request carrying it, so one retired more often than the
     copy's cap was refused for good (the CodeRabbit sweep before 0.21.0). The newest go with the lesson and

@@ -1627,6 +1627,26 @@ def test_before_a_push_a_commit_the_working_tree_reverted_is_still_reviewed(setu
     assert pick and "CHANGE-MARKER" in pick[0], "the committed change was not what the pick read"
 
 
+def test_before_a_push_a_tree_naming_a_path_outside_the_repository_writes_nothing_there(setup):
+    """The review copies each .gitattributes the pushed commit holds into a temporary work tree, by the path its
+    tree names. A malformed tree can name an absolute path, and os.path.join drops the temporary tree before
+    one, so the commit's bytes were written wherever it said (the review of the follow-ups to #555). Only
+    paths inside the temporary tree are written now."""
+    repo, escape = setup["repo"], setup["tmp"] / "ESCAPE"
+
+    def git(*args: str, data: bytes | None = None) -> bytes:
+        return subprocess.run(["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t", *args], cwd=repo,
+                              input=data, check=True, capture_output=True).stdout
+
+    blob = git("hash-object", "-w", "--stdin", data=b"*.py -diff\n").strip().decode()
+    hostile = b"100644 " + str(escape / ".gitattributes").encode() + b"\0" + bytes.fromhex(blob)
+    tree = git("hash-object", "-t", "tree", "-w", "--literally", "--stdin",
+               data=git("cat-file", "tree", "HEAD^{tree}") + hostile).strip().decode()
+    git("update-ref", "HEAD", git("commit-tree", tree, "-p", "HEAD", "-m", "a tree naming a path outside").strip().decode())
+    setup["run"]("--before-push", **HOLD, **CLEAN)
+    assert not escape.exists(), "a path the commit's tree named outside the temporary tree was written"
+
+
 @pytest.mark.parametrize("older_git", [False, True], ids=["git", "a git older than 2.40"])
 def test_before_a_push_an_uncommitted_gitattributes_never_hides_the_committed_change(setup, older_git):
     """git reads .gitattributes from the working tree even to diff two commits, so an uncommitted `*.py -diff`

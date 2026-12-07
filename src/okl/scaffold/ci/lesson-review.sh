@@ -533,7 +533,11 @@ def as_committed(args):
     diff the reviewer read "Binary files differ", and the committed change never reached it (the review
     round on #556). GIT_ATTR_SOURCE names the commit to git 2.40 or later. An older git ignores the variable
     without a word, so the command also runs in a temporary work tree holding only the commit's
-    .gitattributes files, with an empty index, which git reads them from where the work tree has none."""
+    .gitattributes files, with an empty index, which git reads them from where the work tree has none. The
+    user's own and the system's attributes files are not read either; .git/info/attributes still is, as git
+    has no switch for it. A path the commit's tree names is copied only into the temporary tree: a malformed
+    tree can name an absolute path, and os.path.join drops the tree before one (the review of the
+    follow-ups to #555)."""
     tip, gitdir = TIP or "HEAD", run(["git", "rev-parse", "--git-dir"]).stdout.strip()
     if not gitdir:
         return run(["git", *args])
@@ -544,15 +548,17 @@ def as_committed(args):
             meta, _, path = entry.partition(b"\t")
             parts = path.split(b"/")
             if meta.split()[:2] in ([b"100644", b"blob"], [b"100755", b"blob"]) and parts[-1] == b".gitattributes" \
-                    and b".." not in parts:
-                into = os.path.join(tree, os.fsdecode(path))
+                    and all(parts) and not {b".", b".."} & set(parts):
+                into = os.path.abspath(os.path.join(tree, os.fsdecode(path)))
+                if os.path.commonpath([tree, into]) != tree:
+                    continue
                 os.makedirs(os.path.dirname(into), exist_ok=True)
                 with open(into, "wb") as f:
                     f.write(subprocess.run(["git", "cat-file", "blob", meta.split()[2]], capture_output=True).stdout)
         env = dict(ENV, GIT_DIR=os.path.abspath(gitdir), GIT_WORK_TREE=tree, GIT_INDEX_FILE=os.path.join(tmp, "index"),
-                   GIT_ATTR_SOURCE=tip)
-        return subprocess.run(["git", *args], cwd=tree, env=env, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace")
+                   GIT_ATTR_SOURCE=tip, GIT_ATTR_NOSYSTEM="1")
+        return subprocess.run(["git", "-c", f"core.attributesFile={os.devnull}", *args], cwd=tree, env=env,
+                              capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 if BEFORE_PUSH:
