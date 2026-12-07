@@ -628,3 +628,62 @@ def test_a_run_whose_reviews_change_under_it_exits_2(tmp_path, monkeypatch, caps
     monkeypatch.setattr(lf, "OUT", tmp_path / "answers" / "lesson-finding.jsonl")
     assert lf.run(None) == 2
     assert "the reviews changed during the run" in capsys.readouterr().err
+
+
+def test_a_run_whose_reviews_change_under_it_keeps_none_of_its_answers_and_every_earlier_one(tmp_path, monkeypatch, capsys):
+    """The CodeRabbit sweep before 0.21.0: a run wrote each answer as it came, so one read from a review rewritten
+    mid-run was in the file before the final check said 2, and the next run, with the reviews put back, took it as
+    done and the score counted it. This run's answers are held until the check passes; an earlier run's stay."""
+    lf = _load("lesson_finding")
+    here = _graded_copy(tmp_path, monkeypatch, lf.g)
+    recorded_review = (here / "REVIEW.md").read_text()
+    earlier = {"id": "t01", "kind": "pick", "variant": "n10", "role": "", "error": None, "picked": ["L1"], "reached": True}
+    call = {"id": "t01", "kind": "check", "variant": "v", "role": "right"}
+    out = tmp_path / "answers" / "lesson-finding.jsonl"
+    out.parent.mkdir(); out.write_text(json.dumps(earlier) + "\n")
+
+    def rewrites(c, task, room):                                             # the call: a build rewrites mid-run
+        (here / "REVIEW.md").write_text("### Every lesson in scope (0), one line each\n")
+        return {**c, "error": None, "breaks": True}
+
+    monkeypatch.setattr(lf.g, "tasks", lambda: [{"id": "t01"}])
+    monkeypatch.setattr(lf, "calls", lambda: [{k: earlier[k] for k in ("id", "kind", "variant", "role")}, call])
+    monkeypatch.setattr(lf, "one", rewrites)
+    monkeypatch.setattr(lf, "OUT", out)
+    assert lf.run(None) == 2
+    assert [json.loads(line) for line in out.read_text().splitlines()] == [earlier]
+    assert "none of this run's 1 answers is kept" in capsys.readouterr().err
+    (here / "REVIEW.md").write_text(recorded_review)                         # the reviews put back, and run again
+    monkeypatch.setattr(lf.g, "_CHECKED", set())
+    asked = []
+    monkeypatch.setattr(lf, "one", lambda c, task, room: asked.append(lf.ident(c)) or {**c, "error": None, "breaks": False})
+    assert lf.run(None) == 0
+    assert asked == [lf.ident(call)]                                         # the rejected answer was not taken as done
+    assert [json.loads(line).get("breaks") for line in out.read_text().splitlines()] == [None, False]
+
+
+def test_a_run_whose_review_and_manifest_row_are_both_replaced_under_it_exits_2_and_keeps_nothing(tmp_path, monkeypatch,
+                                                                                                    capsys):
+    """The CodeRabbit sweep before 0.21.0: the final check compared the reviews with the manifest as it stood at the
+    end, so a `build --write` mid-run, which rewrites a review and its manifest row together, passed it and the run
+    exited 0 with rows from two versions. The reviews are compared with the manifest as the run found it."""
+    import hashlib
+    lf = _load("lesson_finding")
+    here = _graded_copy(tmp_path, monkeypatch, lf.g)
+    call = {"id": "t01", "kind": "pick", "variant": "v", "role": ""}
+
+    def rebuilds(c, task, room):                                             # the call: a build --write mid-run
+        (here / "REVIEW.md").write_text("### Every lesson in scope (0), one line each\n")
+        row = {"id": "t01", "review_sha256": hashlib.sha256((here / "REVIEW.md").read_bytes()).hexdigest(),
+               "lessons_sha256": lf.g.lessons_sha(here)}
+        lf.g.MANIFEST.write_text(json.dumps({"store": {}, "tasks": [row]}))
+        return {**c, "error": None, "picked": ["L1"], "reached": True}
+
+    monkeypatch.setattr(lf.g, "tasks", lambda: [{"id": "t01"}])
+    monkeypatch.setattr(lf, "calls", lambda: [call])
+    monkeypatch.setattr(lf, "one", rebuilds)
+    monkeypatch.setattr(lf, "OUT", tmp_path / "answers" / "lesson-finding.jsonl")
+    assert lf.run(None) == 2
+    assert "the reviews changed during the run" in capsys.readouterr().err
+    assert not lf.OUT.exists() or lf.OUT.read_text() == ""
+    assert lf.g.built_as_recorded() == []                                    # as the manifest now records: the end alone passes

@@ -208,17 +208,18 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path) -> dict[str, Any
     return row
 
 
-def run(limit: int | None) -> int:
-    """Every call not yet answered, three at a time; stops when three in a row give no answer."""
-    wrong = g.built_as_recorded()
-    if wrong:
-        print(f"the reviews are not the ones the manifest records: {wrong[:3]}", file=sys.stderr)
-        return 2
-    done = {ident(json.loads(line)) for line in OUT.read_text().splitlines()} if OUT.exists() else set()
-    todo = [c for c in calls() if ident(c) not in done][:limit]
+def _changed_since(start: dict[str, dict[str, Any]] | None) -> list[str]:
+    """Each task whose review or manifest row is not what the run found at its start. Checked against the manifest
+    as it then stood, not as it stands now: a build that rewrites a review and its manifest row together matches
+    the new row (the CodeRabbit sweep before 0.21.0)."""
+    if start is None or g.recorded() != start:
+        return ["the manifest changed during the run"]
+    return [w for t in tasks() if (w := g.built_wrong(t["id"], start))]
+
+
+def _ask(todo: list[dict[str, Any]], answers: list[dict[str, Any]]) -> int:
+    """Each call in `todo`, three at a time, its usable rows put in `answers`; 2 when three in a row give none."""
     by_id = {t["id"]: t for t in tasks()}
-    print(f"{len(todo)} of {len(calls())} calls to run", flush=True)
-    OUT.parent.mkdir(parents=True, exist_ok=True)
     empty = 0
     with tempfile.TemporaryDirectory(prefix="okl-4bl-") as room, ThreadPoolExecutor(WORKERS) as pool:
         futures = {pool.submit(one, c, by_id[c["id"]], Path(room)): c for c in todo}
@@ -227,8 +228,7 @@ def run(limit: int | None) -> int:
             usable = not row["error"] and (row.get("picked") is not None or row.get("breaks") is not None)
             empty = 0 if usable else empty + 1
             if usable:
-                with OUT.open("a") as out:
-                    out.write(json.dumps(row) + "\n")
+                answers.append(row)
             print(f"  [{n}/{len(todo)}] {row['id']} {row['kind']} {row['variant']} {row.get('role', '')}: "
                   f"{row.get('reached', row.get('breaks'))}{' ERROR ' + str(row['error'])[:80] if row['error'] else ''}",
                   flush=True)
@@ -237,11 +237,37 @@ def run(limit: int | None) -> int:
                 for other in futures:
                     other.cancel()
                 return 2
-    wrong = g.built_as_recorded()              # `built` checks once: a review changed mid-run is caught here
-    if wrong:
-        print(f"the reviews changed during the run, so its rows may mix two versions: {wrong[:3]}", file=sys.stderr)
-        return 2
     return 0
+
+
+def run(limit: int | None) -> int:
+    """Every call not yet answered, three at a time; stops when three in a row give no answer. This run's answers
+    reach the file only once the reviews are found as they were at its start, so a resume never takes an answer
+    read from a review that changed mid-run as done, and the score never counts one."""
+    start = g.recorded()
+    wrong = g.built_as_recorded()
+    if wrong:
+        print(f"the reviews are not the ones the manifest records: {wrong[:3]}", file=sys.stderr)
+        return 2
+    done = {ident(json.loads(line)) for line in OUT.read_text().splitlines()} if OUT.exists() else set()
+    todo = [c for c in calls() if ident(c) not in done][:limit]
+    print(f"{len(todo)} of {len(calls())} calls to run", flush=True)
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    answers: list[dict[str, Any]] = []
+    code = 2
+    try:
+        code = _ask(todo, answers)
+    finally:
+        # `built` checks a task once a process, so the reviews are checked again here, on every way out (a stop,
+        # an interrupt), before any answer is written. Answers written by earlier runs are left as they are.
+        wrong = _changed_since(start)
+        if wrong:
+            print(f"the reviews changed during the run, so its rows may mix two versions: {wrong[:3]}; none of "
+                  f"this run's {len(answers)} answers is kept", file=sys.stderr)
+        elif answers:
+            with OUT.open("a") as out:
+                out.writelines(json.dumps(row) + "\n" for row in answers)
+    return 2 if wrong else code
 
 
 def _rate(rows: list[dict[str, Any]], key: str, ids: list[str]) -> dict[str, float]:
