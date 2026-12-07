@@ -231,13 +231,23 @@ EOF
     ("cd ci && cd .. && gh pr create --fill", "feature"),
     ("git checkout -q feature && gh pr create --head feature", "main"),
     (BODY, "feature"),
+    ('url="$(gh pr create --fill)" && echo "$url"', "feature"),
+    ('echo "opened: $(PAGER=cat gh pr create --fill)"', "feature"),
+    ("url=`gh pr create --fill`", "feature"),
+    ('echo "$(echo "$(gh pr create --fill)")"', "feature"),
+    ("(cd .. && pwd); gh pr create --fill", "feature"),
+    ('where="$(cd .. && pwd)"; gh pr create --fill', "feature"),
+    ("cd {repo} && (cd ci && ls) && gh pr create --fill", "feature"),
 ], ids=["cd", "cd-quoted-then-push", "head", "head-with-owner", "head-on-the-next-line", "inside-if", "cd-twice",
-        "checked-out-then-named", "body-with-quotes"])
+        "checked-out-then-named", "body-with-quotes", "substitution-in-double-quotes", "substitution-with-assignment",
+        "backticks", "nested-substitutions", "cd-in-a-subshell", "cd-in-a-quoted-substitution", "cd-in-a-subshell-after-cd"])
 def test_the_agent_hook_finds_the_branch_the_pull_request_is_for(branch, command, checked_out):
     """The agent opens pull requests from another folder (`cd <worktree> && gh pr create`) or for a
     named branch (`--head`): the hook reads the branch from the command, not from where the session
     is, and a body's own words (quotes, a heredoc that mentions --head) do not mislead it. One `cd`
-    after another is followed from where the last one ended."""
+    after another is followed from where the last one ended. A command substitution runs even
+    inside double quotes, and a `cd` in a subshell stays there: the hook let both through before
+    (the CodeRabbit sweep before 0.21.0)."""
     repo, _ = branch
     _git(repo, "remote", "add", "origin", "git@example.invalid:me/okl.git")
     _git(repo, "checkout", "-q", checked_out)
@@ -257,8 +267,12 @@ def test_the_agent_hook_finds_the_branch_the_pull_request_is_for(branch, command
     "gh pr create --repo someone/elsewhere --fill",
     "cd {other} && gh pr create --fill",
     "cd {nowhere} && gh pr create --fill",
+    'echo "$(gh pr view 12) is not gh pr create"',
+    'url="$(PR_REVIEW_WAIVED=docs-only gh pr create --fill)"',
+    "(cd {other} && gh pr create --fill)",
 ], ids=["commit-message", "grep", "an-argument", "heredoc", "other-gh-commands", "waived", "waived-quoted", "another-repo-named",
-        "another-repository", "no-repository"])
+        "another-repository", "no-repository", "quoted-words-around-a-substitution", "waived-in-a-substitution",
+        "another-repository-in-a-subshell"])
 def test_the_agent_hook_lets_through_what_is_not_a_pull_request_for_this_repository(branch, tmp_path, command):
     """On a branch with no review the hook still says nothing (exit 0, no output) to a command that
     only mentions `gh pr create`, to one that says its waiver, and to a pull request for another

@@ -11,9 +11,11 @@ reports, so the rule was still something nobody ran. This hook is committed
 It is okl's own rule for its own repository: `okl init` installs no copy of it.
 
 What it reads. The command as text, with heredoc bodies and quoted strings set aside, so a commit
-message or a pull request body that mentions `gh pr create` is not one. The branch is the one
-`--head` names, else the one checked out in the folder the `cd`s earlier in the same command lead
-to, else the one checked out where the command runs. Each `gh pr create` in the call is read, with
+message or a pull request body that mentions `gh pr create` is not one; a command substitution,
+`$(...)` or backticks, runs even inside double quotes, so it is read as a command. The branch is the
+one `--head` names, else the one checked out in the folder the `cd`s earlier in the same command
+lead to (a `cd` inside parentheses or a substitution stays there: it ran in a subshell), else the
+one checked out where the command runs. Each `gh pr create` in the call is read, with
 its own waiver. A `gh pr create` inside `bash -c '...'` or behind a variable is not seen.
 
 What it stops because it cannot tell. The hook runs before the command, so a branch the command
@@ -57,27 +59,95 @@ class RefusedError(Exception):
 
 def skeleton(command: str) -> tuple[str, list[str]]:
     """The command with each heredoc body dropped and each quoted string replaced by a numbered
-    mark, and the strings the marks stand for. What is left is the words the shell runs."""
-    command = HEREDOC.sub(lambda m: " " + m.group(3), command)
-    out: list[str] = []
+    mark, and the strings the marks stand for. What is left is the words the shell runs. A command
+    substitution inside double quotes runs, so it stays, in parentheses after the string's mark:
+    `url="$(gh pr create)"` hid the command whole, and the hook let it through (the CodeRabbit sweep
+    before 0.21.0). The parentheses keep a `cd` in it to its subshell, as the shell does."""
     words: list[str] = []
+    return _code(HEREDOC.sub(lambda m: " " + m.group(3), command), words), words
+
+
+def _code(command: str, words: list[str]) -> str:
+    """skeleton() of one stretch of shell, adding the strings it sets aside to `words`."""
+    out: list[str] = []
     i = 0
     while i < len(command):
         c = command[i]
         if c == "\\" and i + 1 < len(command):
             out.append(" " if command[i + 1] == "\n" else command[i:i + 2])
             i += 2
-        elif c in "'\"":
-            j = i + 1
-            while j < len(command) and command[j] != c:
-                j += 2 if c == '"' and command[j] == "\\" else 1
+        elif c == "'":
+            j = command.find("'", i + 1)
+            j = len(command) if j < 0 else j
             words.append(command[i + 1:j])
             out.append(f"\x00{len(words) - 1}\x00")
+            i = j + 1
+        elif c == '"':
+            j, runs = _double_quoted(command, i + 1)
+            words.append(command[i + 1:j])
+            out.append(f"\x00{len(words) - 1}\x00")
+            out += [f" ( {_code(body, words)} ) " for body in runs]
+            i = j + 1
+        elif c == "`":
+            j = _backquote_end(command, i + 1)
+            out.append(f" ( {_code(command[i + 1:j], words)} ) ")
             i = j + 1
         else:
             out.append(c)
             i += 1
-    return "".join(out), words
+    return "".join(out)
+
+
+def _double_quoted(s: str, i: int) -> tuple[int, list[str]]:
+    """Where the double-quoted string that starts at `i` ends (its closing quote), and the bodies
+    of the command substitutions in it, which the shell runs."""
+    runs: list[str] = []
+    while i < len(s) and s[i] != '"':
+        if s[i] == "\\":
+            i += 2
+        elif s.startswith("$(", i) and not s.startswith("$((", i):     # $(( is arithmetic
+            end = _substitution_end(s, i + 2)
+            runs.append(s[i + 2:end])
+            i = end + 1
+        elif s[i] == "`":
+            end = _backquote_end(s, i + 1)
+            runs.append(s[i + 1:end])
+            i = end + 1
+        else:
+            i += 1
+    return min(i, len(s)), runs
+
+
+def _substitution_end(s: str, i: int) -> int:
+    """The `)` that closes a `$(` whose body starts at `i`: quotes in the body are its own."""
+    depth = 1
+    while i < len(s):
+        c = s[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c == "'":
+            j = s.find("'", i + 1)
+            i = len(s) if j < 0 else j + 1
+            continue
+        if c == '"':
+            i = _double_quoted(s, i + 1)[0] + 1
+            continue
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return len(s)
+
+
+def _backquote_end(s: str, i: int) -> int:
+    """The backquote that closes the one before `i`."""
+    while i < len(s) and s[i] != "`":
+        i += 2 if s[i] == "\\" else 1
+    return min(i, len(s))
 
 
 def git(folder: Path, *args: str) -> str | None:
@@ -149,12 +219,22 @@ def clear(create: re.Match[str], text: str, said: Callable[[str], str], start: P
 
 
 def folder_of(before: str, said: Callable[[str], str], start: Path) -> Path:
-    """Where the command will be when it reaches `gh pr create`. RefusedError when that cannot be told."""
-    folder = start
-    for move in CD.findall(before):   # each cd starts where the last one ended
-        folder = folder / Path(os.path.expandvars(said(move))).expanduser()
-        if not folder.is_dir():
-            raise RefusedError(f"review-before-pr: cannot tell which folder `cd {said(move)}` is, so not which branch the pull request is for.")
+    """Where the command will be when it reaches `gh pr create`. RefusedError when that cannot be told.
+    Each cd starts where the last one ended, and one inside parentheses ends with them: it ran in a
+    subshell. `(cd /tmp && pwd); gh pr create` read as a pull request from /tmp, another
+    repository's, and was let through (the CodeRabbit sweep before 0.21.0)."""
+    events = sorted([(m.start(), m.group(0)) for m in re.finditer(r"[()]", before)]
+                    + [(m.start(1), m.group(1)) for m in CD.finditer(before)])
+    folder, scopes = start, []
+    for _, what in events:
+        if what == "(":
+            scopes.append(folder)
+        elif what == ")":
+            folder = scopes.pop() if scopes else folder
+        else:
+            folder = folder / Path(os.path.expandvars(said(what))).expanduser()
+            if not folder.is_dir():
+                raise RefusedError(f"review-before-pr: cannot tell which folder `cd {said(what)}` is, so not which branch the pull request is for.")
     return folder
 
 
