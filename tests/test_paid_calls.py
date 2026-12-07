@@ -247,3 +247,31 @@ def test_an_interrupt_while_calls_are_handed_over_keeps_the_rows_of_those_alread
     assert sorted(r["id"] for r in paid.answered(out)) == ["t1", "t2"] and paid.cost(out) == 0.2
     assert [ident(c) for c in paid.left(CALLS, out, ident, 2)] == [(f"t{n}", "a") for n in range(3, 7)]
 
+
+
+@pytest.mark.parametrize("where", ["as the finished calls are read", "after a row is written"])
+def test_an_interrupt_between_two_steps_of_the_loop_keeps_each_paid_row_and_writes_none_twice(tmp_path, monkeypatch, where):
+    """The CodeRabbit review of the follow-ups to #555: `wait` handed back the finished calls and the loop took them
+    out of the running set at once, so Ctrl-C before their rows were read found them in neither place a stop reads,
+    and their paid answers were lost; Ctrl-C after a row was written and before it left the rows in hand wrote it
+    twice. A finished call stays where a stop reads it until its row is written, and a stop writes no call twice."""
+    out, real_wait, real_write = tmp_path / "rows.jsonl", paid.wait, paid._write
+    if where == "as the finished calls are read":
+        class Interrupted(set):
+            def __iter__(self):              # Ctrl-C lands as the loop reads the calls `wait` handed back
+                raise KeyboardInterrupt
+
+        monkeypatch.setattr(paid, "wait", lambda fs, return_when: (Interrupted(real_wait(fs, return_when=return_when)[0]), set()))
+    else:
+        writes = itertools.count()
+
+        def write(path, rows):               # Ctrl-C lands once the first row is in the file
+            real_write(path, rows)
+            if next(writes) == 0:
+                raise KeyboardInterrupt
+
+        monkeypatch.setattr(paid, "_write", write)
+    with pytest.raises(KeyboardInterrupt):
+        _run(_one(lambda n, c: True), out)
+    assert [ident(r) for r in paid.lines(out)] == [("t1", "a")] and paid.cost(out) == 0.1
+    assert [ident(c) for c in paid.left(CALLS, out, ident, 2)] == [(f"t{n}", "a") for n in range(2, 7)]

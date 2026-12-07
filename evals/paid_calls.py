@@ -69,6 +69,15 @@ def _write(out: Path, rows: list[Row]) -> None:
             f.write(json.dumps(r) + "\n")
 
 
+def _since(out: Path, start: int) -> list[Row]:
+    """The rows written to `out` after its first `start` bytes: one run's own."""
+    if not out.exists():
+        return []
+    with out.open("rb") as f:
+        f.seek(start)
+        return [json.loads(line) for line in f.read().decode().splitlines() if line.strip()]
+
+
 def _cancel(future: Any) -> bool:
     """Ask a queued call not to run. False when it is already running or done, and then its answer is kept."""
     return bool(future.cancel())
@@ -105,11 +114,20 @@ def run(calls: list[Row], one: Callable[[Row], Row], out: Path, ident: Callable[
         except Exception as e:  # noqa: BLE001 - a call that raised is a call with no answer, not the end of the run
             return {**call, "error": f"{type(e).__name__}: {e}", "ok": False, "usd": 0.0}
 
-    def keep_and_stop(running: set[Future[Row]], in_hand: list[Row], waiting: list[Row]) -> None:
+    start = out.stat().st_size if out.exists() else 0
+
+    def keep_and_stop(running: set[Future[Row]], *held: list[Row]) -> None:
         # A call already running cannot be cancelled: cancel the ones not yet started first, then keep
         # what the running ones answer. Nothing in a stop uses a try, and what it cost is still kept.
-        late = [o.result() for o in running if not _cancel(o)] + in_hand
-        _write(out, [r if usable(r) else spent(r, "stopped") for r in late] + [spent(r, "stopped") for r in waiting])
+        # When an interrupt lands between two steps of the loop, a call's row can be in two of these places
+        # at once, or already in the file. The file is the record: each call is written once, and only if
+        # this run has not written it (the CodeRabbit review of the follow-ups to #555). A run makes each
+        # call at most once, so a call's identity names one row.
+        rows: dict[Hashable, Row] = {}
+        for r in [o.result() for o in running if not _cancel(o)] + [r for rs in held for r in rs]:
+            rows.setdefault(ident(r), r)
+        written = {ident(r) for r in _since(out, start)}
+        _write(out, [r if usable(r) else spent(r, "stopped") for k, r in rows.items() if k not in written])
 
     empty, n = 0, 0
     waiting: list[Row] = []
@@ -122,15 +140,19 @@ def run(calls: list[Row], one: Callable[[Row], Row], out: Path, ident: Callable[
             while todo or running:
                 while todo and len(running) < workers:
                     running.add(pool.submit(safe, todo.popleft()))
-                done, running = wait(running, return_when=FIRST_COMPLETED)
+                # The finished calls leave `running` only once their rows are in hand. Taken out with `wait`'s
+                # answer, a Ctrl-C before their rows were read found them in neither place a stop reads, and
+                # their paid answers were lost (the CodeRabbit review of the follow-ups to #555).
+                done = wait(running, return_when=FIRST_COMPLETED)[0]
                 in_hand = [f.result() for f in done]
+                running -= done
                 while in_hand:
                     row = in_hand[0]
                     n += 1
                     if limited(row):
                         say(f"  [{n}/{total}] {ident(row)}: USAGE LIMIT {str(row.get('error'))[:80]}")
                         say("a usage limit was hit: stopping, and no call uses a try for it")
-                        keep_and_stop(running, in_hand[1:], waiting + [row])
+                        keep_and_stop(running, in_hand, waiting)
                         return 2
                     empty = 0 if usable(row) else empty + 1
                     if usable(row):
