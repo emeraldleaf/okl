@@ -309,3 +309,21 @@ def test_a_page_whose_every_pick_names_no_lesson_it_was_shown_uses_a_try_and_run
     assert {r["variant"]: r["picked"] for r in pp.read_rows() if r["variant"].startswith("page")} == \
         {"page1": [], "page3": [], "page4": []}
     assert pp.run(None) == 0 and asked.count("page2") == 2 and pp.tries_used() == {("t1", "page2"): 2}
+
+
+def test_the_score_costs_every_call_the_ones_with_no_pick_too(monkeypatch, tmp_path, capsys):
+    """The review of the follow-ups to #555: a try used and a call caught in a stop keep what they cost, and the
+    score summed the answered rows alone. An answer at 0.1, a try used at 0.2 and a stopped call at 0.3 cost 0.6."""
+    task = {"id": "t1", "lesson": "n_01"}
+    rows = [{"id": "t1", "variant": "whole", "effort": "medium", "okl_commit": "abc1234", "models": ["m"], "raw": ["n_01"],
+             "picked": ["n_01"], "exact": True, "right_shown": True, "shown": 40, "usd": 0.1, "error": None, "ok": True},
+            {"id": "t1", "variant": "page1", "effort": "medium", "usd": 0.2, "error": None, "unanswered": True},
+            {"id": "t1", "variant": "page2", "effort": "medium", "usd": 0.3, "error": None, "stopped": True}]
+    (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    monkeypatch.setattr(pp, "OUT", tmp_path / "rows.jsonl")
+    monkeypatch.setattr(pp.lf, "tasks", lambda: [task])
+    monkeypatch.setattr(pp, "earlier_ten", dict)
+    monkeypatch.setattr(pp.g, "inputs", dict)
+    monkeypatch.setattr(pp.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
+    assert pp.score(False) == 2                                                 # one arm of three answered
+    assert json.loads(capsys.readouterr().out)["api_priced_usd"] == 0.6
