@@ -257,3 +257,30 @@ def test_the_exit_code_follows_the_guards_verdict(small, monkeypatch, tmp_path):
     monkeypatch.setattr(sm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda out: out | {"usable": False})})())
     assert sm.score(False) == 2
 
+
+def test_answers_to_a_plan_that_has_since_changed_are_stale_though_their_own_rows_rebuild_the_prompts_they_read(
+        small, monkeypatch, tmp_path, capsys):
+    """CodeRabbit on the follow-ups to #555: `stale` rebuilt each prompt from the row's own fields, so after the plan
+    changed (a new seed drawing each task another decoy) an answer still reproduced its old hash and the score read
+    usable. Each answer is compared with the prompt today's plan sends for its call, an answer for a call the plan
+    no longer holds is stale, and a run refuses to resume over such answers before it makes any call."""
+    monkeypatch.setattr(sm, "OUT", tmp_path / "rows.jsonl")
+    monkeypatch.setattr(sm.g, "inputs", dict)
+    monkeypatch.setattr(sm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda out: out)})())
+    rows = _answered(lambda n: "aaa1111", lambda c: c["role"] == "right")
+    (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert sm.score(False) == 0
+    capsys.readouterr()
+    first = {t["id"]: sm.decoy(t, TASKS) for t in TASKS}
+    monkeypatch.setattr(sm, "decoy", lambda task, tasks: next(i for i in ("L4", "L3", "L1") if i != first[task["id"]]
+                                                              and i not in {x["lesson"] for x in tasks if x["pr"] == task["pr"]}))
+    assert sm.score(False) == 2
+    assert '"answers_whose_prompt_is_not_the_one_sent_now": 6' in capsys.readouterr().out   # each decoy check, on both models
+    gone = {**rows[0], "model": "opus"}                                          # a call this run's plan does not hold
+    assert sm.stale([gone], TASKS, sm.calls()) == [sm.ident(gone)]
+    monkeypatch.setattr(sm.g, "built_as_recorded", list)
+    monkeypatch.setattr(sm, "LEAKY", {})
+    monkeypatch.setattr(sm.paid, "run", lambda *a, **k: pytest.fail("the run resumed over answers to another plan"))
+    assert sm.run(None) == 2
+    assert "6 answers whose prompt is not the one" in capsys.readouterr().err
+

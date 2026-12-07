@@ -164,25 +164,35 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path) -> dict[str, Any
     return row | {"breaks": breaks, "ok": breaks is not None}
 
 
-def stale(rows: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> list[tuple[str, str, str, str]]:
-    """Each answer whose prompt is not the one this checkout sends for its call now. The score's other checks
-    compare the rows with each other, so answers all made at one commit passed them after a later commit changed
-    a prompt's input, and the receipt, which names today's inputs, read usable (the CodeRabbit sweep before 0.21.0)."""
+def stale(rows: list[dict[str, Any]], tasks: list[dict[str, Any]],
+          planned: list[dict[str, Any]]) -> list[tuple[str, str, str, str]]:
+    """Each answer whose prompt is not the one this checkout's plan sends for its call now, and each answer to a
+    call the plan no longer holds. The score's other checks compare the rows with each other, so answers all made
+    at one commit passed them after a later commit changed a prompt's input, and the receipt, which names today's
+    inputs, read usable (the CodeRabbit sweep before 0.21.0). The prompt is built from the planned call, not from
+    the row: rebuilt from the row's own lesson, an answer still matched after the plan drew its task another
+    decoy (CodeRabbit on the follow-ups to #555)."""
     by_id = {t["id"]: t for t in tasks}
-    now: dict[tuple[str, str, str], str | None] = {}
+    plan = {ident(c): c for c in planned}
+    now: dict[tuple[str, str, str], str] = {}        # the models are sent one prompt: build it once
     out = []
     for r in rows:
-        key = (r["id"], r["kind"], r["lesson"])
+        call = plan.get(ident(r))
+        if call is None:
+            out.append(ident(r))
+            continue
+        key = (call["id"], call["kind"], call["lesson"])
         if key not in now:
-            task = by_id.get(r["id"])
-            now[key] = None if task is None else hashlib.sha256(prompt(r, task).encode()).hexdigest()[:16]
+            now[key] = hashlib.sha256(prompt(call, by_id[call["id"]]).encode()).hexdigest()[:16]
         if r.get("prompt_sha256") != now[key]:
             out.append(ident(r))
     return out
 
 
 def run(limit: int | None) -> int:
-    """Every call not yet answered that has a try left, three at a time."""
+    """Every call not yet answered that has a try left, three at a time. A file holding answers to prompts this
+    plan no longer sends is refused before any call: a resume takes an answered call as done, so it would mix the
+    two plans' answers and spend calls on a score that cannot be usable (CodeRabbit on the follow-ups to #555)."""
     wrong = g.built_as_recorded()
     if wrong:
         print(f"the reviews are not the ones the manifest records: {wrong[:3]}", file=sys.stderr)
@@ -193,6 +203,11 @@ def run(limit: int | None) -> int:
     planned = calls()
     for c in planned:                                # each call gets its prompt, checked before any is sent
         prompt(c, by_id[c["id"]])
+    old = stale(paid.answered(OUT), list(by_id.values()), planned)
+    if old:
+        print(f"{OUT.name} holds {len(old)} answers whose prompt is not the one this plan sends now, or whose call it "
+              f"no longer makes ({old[:3]}): move the file aside to start again", file=sys.stderr)
+        return 2
     with tempfile.TemporaryDirectory(prefix=f"okl-{SECTION}-") as room:
         return paid.run(planned, lambda c: one(c, by_id[c["id"]], Path(room)), OUT, ident,
                         workers=WORKERS, tries=TRIES, stop_after=STOP_AFTER_EMPTY, limit=limit)
@@ -277,7 +292,7 @@ def score(write_receipt: bool) -> int:
     one_commit = len({r.get("okl_commit") for r in rows}) <= 1
     one_model = all(MODELS[m] in tokens[m] and all(MODELS[m] in (r.get("models") or []) for r in rows if r["model"] == m)
                     for m in MODELS)
-    old = stale(rows, tasks)       # and that one commit's prompts are the ones sent now, whose inputs the receipt names
+    old = stale(rows, tasks, planned)   # and that one commit's prompts are the ones sent now, whose inputs the receipt names
     complete = waiting == 0 and min(share.values()) >= FLOOR and same_prompts and one_model and one_commit and not old
     if not complete:
         # Said before any figure: a rate over the calls that happened to answer is not the run's rate
