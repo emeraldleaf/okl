@@ -374,7 +374,9 @@ def built(task_id: str) -> Path:
     """BUILT/<id>, for any harness to read the task's review or lesson files from, once they are the ones the
     manifest records; exits 2 otherwise. The check runs once per folder and task in a process, at the first
     read or in `built_as_recorded`: a file changed after that is not seen here, so a run that must hold for
-    its whole length asks `built_as_recorded` again when it ends, as `lesson_finding.run` does. Each harness checked for itself, or did not: #497's pre-filter never
+    its whole length checks again when it ends, against the manifest as it found it at the start, as
+    `lesson_finding.run` does (asked again against the manifest as it then stood, a build that replaced a review and its
+    row together passed: the CodeRabbit sweep before 0.21.0). Each harness checked for itself, or did not: #497's pre-filter never
     did, and on 2026-11-20 it read a copy a build had rewritten the night before (#542). Call it from a worker
     thread only after `built_as_recorded` has passed (a harness's `run` does): the refusal is a SystemExit, and
     the first reading is where it fires."""
