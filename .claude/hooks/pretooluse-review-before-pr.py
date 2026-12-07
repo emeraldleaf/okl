@@ -949,12 +949,18 @@ class Shell:
     def found(self, action: Callable[["Shell"], object], source: Source | None = None) -> bool:
         """Whether `action`, done by a shell that only looks, reaches a `gh pr create` or something
         it cannot tell."""
-        finder = Shell(Call(self.call.root, find=True, mentions=self.call.mentions), source or self.source, self.folder,
-                       self.dirs)
+        looked = Call(self.call.root, find=True, mentions=self.call.mentions)
+        finder = Shell(looked, source or self.source, self.folder, self.dirs)
         try:
             action(finder)
         except RefusedError:
             return True
+        finally:
+            # A branch that code run from a string checks out is checked out for the rest of the call: read
+            # only for `gh pr create`, `bash -c 'git checkout x' && gh pr create` was checked against the
+            # branch before it (the review before the push of #558; lesson pre-command-hook-reads-state-
+            # the-command-changes).
+            self.call.checked_out = self.call.checked_out or looked.checked_out
         return False
 
     def holds_create(self, code: Word) -> bool:
