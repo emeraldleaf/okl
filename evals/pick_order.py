@@ -115,12 +115,18 @@ def group(task: dict[str, Any]) -> str:
 
 # --- the table: no model call ----------------------------------------------------------------------------
 
+def receipt_rows(name: str) -> list[dict[str, Any]]:
+    """An earlier run's rows, from its receipt as the commit holds it: read from the working tree, bytes saved over
+    a receipt and never committed were read as that run's (the review of the follow-ups to #555)."""
+    return json.loads(run_guard.committed(REPO / "evals" / "results" / name, REPO))["rows"]
+
+
 def earlier_reach() -> dict[str, dict[str, bool]]:
     """Per earlier run, whether each task's right lesson was in the ten."""
     right = {t["id"]: t["lesson"] for t in lf.tasks()}
     out: dict[str, dict[str, bool]] = {}
     for name, (receipt, variant) in EARLIER.items():
-        rows = json.loads((REPO / "evals" / "results" / receipt).read_text())["rows"]
+        rows = receipt_rows(receipt)
         if name == "4bl ten":
             out[name] = {r["id"]: bool(r["reached"]) for r in rows if r.get("kind") == "pick" and r["variant"] == variant}
         else:
@@ -131,7 +137,7 @@ def earlier_reach() -> dict[str, dict[str, bool]]:
 def sessions_handed() -> dict[str, list[bool]]:
     """Per task, whether each of §4bj's review sessions handed the right lesson to a sub-agent."""
     out: dict[str, list[bool]] = {}
-    for r in json.loads((REPO / "evals" / "results" / SESSIONS).read_text())["rows"]:
+    for r in receipt_rows(SESSIONS):
         if r.get("arm") == "review" and r.get("right_checked") is not None:
             out.setdefault(r["id"], []).append(bool(r["right_checked"]))
     return out
@@ -170,7 +176,7 @@ def whole_files(after: str) -> list[str]:
 def check_prompts() -> dict[str, Any]:
     """§4bl's check prompt gives the cut diff and the changed files' text up to a size, in the same order:
     the tasks where neither holds a file with the defect, and what Sonnet's path question said on each side."""
-    rows = json.loads((REPO / "evals" / "results" / EARLIER["4bl ten"][0]).read_text())["rows"]
+    rows = receipt_rows(EARLIER["4bl ten"][0])
     said = {r["id"]: r["breaks"] for r in rows
             if r.get("kind") == "check" and r["variant"] == "sonnet-paths" and r["role"] == "right"}
     hidden, absent = [], []

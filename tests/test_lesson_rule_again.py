@@ -157,12 +157,16 @@ def test_a_pick_reads_only_lines_that_are_committed_as_they_stand(monkeypatch, t
         la.read_lines()
 
 
-def _committed(tmp_path, monkeypatch, lines):
-    """A made-up repository whose one commit holds a file of rule lines, and the script pointed at it."""
+def _committed(tmp_path, monkeypatch, lines, also=None):
+    """A made-up repository whose one commit holds a file of rule lines and the files in `also`, and the script
+    pointed at it."""
     import subprocess
     repo, who = tmp_path / "repo", ["-c", "user.email=t@example.invalid", "-c", "user.name=t"]
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     (repo / "rule-lines.json").write_text(json.dumps({"lines": lines}))
+    for name, text in (also or {}).items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text)
     subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
     subprocess.run(["git", "-C", str(repo), *who, "commit", "-qm", "lines", "--no-verify"], check=True)
     for mod in (la, la.lr):
@@ -183,6 +187,19 @@ def test_a_pick_reads_the_lines_from_the_commit_and_never_bytes_saved_after_the_
     subprocess.run(["git", "-C", str(path.parent), "update-index", "--skip-worktree", path.name], check=True)
     path.write_text(json.dumps({"lines": {"r1": "saved after the check"}}))
     assert la.read_lines() == (LINES, sha)
+
+
+def test_the_first_sitting_is_read_from_the_commit_and_never_from_bytes_saved_over_the_receipt(monkeypatch, tmp_path):
+    """The review of the follow-ups to #555: `first_sitting` said it read §4bp's committed receipt and read the file
+    in the working tree, so bytes saved over the receipt and never committed would be pooled with the repeat. It
+    reads the commit. Here git is told not to look at the receipt, so its status is clean while the file differs."""
+    import subprocess
+    receipt = f"evals/results/{la.FIRST}"
+    picks = [{"id": "t03", "arm": arm, "reached": True} for arm in la.ARMS] + [{"id": "t11", "arm": "plain", "reached": True}]
+    repo = _committed(tmp_path, monkeypatch, LINES, also={receipt: json.dumps({"section": "4bp", "rows": picks})}).parent
+    subprocess.run(["git", "-C", str(repo), "update-index", "--skip-worktree", receipt], check=True)
+    (repo / receipt).write_text(json.dumps({"section": "4bp", "rows": [{"id": "t03", "arm": "plain", "reached": False}]}))
+    assert la.first_sitting() == picks[:2]                                       # t11 is not one of the repeat's tasks
 
 
 def test_a_run_or_a_score_over_picks_made_with_other_rule_lines_is_refused(monkeypatch, tmp_path, capsys):

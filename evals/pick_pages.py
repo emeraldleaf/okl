@@ -344,9 +344,15 @@ def contrast(a: dict[str, float], b: dict[str, float], seed: str) -> dict[str, A
             "gained": sum(d > 0 for d in diffs), "lost": sum(d < 0 for d in diffs), "reading": reading(gain, low, high)}
 
 
+def earlier_rows() -> list[dict[str, Any]]:
+    """§4bl's rows, from its receipt as the commit holds it: read from the working tree, bytes saved over the
+    receipt and never committed were read as that run's (the review of the follow-ups to #555)."""
+    return json.loads(run_guard.committed(REPO / "evals" / "results" / EARLIER, REPO))["rows"]
+
+
 def earlier_ten() -> dict[str, bool]:
     """Per task, whether §4bl's pick of ten held the right lesson: the same prompt in an earlier sitting."""
-    rows = json.loads((REPO / "evals" / "results" / EARLIER).read_text())["rows"]
+    rows = earlier_rows()
     return {r["id"]: bool(r["reached"]) for r in rows
             if r["kind"] == "pick" and r["variant"] == "n10" and r.get("reached") is not None}
 
@@ -459,7 +465,7 @@ def score(write: bool) -> int:
 
 def earlier_pairs() -> list[tuple[float, float]]:
     """Per task, §4bl's reach at ten and at thirty: the one earlier pair of picks on these tasks."""
-    rows = json.loads((REPO / "evals" / "results" / EARLIER).read_text())["rows"]
+    rows = earlier_rows()
     got: dict[str, dict[str, float]] = {}
     for r in rows:
         if r["kind"] == "pick" and r.get("reached") is not None:

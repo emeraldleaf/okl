@@ -253,3 +253,28 @@ def test_a_score_over_calls_that_did_not_all_answer_says_not_usable_first(monkey
     said = capsys.readouterr()
     assert "NOT USABLE" not in said.err and json.loads(said.out[said.out.index("{"):])["usable"] is True
 
+
+def test_the_earlier_runs_are_read_from_their_committed_receipts_and_never_from_bytes_saved_over_them(monkeypatch, tmp_path):
+    """The review of the follow-ups to #555: §4bo's table and the power steps of §4bn and §4bp read the earlier runs'
+    receipts from the working tree, so bytes saved over a receipt and never committed would be read as that run's.
+    They read the commit. Here git is told not to look at the receipts, so their status is clean while the files differ."""
+    right = {t["id"]: t["lesson"] for t in po.lf.tasks()}
+    files = {po.EARLIER["4bl ten"][0]: [{"id": "t01", "kind": "pick", "variant": v, "reached": True} for v in ("n10", "n30")],
+             po.EARLIER["4bn whole"][0]: [{"id": "t01", "variant": v, "picked": [right["t01"]]} for v in ("whole", "whole-high", "final")],
+             po.SESSIONS: [{"id": "t01", "arm": "review", "right_checked": True}]}
+    repo, who = tmp_path / "repo", ["-c", "user.email=t@example.invalid", "-c", "user.name=t"]
+    (repo / "evals" / "results").mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    for name, rows in files.items():
+        (repo / "evals" / "results" / name).write_text(json.dumps({"rows": rows}))
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(repo), *who, "commit", "-qm", "receipts", "--no-verify"], check=True)
+    for name in files:
+        subprocess.run(["git", "-C", str(repo), "update-index", "--skip-worktree", f"evals/results/{name}"], check=True)
+        (repo / "evals" / "results" / name).write_text(json.dumps({"rows": []}))       # saved over, never committed
+    for mod in (po, po.pp):
+        monkeypatch.setattr(mod, "REPO", repo)
+    assert po.earlier_reach() == {name: {"t01": True} for name in po.EARLIER}
+    assert po.sessions_handed() == {"t01": [True]}
+    assert po.pp.earlier_ten() == {"t01": True} and po.pp.earlier_pairs() == [(1.0, 1.0)]
+

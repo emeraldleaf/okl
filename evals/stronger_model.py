@@ -349,7 +349,7 @@ def power(write_receipt: bool) -> int:
     guard = run_guard.start()
     tasks = [t for t in lf.tasks() if t["id"] not in LEAKY]
     change, lesson = [lr.change_of(t) for t in tasks], [t["lesson"] for t in tasks]
-    rows = json.loads((REPO / "evals" / "results" / EARLIER).read_text())["rows"]
+    rows = json.loads(lr.committed(REPO / "evals" / "results" / EARLIER))["rows"]     # as committed, as pick_pages reads it
     reached = {r["id"]: bool(r["reached"]) for r in rows if r.get("kind") == "pick" and r["variant"] == "n10"}
     flagged = {r["id"]: bool(r["breaks"]) for r in rows
                if r.get("kind") == "check" and r["variant"] == "sonnet-paths" and r["role"] == "right"}

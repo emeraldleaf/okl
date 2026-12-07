@@ -307,8 +307,9 @@ def after_the_run(rows: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> di
 
 
 def first_sitting() -> list[dict[str, Any]]:
-    """§4bp's picks on the repeat's tasks, from its committed receipt."""
-    rows = json.loads((REPO / "evals" / "results" / FIRST).read_text())["rows"]
+    """§4bp's picks on the repeat's tasks, from its committed receipt: read from the commit, where this said
+    "committed" and read the working tree (the review of the follow-ups to #555)."""
+    rows = json.loads(lr.committed(REPO / "evals" / "results" / FIRST))["rows"]
     return [r for r in rows if r["id"] in REPEAT and r["arm"] in ARMS]
 
 
