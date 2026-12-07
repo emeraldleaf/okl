@@ -289,6 +289,11 @@ it off. A pre-push hook of another tool runs it with one line, which holds the p
   your next push, and okl adds it to your agent's next briefing, once. A report not yet read is
   never written over: the next one is added under it, each under its branch's name. It is never
   written, read or shown through a symlink: a repo can commit a link where the report goes.
+- **Every run keeps what it found.** Each run that called the model adds one line to `runs.jsonl`,
+  in the same folder: the branch, the commits, the lessons picked, and for each lesson checked its
+  verdict, file, line and the checker's finding, with the lessons left unchecked and why. A run that
+  ended unfinished, held the push or got no verdict keeps its line too, since its calls were paid
+  for. It stays on your machine and okl never sends it anywhere; `okl recap --reviews` counts it.
 - **A branch is reviewed in full once.** Its first push costs one call to pick and one per lesson
   picked, ten unless `LESSON_REVIEW_PICK` says otherwise, so about eleven calls, four checks at a
   time (`LESSON_REVIEW_PARALLEL`). A later push of the same branch checks again only the lessons that review reported broken

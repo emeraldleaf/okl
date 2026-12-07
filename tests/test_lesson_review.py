@@ -608,6 +608,73 @@ def test_before_a_push_a_review_that_could_not_run_never_holds_it(setup, tmp_pat
     assert setup["run"]("--before-push", **HOLD, **BREAKS).returncode == 1 and len(setup["prompts"]()) > before
 
 
+def _runs(setup) -> list[dict]:
+    path = _state(setup) / "runs.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
+
+
+def test_every_run_that_called_a_model_keeps_each_verdict_and_finding(setup):
+    """The records keep the ids of the lessons reported broken and nothing of why, so nothing could later
+    say whether a verdict was a real break, or which lesson a check judged held that a fix later showed
+    broken (#129). Each run that called a model adds one line to runs.jsonl in the git directory, with
+    every verdict and finding, whether it finished, held the push or ended with no verdict: its answers
+    were paid for (lesson paid-call-cost-and-answer-kept). A run that called nothing adds no line."""
+    repo = setup["repo"]
+    held = setup["run"]("--before-push", **HOLD, **BREAKS)
+    assert held.returncode == 1, held.stdout + held.stderr
+    (line,) = _runs(setup)
+    assert (line["head"], line["base"]) == (_git(repo, "rev-parse", "HEAD"), setup["env"]["REVIEW_BASE_REF"])
+    assert (line["branch"], line["again"], line["in_scope"], line["picked"]) == (
+        _git(repo, "rev-parse", "--abbrev-ref", "HEAD"), False, 3, ["l-alpha", "l-beta"])
+    assert [(f["id"], f["verdict"], f["file"], f["line"]) for f in line["findings"]] == [
+        ("l-alpha", "breaks", "a.py", 2), ("l-beta", "holds", "a.py", 2)]
+    assert line["findings"][0]["finding"] == "finding for l-alpha | cc @someone", "kept as the checker said it"
+    assert line["unfinished"] == [] and isinstance(line["seconds"], int) and "ended" not in line
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", line["at"])
+    assert _git(repo, "status", "--porcelain") == "", "kept in the git directory, never the work tree"
+    assert setup["run"]("--before-push", **HOLD, **BREAKS).returncode == 0 and len(_runs(setup)) == 1, \
+        "the same change again calls no model and adds no line"
+    _commit(setup, "z = 3")
+    assert setup["run"]("--before-push", **HOLD, **BREAKS).returncode == 1
+    again = _runs(setup)[-1]
+    assert again["again"] and again["picked"] == ["l-alpha"] and [f["id"] for f in again["findings"]] == ["l-alpha"]
+    # A run left unfinished keeps what it got, and says what it did not.
+    _forget(setup)
+    _commit(setup, "w = 4")
+    partly = setup["run"]("--before-push", **HOLD, PICKED='["l-alpha", "l-beta"]',
+                          VERDICTS='{"l-alpha": "FAIL", "l-beta": "holds"}')
+    assert partly.returncode == 0, partly.stdout + partly.stderr
+    (line,) = _runs(setup)
+    assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-beta", "holds")]
+    assert [u["id"] for u in line["unfinished"]] == ["l-alpha"] and "exited 3" in line["unfinished"][0]["why"]
+    # No verdict at all, and no pick: the calls were made, so each run has its line, saying how it ended.
+    _forget(setup)
+    none = setup["run"]("--before-push", **HOLD, PICKED='["l-alpha"]', VERDICTS='{"l-alpha": "FAIL"}')
+    assert none.returncode == 2 and _runs(setup)[-1]["findings"] == [] and len(_runs(setup)[-1]["unfinished"]) == 1
+    _forget(setup)
+    no_pick = setup["run"]("--before-push", **HOLD, PICK_REPLY="I would rather not say.", PICKED="[]")
+    assert no_pick.returncode == 2 and len(_runs(setup)) == 1
+    assert _runs(setup)[0]["picked"] == [] and _runs(setup)[0]["ended"] == "the call that picks the lessons to check gave no pick"
+    # A fault in the script after the calls keeps their line too.
+    _forget(setup)
+    nowhere = str(setup["tmp"] / "no-such-folder" / "report.md")
+    fault = setup["run"]("--before-push", **HOLD, LESSON_REVIEW_REPORT=nowhere, **BREAKS)
+    assert fault.returncode == 2 and [f["verdict"] for f in _runs(setup)[0]["findings"]] == ["breaks", "holds"]
+
+
+def test_the_runs_log_is_not_written_through_a_link_and_a_write_that_fails_changes_nothing(setup):
+    """The log is opened without following a link, so a link put in its place is not written through;
+    the run says it could not keep its line, and ends as it would have."""
+    state = _state(setup)
+    state.mkdir(parents=True)
+    target = setup["tmp"] / "elsewhere.txt"
+    target.write_text("")
+    (state / "runs.jsonl").symlink_to(target)
+    r = setup["run"]("--before-push", **HOLD, **BREAKS)
+    assert r.returncode == 1 and "findings could not be kept" in r.stderr, r.stdout + r.stderr
+    assert target.read_text() == ""
+
+
 def test_a_review_run_by_hand_counts_for_the_push_and_is_otherwise_unchanged(setup):
     """Without the flag nothing is remembered: CI reviews every push it is given, as before. Asked to
     remember (LESSON_REVIEW_ONCE=1), a review run by hand before the push counts for it, which is how

@@ -592,6 +592,40 @@ def test_where_the_review_at_a_push_never_ran_the_log_says_so(repo, tmp_path, ca
     assert "## The review at a push" in out and "It has kept no record in this clone" in out
 
 
+def _run_line(at: str, findings: list, **more) -> str:
+    """One line of the runs log, in the script's own shape."""
+    return json.dumps({"at": at, "branch": "b", "base": "x", "head": "y", "again": False, "in_scope": 30,
+                       "picked": [f["id"] for f in findings], "findings": findings, "unfinished": [],
+                       "seconds": 60, **more})
+
+
+def test_the_runs_log_says_which_reviews_kept_their_findings(pushed, capsys):
+    """The records keep the ids reported broken and nothing of why (#129). The runs log keeps every
+    verdict with the checker's finding, from its first line on: the log says how many runs kept theirs,
+    and how many reviews came before it, never reading a missing log as runs that found nothing."""
+    store = Client()._local_store()
+    assert recap.push_runs(str(pushed)) is None, "no log yet is not an empty one"
+    none_yet = recap.push_reviews_report(store, str(pushed))
+    assert (none_yet["runs_kept"], none_yet["log_began"], none_yet["reviews_before_log"]) == (0, None, 3)
+    assert ("**Findings kept:** none yet." in recap.render_push_reviews(none_yet)
+            and "The 3 reviews before it kept only the ids of the lessons reported broken." in recap.render_push_reviews(none_yet))
+    held = {"id": "les-a", "verdict": "holds", "file": "", "line": 0, "finding": "it holds"}
+    broke = {"id": "les-b", "verdict": "breaks", "file": "a.py", "line": 2, "finding": "it breaks"}
+    _keep(pushed, recap.RUNS_LOG, "\n".join([_run_line("2026-11-26T09:00:00Z", [held, broke]), "{cut off",
+                                             _run_line("2026-11-28T09:00:00Z", [held], again=True), ""]))
+
+    assert [r["at"] for r in recap.push_runs(str(pushed))] == ["2026-11-26T09:00:00Z", "2026-11-28T09:00:00Z"]
+    r = recap.push_reviews_report(store, str(pushed))
+    assert (r["runs_kept"], r["verdicts_kept"], r["reviews_before_log"]) == (2, 3, 2)   # the 11-26 review ended after the log began
+    assert r["log_began"] == recap._ms_iso(recap._iso_ms("2026-11-26T09:00:00Z"))
+    later = recap.push_reviews_report(store, str(pushed), since_ms=recap._iso_ms("2026-11-27T00:00:00Z"))
+    assert (later["runs_kept"], later["verdicts_kept"]) == (1, 1)
+    assert main(["recap", "--reviews"]) == 0
+    out = capsys.readouterr().out
+    assert "**Findings kept:** 2 runs in this window keep 3 verdicts with the checker's finding, in `runs.jsonl`" in out
+    assert "The 2 reviews before it kept only the ids of the lessons reported broken." in out
+
+
 def test_the_command_prints_the_push_tally_and_carries_it_in_json(pushed, capsys):
     """`okl recap --reviews` ends with the review at a push, and says what a count is and is not."""
     assert main(["recap", "--reviews"]) == 0

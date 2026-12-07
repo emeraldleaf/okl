@@ -416,15 +416,21 @@ def _push_at(record: dict[str, Any]) -> int | None:
         return None
 
 
-def push_records(repo_dir: str) -> list[dict[str, Any]] | None:
-    """The record of each change the review at a push reviewed here, or None where it has never run:
-    no git repository, or no folder of records. A record that cannot be read is left out, never an
-    error: the folder is the script's own memory, and this only reads it."""
+def _push_folder(repo_dir: str) -> Path | None:
+    """The folder the review at a push keeps its records in, or None: no git repository, or no folder."""
     common = _git_lines(repo_dir, "rev-parse", "--git-common-dir")
     if not common or not common[0].strip():
         return None
     folder = (Path(repo_dir) / common[0].strip() / PUSH_STATE).resolve()
-    if not folder.is_dir():
+    return folder if folder.is_dir() else None
+
+
+def push_records(repo_dir: str) -> list[dict[str, Any]] | None:
+    """The record of each change the review at a push reviewed here, or None where it has never run:
+    no git repository, or no folder of records. A record that cannot be read is left out, never an
+    error: the folder is the script's own memory, and this only reads it."""
+    folder = _push_folder(repo_dir)
+    if folder is None:
         return None
     out = []
     for path in sorted(folder.glob("*.json")):
@@ -437,6 +443,43 @@ def push_records(repo_dir: str) -> list[dict[str, Any]] | None:
         if isinstance(got, dict) and _push_at(got) is not None:
             out.append(got)
     return out
+
+
+# Each run of the review at a push that called a model, one JSON line a run, finished or not: every
+# lesson's verdict and the checker's finding (#129). The records above keep only the ids reported broken.
+RUNS_LOG = "runs.jsonl"
+_RUN_AT = "%Y-%m-%dT%H:%M:%SZ"
+
+
+def _run_at(run: dict[str, Any]) -> int | None:
+    """When a run began, in epoch ms, or None where its line does not say."""
+    from datetime import UTC, datetime
+    try:
+        return int(datetime.strptime(str(run.get("at")), _RUN_AT).replace(tzinfo=UTC).timestamp() * 1000)
+    except ValueError:
+        return None
+
+
+def push_runs(repo_dir: str) -> list[dict[str, Any]] | None:
+    """Each run in the review at a push's runs log, oldest first, or None where there is no log: the
+    review has not run here since it began keeping one, which is not a run that found nothing. A line
+    that cannot be read is left out: the log is the script's, and this only reads it."""
+    folder = _push_folder(repo_dir)
+    if folder is None:
+        return None
+    try:
+        lines = (folder / RUNS_LOG).read_bytes().splitlines()
+    except OSError:     # no log yet, or one that cannot be read: either way nothing it says is known
+        return None
+    out = []
+    for line in lines:
+        try:
+            got = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(got, dict) and _run_at(got) is not None:
+            out.append(got)
+    return sorted(out, key=lambda r: _run_at(r) or 0)
 
 
 def push_reviews_report(store: Store, repo_dir: str, *, since_ms: int = 0, top: int = 5) -> dict[str, Any] | None:
@@ -462,6 +505,7 @@ def push_reviews_report(store: Store, repo_dir: str, *, since_ms: int = 0, top: 
         return r[key] if isinstance(r.get(key), int) and not isinstance(r.get(key), bool) else 0
 
     return {
+        **_findings_kept(repo_dir, [at for at, _ in first], since_ms),
         "since": since_ms, "reviews": len(first), "second_looks": len(rows) - len(first),
         "reviews_reporting_a_break": sum(1 for _, r in first if r.get("broken")),
         "lessons_checked": sum(count(r, v) for _, r in first for v in ("breaks", "holds", "no bearing")),
@@ -473,6 +517,20 @@ def push_reviews_report(store: Store, repo_dir: str, *, since_ms: int = 0, top: 
                      "reviews": t["reviews"], "last": _ms_iso(t["last"]),
                      "has_check": bool(i in nodes and _proven(nodes[i]))} for i, t in ranked[:top]],
         "lessons_total": len(ranked),
+    }
+
+
+def _findings_kept(repo_dir: str, reviewed_at: list[int], since_ms: int) -> dict[str, Any]:
+    """Which reviews kept their findings: the runs log's, from its first line on. The reviews before it
+    kept the ids of the lessons they reported broken and nothing else, which is not the same as nothing."""
+    logged = push_runs(repo_dir)
+    began = _run_at(logged[0]) if logged else None
+    runs = [r for r in logged or [] if (_run_at(r) or 0) >= since_ms]
+    return {
+        "runs_kept": len(runs),
+        "verdicts_kept": sum(1 for r in runs for f in r.get("findings") or [] if isinstance(f, dict)),
+        "log_began": _ms_iso(began) if began is not None else None,
+        "reviews_before_log": sum(1 for at in reviewed_at if began is None or at < began),
     }
 
 
@@ -492,7 +550,8 @@ def render_push_reviews(r: dict[str, Any] | None) -> str:
             f"{_n(r['second_looks'], 'second look')} at a change already reviewed.{took}",
             f"**Reported broken:** {r['reported_broken']} of the {_n(r['lessons_checked'], 'lesson')} checked, in "
             f"{r['reviews_reporting_a_break']} of the {_n(r['reviews'], 'review')} "
-            f"({_pct(r['reviews_reporting_a_break'], r['reviews'])})."]
+            f"({_pct(r['reviews_reporting_a_break'], r['reviews'])}).",
+            _render_findings_kept(r)]
     if r["lessons"]:
         out += ["", f"**Reported broken most often** ({_n(r['lessons_total'], 'lesson')} reported at least once):"]
         out += [f"- [{x['id']}] {x['title']}: in {_n(x['reviews'], 'review')}, last {x['last']}"
@@ -504,6 +563,17 @@ def render_push_reviews(r: dict[str, Any] | None) -> str:
             "Each lesson counts once per change reviewed in full; a second look, which checks only what the "
             "first reported, is not counted again."]
     return "\n".join(out) + "\n"
+
+
+def _render_findings_kept(r: dict[str, Any]) -> str:
+    """One line on which reviews kept every verdict and finding, and which kept only the ids reported broken."""
+    before = (f" The {_n(r['reviews_before_log'], 'review')} before it kept only the ids of the lessons "
+              "reported broken." if r["reviews_before_log"] else "")
+    if r["log_began"] is None:
+        return ("**Findings kept:** none yet. Each run from now on keeps every lesson's verdict and the "
+                f"checker's finding in `{RUNS_LOG}`, in the same folder.{before}")
+    return (f"**Findings kept:** {_n(r['runs_kept'], 'run')} in this window keep {_n(r['verdicts_kept'], 'verdict')} "
+            f"with the checker's finding, in `{RUNS_LOG}` in the same folder, which began {r['log_began']}.{before}")
 
 
 def _pct(part: int, whole: int) -> str:
