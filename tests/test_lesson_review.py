@@ -635,6 +635,8 @@ def test_every_run_that_called_a_model_keeps_each_verdict_and_finding(setup):
     assert line["findings"][0]["finding"] == "finding for l-alpha | cc @someone", "kept as the checker said it"
     assert line["unfinished"] == [] and isinstance(line["seconds"], int) and "ended" not in line
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", line["at"])
+    (made,) = [json.loads(p.read_text()) for p in _state(setup).glob("*.json") if not p.name.startswith("branch-")]
+    assert re.fullmatch(r"[0-9a-f]{16}", line["run"]) and made["run"] == line["run"], "the record names its line"
     assert _git(repo, "status", "--porcelain") == "", "kept in the git directory, never the work tree"
     assert setup["run"]("--before-push", **HOLD, **BREAKS).returncode == 0 and len(_runs(setup)) == 1, \
         "the same change again calls no model and adds no line"
@@ -698,6 +700,43 @@ def test_a_run_stopped_by_a_fault_or_a_signal_keeps_each_answer_it_had(setup):
     (line,) = _runs(setup)
     assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-alpha", "holds")]
     assert line["ended"] == f"stopped by signal {int(signal.SIGTERM)}"
+    assert not list(state.glob("*.running")), "a review stopped is no longer under way"
+
+
+def _holds_open(pid: int, path: Path) -> bool:
+    """Whether process `pid` has `path` open: /proc where there is one, lsof elsewhere."""
+    fds = Path(f"/proc/{pid}/fd")
+    if fds.is_dir():
+        return any(os.path.realpath(fd) == os.path.realpath(path) for fd in fds.iterdir())
+    return str(pid) in subprocess.run(["lsof", "-t", "--", str(path)], capture_output=True, text=True).stdout.split()
+
+
+def test_a_signal_that_comes_while_the_line_is_written_waits_for_it(setup):
+    """A signal that came while the runs log's line was being written stopped the run part way: the line
+    had already been taken to be written, so the handler found nothing to keep, and every answer was lost
+    (review on #562). Now the signal waits for the line. The test holds the log's lock, so the run stops
+    inside the write, signals it there, then lets it go."""
+    fcntl = pytest.importorskip("fcntl")
+    if not Path("/proc/self/fd").is_dir() and shutil.which("lsof") is None:
+        pytest.skip("no /proc and no lsof to see the run reach the write")
+    state = _state(setup)
+    state.mkdir(parents=True, exist_ok=True)
+    lock_path = state / "runs.jsonl.lock"
+    with lock_path.open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        p = subprocess.Popen(["bash", str(setup["repo"] / "ci" / "lesson-review.sh"), "--before-push"],
+                             cwd=setup["repo"], env={**setup["env"], **HOLD, "PICKED": '["l-alpha"]',
+                                                     "VERDICTS": '{"l-alpha": "holds"}'},
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            assert _wait(lambda: p.poll() is None and _holds_open(p.pid, lock_path)), "never reached the write"
+            p.send_signal(signal.SIGTERM)
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+    out, err = p.communicate(timeout=30)
+    assert p.returncode == 2, out + err
+    (line,) = _runs(setup)
+    assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-alpha", "holds")]
     assert not list(state.glob("*.running")), "a review stopped is no longer under way"
 
 

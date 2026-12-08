@@ -207,6 +207,9 @@ RUNNING = None    # a file that says a review of this change is under way
 TELL = False      # whether the report has something a person or an agent must be told: a broken lesson, or no review
 WHOSE = ""        # which branch a report kept for later is about
 RUN = None        # this run's line for the runs log, once a model was called (keep_run)
+RUN_ID = None     # the id this run's line and its change's record share, so a reader pairs them by it
+SAVING = False    # keep_run is writing the line: a signal waits for it (stopped)
+STOPPED_BY = None  # the signal that waited
 RUNS_LOG = "runs.jsonl"
 
 
@@ -225,6 +228,19 @@ def keep_run():
     fault or a signal or not: its answers were paid for (lesson paid-call-cost-and-answer-kept). This script only writes the
     log; the records above stay its memory of what is reviewed and what is left. A line that cannot be
     written is said, and changes nothing else."""
+    global SAVING
+    # From here a signal waits for the line, written or not: stopping part way through the write lost the
+    # line (it had left RUN) and could leave half of one (review on #562).
+    SAVING = True
+    try:
+        _write_run()
+    finally:
+        SAVING = False
+        if STOPPED_BY is not None:
+            _gone(STOPPED_BY)
+
+
+def _write_run():
     global RUN
     line, RUN = RUN, None
     if not line or not STATE:
@@ -253,10 +269,19 @@ def keep_run():
 
 def stopped(signum, frame):
     """A run stopped by a signal (a terminal closed, a job cancelled, a timeout's TERM): its line is
-    kept with what its calls answered so far, as a fault's is, and the review is no longer under way."""
+    kept with what its calls answered so far, as a fault's is, and the review is no longer under way. One
+    that comes while the line is being written waits for it (keep_run)."""
+    global STOPPED_BY
+    if SAVING:
+        STOPPED_BY = signum
+        return
     if RUN is not None:
         RUN.setdefault("ended", "stopped by signal %d" % signum)
     keep_run()
+    _gone(signum)
+
+
+def _gone(signum):
     try:
         os.unlink(RUNNING or "")
     except OSError:
@@ -912,7 +937,8 @@ Reply with STRICT JSON and nothing else:
 
 branch_name = ENV.get("LESSON_REVIEW_BRANCH") or run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
 # From here a model is called, so the run gets its line in the runs log however it ends (keep_run).
-RUN = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(BEGAN)),
+RUN_ID = os.urandom(8).hex()
+RUN = {"run": RUN_ID, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(BEGAN)),
        "branch": branch_name if branch_name and branch_name != "HEAD" else None,
        "base": start, "head": TIP or run(["git", "rev-parse", "HEAD"]).stdout.strip() or None,
        "again": RECHECK is not None, "in_scope": len(lessons), "picked": [], "findings": [], "unfinished": []}
@@ -1115,7 +1141,7 @@ if MARKER and done:
     total = {v: count[v] + (CARRIED.get(v) if isinstance(CARRIED.get(v), int) else 0) for v in VERDICTS}
     REMEMBER = []
     if not unfinished:      # the change counts as reviewed only when every lesson picked for it has a verdict
-        REMEMBER.append((MARKER, {"at": when, "base": BASE, "broken": now_broken,
+        REMEMBER.append((MARKER, {"at": when, "base": BASE, "broken": now_broken, "run": RUN_ID,
                                   "seconds": int(time.monotonic() - STARTED), "again": RECHECK is not None, **total}))
     if BRANCH:
         REMEMBER.append((BRANCH, {"at": when, "began": BEGAN, "base": start, "head": TIP, "broken": now_broken,

@@ -337,7 +337,8 @@ def log_review(store: Store, repo: str, transcript: str | Path, repo_dir: str | 
 
     A session that neither asked for a review nor ran one gets no row, and one that cannot be read
     keeps whatever it had. A session logged again has all its rows replaced, in one transaction: the
-    transcript has grown since the stop before, and the row it got before #129 (review "") goes too,
+    transcript has grown since the stop before. The row an okl from before #129 wrote for the session
+    stays in that okl's table, and the store does not read it while the session has rows of its own,
     so no review is counted twice.
     """
     known = {n.id for n in store.all_nodes()}
@@ -531,7 +532,7 @@ def push_reviews_report(store: Store, repo_dir: str, *, since_ms: int = 0, top: 
 def _findings_kept(repo_dir: str, first: list[tuple[int, dict[str, Any]]], since_ms: int) -> dict[str, Any]:
     """Which of the window's reviews in full kept their findings, measured against all of them
     (lesson measure-the-population-not-the-slice): a review counts as kept when the runs log holds the
-    line of the run that made its record. The rest kept the ids of the lessons they reported broken and
+    line of the run that made its record, the line with the record's run id. The rest kept the ids of the lessons they reported broken and
     nothing else, which is not the same as nothing: they ran before the log began, or with a copy of the
     script older than it. The log's other lines, second looks and runs that stopped before every lesson
     had a verdict, are counted apart; a run that stopped before it called a model keeps no line."""
@@ -539,8 +540,8 @@ def _findings_kept(repo_dir: str, first: list[tuple[int, dict[str, Any]]], since
     began = _run_at(logged[0]) if logged else None
     runs = [r for r in logged or [] if (_run_at(r) or 0) >= since_ms]
     made: set[int] = set()       # the lines matched to a record, by identity: two lines can be equal
-    for at, record in first:
-        match = next((r for r in logged or [] if not r.get("again") and id(r) not in made and _made(r, at, record)),
+    for _, record in first:
+        match = next((r for r in logged or [] if not r.get("again") and id(r) not in made and _made(r, record)),
                      None)
         if match is not None:
             made.add(id(match))
@@ -554,17 +555,12 @@ def _findings_kept(repo_dir: str, first: list[tuple[int, dict[str, Any]]], since
     }
 
 
-def _made(run: dict[str, Any], at: int, record: dict[str, Any]) -> bool:
-    """Whether a runs-log line is the run that made a record. The record's time is when its run ended,
-    to the minute; the line's is when the run began, to the second, with how long it took: the run must
-    end in the record's minute (or just after: the line is written last), and the two durations agree."""
-    start, took = _run_at(run), run.get("seconds")
-    if start is None or not isinstance(took, int) or isinstance(took, bool):
-        return False
-    end = start + took * 1000
-    said = record.get("seconds")
-    return (at <= end < at + 120_000
-            and (not isinstance(said, int) or isinstance(said, bool) or abs(said - took) <= 10))
+def _made(run: dict[str, Any], record: dict[str, Any]) -> bool:
+    """Whether a runs-log line is the run that made a record: both carry the id the run gave itself. Its
+    end time and length matched a run on another branch that ended in the same minute and took as long
+    (review on #562), so a record with no id, from a copy of the script before it, is matched to none."""
+    made = record.get("run")
+    return isinstance(made, str) and bool(made) and run.get("run") == made
 
 
 def _list(value: Any) -> list[Any]:

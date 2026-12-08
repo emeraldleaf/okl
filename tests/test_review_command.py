@@ -62,19 +62,21 @@ def test_a_session_logged_again_replaces_its_row(tmp_path):
 
 
 def test_a_store_from_before_the_log_gains_its_table_when_opened(tmp_path):
-    """An older okl never made `review_run`: opening the store makes it, and keeps what was in it."""
+    """An okl from before the log made neither review table: opening the store makes both (`review_log`,
+    which this okl writes, and `review_run`, which it reads), and keeps what was in it."""
     path = tmp_path / "okl.db"
     s = Store(f"sqlite:///{path}")
     s.add_node(store_mod.Node(id="l1", type="Rule", scope="org", title="a lesson"))
     s.close()
-    db = sqlite3.connect(path)
-    db.execute("DROP TABLE review_run"); db.commit(); db.close()
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        db.execute("DROP TABLE review_run"); db.execute("DROP TABLE review_log"); db.commit()
 
     reopened = Store(f"sqlite:///{path}")
     reopened.log_review("s", "r", asked=True, ran=False)
 
     assert [x.session_id for x in reopened.reviews()] == ["s"]
     assert reopened.get_node("l1") is not None
+    reopened.close()
 
 
 def test_rows_logged_in_the_same_millisecond_come_back_in_one_order(tmp_path, monkeypatch):
@@ -685,7 +687,7 @@ def pushed(repo):
     _git(repo, "commit", "-q", "--allow-empty", "-m", "start")
     _keep(repo, "a.json", _change("2026-11-23 10:00Z", ["les-a", "les-gone"], seconds=100))
     _keep(repo, "b.json", _change("2026-11-25 10:00Z", ["les-a", "les-a", "les-b"], seconds=300))   # an id twice counts once
-    _keep(repo, "c.json", _change("2026-11-26 10:00Z", [], seconds=200, held=9))
+    _keep(repo, "c.json", {**_change("2026-11-26 10:00Z", [], seconds=200, held=9), "run": "run-c"})
     _keep(repo, "d.json", _change("2026-11-27 10:00Z", ["les-a"], again=True))                     # a second look
     _keep(repo, "branch-0123.json", {"at": "2026-11-27 10:00Z", "base": "x", "head": "y", "broken": ["les-b"],
                                      "unfinished": [], "count": {"breaks": 1, "holds": 0, "no bearing": 0}})
@@ -766,12 +768,12 @@ def test_the_runs_log_says_which_reviews_kept_their_findings(pushed, capsys):
     assert ("**Findings kept:** none yet: the 3 reviews in full in this window kept only the ids of the lessons "
             "reported broken." in recap.render_push_reviews(none_yet))
     held = {"id": "les-a", "verdict": "holds", "file": "", "line": 0, "finding": "it holds"}
-    broke = {"id": "les-b", "verdict": "breaks", "file": "a.py", "line": 2, "finding": "it breaks"}
+    also = {"id": "les-b", "verdict": "holds", "file": "a.py", "line": 2, "finding": "it holds too"}
     _keep(pushed, recap.RUNS_LOG, "\n".join([
-        _run_line("2026-11-26T09:56:50Z", [held, broke], seconds=200),    # the run that made the 11-26 10:00 record
+        _run_line("2026-11-26T09:56:50Z", [held, also], seconds=200, run="run-c"),   # made the 11-26 record
         "{cut off",
-        _run_line("2026-11-28T09:00:00Z", [held], again=True),
-        _run_line("2026-11-28T12:00:00Z", [], unfinished=[{"id": "les-a", "why": "timed out"}]),
+        _run_line("2026-11-28T09:00:00Z", [held], again=True, run="run-d"),
+        _run_line("2026-11-28T12:00:00Z", [], unfinished=[{"id": "les-a", "why": "timed out"}], run="run-x"),
         json.dumps({"at": "2026-11-29T12:00:00Z", "again": False, "findings": 5}),   # from no writer of ours
         ""]))
 
@@ -791,18 +793,16 @@ def test_the_runs_log_says_which_reviews_kept_their_findings(pushed, capsys):
             "lesson had a verdict: 3 verdicts in all in this window.") in out
 
 
-def test_a_record_is_matched_to_its_run_by_when_the_run_ended_and_how_long_it_took():
-    """A record's time is when its run ended, to the minute; a line's is when its run began, to the
-    second. A run that began and ended inside the record's minute is the record's run, though it began
-    after the time the record gives; one that ended a minute later, or took another time, is not."""
-    record = {"at": "2026-11-26 10:00Z", "seconds": 20}
-    at = recap._push_at(record)
-    assert at is not None
-    line = {"at": "2026-11-26T10:00:30Z", "seconds": 20}
-    assert recap._made(line, at, record)
-    assert not recap._made({**line, "at": "2026-11-26T10:01:45Z"}, at, record), "it ended two minutes on"
-    assert not recap._made({**line, "seconds": 45}, at, {**record, "seconds": 200}), "another run's length"
-    assert not recap._made({**line, "seconds": "20"}, at, record), "no length, no match"
+def test_a_record_is_matched_to_its_run_by_the_id_they_share():
+    """A record and its run's line carry the id the run gave itself, and nothing else pairs them: a run on
+    another branch that ended in the same minute and took as long is not the record's (review on #562),
+    and a record from a copy of the script before the id is matched to no line."""
+    record = {"at": "2026-11-26 10:00Z", "seconds": 20, "run": "a1b2"}
+    assert recap._made({"at": "2026-11-26T08:00:00Z", "seconds": 999, "run": "a1b2"}, record)
+    assert not recap._made({"at": "2026-11-26T09:59:45Z", "seconds": 20, "run": "c3d4"}, record), "another run"
+    assert not recap._made({"at": "2026-11-26T09:59:45Z", "seconds": 20}, record), "a line with no id"
+    assert not recap._made({"at": "2026-11-26T09:59:45Z", "seconds": 20}, {**record, "run": None}), "no id at all"
+    assert not recap._made({"run": ""}, {**record, "run": ""}), "an empty id is none"
 
 
 def test_the_command_prints_the_push_tally_and_carries_it_in_json(pushed, capsys):

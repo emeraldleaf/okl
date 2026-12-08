@@ -22,13 +22,13 @@
   it reported broken and nothing of why, and only the last report's text survived, so nothing could
   say later whether a verdict was a real break. Each run before a push (or run by hand with
   `LESSON_REVIEW_ONCE=1`) that calls the model now adds one line to `runs.jsonl` in the repository's
-  git directory: the branch and commits, what the pick read the change as and the lessons it picked,
-  and every lesson's verdict, file, line and the checker's finding, with what was left unchecked and
-  why. Each check is kept as it answers, so a run that ends unfinished, holds the push, gets no
-  verdict, fails or is stopped by a signal keeps what its calls answered: they were paid for. It
-  stays on your machine. `okl recap --reviews` says how many of the reviews in full kept their
-  findings and how many kept only the ids reported broken. A review in CI keeps no line, and a copy
-  of `ci/lesson-review.sh` from before this keeps none.
+  git directory: the run's id, which the change's record keeps too, the branch and commits, what the
+  pick read the change as and the lessons it picked, and every lesson's verdict, file, line and the
+  checker's finding, with what was left unchecked and why. Each check is kept as it answers, so a run
+  that ends unfinished, holds the push, gets no verdict, fails or is stopped by a signal keeps what
+  its calls answered: they were paid for. It stays on your machine. `okl recap --reviews` says how
+  many of the reviews in full kept their findings and how many kept only the ids reported broken. A
+  review in CI keeps no line, and a copy of `ci/lesson-review.sh` from before this keeps none.
 - **The review log keeps a row for each review, not one for each session.** In Claude Code,
   `okl recap --log-review` kept one row a session, describing its last review, so in a long session
   every earlier review was written over: a session that ran the review twenty times logged one. Each

@@ -290,7 +290,8 @@ it off. A pre-push hook of another tool runs it with one line, which holds the p
   never written over: the next one is added under it, each under its branch's name. It is never
   written, read or shown through a symlink: a repo can commit a link where the report goes.
 - **Every run keeps what it found.** Each run before a push that called the model adds one line to
-  `runs.jsonl`, in the same folder: the branch, the commits, what the pick read the change as and the
+  `runs.jsonl`, in the same folder: the run's id (the change's record keeps it too, so `okl recap
+  --reviews` pairs them), the branch, the commits, what the pick read the change as and the
   lessons it picked, and for each lesson checked its verdict, file, line and the checker's finding,
   with the lessons left unchecked and why. Each check is kept as it answers, so a run that ended
   unfinished, held the push, got no verdict, failed or was stopped keeps what its calls answered,
