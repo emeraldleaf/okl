@@ -33,7 +33,7 @@ from okl import recap
 from okl import store as store_mod
 from okl.cli import lessons, main
 from okl.client import Client
-from okl.store import Store
+from okl.store import ReviewRun, Store
 
 # --- the store ---------------------------------------------------------------------------------
 
@@ -527,12 +527,14 @@ def test_two_notes_and_two_reviews_are_two_rows_each_with_its_own_sub_agents(rep
 
 
 def test_the_row_a_session_had_before_129_is_replaced_by_its_reviews(repo, tmp_path):
-    """A session logged by an older okl has one row with review "": logged now, that row goes, so its
-    last review is not counted twice; another session's row, and another repo's, stay."""
+    """A session logged by an older okl has one row, in that okl's table, read as review "": logged now,
+    the session's own rows hide it, so its last review is not counted twice; another session's row, and
+    another repo's, still read back."""
     store = Client()._local_store()
-    store.log_review("sess-1", "r", asked=True, ran=True)           # the old row, review ""
-    store.log_review("sess-0", "r", asked=True, ran=False)
-    store.log_review("sess-1", "other", asked=True, ran=False)
+    old = store._impl.conn                      # what an okl from before #129 wrote: its own table
+    for session, where in (("sess-1", "r"), ("sess-0", "r"), ("sess-1", "other")):
+        old.execute(_OLD_INSERT, (session, where, 1, 1, 1, None, None, None, None, None, 0, "[]", None, None))
+    old.commit()
 
     recap.log_review(store, "r", _two_reviews(tmp_path), str(repo))
 
@@ -567,34 +569,34 @@ _OLD_INSERT = ("INSERT OR REPLACE INTO review_run(session_id, repo, at, asked, r
 def _shape(path: Path) -> tuple:
     with contextlib.closing(sqlite3.connect(path)) as db:
         return (db.execute("SELECT sql FROM sqlite_master WHERE name = 'review_run'").fetchone(),
-                db.execute("PRAGMA table_info(review_run)").fetchall(),
                 db.execute("SELECT * FROM review_run ORDER BY rowid").fetchall())
 
 
-def test_a_review_log_from_before_129_gains_the_key_when_opened_and_keeps_its_rows(tmp_path):
-    """The key was (session, repo); opened, the table is keyed by review too, its row kept as review "",
-    and a second open finds the key and changes nothing (lesson n_967ef9825472)."""
+def test_a_review_log_from_before_129_is_read_and_left_as_it_was(tmp_path):
+    """The table okl kept before #129 (keyed by session and repo) is not changed when a store opens: its row
+    reads back as review "" until the session has rows of its own, which hide it, and it stays in its table
+    (r_migrations_immutable: changing its key in place broke an older okl's write on Postgres)."""
     path = tmp_path / "okl.db"
     with contextlib.closing(sqlite3.connect(path)) as db:
         db.execute(_OLD_REVIEW_RUN)
         db.execute(_OLD_INSERT, ("s1", "r", 5, 1, 1, 3, 9, 100, 50, 40, 0, "[]", 1, 1))
         db.commit()
+    before = _shape(path)
 
-    Store(f"sqlite:///{path}").close()
-    first = _shape(path)
-    Store(f"sqlite:///{path}").close()
-
-    assert _shape(path) == first
-    keyed = sorted((col[5], col[1]) for col in first[1] if col[5])
-    assert [name for _, name in keyed] == ["session_id", "repo", "review"]
-    (row,) = Store(f"sqlite:///{path}").reviews("r")
+    store = Store(f"sqlite:///{path}")
+    (row,) = store.reviews("r")
     assert (row.session_id, row.review, row.at, row.files_changed, row.tokens) == ("s1", "", 5, 3, 100)
     assert (row.pages_total, row.pages_read) == (1, 1)
+    store.replace_reviews("s1", "r", [ReviewRun(at=6, session_id="s1", repo="r", asked=True, ran=True,
+                                                review="tu-r1")])
+    assert [x.review for x in store.reviews("r")] == ["tu-r1"]
+    store.close()
+    assert _shape(path) == before
 
 
-def test_an_older_okls_write_still_works_on_a_store_keyed_by_review(tmp_path):
-    """An okl from before #129 sharing the store names no `review`: its row lands as review "", and its
-    second write replaces that row rather than adding one."""
+def test_an_older_okls_write_still_works_beside_the_review_log(tmp_path):
+    """An okl from before #129 sharing the store writes the table it always wrote, one row per session,
+    replaced on its second write; the report counts a session it logged only while this okl has not."""
     path = tmp_path / "okl.db"
     s = Store(f"sqlite:///{path}")
     s.log_review("s1", "r", asked=True, ran=True, review="tu-r1", at=10)
@@ -604,31 +606,17 @@ def test_an_older_okls_write_still_works_on_a_store_keyed_by_review(tmp_path):
         db.execute(_OLD_INSERT, ("s1", "r", 20, 1, 0, None, None, None, None, None, 0, "[]", None, None))
         db.execute(_OLD_INSERT, ("s1", "r", 30, 1, 1, None, None, None, None, None, 0, "[]", None, None))
         db.commit()
+        assert db.execute("SELECT session_id, at FROM review_run").fetchall() == [("s1", 30)]
 
     store = Store(f"sqlite:///{path}")
-    rows = store.reviews("r")
-    assert [(x.review, x.at, x.ran) for x in rows] == [("tu-r1", 10, True), ("", 30, True)]
-    # The report counts the session's own reviews once: the older okl's row repeats its last review.
+    assert [(x.review, x.at) for x in store.reviews("r")] == [("tu-r1", 10)]
     assert recap.reviews_report(store, "r")["reviews"] == 1
-    store.log_review("s2", "r", asked=True, ran=True, at=40)       # a session only an older okl logged
+    with contextlib.closing(sqlite3.connect(path)) as db:       # a session only the older okl logged
+        db.execute(_OLD_INSERT, ("s2", "r", 40, 1, 1, None, None, None, None, None, 0, "[]", None, None))
+        db.commit()
+    assert [(x.session_id, x.review) for x in store.reviews("r")] == [("s1", "tu-r1"), ("s2", "")]
     assert recap.reviews_report(store, "r")["reviews"] == 2
     store.close()
-
-
-def test_a_review_log_with_no_key_at_all_migrates_its_last_row_per_session(tmp_path):
-    """A table rebuilt with CREATE TABLE AS (as an earlier test of this file does) has no key and can
-    hold a session twice: the migration keeps the later row."""
-    path = tmp_path / "okl.db"
-    with contextlib.closing(sqlite3.connect(path)) as db:
-        db.execute("CREATE TABLE review_run(session_id TEXT, repo TEXT, at INTEGER, asked INTEGER, ran INTEGER, "
-                   "files_changed INTEGER, lessons_listed INTEGER, tokens INTEGER, cache_read_tokens INTEGER, "
-                   "duration_s INTEGER, failed_launches INTEGER, checks TEXT)")
-        for at in (1, 2):
-            db.execute("INSERT INTO review_run VALUES('s1', 'r', ?, 1, 1, NULL, NULL, NULL, NULL, NULL, 0, '[]')",
-                       (at,))
-        db.commit()
-
-    assert [(x.session_id, x.review, x.at) for x in Store(f"sqlite:///{path}").reviews("r")] == [("s1", "", 2)]
 
 
 # --- pages (#481): how many the review had, and how many came back -----------------------------
@@ -637,13 +625,11 @@ def test_a_row_keeps_its_pages_and_an_older_table_gains_the_columns(tmp_path):
     """The pages logged come back; a review_run table from before pages gains both columns when opened,
     and its rows read as not known."""
     path = tmp_path / "okl.db"
-    s = Store(f"sqlite:///{path}")
-    s.log_review("old", "r", asked=True, ran=True)
-    s.close()
-    db = sqlite3.connect(path)
-    db.execute("CREATE TABLE r2 AS SELECT session_id, repo, at, asked, ran, files_changed, lessons_listed, tokens, "
-               "cache_read_tokens, duration_s, failed_launches, checks FROM review_run")
-    db.execute("DROP TABLE review_run"); db.execute("ALTER TABLE r2 RENAME TO review_run"); db.commit(); db.close()
+    with contextlib.closing(sqlite3.connect(path)) as db:      # the table as okl wrote it before #481
+        db.execute(_OLD_REVIEW_RUN.replace(", pages_total INTEGER, pages_read INTEGER", ""))
+        db.execute("INSERT INTO review_run(session_id, repo, at, asked, ran, failed_launches, checks) "
+                   "VALUES('old', 'r', 1, 1, 1, 0, '[]')")
+        db.commit()
 
     reopened = Store(f"sqlite:///{path}")
     reopened.log_review("new", "r", asked=True, ran=True, pages_total=3, pages_read=2)

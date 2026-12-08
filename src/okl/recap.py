@@ -369,11 +369,7 @@ def reviews_report(store: Store, repo: str, *, since_ms: int = 0, top: int = 5) 
     """The review log as data: how often the review was asked for and run, how many paged reviews read
     every page, what it checked, how often a check ended in an edit, what it cost, and per lesson how often
     it was checked and acted on."""
-    logged = store.reviews(repo)
-    # A row with no review key beside a session's own reviews is an okl from before #129 logging that
-    # session's last review again (its write names no review): counted once, as the session's own rows.
-    keyed = {r.session_id for r in logged if r.review}
-    rows = [r for r in logged if (r.review or r.session_id not in keyed) and r.at >= since_ms]
+    rows = [r for r in store.reviews(repo) if r.at >= since_ms]
     ran = [r for r in rows if r.ran]
     titles = {n.id: n.title for n in store.all_nodes()}
     checks = _checks_of(rows)

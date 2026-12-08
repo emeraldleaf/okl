@@ -911,9 +911,10 @@ def test_a_push_sends_lessons_edges_and_retirements_and_nothing_else(deployed):
 
     tables = set(re.findall(r"CREATE TABLE IF NOT EXISTS (\w+)\(", (ROOT / "src" / "okl" / "store.py").read_text()))
     stays = {"briefing": ("briefing logs", "logs"), "review_run": ("review logs", "logs"),
+             "review_log": ("review logs", "logs"),       # the review log since #129; review_run before it
              "check_run": ("check runs", "check runs"), "embedding": ("embeddings", "embeddings")}
     assert tables == {"node", "edge", "retirement"} | set(stays), sorted(tables)
-    deploy_words = [d for d, _ in stays.values()]
+    deploy_words = list(dict.fromkeys(d for d, _ in stays.values()))
     assert (f"{deploy_words[0].capitalize()}, {', '.join(deploy_words[1:-1])} and {deploy_words[-1]} stay on the "
             "machine that made them") in _doc("docs/DEPLOY.md")
     assert f"({', '.join(f'no {w}' for w in dict.fromkeys(s for _, s in stays.values()))})" in _doc("SECURITY.md")

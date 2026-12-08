@@ -33,10 +33,11 @@
   `okl recap --log-review` kept one row a session, describing its last review, so in a long session
   every earlier review was written over: a session that ran the review twenty times logged one. Each
   review now has its own row, with the time it began, and `okl recap --reviews` counts reviews and
-  the sessions they came from. A store from before is changed when okl opens it, on SQLite and
-  Postgres, and keeps its rows. On a Postgres store that has been changed, an older okl can no longer
-  write its review log (it names the old key); on SQLite it still can, and `okl recap --reviews`
-  counts its row once beside the session's own.
+  the sessions they came from. The rows go to a table of their own; the table okl wrote before is
+  read and never changed, so a store from before keeps its rows, and an older okl sharing the store,
+  on SQLite or Postgres, still writes its review log there. `okl recap --reviews` counts that okl's
+  row for a session only while the session has no rows of its own, so its last review is not counted
+  twice.
 - **For people working on okl itself: CI runs the suite across cores too.** Its test jobs use
   `pytest -n auto`, like the local run, so a pull request waits a few minutes for its tests
   instead of about thirteen.
