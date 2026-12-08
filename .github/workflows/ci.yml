@@ -88,6 +88,13 @@ jobs:
       - name: Architecture — import-linter
         run: lint-imports 2>&1 | tee "$RUNNER_TEMP/ci-results/import-linter.log"
 
+      # The check behind lesson n_7e50e3588bcd: a test that imports an undeclared package passes
+      # only where that package happens to be installed. Run here, the lesson governs no files.
+      # While it governed pyproject.toml, every Dependabot PR that touched that file failed the
+      # drift gate, since a bot cannot re-verify a lesson (#518 and #487 sat blocked for weeks).
+      - name: Test imports — every package the tests import is one CI installs
+        run: python3 ci/check-test-imports.py 2>&1 | tee "$RUNNER_TEMP/ci-results/test-imports.log"
+
       # A Postgres test without the server's URL fails here rather than skips: the server
       # above exists so they run (tests/test_okl.py's _postgres_url).
       - name: Tests (with the coverage ratchet, and Postgres)
