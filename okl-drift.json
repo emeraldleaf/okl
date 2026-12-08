@@ -48,9 +48,9 @@
       "title": "okl's docs are agent-neutral; Claude Code-only parts are labelled as such",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1796674057323,
-      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit b9ec4fe2fe4e @ 2026-12-07T20:07Z",
-      "verified_commit": "b9ec4fe2fe4e9e87216c8e5352b87c3f1c71b2d0"
+      "verified_at": 1796698418454,
+      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit bb011573cfbc @ 2026-12-08T02:53Z",
+      "verified_commit": "bb011573cfbcd95f7478cc27af860e15731c7b97"
     },
     {
       "id": "n_07faa4565128",
@@ -58,9 +58,9 @@
       "title": "Read a record's own body before gating it — it may already declare its portability",
       "scope": "org",
       "files": "seed/,src/okl/store.py",
-      "verified_at": 1796674057164,
-      "verified_by": "`python3 ci/check-portable-ungated.py` exit 0, matched 'PORTABLE RECORDS UNGATED' on commit b9ec4fe2fe4e @ 2026-12-07T20:07Z",
-      "verified_commit": "b9ec4fe2fe4e9e87216c8e5352b87c3f1c71b2d0"
+      "verified_at": 1796698418330,
+      "verified_by": "`python3 ci/check-portable-ungated.py` exit 0, matched 'PORTABLE RECORDS UNGATED' on commit bb011573cfbc @ 2026-12-08T02:53Z",
+      "verified_commit": "bb011573cfbcd95f7478cc27af860e15731c7b97"
     },
     {
       "id": "n_7e50e3588bcd",
@@ -68,9 +68,9 @@
       "title": "A test that imports an undeclared package passes only where that package happens to be installed",
       "scope": "org",
       "files": "tests/,pyproject.toml,.github/workflows/ci.yml",
-      "verified_at": 1796674057966,
-      "verified_by": "`python3 ci/check-test-imports.py` exit 0, matched 'NO UNDECLARED IMPORT' on commit b9ec4fe2fe4e @ 2026-12-07T20:07Z",
-      "verified_commit": "b9ec4fe2fe4e9e87216c8e5352b87c3f1c71b2d0"
+      "verified_at": 1796698419157,
+      "verified_by": "`python3 ci/check-test-imports.py` exit 0, matched 'NO UNDECLARED IMPORT' on commit bb011573cfbc @ 2026-12-08T02:53Z",
+      "verified_commit": "bb011573cfbcd95f7478cc27af860e15731c7b97"
     },
     {
       "id": "n_9ba48d85ed19",
@@ -108,9 +108,9 @@
       "title": "Entered a crowded category deliberately: differentiate on verification-of-memory, compose with memory infra, never compete on recall",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1796674057494,
-      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit b9ec4fe2fe4e @ 2026-12-07T20:07Z",
-      "verified_commit": "b9ec4fe2fe4e9e87216c8e5352b87c3f1c71b2d0"
+      "verified_at": 1796698418644,
+      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit bb011573cfbc @ 2026-12-08T02:53Z",
+      "verified_commit": "bb011573cfbcd95f7478cc27af860e15731c7b97"
     },
     {
       "id": "n_ead8e0a2b43d",
