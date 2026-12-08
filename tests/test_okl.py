@@ -1796,8 +1796,8 @@ def _backend_conformance(store, label):
     store.log_check(a, True, "pytest -q", "exit 0", covers="instance")
     assert store.coverage_claims()[(a, "pytest -q")] == "instance", f"{label}: the latest claim stands"
 
-    # ASSERT (12) — the review log keeps one row per (session, repo): logging the pair again replaces
-    # it, the repo filter is exact, flags read back as bools, a count left out reads back None, and the
+    # ASSERT (12) — the review log keeps one row per (session, repo, review): logging the same again
+    # replaces it, the repo filter is exact, flags read back as bools, a count left out reads back None, and the
     # checks come back as logged (#464).
     one = {"agent": "x", "model": "opus", "lessons": [a], "edited": True, "edited_files": ["f.py"],
            "tests": [], "tokens": 7, "read": True}
@@ -1822,6 +1822,54 @@ def _backend_conformance(store, label):
         store._impl.log_review(ReviewRun(at=5_000, session_id=session, repo="tie-repo", asked=True, ran=False))
     assert [x.session_id for x in store.reviews("tie-repo")] == ["B-sess", "a-sess", "b-sess"], \
         f"{label}: review ties must order as bytes"
+
+    # ASSERT (12b) — a row is one review (#129): two reviews of one session are two rows, read back by
+    # time and then by key, the review last and as bytes; the same review logged again replaces its row;
+    # a row logged with no review is review ""; replace_reviews swaps one session's rows in one go and
+    # leaves every other row, and with none given it deletes them.
+    store.log_review("two-sess", "two-repo", asked=True, ran=True, review="tu-b", at=7_000, tokens=2)
+    store.log_review("two-sess", "two-repo", asked=True, ran=False, review="tu-B", at=7_000)
+    store.log_review("two-sess", "two-repo", asked=True, ran=False, review="tu-a", at=7_000)
+    store.log_review("two-sess", "two-repo", asked=False, ran=True, at=6_000)
+    assert [(x.review, x.at) for x in store.reviews("two-repo")] == [
+        ("", 6_000), ("tu-B", 7_000), ("tu-a", 7_000), ("tu-b", 7_000)], f"{label}: two reviews of one session"
+    store.log_review("two-sess", "two-repo", asked=True, ran=True, review="tu-b", at=7_000, tokens=3)
+    assert [x.tokens for x in store.reviews("two-repo") if x.review == "tu-b"] == [3], \
+        f"{label}: a review logged again must be replaced, not added"
+    store.log_review("one-sess", "two-repo", asked=True, ran=False, review="tu-a", at=1)
+    store.log_review("two-sess", "elsewhere", asked=True, ran=False, review="tu-a", at=1)
+    store.replace_reviews("two-sess", "two-repo", [
+        ReviewRun(at=9_000, session_id="two-sess", repo="two-repo", asked=True, ran=True, review="tu-2", tokens=5),
+        ReviewRun(at=8_000, session_id="two-sess", repo="two-repo", asked=True, ran=False, review="tu-1")])
+    assert [(x.session_id, x.review, x.tokens) for x in store.reviews("two-repo")] == [
+        ("one-sess", "tu-a", None), ("two-sess", "tu-1", None), ("two-sess", "tu-2", 5)], \
+        f"{label}: replace_reviews must swap one session's rows"
+    store.replace_reviews("two-sess", "two-repo", [])
+    assert [x.session_id for x in store.reviews("two-repo")] == ["one-sess"], f"{label}: replace with none deletes"
+    assert [x.review for x in store.reviews("elsewhere")] == ["tu-a"], f"{label}: another repo's row stays"
+
+    # ASSERT (12c) — the table an okl from before #129 writes (one row per session and repo) is read and
+    # never written: its row comes back as review "" while the session has no row of its own, is hidden
+    # once it has, and stays in its table, where that okl's write still lands (r_migrations_immutable:
+    # changing that table's key in place broke an older okl's write on Postgres, lesson review on #562).
+    def older_okl(at: int) -> None:      # okl 0.21.0's write: no `review`, keyed by session and repo
+        store._impl.conn.execute(
+            "INSERT INTO review_run(session_id, repo, at, asked, ran, failed_launches, checks) "
+            f"VALUES('old-sess', 'old-repo', {at}, TRUE, TRUE, 0, '[]') ON CONFLICT(session_id, repo) "
+            "DO UPDATE SET at = EXCLUDED.at")
+        store._impl.conn.commit()        # SQLite's write needs it; on Postgres's autocommit it does nothing
+    older_okl(1)
+    older_okl(2)
+    assert [(x.session_id, x.review, x.at, x.ran) for x in store.reviews("old-repo")] == [
+        ("old-sess", "", 2, True)], f"{label}: an older okl's row must read back once, as review ''"
+    store.replace_reviews("old-sess", "old-repo", [
+        ReviewRun(at=3, session_id="old-sess", repo="old-repo", asked=True, ran=True, review="tu-1")])
+    older_okl(4)
+    assert [(x.review, x.at) for x in store.reviews("old-repo")] == [("tu-1", 3)], \
+        f"{label}: the session's own rows must hide its older row"
+    store.replace_reviews("old-sess", "old-repo", [])
+    assert [(x.review, x.at) for x in store.reviews("old-repo")] == [("", 4)], \
+        f"{label}: the older row must be left in its table"
 
     # Semantic vectors (#258): one per record per model, replaced on re-put, dropped on delete,
     # read back byte for byte.
@@ -1907,6 +1955,63 @@ def test_a_postgres_check_log_from_before_run_times_gains_the_column_on_open():
             kinds = c.execute("SELECT data_type FROM information_schema.columns WHERE table_schema = %s "
                               "AND table_name = 'check_run' AND column_name = 'seconds'", (schema,)).fetchall()
         assert kinds == [("double precision",)], kinds
+    finally:
+        with psycopg.connect(url, autocommit=True) as teardown:
+            teardown.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+
+
+def test_a_postgres_review_log_from_before_129_is_read_and_left_as_it_was():
+    """A Postgres review log from before #129, keyed by (session, repo), is read and never changed: its row
+    comes back as review "", its key stays, and an older okl's upsert, which names that key, still lands
+    after this okl opened the store and logged the session (r_migrations_immutable: swapping the key in
+    place broke that write, lesson review on #562). In a scratch schema."""
+    url = _postgres_url()
+    import psycopg
+    schema = "okl_review_key_test"
+    sep = "&" if "?" in url else "?"
+    scoped = f"{url}{sep}options=-csearch_path%3D{schema}"
+
+    def key() -> list:
+        with psycopg.connect(url, autocommit=True) as c:
+            return c.execute(
+                "SELECT a.attname FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid "
+                "AND a.attnum = ANY(i.indkey) WHERE i.indrelid = %s::regclass AND i.indisprimary "
+                "ORDER BY array_position(i.indkey, a.attnum)", (f"{schema}.review_run",)).fetchall()
+
+    def older_okl(at: int) -> None:      # okl 0.21.0's write, word for word but the values
+        with psycopg.connect(scoped, autocommit=True) as c:
+            c.execute("INSERT INTO review_run(session_id, repo, at, asked, ran, files_changed, lessons_listed, "
+                      "tokens, cache_read_tokens, duration_s, failed_launches, checks, pages_total, pages_read) "
+                      "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) "
+                      "ON CONFLICT(session_id, repo) DO UPDATE SET at=EXCLUDED.at, "
+                      "asked=EXCLUDED.asked, ran=EXCLUDED.ran, files_changed=EXCLUDED.files_changed, "
+                      "lessons_listed=EXCLUDED.lessons_listed, tokens=EXCLUDED.tokens, "
+                      "cache_read_tokens=EXCLUDED.cache_read_tokens, duration_s=EXCLUDED.duration_s, "
+                      "failed_launches=EXCLUDED.failed_launches, checks=EXCLUDED.checks, "
+                      "pages_total=EXCLUDED.pages_total, pages_read=EXCLUDED.pages_read",
+                      ("s1", "r", at, True, True, None, None, 100, None, None, 0, "[]", None, None))
+    try:     # the setup too: one that fails partway still drops the scratch schema
+        with psycopg.connect(url, autocommit=True) as setup:
+            setup.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+            setup.execute(f"CREATE SCHEMA {schema}")
+            setup.execute(f"""CREATE TABLE {schema}.review_run(
+                session_id TEXT NOT NULL, repo TEXT NOT NULL, at BIGINT NOT NULL,
+                asked BOOLEAN NOT NULL, ran BOOLEAN NOT NULL, files_changed BIGINT,
+                lessons_listed BIGINT, tokens BIGINT, cache_read_tokens BIGINT, duration_s BIGINT,
+                failed_launches BIGINT NOT NULL DEFAULT 0, checks TEXT NOT NULL,
+                pages_total BIGINT, pages_read BIGINT, PRIMARY KEY (session_id, repo))""")
+        older_okl(5)
+        pg = Store(scoped)
+        assert [(x.session_id, x.review, x.tokens) for x in pg.reviews("r")] == [("s1", "", 100)]
+        pg.log_review("s1", "r", asked=True, ran=True, review="tu-r1", at=6)
+        pg.close()
+        older_okl(7)                     # raised on a store whose key had been swapped
+        again = Store(scoped)
+        assert key() == [("session_id",), ("repo",)]
+        assert [(x.session_id, x.review) for x in again.reviews("r")] == [("s1", "tu-r1")]
+        again.close()
+        with psycopg.connect(url, autocommit=True) as c:
+            assert c.execute(f"SELECT session_id, at FROM {schema}.review_run").fetchall() == [("s1", 7)]
     finally:
         with psycopg.connect(url, autocommit=True) as teardown:
             teardown.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")

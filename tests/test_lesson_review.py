@@ -8,6 +8,7 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -40,6 +41,9 @@ for lid, verdict in json.loads(os.environ.get("VERDICTS", "{}")).items():
             sys.exit(3)
         if verdict == "SLEEP":
             time.sleep(float(os.environ.get("SLEEP_SECONDS", "60")))
+        if verdict.startswith("UNLINK:"):      # takes away the file UNLINK names (okl, say), then answers
+            os.remove(os.environ["UNLINK"])
+            verdict = verdict.partition(":")[2]
         if verdict.startswith("WAIT"):      # until the test lets it go, by making the file WAIT_FOR names
             end = time.time() + 60
             while time.time() < end and not os.path.exists(os.path.join(os.environ["CALLS_DIR"], os.environ["WAIT_FOR"])):
@@ -606,6 +610,212 @@ def test_before_a_push_a_review_that_could_not_run_never_holds_it(setup, tmp_pat
     assert not list(_state(setup).glob("*.running")), "a review that died is not one under way"
     before = len(setup["prompts"]())
     assert setup["run"]("--before-push", **HOLD, **BREAKS).returncode == 1 and len(setup["prompts"]()) > before
+
+
+def _runs(setup) -> list[dict]:
+    path = _state(setup) / "runs.jsonl"
+    return [json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
+
+
+def test_every_run_that_called_a_model_keeps_each_verdict_and_finding(setup):
+    """The records keep the ids of the lessons reported broken and nothing of why, so nothing could later
+    say whether a verdict was a real break, or which lesson a check judged held that a fix later showed
+    broken (#129). Each run that called a model adds one line to runs.jsonl in the git directory, with
+    every verdict and finding, whether it finished, held the push or ended with no verdict: its answers
+    were paid for (lesson paid-call-cost-and-answer-kept). A run that called nothing adds no line."""
+    repo = setup["repo"]
+    held = setup["run"]("--before-push", **HOLD, **BREAKS)
+    assert held.returncode == 1, held.stdout + held.stderr
+    (line,) = _runs(setup)
+    assert (line["head"], line["base"]) == (_git(repo, "rev-parse", "HEAD"), setup["env"]["REVIEW_BASE_REF"])
+    assert (line["branch"], line["again"], line["in_scope"], line["picked"]) == (
+        _git(repo, "rev-parse", "--abbrev-ref", "HEAD"), False, 3, ["l-alpha", "l-beta"])
+    assert [(f["id"], f["verdict"], f["file"], f["line"]) for f in line["findings"]] == [
+        ("l-alpha", "breaks", "a.py", 2), ("l-beta", "holds", "a.py", 2)]
+    assert line["findings"][0]["finding"] == "finding for l-alpha | cc @someone", "kept as the checker said it"
+    assert line["unfinished"] == [] and isinstance(line["seconds"], int) and "ended" not in line
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", line["at"])
+    (made,) = [json.loads(p.read_text()) for p in _state(setup).glob("*.json") if not p.name.startswith("branch-")]
+    assert re.fullmatch(r"[0-9a-f]{16}", line["run"]) and made["run"] == line["run"], "the record names its line"
+    assert _git(repo, "status", "--porcelain") == "", "kept in the git directory, never the work tree"
+    assert setup["run"]("--before-push", **HOLD, **BREAKS).returncode == 0 and len(_runs(setup)) == 1, \
+        "the same change again calls no model and adds no line"
+    _commit(setup, "z = 3")
+    assert setup["run"]("--before-push", **HOLD, **BREAKS).returncode == 1
+    again = _runs(setup)[-1]
+    assert again["again"] and again["picked"] == ["l-alpha"] and [f["id"] for f in again["findings"]] == ["l-alpha"]
+    # A run left unfinished keeps what it got, and says what it did not.
+    _forget(setup)
+    _commit(setup, "w = 4")
+    partly = setup["run"]("--before-push", **HOLD, PICKED='["l-alpha", "l-beta"]',
+                          VERDICTS='{"l-alpha": "FAIL", "l-beta": "holds"}')
+    assert partly.returncode == 0, partly.stdout + partly.stderr
+    (line,) = _runs(setup)
+    assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-beta", "holds")]
+    assert [u["id"] for u in line["unfinished"]] == ["l-alpha"] and "exited 3" in line["unfinished"][0]["why"]
+    # No verdict at all, and no pick: the calls were made, so each run has its line, saying how it ended.
+    _forget(setup)
+    none = setup["run"]("--before-push", **HOLD, PICKED='["l-alpha"]', VERDICTS='{"l-alpha": "FAIL"}')
+    assert none.returncode == 2 and _runs(setup)[-1]["findings"] == [] and len(_runs(setup)[-1]["unfinished"]) == 1
+    _forget(setup)
+    no_pick = setup["run"]("--before-push", **HOLD, PICK_REPLY="I would rather not say.", PICKED="[]")
+    assert no_pick.returncode == 2 and len(_runs(setup)) == 1
+    assert _runs(setup)[0]["picked"] == [] and _runs(setup)[0]["ended"] == "the call that picks the lessons to check gave no pick"
+    # A fault in the script after the calls keeps their line too.
+    _forget(setup)
+    nowhere = str(setup["tmp"] / "no-such-folder" / "report.md")
+    fault = setup["run"]("--before-push", **HOLD, LESSON_REVIEW_REPORT=nowhere, **BREAKS)
+    assert fault.returncode == 2 and [f["verdict"] for f in _runs(setup)[0]["findings"]] == ["breaks", "holds"]
+
+
+def test_a_run_stopped_by_a_fault_or_a_signal_keeps_each_answer_it_had(setup):
+    """Each check is kept in the run's line as it answers, so a run that stops partway keeps what its
+    calls answered (lesson paid-call-cost-and-answer-kept): a check that fails leaves its own lesson
+    unchecked and the others' answers stand; a line left without its end by an earlier write does not
+    swallow the next. Signals are tested below."""
+    state = _state(setup)
+    state.mkdir(parents=True)
+    (state / "runs.jsonl").write_text('{"at": "2026-12-01T00:00:00Z", "cut')     # a write cut short
+    okl = setup["tmp"] / "bin" / "okl-gone"
+    shutil.copy(setup["tmp"] / "bin" / "okl", okl)
+    failed = setup["run"]("--before-push", **HOLD, PICKED='["l-alpha", "l-beta"]', LESSON_REVIEW_OKL=str(okl),
+                          UNLINK=str(okl), VERDICTS='{"l-alpha": "UNLINK:holds", "l-beta": "holds"}')
+    cut, kept = (state / "runs.jsonl").read_text().splitlines()
+    assert cut.endswith('"cut'), "the cut line is left as it was, and the run's line is one of its own"
+    line = json.loads(kept)
+    assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-alpha", "holds")], failed.stdout + failed.stderr
+    assert [u["id"] for u in line["unfinished"]] == ["l-beta"] and "its check failed" in line["unfinished"][0]["why"]
+    assert line["explanation"] == ["it adds a line to a.py"] and line["named_out_of_scope"] == []
+
+
+def _review(setup, **env) -> tuple[subprocess.Popen, Path]:
+    """The review before a push, held in the foreground, started and left running; and the file its
+    stderr goes to, read while it runs."""
+    err = setup["tmp"] / "review-stderr.txt"
+    with err.open("w") as f:
+        p = subprocess.Popen(["bash", str(setup["repo"] / "ci" / "lesson-review.sh"), "--before-push"],
+                             cwd=setup["repo"], env={**setup["env"], **HOLD, **env},
+                             stdout=subprocess.DEVNULL, stderr=f)
+    return p, err
+
+
+def _signalled(p: subprocess.Popen, err: Path, signum: int) -> None:
+    """Signal the run, and return once its handler has said it took the signal: a test that went on
+    sooner raced the handler, which runs in the run's main thread only."""
+    p.send_signal(signum)
+    _wait(lambda: f"stopped by signal {int(signum)}:" in err.read_text())
+
+
+def _asked(setup, lesson_id: str) -> bool:
+    """Whether the review has called the model to check `lesson_id`."""
+    return any(f"[{lesson_id}]" in prompt.split("--- END OF THE LESSON ---")[0] for _, prompt in setup["prompts"]()
+               if "--- THE LESSONS, ONE LINE EACH ---" not in prompt)        # the pick names every lesson
+
+
+ONE_AT_A_TIME = {"LESSON_REVIEW_PARALLEL": "1", "PICKED": '["l-alpha", "l-beta", "l-gamma"]',
+                 "VERDICTS": '{"l-alpha": "holds", "l-beta": "WAIT:holds", "l-gamma": "holds"}'}
+
+
+def test_a_signal_starts_no_call_and_keeps_the_answers_of_the_calls_under_way(setup):
+    """A signal used to end the run at once: a call under way was paid for and its answer thrown away, and
+    the next push paid for it again (lesson paid-call-cost-and-answer-kept, push review on #562). Now the
+    first starts no more calls, lets the one under way answer, and the run ends with the signal's code, its
+    line saying so and no review left marked as under way."""
+    p, err = _review(setup, **ONE_AT_A_TIME, WAIT_FOR="go")
+    _wait(lambda: _asked(setup, "l-beta"))
+    _signalled(p, err, signal.SIGTERM)
+    (setup["calls"] / "go").write_text("")            # l-beta answers once the signal is in
+    assert p.wait(timeout=30) == 2, err.read_text()
+    (line,) = _runs(setup)
+    assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-alpha", "holds"), ("l-beta", "holds")]
+    assert [(u["id"], u["why"]) for u in line["unfinished"]] == [
+        ("l-gamma", f"the run was stopped by signal {int(signal.SIGTERM)} before this call")]
+    assert line["ended"] == f"stopped by signal {int(signal.SIGTERM)}: no call started after it"
+    assert not _asked(setup, "l-gamma"), "no call after the signal"
+    assert not list(_state(setup).glob("*.running")), "a review stopped is no longer under way"
+
+
+def test_a_second_signal_ends_the_run_now_with_what_it_had(setup):
+    """Asked twice, the run does not wait for the call under way: it keeps what had answered and ends."""
+    p, err = _review(setup, **ONE_AT_A_TIME, WAIT_FOR="go")
+    try:
+        _wait(lambda: _asked(setup, "l-beta"))
+        _signalled(p, err, signal.SIGTERM)
+        p.send_signal(signal.SIGTERM)
+        code = p.wait(timeout=30)
+    finally:
+        (setup["calls"] / "go").write_text("")         # the call left behind answers and ends
+    assert code == 2, err.read_text()
+    (line,) = _runs(setup)
+    assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-alpha", "holds")]
+    assert line["ended"].startswith("stopped by a second signal "), line["ended"]
+    assert not list(_state(setup).glob("*.running"))
+
+
+def test_a_signal_the_caller_ignores_stays_ignored(setup):
+    """`nohup` leaves SIGHUP ignored so a run outlives its terminal; a handler put in its place ended it
+    (lesson process-group-kill-costs-interrupts, push review on #562). Ignored, it ends nothing."""
+    p = subprocess.Popen(["bash", str(setup["repo"] / "ci" / "lesson-review.sh"), "--before-push"],
+                         cwd=setup["repo"], env={**setup["env"], **HOLD, **ONE_AT_A_TIME, "WAIT_FOR": "go"},
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN))     # what nohup does
+    _wait(lambda: _asked(setup, "l-beta"))
+    p.send_signal(signal.SIGHUP)
+    (setup["calls"] / "go").write_text("")
+    out, err = p.communicate(timeout=30)
+    assert p.returncode == 0, out + err
+    (line,) = _runs(setup)
+    assert [f["id"] for f in line["findings"]] == ["l-alpha", "l-beta", "l-gamma"] and "ended" not in line
+
+
+def _holds_open(pid: int, path: Path) -> bool:
+    """Whether process `pid` has `path` open: /proc where there is one, lsof elsewhere."""
+    fds = Path(f"/proc/{pid}/fd")
+    if fds.is_dir():
+        return any(os.path.realpath(fd) == os.path.realpath(path) for fd in fds.iterdir())
+    return str(pid) in subprocess.run(["lsof", "-t", "--", str(path)], capture_output=True, text=True).stdout.split()
+
+
+def test_a_signal_that_comes_while_the_line_is_written_waits_for_it(setup):
+    """A signal that came while the runs log's line was being written stopped the run part way: the line
+    had already been taken to be written, so the handler found nothing to keep, and every answer was lost
+    (review on #562). Now the signal waits for the line. The test holds the log's lock, so the run stops
+    inside the write, signals it there, then lets it go."""
+    fcntl = pytest.importorskip("fcntl")
+    if not Path("/proc/self/fd").is_dir() and shutil.which("lsof") is None:
+        pytest.skip("no /proc and no lsof to see the run reach the write")
+    state = _state(setup)
+    state.mkdir(parents=True, exist_ok=True)
+    lock_path = state / "runs.jsonl.lock"
+    with lock_path.open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        p = subprocess.Popen(["bash", str(setup["repo"] / "ci" / "lesson-review.sh"), "--before-push"],
+                             cwd=setup["repo"], env={**setup["env"], **HOLD, "PICKED": '["l-alpha"]',
+                                                     "VERDICTS": '{"l-alpha": "holds"}'},
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            assert _wait(lambda: p.poll() is None and _holds_open(p.pid, lock_path)), "never reached the write"
+            p.send_signal(signal.SIGTERM)
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
+    out, err = p.communicate(timeout=30)
+    assert p.returncode == 2, out + err
+    (line,) = _runs(setup)
+    assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-alpha", "holds")]
+    assert not list(state.glob("*.running")), "a review stopped is no longer under way"
+
+
+def test_the_runs_log_is_not_written_through_a_link_and_a_write_that_fails_changes_nothing(setup):
+    """The log is opened without following a link, so a link put in its place is not written through;
+    the run says it could not keep its line, and ends as it would have."""
+    state = _state(setup)
+    state.mkdir(parents=True)
+    target = setup["tmp"] / "elsewhere.txt"
+    target.write_text("")
+    (state / "runs.jsonl").symlink_to(target)
+    r = setup["run"]("--before-push", **HOLD, **BREAKS)
+    assert r.returncode == 1 and "findings could not be kept" in r.stderr, r.stdout + r.stderr
+    assert target.read_text() == ""
 
 
 def test_a_review_run_by_hand_counts_for_the_push_and_is_otherwise_unchanged(setup):

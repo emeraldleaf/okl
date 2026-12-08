@@ -18,6 +18,28 @@
   commit being pushed: they run in a temporary work tree that holds only that commit's
   `.gitattributes` files, on any git (git 2.41 or later is told the commit as well). Nothing in your
   repository is touched.
+- **The review before a push keeps what every run found.** Its records kept the ids of the lessons
+  it reported broken and nothing of why, and only the last report's text survived, so nothing could
+  say later whether a verdict was a real break. Each run before a push (or run by hand with
+  `LESSON_REVIEW_ONCE=1`) that calls the model now adds one line to `runs.jsonl` in the repository's
+  git directory: the run's id, which the change's record keeps too, the branch and commits, what the
+  pick read the change as and the lessons it picked, and every lesson's verdict, file, line and the
+  checker's finding, with what was left unchecked and why. Each check is kept as it answers, so a run
+  that ends unfinished, holds the push, gets no verdict, fails or is stopped by a signal keeps what
+  its calls answered: they were paid for. A signal starts no more calls and lets the ones under way
+  answer before the run ends; a second ends it at once; one the caller ignores (`nohup`) stays
+  ignored. It stays on your machine. `okl recap --reviews` says how
+  many of the reviews in full kept their findings and how many kept only the ids reported broken. A
+  review in CI keeps no line, and a copy of `ci/lesson-review.sh` from before this keeps none.
+- **The review log keeps a row for each review, not one for each session.** In Claude Code,
+  `okl recap --log-review` kept one row a session, describing its last review, so in a long session
+  every earlier review was written over: a session that ran the review twenty times logged one. Each
+  review now has its own row, with the time it began, and `okl recap --reviews` counts reviews and
+  the sessions they came from. The rows go to a table of their own; the table okl wrote before is
+  read and never changed, so a store from before keeps its rows, and an older okl sharing the store,
+  on SQLite or Postgres, still writes its review log there. `okl recap --reviews` counts that okl's
+  row for a session only while the session has no rows of its own, so its last review is not counted
+  twice.
 - **For people working on okl itself: CI runs the suite across cores too.** Its test jobs use
   `pytest -n auto`, like the local run, so a pull request waits a few minutes for its tests
   instead of about thirteen.

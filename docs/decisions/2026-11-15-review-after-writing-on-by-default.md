@@ -72,6 +72,7 @@ was turned on. Any of these would justify it:
    and run, how many of its checks were followed by an edit in the repository, and what a review
    cost. Its limits: an edit after a check is the review acting on a lesson, not catching a break,
    it logs one review a session, the last one the hook asked for, and it covers Claude Code sessions only.
+   *Changed by #129 (2026-12-07):* it logs every review a session asked for or ran, each a row of its own.
 3. **The cost drives people off.** If on-by-default leads users to remove okl, a default that
    loses the whole loop costs more than the misses it prevents.
 

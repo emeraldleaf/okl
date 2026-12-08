@@ -345,8 +345,10 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                      help="how the session went: briefings, lessons recorded and retired, checks run "
                           "and failed, commits, and what is stale now, from the store's own logs (#279)")
     prc.add_argument("--log-review", action="store_true",
-                     help="read the transcript for the session's review after writing and write one row "
-                          "of it to the store: whether it was asked for and ran, how many of its pages "
+                     help="read the transcript for the session's reviews after writing and write a row "
+                          "for each to the store, the session's rows replaced together (#129): one per "
+                          "note the Stop hook printed, run or skipped, and one for the first run before any "
+                          "note; each says whether it was asked for and ran, how many of its pages "
                           "came back whole, the sub-agents it started with their model, the lessons each opened, what each edited, the tests "
                           "run, and the tokens and time it took. Ids, paths, counts and model names only. "
                           "The Stop hook runs this at a later stop. It writes nothing, and exits 0, where "

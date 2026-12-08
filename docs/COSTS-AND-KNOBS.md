@@ -184,8 +184,8 @@ more to you. The reasoning, its gap and what would reverse it are in
 
 In Claude Code, the Stop hook also logs the review, so the default can be judged on real sessions: at
 each stop after the first it runs `okl recap --log-review`, which reads the session's transcript and
-its sub-agents' under `~/.claude/projects` and writes one row about the review to your store (ids,
-paths, counts and model names; no code, command line or session text). `okl recap --reviews` reads
+its sub-agents' under `~/.claude/projects` and writes a row for each review the session asked for or
+ran to your store (ids, paths, counts and model names; no code, command line or session text). `okl recap --reviews` reads
 the rows back, with a review's tokens as the work (input, output, cache creation) and its cache reads
 said apart: a call re-reads the session's whole context, so a short review shows millions of cache
 reads that cost far less than the work. No model is called, and the agent is not told. The cost is time at the stop: the hook
@@ -289,6 +289,16 @@ it off. A pre-push hook of another tool runs it with one line, which holds the p
   your next push, and okl adds it to your agent's next briefing, once. A report not yet read is
   never written over: the next one is added under it, each under its branch's name. It is never
   written, read or shown through a symlink: a repo can commit a link where the report goes.
+- **Every run keeps what it found.** Each run before a push that called the model adds one line to
+  `runs.jsonl`, in the same folder: the run's id (the change's record keeps it too, so `okl recap
+  --reviews` pairs them), the branch, the commits, what the pick read the change as and the
+  lessons it picked, and for each lesson checked its verdict, file, line and the checker's finding,
+  with the lessons left unchecked and why. Each check is kept as it answers, so a run that ended
+  unfinished, held the push, got no verdict, failed or was stopped keeps what its calls answered,
+  since they were paid for: a signal starts no more calls and lets the ones under way answer, and a
+  second ends the run at once. It stays on your machine and okl never sends it anywhere; `okl recap
+  --reviews` says how many of the reviews in full kept their findings. The review in CI keeps no
+  line.
 - **A branch is reviewed in full once.** Its first push costs one call to pick and one per lesson
   picked, ten unless `LESSON_REVIEW_PICK` says otherwise, so about eleven calls, four checks at a
   time (`LESSON_REVIEW_PARALLEL`). A later push of the same branch checks again only the lessons that review reported broken

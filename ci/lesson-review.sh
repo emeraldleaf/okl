@@ -88,11 +88,12 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 
 try:
     import fcntl
@@ -114,6 +115,13 @@ if BEFORE_PUSH:
         try:      # a review that died is not one under way: left behind, this kept the next push from starting one
             os.unlink(globals().get("RUNNING") or "")
         except OSError:
+            pass
+        try:      # what its calls found so far is kept all the same: they were paid for
+            line = globals().get("RUN")
+            if isinstance(line, dict):
+                line.setdefault("ended", "the review failed: %s" % kind.__name__)
+            globals()["keep_run"]()
+        except Exception:  # noqa: BLE001 - a crash being reported must not raise again
             pass
         os._exit(2)
     sys.excepthook = _never_hold
@@ -198,6 +206,98 @@ STATE = None      # the folder that holds it, in the repository's git directory
 RUNNING = None    # a file that says a review of this change is under way
 TELL = False      # whether the report has something a person or an agent must be told: a broken lesson, or no review
 WHOSE = ""        # which branch a report kept for later is about
+RUN = None        # this run's line for the runs log, once a model was called (keep_run)
+RUN_ID = None     # the id this run's line and its change's record share, so a reader pairs them by it
+SAVING = False    # keep_run is writing the line: a signal waits for it (stopped)
+STOPPED_BY = None  # the first SIGTERM or SIGHUP: no call starts after it, and the run ends with its code
+NOW = False       # a second one: the run ends as soon as its line is kept
+RUNS_LOG = "runs.jsonl"
+
+
+def one_line(s, cap):
+    """Model text kept in the runs log: one line, at most `cap` characters."""
+    s = re.sub(r"\s+", " ", str(s or "")).strip()
+    return s if len(s) <= cap else s[:cap].rsplit(" ", 1)[0] + "…"
+
+
+def keep_run():
+    """Add this run's line to the runs log in the state folder, once. The per-change and branch records
+    keep the ids of the lessons reported broken and nothing of why, and only the last report survived, so
+    nothing could later say whether a broken verdict was a real break, or which lesson a check judged held
+    that a later fix showed broken (#129). Every run that called a model gets a line where the script keeps
+    state (before a push, or LESSON_REVIEW_ONCE=1; never in CI), finished or not, held or not, stopped by a
+    fault or a signal or not: its answers were paid for (lesson paid-call-cost-and-answer-kept). This script only writes the
+    log; the records above stay its memory of what is reviewed and what is left. A line that cannot be
+    written is said, and changes nothing else."""
+    global SAVING
+    # From here a signal waits for the line, written or not: stopping part way through the write lost the
+    # line (it had left RUN) and could leave half of one (review on #562).
+    SAVING = True
+    try:
+        _write_run()
+    finally:
+        SAVING = False
+        if NOW:
+            _gone(STOPPED_BY)
+
+
+def _write_run():
+    global RUN
+    line, RUN = RUN, None
+    if not line or not STATE:
+        return
+    # A copy of the lists the checks still running append to (check), taken in one step each.
+    line = dict(line, findings=list(line.get("findings") or []), unfinished=list(line.get("unfinished") or []),
+                seconds=int(time.monotonic() - STARTED))
+    if STOPPED_BY is not None:
+        line.setdefault("ended", "stopped by signal %d: no call started after it" % STOPPED_BY)
+    path = os.path.join(STATE, RUNS_LOG)
+    try:
+        os.makedirs(STATE, exist_ok=True)
+        # Under the lock the branch's record uses: two reviews can end at once, and a line longer than the
+        # system writes in one piece could be cut into the other's.
+        with open(path + ".lock", "w", encoding="utf-8") as lock:
+            if fcntl:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o644)
+            # A write cut short (a full disk) leaves a line with no end, and the next line joined to it
+            # would be lost with it: start on a line of its own.
+            size = os.fstat(fd).st_size
+            torn = size > 0 and os.lseek(fd, size - 1, os.SEEK_SET) >= 0 and os.read(fd, 1) != b"\n"
+            with os.fdopen(fd, "a", encoding="utf-8") as f:
+                f.write(("\n" if torn else "") + json.dumps(line, sort_keys=True) + "\n")
+    except OSError as e:
+        warn("this review's findings could not be kept in %s (%s)" % (path, e))
+
+
+def stopped(signum, frame):
+    """A run stopped by a signal (a terminal closed, a job cancelled, a timeout's TERM). The first starts
+    no more calls and lets the ones under way answer, then the run ends as it would, with the signal's
+    code: ending at once threw away answers already paid for, and the next push paid for them again
+    (lesson paid-call-cost-and-answer-kept). A second ends it now, its line kept with what the calls
+    answered so far, after the line being written if one is (keep_run)."""
+    global STOPPED_BY, NOW
+    if STOPPED_BY is None:
+        STOPPED_BY = signum
+        # Written straight to the descriptor: print could re-enter a write the signal interrupted.
+        os.write(2, ("lesson-review: stopped by signal %d: no call starts now, the ones under way are waited "
+                     "for, and a second signal ends the run at once.\n" % signum).encode())
+        return
+    NOW = True
+    if SAVING:
+        return
+    if RUN is not None:
+        RUN["ended"] = "stopped by a second signal %d, before the calls under way answered" % signum
+    keep_run()
+    _gone(signum)
+
+
+def _gone(signum):
+    try:
+        os.unlink(RUNNING or "")
+    except OSError:
+        pass
+    os._exit(2 if BEFORE_PUSH else 128 + signum)
 
 
 def finish(report, code, after=None, status=None):
@@ -207,7 +307,13 @@ def finish(report, code, after=None, status=None):
     Before a push the report is also kept in the state folder, and, when it has something to tell,
     where the next push and okl's next briefing look for one nobody has read. `status` is the commit
     status this ending sets, as (state, description), where the repo asks for one: none for a push
-    held here (1), which sends no commit to set it on."""
+    held here (1), which sends no commit to set it on. The run's line goes to the runs log first,
+    whatever the report's fate: what the calls found is kept even where the report is not. A run stopped
+    by a signal ends with the signal's code, whatever it found (stopped), one that came while the line was
+    being written too."""
+    keep_run()
+    if STOPPED_BY is not None:
+        code = 2 if BEFORE_PUSH else 128 + STOPPED_BY
     print(report, flush=True)
     out = ENV.get("LESSON_REVIEW_REPORT")
     if out:
@@ -458,6 +564,8 @@ def no_review(why, public):
     or a lesson's id, and a status is read by anyone who can read the pull request."""
     global TELL
     TELL = BEFORE_PUSH
+    if RUN is not None:
+        RUN["ended"] = public       # fixed text: why it ended with no verdict
     warn("no lesson review: " + why)
     # Before a push, a review that could not run never holds it: an outage of the model must not stop
     # work. It is said in capitals so it is not read as a clean review, and it exits 2, "did not run",
@@ -766,6 +874,8 @@ def call(prompt):
     """One fresh call of REVIEW_CMD, run from an empty folder: a coding agent started in the repo
     would have the repo's own hooks answer in its place (see ci/review-agent.sh). Returns its reply
     and, for a call that failed, why."""
+    if STOPPED_BY is not None:
+        return "", "the run was stopped by signal %d before this call" % STOPPED_BY
     limit = TIMEOUT
     if DEADLINE:
         left = int(DEADLINE - (time.monotonic() - STARTED))
@@ -842,12 +952,26 @@ Reply with STRICT JSON and nothing else:
 {"explanation": ["one sentence per mechanism"], "picked": ["the id in brackets of each lesson you pick, the likeliest first"]}
 """ % (repo_note, title or "(no title given)", body, listed, diff_text, menu, PICK)
 
+branch_name = ENV.get("LESSON_REVIEW_BRANCH") or run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
+# From here a model is called, so the run gets its line in the runs log however it ends (keep_run).
+RUN_ID = os.urandom(8).hex()
+RUN = {"run": RUN_ID, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(BEGAN)),
+       "branch": branch_name if branch_name and branch_name != "HEAD" else None,
+       "base": start, "head": TIP or run(["git", "rev-parse", "HEAD"]).stdout.strip() or None,
+       "again": RECHECK is not None, "in_scope": len(lessons), "picked": [], "findings": [], "unfinished": []}
+for name in ("SIGTERM", "SIGHUP"):
+    sig = getattr(signal, name, None)
+    # Only where nothing chose otherwise: `nohup` leaves SIGHUP ignored, and a handler put in its place
+    # ends a run nohup was meant to keep going (lesson process-group-kill-costs-interrupts).
+    if sig is not None and signal.getsignal(sig) == signal.SIG_DFL:
+        signal.signal(sig, stopped)
 if RECHECK is None:
     reply, failed = call(pick_prompt)
 else:    # a later push of a branch already reviewed: the lessons to check are the ones it reported broken
     reply, failed = json.dumps({"explanation": [], "picked": RECHECK}), None
 picked_reply = last_json(reply, lambda o: isinstance(o.get("picked"), list))
 if picked_reply is None:
+    RUN["pick_reply"] = one_line(reply, 2000)
     no_review("the call that picks which lessons to check gave no pick, since %s. Re-run the job before reading "
               "this change as checked against the lessons"
               % (failed or "its reply held no pick (a JSON object with a \"picked\" list)"),
@@ -875,6 +999,11 @@ for raw in picked_reply["picked"]:
     elif i not in picked:
         picked.append(i)
 picked = picked[:PICK]
+RUN["picked"] = picked
+# What the pick read the change as, and any id it named that is no lesson here: answers paid for too.
+said = picked_reply.get("explanation") or []
+RUN["explanation"] = [one_line(x, 500) for x in ([said] if isinstance(said, str) else said if isinstance(said, list) else [])[:30]]
+RUN["named_out_of_scope"] = [one_line(u, 200) for u in unknown[:20]]
 if not picked:
     no_review("the call that picks which lessons to check named no lesson in scope (it named %s). Re-run the job "
               "before reading this change as checked against the lessons"
@@ -886,7 +1015,37 @@ if isinstance(explanation, str):
 
 
 # --- 3. One fresh call per picked lesson, with the path question ----------------------------------
+def line_number(value):
+    try:
+        return max(int(value or 0), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def kept(r):
+    """A check's answer as the runs log keeps it."""
+    return {"id": r["id"], "verdict": r["verdict"], "file": one_line(r.get("file"), 300),
+            "line": line_number(r.get("line")), "finding": one_line(r.get("finding"), 1000)}
+
+
 def check(lesson_id):
+    """One lesson's check, kept in the run's line the moment it answers: a run stopped later, by a fault
+    or a signal, still keeps what its calls answered (lesson paid-call-cost-and-answer-kept). A check
+    that fails leaves its lesson unchecked, said why, and the others' answers stand."""
+    try:
+        got = check_one(lesson_id)
+    except Exception as e:  # noqa: BLE001 - one lesson's fault must not lose the other lessons' answers
+        got = {"id": lesson_id, "why": "its check failed: %s" % (one_line(e, 200) or type(e).__name__)}
+    line = RUN
+    if line is not None:     # list.append is atomic: the checks run in threads
+        if "verdict" in got:
+            line["findings"].append(kept(got))
+        else:
+            line["unfinished"].append({"id": lesson_id, "why": one_line(got["why"], 300)})
+    return got
+
+
+def check_one(lesson_id):
     shown = run([*OKL, "show", "--", lesson_id])
     if shown.returncode != 0:
         return {"id": lesson_id, "why": "okl show could not read it: " + last_line(shown.stderr)}
@@ -925,7 +1084,13 @@ Reply with STRICT JSON and nothing else:
 
 
 with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
-    results = list(pool.map(check, picked))
+    futures = [pool.submit(check, lesson_id) for lesson_id in picked]
+    # Waited for in short steps. A signal's handler runs in this thread only, and Linux can give the signal
+    # to a worker thread instead, which wakes nothing here: a wait with no end then held a second signal
+    # until the calls under way had answered (the Python 3.14 job on #562 timed out on it).
+    while wait(futures, timeout=0.5).not_done:
+        pass
+    results = [f.result() for f in futures]
 
 # --- 4. One report ---------------------------------------------------------------------------------
 done = [r for r in results if "verdict" in r]
@@ -958,6 +1123,14 @@ missed = [r for r in results if "verdict" not in r]
 # list, the next push found nothing left, and it was never checked again.
 over = [i for i in (RECHECK or []) if i in in_scope and i not in picked]
 unfinished = [r["id"] for r in missed] + over
+
+
+# Every verdict, held and no bearing too: a lesson judged held that a later fix shows broken is a miss of
+# the check, and only a kept verdict can show it (#129). Each was kept as it came (check); here they are
+# put in the order the lessons were picked.
+RUN["findings"] = [kept(r) for r in done]
+RUN["unfinished"] = ([{"id": r["id"], "why": one_line(r["why"], 300)} for r in missed]
+                     + [{"id": i, "why": "over the %d lessons one run checks" % PICK} for i in over])
 if unfinished:
     out += ["", "Not checked:"] + ["- `%s`: %s" % (r["id"], cell(r["why"], 300)) for r in missed]
     out += ["- `%s`: over the %d lessons one run checks" % (i, PICK) for i in over]
@@ -994,7 +1167,7 @@ if MARKER and done:
     total = {v: count[v] + (CARRIED.get(v) if isinstance(CARRIED.get(v), int) else 0) for v in VERDICTS}
     REMEMBER = []
     if not unfinished:      # the change counts as reviewed only when every lesson picked for it has a verdict
-        REMEMBER.append((MARKER, {"at": when, "base": BASE, "broken": now_broken,
+        REMEMBER.append((MARKER, {"at": when, "base": BASE, "broken": now_broken, "run": RUN_ID,
                                   "seconds": int(time.monotonic() - STARTED), "again": RECHECK is not None, **total}))
     if BRANCH:
         REMEMBER.append((BRANCH, {"at": when, "began": BEGAN, "base": start, "head": TIP, "broken": now_broken,

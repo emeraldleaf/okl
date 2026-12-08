@@ -1,9 +1,10 @@
 """The review log's store, command and report (#464).
 
-`okl recap --transcript <path> --log-review` writes one row per session; `okl recap --reviews`
+`okl recap --transcript <path> --log-review` writes one row per review (#129); `okl recap --reviews`
 reads the rows back. The parser is tested in test_review_log.py, the Stop hook's side in
 test_review_log_hook.py. Transcripts are synthetic (tests/review_transcripts.py).
 """
+import contextlib
 import json
 import signal
 import sqlite3
@@ -13,13 +14,17 @@ from pathlib import Path
 
 import pytest
 from review_transcripts import (
+    REVIEW_OUT,
     call,
+    feedback,
     repo_root,
     result,
     say,
+    shown,
     start_review,
     turn,
     two_agents,
+    typed,
     user,
     write,
 )
@@ -28,13 +33,13 @@ from okl import recap
 from okl import store as store_mod
 from okl.cli import lessons, main
 from okl.client import Client
-from okl.store import Store
+from okl.store import ReviewRun, Store
 
 # --- the store ---------------------------------------------------------------------------------
 
 
 def test_a_session_logged_again_replaces_its_row(tmp_path):
-    """One row per (session, repo): the transcript grew since the last stop, so the last reading wins."""
+    """One row per (session, repo, review): the transcript grew since the last stop, so the last reading wins."""
     s = Store(f"sqlite:///{tmp_path / 'okl.db'}")
     check = {"agent": "a", "model": "opus", "lessons": ["l1"], "edited": True, "edited_files": ["x.py"],
              "edited_outside": 0, "tests": [], "tokens": 5, "cache_read_tokens": 50, "read": True}
@@ -57,19 +62,21 @@ def test_a_session_logged_again_replaces_its_row(tmp_path):
 
 
 def test_a_store_from_before_the_log_gains_its_table_when_opened(tmp_path):
-    """An older okl never made `review_run`: opening the store makes it, and keeps what was in it."""
+    """An okl from before the log made neither review table: opening the store makes both (`review_log`,
+    which this okl writes, and `review_run`, which it reads), and keeps what was in it."""
     path = tmp_path / "okl.db"
     s = Store(f"sqlite:///{path}")
     s.add_node(store_mod.Node(id="l1", type="Rule", scope="org", title="a lesson"))
     s.close()
-    db = sqlite3.connect(path)
-    db.execute("DROP TABLE review_run"); db.commit(); db.close()
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        db.execute("DROP TABLE review_run"); db.execute("DROP TABLE review_log"); db.commit()
 
     reopened = Store(f"sqlite:///{path}")
     reopened.log_review("s", "r", asked=True, ran=False)
 
     assert [x.session_id for x in reopened.reviews()] == ["s"]
     assert reopened.get_node("l1") is not None
+    reopened.close()
 
 
 def test_rows_logged_in_the_same_millisecond_come_back_in_one_order(tmp_path, monkeypatch):
@@ -149,9 +156,9 @@ def test_log_review_exits_2_when_the_store_cannot_be_written(repo, tmp_path, mon
     """A store that refuses the write is the failure the caller must hear of."""
     t = two_agents(tmp_path, repo)
 
-    def refuse(self, run):
+    def refuse(self, session_id, repo, runs):
         raise sqlite3.OperationalError("attempt to write a readonly database")
-    monkeypatch.setattr(store_mod._SQLiteBackend, "log_review", refuse)
+    monkeypatch.setattr(store_mod._SQLiteBackend, "replace_reviews", refuse)
 
     assert main(["recap", "--transcript", str(t), "--log-review"]) == 2
     err = capsys.readouterr().err
@@ -328,8 +335,8 @@ def test_the_report_says_acted_on_not_caught_and_claude_code_only(repo, capsys):
     out = capsys.readouterr().out
     assert "Claude Code sessions only" in out
     assert "acted on that lesson, not that it caught a break" in out
-    assert "**Asked for:** 3 sessions. It ran in 2 (67%) and was skipped in 1 (1 more ran without being asked)." in out
-    assert "**Reviews run:** 3, 2 against sessions that changed files (1 where" in out
+    assert "**Asked for:** 3 reviews: 2 ran (67%) and 1 was skipped (1 more ran without being asked)." in out
+    assert "**Reviews run:** 3, 2 against changed files (1 where" in out
     assert "**Lessons checked per review:** median 2, mean 1.3, most 2; 1 review started no sub-agent." in out
     assert "**Checks:** 4 (a sub-agent given a lesson); 1 could not be read, and of the 3 that could, 1 (33%)" in out
     # the work is the cost; the reads of the context, far larger and far cheaper, are said apart
@@ -414,16 +421,33 @@ def test_the_reader_cannot_swallow_the_deadline_and_write_a_part_read_row(repo, 
     cut off by it leaves no row, rather than a row from what was read so far."""
     from okl import reviewlog
 
-    def slow(path, reading, repo_dir, known_ids):
-        reading.readable = reading.asked = True      # what it had read when the time ran out: enough for a row
+    def slow(path, repo_dir, known_ids):
         time.sleep(30)
     monkeypatch.setattr(lessons, "LOG_DEADLINE", 1)
-    monkeypatch.setattr(reviewlog, "_read", slow)
+    monkeypatch.setattr(reviewlog, "_read_all", slow)
     t = two_agents(tmp_path, repo)
 
     assert main(["recap", "--transcript", str(t), "--log-review"]) == 0
 
     assert _rows(repo) == []
+
+
+@needs_alarm
+def test_a_log_cut_off_part_way_keeps_the_rows_it_had(repo, tmp_path, monkeypatch):
+    """#129: a session logged again has its rows deleted and written anew in one transaction, so the
+    deadline falling between the two leaves the rows of the stop before, not none."""
+    t = two_agents(tmp_path, repo)
+    assert main(["recap", "--transcript", str(t), "--log-review"]) == 0
+    before = _rows(repo)
+
+    def slow(run, flag):
+        time.sleep(30)
+    monkeypatch.setattr(lessons, "LOG_DEADLINE", 1)
+    monkeypatch.setattr(store_mod, "_review_values", slow)      # after the DELETE, before any insert
+
+    assert main(["recap", "--transcript", str(t), "--log-review"]) == 0
+
+    assert _rows(repo) == before and len(before) == 1
 
 
 @needs_alarm
@@ -449,19 +473,152 @@ def test_an_alarm_set_before_the_deadline_gets_its_remaining_time_back():
 def test_the_review_report_says_one_session_not_one_sessions():
     """Counts of one read in the singular (found running the review log end to end before 0.18.0)."""
     from okl import recap
-    one = {"repo": "r", "sessions": 1, "asked": 1, "asked_and_ran": 1, "asked_not_run": 0, "ran_unasked": 0,
+    one = {"repo": "r", "reviews": 1, "sessions": 1, "asked": 1, "asked_and_ran": 1, "asked_not_run": 0, "ran_unasked": 0,
            "ran": 1, "ran_on_changed_files": 1, "files_changed_unread": 0,
            "lessons_per_review": {"median": 1, "mean": 1, "max": 1}, "reviews_without_subagent": 1,
            "checks": 2, "checks_read": 2, "checks_unread": 0, "checks_acted_on": 1, "subagents_without_lesson": 1,
            "tokens": None, "cache_read_tokens": None, "duration_s": None, "failed_launches": 0,
            "lessons": [{"id": "a", "title": "t", "checked": 1, "read": 1, "edited": 1}], "lessons_total": 1}
     out = recap.render_reviews(one)
-    for said in ("· 1 session logged", "**Asked for:** 1 session.", "1 review started no sub-agent",
+    for said in ("· 1 review logged, from 1 session", "**Asked for:** 1 review: 1 ran", "1 review started no sub-agent",
                  "(50%) was followed by an edit", "1 sub-agent the review started named no lesson and is not",
                  "(1 lesson checked)"):
         assert said in out, said
     for wrong in ("1 sessions", "1 reviews", "1 sub-agents", "1 lessons"):
         assert wrong not in out, wrong
+
+
+# --- one row per review (#129) -------------------------------------------------------------------
+
+def _two_reviews(tmp_path: Path) -> Path:
+    """One session, two notes, each answered by a review that starts a sub-agent of its own."""
+    a1, a2 = (call("tu-a1", "Agent", prompt=shown("les-a")), call("tu-a2", "Agent", prompt=shown("les-b")))
+
+    def review(sec: int, tid: str) -> list[str]:
+        return [turn(sec, f"r{tid}", call(tid, "Bash", command="okl check --change")),
+                result(sec + 1, tid, REVIEW_OUT)]
+    return write(tmp_path, [
+        typed(0, "fix it"), feedback(10), *review(20, "tu-r1"),
+        turn(30, "m2", a1), result(31, "tu-a1", "done", agentId="aaa"),
+        typed(90, "and now this"), feedback(100), *review(120, "tu-r2"),
+        turn(130, "m4", a2), result(131, "tu-a2", "done", agentId="bbb")],
+        {"aaa": ({"toolUseId": "tu-a1"}, [turn(32, "a1", say("no bearing"))]),
+         "bbb": ({"toolUseId": "tu-a2"}, [turn(132, "b1", say("no bearing"))])})
+
+
+def test_two_notes_and_two_reviews_are_two_rows_each_with_its_own_sub_agents(repo, tmp_path):
+    """The session asked twice and ran twice: two rows, keyed by the call that ran each, at the time it
+    began, each with its own sub-agent; logged again at a later stop, still two."""
+    store = Client()._local_store()
+    t = _two_reviews(tmp_path)
+
+    readings, written = recap.log_review(store, "r", t, str(repo))
+    rows = store.reviews("r")
+
+    assert written and readings is not None and len(readings) == 2
+    assert [(x.session_id, x.review, x.asked, x.ran) for x in rows] == [
+        ("sess-1", "tu-r1", True, True), ("sess-1", "tu-r2", True, True)]
+    assert [[c["agent"] for c in x.checks] for x in rows] == [["aaa"], ["bbb"]]
+    assert [[c["lessons"] for c in x.checks] for x in rows] == [[["les-a"]], [["les-b"]]]
+    assert rows[1].at - rows[0].at == 100_000          # each row's time is its own review's start
+    assert recap.log_review(store, "r", t, str(repo))[1]
+    assert store.reviews("r") == rows                  # no duplicate, nothing moved
+    report = recap.reviews_report(store, "r")
+    assert (report["reviews"], report["sessions"], report["asked"], report["asked_and_ran"]) == (2, 1, 2, 2)
+    assert "· 2 reviews logged, from 1 session" in recap.render_reviews(report)
+
+
+def test_the_row_a_session_had_before_129_is_replaced_by_its_reviews(repo, tmp_path):
+    """A session logged by an older okl has one row, in that okl's table, read as review "": logged now,
+    the session's own rows hide it, so its last review is not counted twice; another session's row, and
+    another repo's, still read back."""
+    store = Client()._local_store()
+    old = store._impl.conn                      # what an okl from before #129 wrote: its own table
+    for session, where in (("sess-1", "r"), ("sess-0", "r"), ("sess-1", "other")):
+        old.execute(_OLD_INSERT, (session, where, 1, 1, 1, None, None, None, None, None, 0, "[]", None, None))
+    old.commit()
+
+    recap.log_review(store, "r", _two_reviews(tmp_path), str(repo))
+
+    assert sorted((x.session_id, x.review) for x in store.reviews("r")) == [
+        ("sess-0", ""), ("sess-1", "tu-r1"), ("sess-1", "tu-r2")]
+    assert [(x.session_id, x.review) for x in store.reviews("other")] == [("sess-1", "")]
+
+
+def test_a_session_with_no_review_or_no_transcript_keeps_what_it_had(repo, tmp_path):
+    """Nothing asked and nothing run writes nothing, and a transcript that cannot be read deletes nothing."""
+    store = Client()._local_store()
+    store.log_review("quiet", "r", asked=True, ran=False)
+    quiet = write(tmp_path, [user(0, "x"), turn(5, "m1", say("ok"))], session="quiet")
+
+    assert recap.log_review(store, "r", quiet) == ([], False)
+    assert recap.log_review(store, "r", tmp_path / "quiet-gone.jsonl") == (None, False)
+    assert [(x.session_id, x.review) for x in store.reviews("r")] == [("quiet", "")]
+
+
+_OLD_REVIEW_RUN = """CREATE TABLE review_run(
+    session_id TEXT NOT NULL, repo TEXT NOT NULL, at INTEGER NOT NULL,
+    asked INTEGER NOT NULL, ran INTEGER NOT NULL, files_changed INTEGER,
+    lessons_listed INTEGER, tokens INTEGER, cache_read_tokens INTEGER, duration_s INTEGER,
+    failed_launches INTEGER NOT NULL DEFAULT 0,
+    checks TEXT NOT NULL, pages_total INTEGER, pages_read INTEGER, PRIMARY KEY (session_id, repo))"""
+# what okl 0.21.0 ran to log a session, with no `review`
+_OLD_INSERT = ("INSERT OR REPLACE INTO review_run(session_id, repo, at, asked, ran, files_changed, lessons_listed, "
+               "tokens, cache_read_tokens, duration_s, failed_launches, checks, pages_total, pages_read) "
+               "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+
+
+def _shape(path: Path) -> tuple:
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        return (db.execute("SELECT sql FROM sqlite_master WHERE name = 'review_run'").fetchone(),
+                db.execute("SELECT * FROM review_run ORDER BY rowid").fetchall())
+
+
+def test_a_review_log_from_before_129_is_read_and_left_as_it_was(tmp_path):
+    """The table okl kept before #129 (keyed by session and repo) is not changed when a store opens: its row
+    reads back as review "" until the session has rows of its own, which hide it, and it stays in its table
+    (r_migrations_immutable: changing its key in place broke an older okl's write on Postgres)."""
+    path = tmp_path / "okl.db"
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        db.execute(_OLD_REVIEW_RUN)
+        db.execute(_OLD_INSERT, ("s1", "r", 5, 1, 1, 3, 9, 100, 50, 40, 0, "[]", 1, 1))
+        db.commit()
+    before = _shape(path)
+
+    store = Store(f"sqlite:///{path}")
+    (row,) = store.reviews("r")
+    assert (row.session_id, row.review, row.at, row.files_changed, row.tokens) == ("s1", "", 5, 3, 100)
+    assert (row.pages_total, row.pages_read) == (1, 1)
+    store.replace_reviews("s1", "r", [ReviewRun(at=6, session_id="s1", repo="r", asked=True, ran=True,
+                                                review="tu-r1")])
+    assert [x.review for x in store.reviews("r")] == ["tu-r1"]
+    store.close()
+    assert _shape(path) == before
+
+
+def test_an_older_okls_write_still_works_beside_the_review_log(tmp_path):
+    """An okl from before #129 sharing the store writes the table it always wrote, one row per session,
+    replaced on its second write; the report counts a session it logged only while this okl has not."""
+    path = tmp_path / "okl.db"
+    s = Store(f"sqlite:///{path}")
+    s.log_review("s1", "r", asked=True, ran=True, review="tu-r1", at=10)
+    s.close()
+
+    with contextlib.closing(sqlite3.connect(path)) as db:
+        db.execute(_OLD_INSERT, ("s1", "r", 20, 1, 0, None, None, None, None, None, 0, "[]", None, None))
+        db.execute(_OLD_INSERT, ("s1", "r", 30, 1, 1, None, None, None, None, None, 0, "[]", None, None))
+        db.commit()
+        assert db.execute("SELECT session_id, at FROM review_run").fetchall() == [("s1", 30)]
+
+    store = Store(f"sqlite:///{path}")
+    assert [(x.review, x.at) for x in store.reviews("r")] == [("tu-r1", 10)]
+    assert recap.reviews_report(store, "r")["reviews"] == 1
+    with contextlib.closing(sqlite3.connect(path)) as db:       # a session only the older okl logged
+        db.execute(_OLD_INSERT, ("s2", "r", 40, 1, 1, None, None, None, None, None, 0, "[]", None, None))
+        db.commit()
+    assert [(x.session_id, x.review) for x in store.reviews("r")] == [("s1", "tu-r1"), ("s2", "")]
+    assert recap.reviews_report(store, "r")["reviews"] == 2
+    store.close()
 
 
 # --- pages (#481): how many the review had, and how many came back -----------------------------
@@ -470,13 +627,11 @@ def test_a_row_keeps_its_pages_and_an_older_table_gains_the_columns(tmp_path):
     """The pages logged come back; a review_run table from before pages gains both columns when opened,
     and its rows read as not known."""
     path = tmp_path / "okl.db"
-    s = Store(f"sqlite:///{path}")
-    s.log_review("old", "r", asked=True, ran=True)
-    s.close()
-    db = sqlite3.connect(path)
-    db.execute("CREATE TABLE r2 AS SELECT session_id, repo, at, asked, ran, files_changed, lessons_listed, tokens, "
-               "cache_read_tokens, duration_s, failed_launches, checks FROM review_run")
-    db.execute("DROP TABLE review_run"); db.execute("ALTER TABLE r2 RENAME TO review_run"); db.commit(); db.close()
+    with contextlib.closing(sqlite3.connect(path)) as db:      # the table as okl wrote it before #481
+        db.execute(_OLD_REVIEW_RUN.replace(", pages_total INTEGER, pages_read INTEGER", ""))
+        db.execute("INSERT INTO review_run(session_id, repo, at, asked, ran, failed_launches, checks) "
+                   "VALUES('old', 'r', 1, 1, 1, 0, '[]')")
+        db.commit()
 
     reopened = Store(f"sqlite:///{path}")
     reopened.log_review("new", "r", asked=True, ran=True, pages_total=3, pages_read=2)
@@ -532,7 +687,7 @@ def pushed(repo):
     _git(repo, "commit", "-q", "--allow-empty", "-m", "start")
     _keep(repo, "a.json", _change("2026-11-23 10:00Z", ["les-a", "les-gone"], seconds=100))
     _keep(repo, "b.json", _change("2026-11-25 10:00Z", ["les-a", "les-a", "les-b"], seconds=300))   # an id twice counts once
-    _keep(repo, "c.json", _change("2026-11-26 10:00Z", [], seconds=200, held=9))
+    _keep(repo, "c.json", {**_change("2026-11-26 10:00Z", [], seconds=200, held=9), "run": "run-c"})
     _keep(repo, "d.json", _change("2026-11-27 10:00Z", ["les-a"], again=True))                     # a second look
     _keep(repo, "branch-0123.json", {"at": "2026-11-27 10:00Z", "base": "x", "head": "y", "broken": ["les-b"],
                                      "unfinished": [], "count": {"breaks": 1, "holds": 0, "no bearing": 0}})
@@ -590,6 +745,64 @@ def test_where_the_review_at_a_push_never_ran_the_log_says_so(repo, tmp_path, ca
     assert main(["recap", "--reviews"]) == 0
     out = capsys.readouterr().out
     assert "## The review at a push" in out and "It has kept no record in this clone" in out
+
+
+def _run_line(at: str, findings: list, **more) -> str:
+    """One line of the runs log, in the script's own shape."""
+    return json.dumps({"at": at, "branch": "b", "base": "x", "head": "y", "again": False, "in_scope": 30,
+                       "picked": [f["id"] for f in findings], "findings": findings, "unfinished": [],
+                       "seconds": 60, **more})
+
+
+def test_the_runs_log_says_which_reviews_kept_their_findings(pushed, capsys):
+    """The records keep the ids reported broken and nothing of why (#129). The runs log keeps every
+    verdict with the checker's finding, from its first line on. The log says how many of the reviews in
+    full kept theirs, measured against all of them (lesson measure-the-population-not-the-slice): a
+    review counts only where the line of the run that made its record is there. Second looks and runs
+    that stopped short are counted apart, and a missing log is never read as runs that found nothing."""
+    store = Client()._local_store()
+    assert recap.push_runs(str(pushed)) is None, "no log yet is not an empty one"
+    none_yet = recap.push_reviews_report(store, str(pushed))
+    assert (none_yet["runs_kept"], none_yet["log_began"], none_yet["reviews_kept"], none_yet["reviews_ids_only"]) == (
+        0, None, 0, 3)
+    assert ("**Findings kept:** none yet: the 3 reviews in full in this window kept only the ids of the lessons "
+            "reported broken." in recap.render_push_reviews(none_yet))
+    held = {"id": "les-a", "verdict": "holds", "file": "", "line": 0, "finding": "it holds"}
+    also = {"id": "les-b", "verdict": "holds", "file": "a.py", "line": 2, "finding": "it holds too"}
+    _keep(pushed, recap.RUNS_LOG, "\n".join([
+        _run_line("2026-11-26T09:56:50Z", [held, also], seconds=200, run="run-c"),   # made the 11-26 record
+        "{cut off",
+        _run_line("2026-11-28T09:00:00Z", [held], again=True, run="run-d"),
+        _run_line("2026-11-28T12:00:00Z", [], unfinished=[{"id": "les-a", "why": "timed out"}], run="run-x"),
+        json.dumps({"at": "2026-11-29T12:00:00Z", "again": False, "findings": 5}),   # from no writer of ours
+        ""]))
+
+    assert [r["at"] for r in recap.push_runs(str(pushed))][:2] == ["2026-11-26T09:56:50Z", "2026-11-28T09:00:00Z"]
+    r = recap.push_reviews_report(store, str(pushed))
+    assert (r["reviews"], r["reviews_kept"], r["reviews_ids_only"]) == (3, 1, 2)
+    assert (r["runs_kept"], r["verdicts_kept"], r["second_looks_kept"], r["runs_unfinished"]) == (4, 3, 1, 2)
+    assert r["log_began"] == recap._ms_iso(recap._iso_ms("2026-11-26T09:56:50Z"))
+    later = recap.push_reviews_report(store, str(pushed), since_ms=recap._iso_ms("2026-11-27T00:00:00Z"))
+    assert (later["reviews_kept"], later["runs_kept"], later["verdicts_kept"]) == (0, 3, 1)
+    assert main(["recap", "--reviews"]) == 0
+    out = capsys.readouterr().out
+    assert ("**Findings kept:** 1 of the 3 reviews in full in this window kept every verdict with the checker's "
+            "finding, in `runs.jsonl` in the same folder, which began") in out
+    assert ("; the other 2 kept only the ids of the lessons reported broken (from before the log began, or a copy "
+            "of the script older than it). The log also keeps 1 second look and 2 runs that stopped before every "
+            "lesson had a verdict: 3 verdicts in all in this window.") in out
+
+
+def test_a_record_is_matched_to_its_run_by_the_id_they_share():
+    """A record and its run's line carry the id the run gave itself, and nothing else pairs them: a run on
+    another branch that ended in the same minute and took as long is not the record's (review on #562),
+    and a record from a copy of the script before the id is matched to no line."""
+    record = {"at": "2026-11-26 10:00Z", "seconds": 20, "run": "a1b2"}
+    assert recap._made({"at": "2026-11-26T08:00:00Z", "seconds": 999, "run": "a1b2"}, record)
+    assert not recap._made({"at": "2026-11-26T09:59:45Z", "seconds": 20, "run": "c3d4"}, record), "another run"
+    assert not recap._made({"at": "2026-11-26T09:59:45Z", "seconds": 20}, record), "a line with no id"
+    assert not recap._made({"at": "2026-11-26T09:59:45Z", "seconds": 20}, {**record, "run": None}), "no id at all"
+    assert not recap._made({"run": ""}, {**record, "run": ""}), "an empty id is none"
 
 
 def test_the_command_prints_the_push_tally_and_carries_it_in_json(pushed, capsys):
