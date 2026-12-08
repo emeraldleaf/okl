@@ -63,6 +63,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install from the lockfile
+        id: install
         # The versions uv.lock holds, not a fresh resolve, so CI tests what `uv sync` builds
         # (#331). --locked fails the day uv.lock and pyproject.toml disagree: the job used to
         # install with pip and check the lockfile in a step of its own, after uv.lock fell
@@ -75,17 +76,23 @@ jobs:
 
       # Each check's output is kept for the review job below: the reviewer runs nothing while the
       # subscription token is in its environment, so what these report reaches it as input.
+      # Every check runs once the install succeeded, whatever the checks before it did: a step that
+      # fails skips the ones after it unless told otherwise, so a red lint hid whether the tests
+      # passed (lesson d_masked_gate_order, the lesson review on #563). Any red still fails the job.
       - name: Lint — ruff (config in pyproject.toml)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: |
           mkdir -p "$RUNNER_TEMP/ci-results"
           ruff check . 2>&1 | tee "$RUNNER_TEMP/ci-results/ruff.log"
 
       - name: Types — mypy
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: mypy src/okl 2>&1 | tee "$RUNNER_TEMP/ci-results/mypy.log"
 
       # The architecture test: the layers contract in pyproject.toml fails the first
       # import that points up (store -> core, core -> client, ...).
       - name: Architecture — import-linter
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: lint-imports 2>&1 | tee "$RUNNER_TEMP/ci-results/import-linter.log"
 
       # The check behind lesson n_7e50e3588bcd: a test that imports an undeclared package passes
@@ -93,11 +100,13 @@ jobs:
       # While it governed pyproject.toml, every Dependabot PR that touched that file failed the
       # drift gate, since a bot cannot re-verify a lesson (#518 and #487 sat blocked for weeks).
       - name: Test imports — every package the tests import is one CI installs
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: python3 ci/check-test-imports.py 2>&1 | tee "$RUNNER_TEMP/ci-results/test-imports.log"
 
       # A Postgres test without the server's URL fails here rather than skips: the server
       # above exists so they run (tests/test_okl.py's _postgres_url).
       - name: Tests (with the coverage ratchet, and Postgres)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         env:
           OKL_TEST_POSTGRES_URL: postgresql://postgres@localhost:5432/okl
           OKL_TEST_POSTGRES_REQUIRED: "1"
@@ -109,9 +118,11 @@ jobs:
       # switched off in turn, and a test must fail: reviews kept finding guards that could be
       # deleted with every test passing; plus the guards listed in its MUTATIONS. A few minutes.
       - name: Guards are held by tests (each one switched off fails a test)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: python ci/check-guard-mutations.py
 
       - name: Diagram figures trace to committed receipts
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: ./ci/check-diagram-figures.sh
 
       # The drawn architecture diagrams (docs/architecture/) name commands, flags, MCP tools,
@@ -119,6 +130,7 @@ jobs:
       # wrong in four places nothing checked (93933d7); this fails on a name the code lacks,
       # and on an .svg that does not carry its source's text (#415).
       - name: Diagram names exist in the code
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: python3 ci/check-diagram-names.py
 
       # The content audits okl ships to consumers, run against okl itself. They were
@@ -126,6 +138,7 @@ jobs:
       # surface nothing triggers" failure, one level up: a gate whose author has never
       # run it on their own tree.
       - name: Method gates (links, doc orphans, diagram pairs, tombstones, canon size)
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bash gates/run-gates.sh
 
       # Secret scan over the FULL history, not the working tree. okl writes a bearer
@@ -147,6 +160,7 @@ jobs:
           retention-days: 3
 
       - name: Secret scan — gitleaks
+        if: ${{ !cancelled() }}      # it fetches its own binary, so it runs even where the install failed
         env:
           GITLEAKS_VERSION: "8.30.1"
         run: |
