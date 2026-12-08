@@ -295,7 +295,8 @@ it off. A pre-push hook of another tool runs it with one line, which holds the p
   lessons it picked, and for each lesson checked its verdict, file, line and the checker's finding,
   with the lessons left unchecked and why. Each check is kept as it answers, so a run that ended
   unfinished, held the push, got no verdict, failed or was stopped keeps what its calls answered,
-  since they were paid for. It stays on your machine and okl never sends it anywhere; `okl recap
+  since they were paid for: a signal starts no more calls and lets the ones under way answer, and a
+  second ends the run at once. It stays on your machine and okl never sends it anywhere; `okl recap
   --reviews` says how many of the reviews in full kept their findings. The review in CI keeps no
   line.
 - **A branch is reviewed in full once.** Its first push costs one call to pick and one per lesson

@@ -209,7 +209,8 @@ WHOSE = ""        # which branch a report kept for later is about
 RUN = None        # this run's line for the runs log, once a model was called (keep_run)
 RUN_ID = None     # the id this run's line and its change's record share, so a reader pairs them by it
 SAVING = False    # keep_run is writing the line: a signal waits for it (stopped)
-STOPPED_BY = None  # the signal that waited
+STOPPED_BY = None  # the first SIGTERM or SIGHUP: no call starts after it, and the run ends with its code
+NOW = False       # a second one: the run ends as soon as its line is kept
 RUNS_LOG = "runs.jsonl"
 
 
@@ -236,7 +237,7 @@ def keep_run():
         _write_run()
     finally:
         SAVING = False
-        if STOPPED_BY is not None:
+        if NOW:
             _gone(STOPPED_BY)
 
 
@@ -248,6 +249,8 @@ def _write_run():
     # A copy of the lists the checks still running append to (check), taken in one step each.
     line = dict(line, findings=list(line.get("findings") or []), unfinished=list(line.get("unfinished") or []),
                 seconds=int(time.monotonic() - STARTED))
+    if STOPPED_BY is not None:
+        line.setdefault("ended", "stopped by signal %d: no call started after it" % STOPPED_BY)
     path = os.path.join(STATE, RUNS_LOG)
     try:
         os.makedirs(STATE, exist_ok=True)
@@ -268,15 +271,20 @@ def _write_run():
 
 
 def stopped(signum, frame):
-    """A run stopped by a signal (a terminal closed, a job cancelled, a timeout's TERM): its line is
-    kept with what its calls answered so far, as a fault's is, and the review is no longer under way. One
-    that comes while the line is being written waits for it (keep_run)."""
-    global STOPPED_BY
-    if SAVING:
+    """A run stopped by a signal (a terminal closed, a job cancelled, a timeout's TERM). The first starts
+    no more calls and lets the ones under way answer, then the run ends as it would, with the signal's
+    code: ending at once threw away answers already paid for, and the next push paid for them again
+    (lesson paid-call-cost-and-answer-kept). A second ends it now, its line kept with what the calls
+    answered so far, after the line being written if one is (keep_run)."""
+    global STOPPED_BY, NOW
+    if STOPPED_BY is None:
         STOPPED_BY = signum
         return
+    NOW = True
+    if SAVING:
+        return
     if RUN is not None:
-        RUN.setdefault("ended", "stopped by signal %d" % signum)
+        RUN["ended"] = "stopped by a second signal %d, before the calls under way answered" % signum
     keep_run()
     _gone(signum)
 
@@ -297,8 +305,12 @@ def finish(report, code, after=None, status=None):
     where the next push and okl's next briefing look for one nobody has read. `status` is the commit
     status this ending sets, as (state, description), where the repo asks for one: none for a push
     held here (1), which sends no commit to set it on. The run's line goes to the runs log first,
-    whatever the report's fate: what the calls found is kept even where the report is not."""
+    whatever the report's fate: what the calls found is kept even where the report is not. A run stopped
+    by a signal ends with the signal's code, whatever it found (stopped), one that came while the line was
+    being written too."""
     keep_run()
+    if STOPPED_BY is not None:
+        code = 2 if BEFORE_PUSH else 128 + STOPPED_BY
     print(report, flush=True)
     out = ENV.get("LESSON_REVIEW_REPORT")
     if out:
@@ -859,6 +871,8 @@ def call(prompt):
     """One fresh call of REVIEW_CMD, run from an empty folder: a coding agent started in the repo
     would have the repo's own hooks answer in its place (see ci/review-agent.sh). Returns its reply
     and, for a call that failed, why."""
+    if STOPPED_BY is not None:
+        return "", "the run was stopped by signal %d before this call" % STOPPED_BY
     limit = TIMEOUT
     if DEADLINE:
         left = int(DEADLINE - (time.monotonic() - STARTED))
@@ -943,8 +957,11 @@ RUN = {"run": RUN_ID, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(BEGA
        "base": start, "head": TIP or run(["git", "rev-parse", "HEAD"]).stdout.strip() or None,
        "again": RECHECK is not None, "in_scope": len(lessons), "picked": [], "findings": [], "unfinished": []}
 for name in ("SIGTERM", "SIGHUP"):
-    if hasattr(signal, name):
-        signal.signal(getattr(signal, name), stopped)
+    sig = getattr(signal, name, None)
+    # Only where nothing chose otherwise: `nohup` leaves SIGHUP ignored, and a handler put in its place
+    # ends a run nohup was meant to keep going (lesson process-group-kill-costs-interrupts).
+    if sig is not None and signal.getsignal(sig) == signal.SIG_DFL:
+        signal.signal(sig, stopped)
 if RECHECK is None:
     reply, failed = call(pick_prompt)
 else:    # a later push of a branch already reviewed: the lessons to check are the ones it reported broken

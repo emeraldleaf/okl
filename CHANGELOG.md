@@ -26,7 +26,9 @@
   pick read the change as and the lessons it picked, and every lesson's verdict, file, line and the
   checker's finding, with what was left unchecked and why. Each check is kept as it answers, so a run
   that ends unfinished, holds the push, gets no verdict, fails or is stopped by a signal keeps what
-  its calls answered: they were paid for. It stays on your machine. `okl recap --reviews` says how
+  its calls answered: they were paid for. A signal starts no more calls and lets the ones under way
+  answer before the run ends; a second ends it at once; one the caller ignores (`nohup`) stays
+  ignored. It stays on your machine. `okl recap --reviews` says how
   many of the reviews in full kept their findings and how many kept only the ids reported broken. A
   review in CI keeps no line, and a copy of `ci/lesson-review.sh` from before this keeps none.
 - **The review log keeps a row for each review, not one for each session.** In Claude Code,

@@ -671,8 +671,8 @@ def test_every_run_that_called_a_model_keeps_each_verdict_and_finding(setup):
 def test_a_run_stopped_by_a_fault_or_a_signal_keeps_each_answer_it_had(setup):
     """Each check is kept in the run's line as it answers, so a run that stops partway keeps what its
     calls answered (lesson paid-call-cost-and-answer-kept): a check that fails leaves its own lesson
-    unchecked and the others' answers stand; a signal keeps the line, says it, and leaves no review
-    marked as under way; and a line left without its end by an earlier write does not swallow the next."""
+    unchecked and the others' answers stand; a line left without its end by an earlier write does not
+    swallow the next. Signals are tested below."""
     state = _state(setup)
     state.mkdir(parents=True)
     (state / "runs.jsonl").write_text('{"at": "2026-12-01T00:00:00Z", "cut')     # a write cut short
@@ -687,20 +687,75 @@ def test_a_run_stopped_by_a_fault_or_a_signal_keeps_each_answer_it_had(setup):
     assert [u["id"] for u in line["unfinished"]] == ["l-beta"] and "its check failed" in line["unfinished"][0]["why"]
     assert line["explanation"] == ["it adds a line to a.py"] and line["named_out_of_scope"] == []
 
-    _forget(setup)
-    p = subprocess.Popen(["bash", str(setup["repo"] / "ci" / "lesson-review.sh"), "--before-push"],
-                         cwd=setup["repo"], env={**setup["env"], **HOLD, "PICKED": '["l-alpha", "l-beta"]',
-                                                 "VERDICTS": '{"l-alpha": "holds", "l-beta": "SLEEP"}',
-                                                 "SLEEP_SECONDS": "10"},
-                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    _wait(lambda: len(setup["prompts"]()) >= 5)       # two calls before, then the pick, l-alpha, and l-beta's
+
+def _review(setup, **env) -> subprocess.Popen:
+    """The review before a push, held in the foreground, started and left running."""
+    return subprocess.Popen(["bash", str(setup["repo"] / "ci" / "lesson-review.sh"), "--before-push"],
+                            cwd=setup["repo"], env={**setup["env"], **HOLD, **env},
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def _asked(setup, lesson_id: str) -> bool:
+    """Whether the review has called the model to check `lesson_id`."""
+    return any(f"[{lesson_id}]" in prompt.split("--- END OF THE LESSON ---")[0] for _, prompt in setup["prompts"]()
+               if "--- THE LESSONS, ONE LINE EACH ---" not in prompt)        # the pick names every lesson
+
+
+ONE_AT_A_TIME = {"LESSON_REVIEW_PARALLEL": "1", "PICKED": '["l-alpha", "l-beta", "l-gamma"]',
+                 "VERDICTS": '{"l-alpha": "holds", "l-beta": "WAIT:holds", "l-gamma": "holds"}'}
+
+
+def test_a_signal_starts_no_call_and_keeps_the_answers_of_the_calls_under_way(setup):
+    """A signal used to end the run at once: a call under way was paid for and its answer thrown away, and
+    the next push paid for it again (lesson paid-call-cost-and-answer-kept, push review on #562). Now the
+    first starts no more calls, lets the one under way answer, and the run ends with the signal's code, its
+    line saying so and no review left marked as under way."""
+    p = _review(setup, **ONE_AT_A_TIME, WAIT_FOR="go")
+    _wait(lambda: _asked(setup, "l-beta"))
     p.send_signal(signal.SIGTERM)
+    (setup["calls"] / "go").write_text("")            # l-beta answers once the signal is in
     out, err = p.communicate(timeout=30)
     assert p.returncode == 2, out + err
     (line,) = _runs(setup)
+    assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-alpha", "holds"), ("l-beta", "holds")]
+    assert [(u["id"], u["why"]) for u in line["unfinished"]] == [
+        ("l-gamma", f"the run was stopped by signal {int(signal.SIGTERM)} before this call")]
+    assert line["ended"] == f"stopped by signal {int(signal.SIGTERM)}: no call started after it"
+    assert not _asked(setup, "l-gamma"), "no call after the signal"
+    assert not list(_state(setup).glob("*.running")), "a review stopped is no longer under way"
+
+
+def test_a_second_signal_ends_the_run_now_with_what_it_had(setup):
+    """Asked twice, the run does not wait for the call under way: it keeps what had answered and ends."""
+    p = _review(setup, **ONE_AT_A_TIME, WAIT_FOR="go")
+    try:
+        _wait(lambda: _asked(setup, "l-beta"))
+        p.send_signal(signal.SIGTERM)
+        p.send_signal(signal.SIGHUP)              # two kinds, so the second is not merged into the first
+        out, err = p.communicate(timeout=30)
+    finally:
+        (setup["calls"] / "go").write_text("")         # the call left behind answers and ends
+    assert p.returncode == 2, out + err
+    (line,) = _runs(setup)
     assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-alpha", "holds")]
-    assert line["ended"] == f"stopped by signal {int(signal.SIGTERM)}"
-    assert not list(state.glob("*.running")), "a review stopped is no longer under way"
+    assert line["ended"].startswith("stopped by a second signal "), line["ended"]
+    assert not list(_state(setup).glob("*.running"))
+
+
+def test_a_signal_the_caller_ignores_stays_ignored(setup):
+    """`nohup` leaves SIGHUP ignored so a run outlives its terminal; a handler put in its place ended it
+    (lesson process-group-kill-costs-interrupts, push review on #562). Ignored, it ends nothing."""
+    p = subprocess.Popen(["bash", str(setup["repo"] / "ci" / "lesson-review.sh"), "--before-push"],
+                         cwd=setup["repo"], env={**setup["env"], **HOLD, **ONE_AT_A_TIME, "WAIT_FOR": "go"},
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                         preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN))     # what nohup does
+    _wait(lambda: _asked(setup, "l-beta"))
+    p.send_signal(signal.SIGHUP)
+    (setup["calls"] / "go").write_text("")
+    out, err = p.communicate(timeout=30)
+    assert p.returncode == 0, out + err
+    (line,) = _runs(setup)
+    assert [f["id"] for f in line["findings"]] == ["l-alpha", "l-beta", "l-gamma"] and "ended" not in line
 
 
 def _holds_open(pid: int, path: Path) -> bool:
