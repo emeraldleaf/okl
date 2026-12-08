@@ -28,9 +28,9 @@
       "title": "The install command in the README and guide names the real PyPI distribution",
       "scope": "repo:okl",
       "files": "README.md,docs/GETTING-STARTED.md,pyproject.toml",
-      "verified_at": 1796673193921,
-      "verified_by": "`python3 -c \"import tomllib,sys; n=tomllib.load(open(\\\"pyproject.toml\\\",\\\"rb\\\"))[\\\"project\\\"][\\\"name\\\"]; line=\\\"pipx install '\\\"+n+\\\"[mcp]'\\\"; bad=[f for f in (\\\"README.md\\\",\\\"docs/GETTING-STARTED.md\\\") if line not in open(f).read()]; sys.exit(\\\"install line missing in %s\\\" % bad) if bad else print(\\\"INSTALL LINE MATCHES\\\", n)\"` exit 0, matched 'INSTALL LINE MATCHES' on commit 6174d43e7c37 @ 2026-12-07T19:53Z",
-      "verified_commit": "6174d43e7c373baf29ee87c3b03d0ac623227a34"
+      "verified_at": 1796701428087,
+      "verified_by": "`python3 -c \"import tomllib,sys; n=tomllib.load(open(\\\"pyproject.toml\\\",\\\"rb\\\"))[\\\"project\\\"][\\\"name\\\"]; line=\\\"pipx install '\\\"+n+\\\"[mcp]'\\\"; bad=[f for f in (\\\"README.md\\\",\\\"docs/GETTING-STARTED.md\\\") if line not in open(f).read()]; sys.exit(\\\"install line missing in %s\\\" % bad) if bad else print(\\\"INSTALL LINE MATCHES\\\", n)\"` exit 0, matched 'INSTALL LINE MATCHES' on commit 18bf4b9886f6 @ 2026-12-08T03:43Z",
+      "verified_commit": "18bf4b9886f662659f0f9cd8515d4641db37d068"
     },
     {
       "id": "doc-verified-refused",
@@ -61,16 +61,6 @@
       "verified_at": 1796698418330,
       "verified_by": "`python3 ci/check-portable-ungated.py` exit 0, matched 'PORTABLE RECORDS UNGATED' on commit bb011573cfbc @ 2026-12-08T02:53Z",
       "verified_commit": "bb011573cfbcd95f7478cc27af860e15731c7b97"
-    },
-    {
-      "id": "n_7e50e3588bcd",
-      "type": "Defect",
-      "title": "A test that imports an undeclared package passes only where that package happens to be installed",
-      "scope": "org",
-      "files": "tests/,pyproject.toml,.github/workflows/ci.yml",
-      "verified_at": 1796700436916,
-      "verified_by": "`python3 ci/check-test-imports.py` exit 0, matched 'NO UNDECLARED IMPORT' on commit 3744ed19428a @ 2026-12-08T03:27Z",
-      "verified_commit": "3744ed19428a257aeac630157e4b8d229deee5eb"
     },
     {
       "id": "n_9ba48d85ed19",
