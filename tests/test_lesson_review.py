@@ -688,11 +688,22 @@ def test_a_run_stopped_by_a_fault_or_a_signal_keeps_each_answer_it_had(setup):
     assert line["explanation"] == ["it adds a line to a.py"] and line["named_out_of_scope"] == []
 
 
-def _review(setup, **env) -> subprocess.Popen:
-    """The review before a push, held in the foreground, started and left running."""
-    return subprocess.Popen(["bash", str(setup["repo"] / "ci" / "lesson-review.sh"), "--before-push"],
-                            cwd=setup["repo"], env={**setup["env"], **HOLD, **env},
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+def _review(setup, **env) -> tuple[subprocess.Popen, Path]:
+    """The review before a push, held in the foreground, started and left running; and the file its
+    stderr goes to, read while it runs."""
+    err = setup["tmp"] / "review-stderr.txt"
+    with err.open("w") as f:
+        p = subprocess.Popen(["bash", str(setup["repo"] / "ci" / "lesson-review.sh"), "--before-push"],
+                             cwd=setup["repo"], env={**setup["env"], **HOLD, **env},
+                             stdout=subprocess.DEVNULL, stderr=f)
+    return p, err
+
+
+def _signalled(p: subprocess.Popen, err: Path, signum: int) -> None:
+    """Signal the run, and return once its handler has said it took the signal: a test that went on
+    sooner raced the handler, which runs in the run's main thread only."""
+    p.send_signal(signum)
+    _wait(lambda: f"stopped by signal {int(signum)}:" in err.read_text())
 
 
 def _asked(setup, lesson_id: str) -> bool:
@@ -710,12 +721,11 @@ def test_a_signal_starts_no_call_and_keeps_the_answers_of_the_calls_under_way(se
     the next push paid for it again (lesson paid-call-cost-and-answer-kept, push review on #562). Now the
     first starts no more calls, lets the one under way answer, and the run ends with the signal's code, its
     line saying so and no review left marked as under way."""
-    p = _review(setup, **ONE_AT_A_TIME, WAIT_FOR="go")
+    p, err = _review(setup, **ONE_AT_A_TIME, WAIT_FOR="go")
     _wait(lambda: _asked(setup, "l-beta"))
-    p.send_signal(signal.SIGTERM)
+    _signalled(p, err, signal.SIGTERM)
     (setup["calls"] / "go").write_text("")            # l-beta answers once the signal is in
-    out, err = p.communicate(timeout=30)
-    assert p.returncode == 2, out + err
+    assert p.wait(timeout=30) == 2, err.read_text()
     (line,) = _runs(setup)
     assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-alpha", "holds"), ("l-beta", "holds")]
     assert [(u["id"], u["why"]) for u in line["unfinished"]] == [
@@ -727,15 +737,15 @@ def test_a_signal_starts_no_call_and_keeps_the_answers_of_the_calls_under_way(se
 
 def test_a_second_signal_ends_the_run_now_with_what_it_had(setup):
     """Asked twice, the run does not wait for the call under way: it keeps what had answered and ends."""
-    p = _review(setup, **ONE_AT_A_TIME, WAIT_FOR="go")
+    p, err = _review(setup, **ONE_AT_A_TIME, WAIT_FOR="go")
     try:
         _wait(lambda: _asked(setup, "l-beta"))
+        _signalled(p, err, signal.SIGTERM)
         p.send_signal(signal.SIGTERM)
-        p.send_signal(signal.SIGHUP)              # two kinds, so the second is not merged into the first
-        out, err = p.communicate(timeout=30)
+        code = p.wait(timeout=30)
     finally:
         (setup["calls"] / "go").write_text("")         # the call left behind answers and ends
-    assert p.returncode == 2, out + err
+    assert code == 2, err.read_text()
     (line,) = _runs(setup)
     assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-alpha", "holds")]
     assert line["ended"].startswith("stopped by a second signal "), line["ended"]

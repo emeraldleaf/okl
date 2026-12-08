@@ -93,7 +93,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 
 try:
     import fcntl
@@ -279,6 +279,9 @@ def stopped(signum, frame):
     global STOPPED_BY, NOW
     if STOPPED_BY is None:
         STOPPED_BY = signum
+        # Written straight to the descriptor: print could re-enter a write the signal interrupted.
+        os.write(2, ("lesson-review: stopped by signal %d: no call starts now, the ones under way are waited "
+                     "for, and a second signal ends the run at once.\n" % signum).encode())
         return
     NOW = True
     if SAVING:
@@ -1081,7 +1084,13 @@ Reply with STRICT JSON and nothing else:
 
 
 with ThreadPoolExecutor(max_workers=PARALLEL) as pool:
-    results = list(pool.map(check, picked))
+    futures = [pool.submit(check, lesson_id) for lesson_id in picked]
+    # Waited for in short steps. A signal's handler runs in this thread only, and Linux can give the signal
+    # to a worker thread instead, which wakes nothing here: a wait with no end then held a second signal
+    # until the calls under way had answered (the Python 3.14 job on #562 timed out on it).
+    while wait(futures, timeout=0.5).not_done:
+        pass
+    results = [f.result() for f in futures]
 
 # --- 4. One report ---------------------------------------------------------------------------------
 done = [r for r in results if "verdict" in r]
