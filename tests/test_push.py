@@ -1178,6 +1178,61 @@ def test_a_declaration_renamed_and_then_replaced_by_a_lesson_carrying_its_new_ta
     assert _rows(deployed.copy) == _rows(store)
 
 
+def test_a_retired_declaration_renamed_and_then_replaced_by_a_lesson_carrying_its_new_tag_reaches_a_copy_holding_the_old(deployed):
+    """The copy held a declaration retired under its old title, which declares the old tag. Renamed locally (okl
+    update) and then replaced by a lesson that carries the new tag, it went live first, and the copy skipped that
+    live copy because it held the lesson retired, so the new tag was undeclared and the lesson refused, on every
+    push (the CodeRabbit sweep before 0.22.0). The copy takes the live copy at the status it holds, since no push
+    brings a retired lesson back, and the record of why only with the retired row: a request refused between the
+    two logs no replacement the copy does not hold. Sent again, the copy declares the tag and writes no live copy."""
+    store = Client()._local_store()
+    core.record(store, type="Vocabulary", title="oldsubject", scope="org", id="v-tag")
+    core.retire(store, "v-tag", "no longer used for new lessons", obsolete=True)
+    held, held_why = _row(store, "v-tag"), [asdict(w) for w in store.retirements("v-tag")]
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    core.update(store, "v-tag", title="newsubject")
+    core.record(store, type="Rule", title="Carry the new subject", scope="org", tags="newsubject", id="a-rule")
+    core.retire(store, "v-tag", "folded into the lesson", by="a-rule")
+    why = [asdict(w) for w in store.retirements("v-tag")]
+    other = Store("sqlite:///:memory:")
+    try:                                    # the copy alone, refused after the live copy: the old status, no new record
+        core.import_rows(other, [held], [], held_why)
+        with pytest.raises(ValueError, match="a-rule"):
+            core.import_rows(other, [{**_row(store, "v-tag"), "status": None},
+                                     {**_row(store, "a-rule"), "tags": "not-a-tag"}, _row(store, "v-tag")], [], why)
+        assert other.get_node("v-tag").status == "obsolete" and other.retirements("v-tag") == store.retirements("v-tag")[:1]
+    finally:
+        other.close()
+    before = len(deployed.sent)
+    assert main(["push"]) == 0
+    assert _rows(deployed.copy) == _rows(store)
+    assert deployed.copy.retirements("v-tag") == store.retirements("v-tag")
+    for body in [body for path, body in deployed.sent[before:] if path == "/sync"]:
+        r = deployed.api.post("/sync", json=body, headers={"Authorization": "Bearer s3cret"})
+        assert r.status_code == 200, r.text
+    assert _rows(deployed.copy) == _rows(store)
+    assert deployed.copy.retirements("v-tag") == store.retirements("v-tag")
+
+
+@pytest.mark.parametrize("retired", [False, True])
+def test_a_lesson_retyped_as_a_declaration_and_replaced_by_a_lesson_carrying_its_tag_reaches_a_copy_holding_the_old_type(deployed, retired):
+    """A tag recorded as the wrong type and corrected with okl update: the copy held the row as a Rule with the
+    tag for its title, which declares nothing, and skipped the declaration's live copy as though it did, so the
+    lesson carrying the tag was refused, on every push (the CodeRabbit sweep before 0.22.0). Only a tag the copy
+    declares already makes the live copy needless."""
+    store = Client()._local_store()
+    core.record(store, type="Rule", title="customtag", scope="org", id="v-tag")
+    if retired:
+        core.retire(store, "v-tag", "recorded as the wrong type", obsolete=True)
+    assert main(["push", "--to", TARGET, "--token", "s3cret"]) == 0
+    core.update(store, "v-tag", type="Vocabulary")
+    core.record(store, type="Rule", title="Carry the custom tag", scope="org", tags="customtag", id="a-rule")
+    core.retire(store, "v-tag", "folded into the lesson", by="a-rule")
+    assert main(["push"]) == 0
+    assert _rows(deployed.copy) == _rows(store)
+    assert deployed.copy.retirements("v-tag") == store.retirements("v-tag")
+
+
 def test_a_push_stopped_after_a_declarations_live_copy_is_completed_by_the_next(deployed):
     """A request refused after a declaration's live copy leaves the copy holding it live with no record of why,
     as any lesson that arrived live; the next push sends it again retired, with its reason, and the copy ends
