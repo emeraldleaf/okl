@@ -94,10 +94,10 @@ printf '%s\n%s\n%s\n' "$tip" "$branch" "$(date -u +%Y-%m-%dT%H:%MZ)" > "$record"
 # What the review found, kept beside the record under the commit it read. The record says only that a
 # review ran, and its output went with the temporary file: when #129 came to count which findings a
 # stored lesson covers, the only CodeRabbit findings left were the few still in a scratch folder.
-# A finished review stays recorded even when this cannot be written.
+# A finished review stays recorded even when this cannot be written. mktemp makes each file new, so
+# two reviews of one commit that finish in the same second keep a file each.
 kept="$common/okl-pr-review-output"
-found="$kept/$tip-$(date -u +%Y%m%dT%H%M%SZ).txt"
-if [[ ! -L "$kept" && ! -e "$found" && ! -L "$found" ]] && mkdir -p "$kept" \
+if [[ ! -L "$kept" ]] && mkdir -p "$kept" && found=$(mktemp "$kept/$tip-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX") \
    && { printf '%s\n%s\n%s\n\n' "$tip" "$branch" "$(date -u +%Y-%m-%dT%H:%MZ)"; cat "$out"; } > "$found"; then
   echo "review-before-pr: what it found is kept in $found." >&2
 else

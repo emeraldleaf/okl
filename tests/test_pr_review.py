@@ -7,7 +7,6 @@ import os
 import shutil
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -127,12 +126,11 @@ def test_what_a_finished_review_found_is_kept_under_the_commit_it_read(branch):
     first = run()
     assert first.returncode == 0 and first.stdout == "", first.stderr
     (kept,) = _kept(repo)
-    assert kept.name.startswith(reviewed + "-") and kept.suffix == ".txt" and str(kept) in first.stderr
+    assert kept.name.startswith(reviewed + "-") and str(kept) in first.stderr
     lines = kept.read_text().splitlines()
     assert lines[:2] == [reviewed, "feature"] and "Review completed" in lines and "2 findings" in lines
     assert _git(repo, "status", "--porcelain") == "", "the output is in the git directory, never the work tree"
-    time.sleep(1.1)  # the file is named to the second
-    assert run().returncode == 0 and len(_kept(repo)) == 2, "each review keeps its own file"
+    assert run().returncode == 0 and len(_kept(repo)) == 2, "each review keeps its own file, in the same second too"
     for f in _kept(repo):
         f.unlink()
     (repo / ".git" / "okl-pr-review-output").rmdir()
