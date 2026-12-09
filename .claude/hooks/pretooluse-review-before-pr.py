@@ -23,7 +23,7 @@ commands are read, in a subshell of their own, with their own words. The branch 
 `--head` names, else the one checked out in the folder the `cd`s (and `pushd`, `popd`) before it
 lead to, else the one checked out where the command runs. A `cd` or a `pushd` in a subshell, a
 substitution, a pipeline or the background stays there, with pushd's stack, as it does in the
-shell; one in a brace group does not. Each arm of an `if` or a `case` begins where its condition
+shell; one in a brace group or in code eval runs does not. Each arm of an `if` or a `case` begins where its condition
 left the shell. A folder is read as written: a `~` at its start outside quotes and `$HOME` outside
 single quotes are home, and quoted text is itself. Each `gh pr create` in the call
 is read, with its own waiver. A script file's own commands, a string another program runs as code
@@ -206,7 +206,7 @@ class Frame:
     pipelines: int = 0            # the pipelines of that list read so far
     either: bool = False          # that list has had a `||`
     piped: bool = False           # the pipeline it is reading has had a `|`
-    pulls: int = 0                # the `gh pr create`s the call had read when it began
+    pulls: int = 0                # the `gh pr create`s the call had read when it began (a `for`: past its list)
     left: list[Place] = field(default_factory=list)   # a loop: where a `break` or `continue` left its words
 
     def __post_init__(self) -> None:
@@ -527,6 +527,7 @@ class Shell:
         self.piped_in = False                   # the command being read reads a pipe
         self.after = ""                         # what a reserved word said of the next word
         self.last = ""                          # the last operator
+        self.outer: Shell | None = None         # the shell whose eval runs this code
 
     @property
     def place(self) -> Place:
@@ -736,7 +737,10 @@ class Shell:
         """A word of a `case` before its commands (its subject, `in`, a pattern) or of a `for`
         header (its name and list): none of them runs."""
         if frame.phase == "header":
-            frame.phase = "" if w.said == "do" else "header"
+            if w.said == "do":
+                # Its list is expanded once, before the first run, so a `gh pr create` there is not the
+                # loop's (the CodeRabbit review of the 0.22.0 release branch).
+                frame.phase, frame.pulls = "", self.call.pulls
         elif frame.phase == "subject":
             frame.phase = "in"
         elif frame.phase == "in":
@@ -924,18 +928,26 @@ class Shell:
                  "is for."), ())
         elif run.name in ("break", "continue"):
             self.leave(run)
+        elif run.name == "eval":
+            # eval runs its code in this shell: a `cd` in it moves this shell, and a `continue` goes on with the
+            # loop around it, which the hook read in a shell of their own (the CodeRabbit review of the 0.22.0
+            # release branch). Whether the code opens a pull request is read with other code run from a string.
+            self.found(lambda finder: finder.walk(), Source(_joined(run.args).said), inside=True)
 
-    def leave(self, run: Run) -> None:
-        """`break` or `continue`: the loop it is in goes on, or ends, from here, not from the end of
-        its words. With a count (`break 2`) it may leave the loops around that one too; a subshell's
-        loops are its own."""
+    def leave(self, run: Run, at: Place | None = None) -> None:
+        """`break` or `continue`: the loop it is in goes on, or ends, from here (`at`), not from the
+        end of its words. With a count (`break 2`) it may leave the loops around that one too; a
+        subshell's loops are its own, and the loops around an eval are its code's."""
+        at = self.place if at is None else at
         for frame in reversed(self.frames):
             if frame.kind == "(":
                 return
             if frame.kind in ("loop", "for"):
-                frame.left.append(self.place)
+                frame.left.append(at)
                 if not run.args:
                     return
+        if self.outer is not None:
+            self.outer.leave(run, at)
 
     def unsure(self, what: str) -> None:
         """A command name, gh subcommand, `--head` or `--repo` that a variable or a substitution
@@ -986,11 +998,14 @@ class Shell:
                 for r in redirects if r.op in forms]
         return code + ([(f"input piped to `{run.name}`", Word("", "", literal=False))] if piped else [])
 
-    def found(self, action: Callable[["Shell"], object], source: Source | None = None) -> bool:
+    def found(self, action: Callable[["Shell"], object], source: Source | None = None, inside: bool = False) -> bool:
         """Whether `action`, done by a shell that only looks, reaches a `gh pr create` or something
-        it cannot tell."""
+        it cannot tell. `inside`: the code runs in this shell (eval's), so where it leaves the shell
+        is where this one is, and a `break` or `continue` in it is this shell's."""
         looked = Call(self.call.root, find=True, mentions=self.call.mentions)
         finder = Shell(looked, source or self.source, self.folder, self.dirs)
+        if inside:
+            finder.outer = self
         try:
             action(finder)
         except RefusedError:
@@ -1001,6 +1016,9 @@ class Shell:
             # branch before it (the review before the push of #558; lesson pre-command-hook-reads-state-
             # the-command-changes).
             self.call.checked_out = self.call.checked_out or looked.checked_out
+        if inside:
+            finder.end_list(background=False)
+            self.place = finder.place
         return False
 
     def holds_create(self, code: Word) -> bool:
