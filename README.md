@@ -224,8 +224,8 @@ was, it was often out of date: the code it described had moved on.
 okl answers both. **The lessons that match a task are put in front of the agent at its start, not
 looked up if someone remembers to**, and **a lesson with a check is re-opened when the code it
 covers changes**. Neither is complete yet. How much of what a change needs the briefing names on
-real work is measured (REPORT §4al) but not yet audited by a person (§4bh), so no figure is given
-here; and a check catches the forms of its rule it tests, not every form (§4bf).
+real work is measured (REPORT §4al), but its judge failed a person's audit by one label (§4bh), so
+no figure is given here; and a check catches the forms of its rule it tests, not every form (§4bf).
 
 **This is a v0 starter, not production-hardened.** It ships an end-to-end test suite (`pytest -q`
 shows the suite and its result in your environment). The core is stdlib-only with zero
