@@ -64,6 +64,14 @@ if [[ "${1:-}" == "--check" ]]; then
      && [[ -n "$(git rev-list -n 1 "$BASE..$reviewed" 2>/dev/null)" ]]; then
     exit 0
   fi
+  # The review is optional. A clone with no review CLI here (CodeRabbit's, or the one PR_REVIEW_CMD names)
+  # has nothing to run, and holding its pull requests for a tool it does not have made the tool a
+  # requirement; the maintainer asked on 2026-12-08 that CodeRabbit and other tools stay optional.
+  read -r -a cmd <<< "${PR_REVIEW_CMD:-coderabbit review --committed --base $BASE}"
+  if ! command -v "${cmd[0]}" >/dev/null 2>&1; then
+    echo "review-before-pr: '${cmd[0]}' is not installed here, so no review before the pull request is asked for (it is optional)." >&2
+    exit 0
+  fi
   echo "review-before-pr: NO REVIEW RECORDED for branch '$branch'. docs/DEVELOPING.md asks for one before the" >&2
   echo "  pull request: bash ci/review-before-pr.sh (then fix what it finds in one push). A docs-only" >&2
   echo "  change can wait for the next sweep." >&2

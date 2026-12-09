@@ -189,14 +189,17 @@ def test_the_check_can_be_asked_about_a_branch_that_is_not_checked_out(branch):
     assert run("--check", "feature").returncode == 0
 
 
-def _asked(repo: Path, command: str, cwd: Path | None = None, payload: str | None = None) -> subprocess.CompletedProcess:
+def _asked(repo: Path, command: str, cwd: Path | None = None, payload: str | None = None,
+           extra: dict[str, str] | None = None) -> subprocess.CompletedProcess:
     """What the agent hook answers when Claude Code is about to run `command` in `cwd`."""
     hook = repo / ".claude" / "hooks" / HOOK.name
     hook.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(HOOK, hook)
     sent = payload if payload is not None else json.dumps({
         "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(cwd or repo), "tool_input": {"command": command}})
-    env = {"PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin", "HOME": str(repo.parent)}
+    # A review CLI that is installed: with none, the review is optional and nothing is stopped.
+    env = {"PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin", "HOME": str(repo.parent),
+           "PR_REVIEW_CMD": f"{sys.executable} -c pass", **(extra or {})}
     return subprocess.run([sys.executable, str(hook)], input=sent, env=env, capture_output=True, text=True)
 
 
@@ -212,6 +215,21 @@ def test_the_agent_hook_stops_a_pull_request_until_the_branch_has_a_recorded_rev
     assert run().returncode == 0
     through = _asked(repo, "gh pr create --title x --body y")
     assert (through.returncode, through.stdout, through.stderr) == (0, "", "")
+
+
+def test_with_no_review_cli_installed_the_review_is_optional_and_nothing_is_held(branch):
+    """The review before a pull request is optional: where its CLI is not installed (CodeRabbit's by
+    default, or the one PR_REVIEW_CMD names), `--check` passes and says why, and the agent hook lets
+    `gh pr create` through, for a branch with no recorded review. The maintainer asked on 2026-12-08
+    that CodeRabbit and other tools stay optional; until then a clone without the CLI was held."""
+    repo, run = branch
+    missing = {"PR_REVIEW_CMD": "no-such-review-cli review --committed"}
+    told = run("--check", **missing)
+    assert told.returncode == 0 and told.stdout == "", told.stderr
+    assert "'no-such-review-cli' is not installed here" in told.stderr and "optional" in told.stderr
+    assert _asked(repo, "gh pr create --fill", extra=missing).returncode == 0
+    # Installed, it is still asked for.
+    assert run("--check").returncode == 1 and _asked(repo, "gh pr create --fill").returncode == 2
 
 
 BODY = """gh pr create --title "it's ready" --body "$(cat <<'EOF'

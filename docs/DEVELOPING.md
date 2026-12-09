@@ -144,10 +144,11 @@ That is expected; see CONTRIBUTING.
 - **Name the issue.** Write `Closes #N` (or `Part of #N` for a slice) in every PR, so
   merging closes it. The roadmap is the
   [`loop-review` issues](https://github.com/emeraldleaf/okl/issues?q=is%3Aopen+label%3Aloop-review).
-- **Review before the PR, not after.** Run the CodeRabbit CLI on the branch's committed
-  changes with `bash ci/review-before-pr.sh` (it runs
+- **Review before the PR, not after.** Where the CodeRabbit CLI is installed, run it on the
+  branch's committed changes with `bash ci/review-before-pr.sh` (it runs
   `coderabbit review --committed --base origin/main`), and fix what it finds in one
-  push. The PR bot no longer reviews automatically (`.coderabbit.yaml`): every push spent a
+  push. The review is optional: where its CLI is not installed (`PR_REVIEW_CMD` names another),
+  the check below passes and says so, and nothing is held. The PR bot no longer reviews automatically (`.coderabbit.yaml`): every push spent a
   review, and the allowance fell to one an hour. Ask for a PR review with
   `@coderabbitai review` when a second look on the PR itself is worth the wait.
   - The script records the commit it reviewed, in the repository's git directory, and only
