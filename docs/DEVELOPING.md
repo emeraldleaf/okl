@@ -157,7 +157,9 @@ That is expected; see CONTRIBUTING.
   review, and the allowance fell to one an hour. Ask for a PR review with
   `@coderabbitai review` when a second look on the PR itself is worth the wait.
   - The script records the commit it reviewed, in the repository's git directory, and only
-    when the review finished: the CLI exits 0 when the allowance refused it.
+    when the review finished: the CLI exits 0 when the allowance refused it. It keeps what the
+    review printed beside the record, in `.git/okl-pr-review-output/`, one file per review named
+    by that commit, so a later count of what reviews found has the findings to read (#129).
   - `bash ci/review-before-pr.sh --check` exits 1 and names the branch when no review of it
     is recorded. Put it in your pre-push hook as `bash ci/review-before-pr.sh --check || true`:
     it reports at the push that precedes the pull request and holds nothing, since a
