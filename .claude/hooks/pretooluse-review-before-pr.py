@@ -39,11 +39,13 @@ its input, a `gh pr create` that a command such as `find -exec` may run with wor
 command or `--head` or `--repo` that an expansion decides, when the call mentions a pull request,
 a folder it cannot tell (`cd -`, a
 `cd` that may not have run because it follows `&&` or `||` or is in a loop, an `if` or a `case`
-whose arms leave the shell in different folders, a `cd` at a pipeline's end, which bash drops and
+whose arms leave the shell in different folders, a loop that opens a pull request and may begin
+a run somewhere else than the first, a `cd` at a pipeline's end, which bash drops and
 zsh keeps, a folder another expansion names, `cd $DIR`, `env -C`, `sudo -D`), and a command
 it could not read at all: each is stopped, and the reason says which.
 
-A waiver is said in the command itself, where whoever approves the command reads it:
+A waiver is said in the command itself, as written, where whoever approves the command reads it
+(one a variable or a substitution gives may be empty, and is not counted):
 
     PR_REVIEW_WAIVED=docs-only gh pr create ...
 
@@ -134,6 +136,8 @@ MAYBE = ("review-before-pr: cannot tell which folder the pull request is opened 
          "(after `&&` or `||`, or in an `if`, a loop or a `case`) moved the shell. Open it in a call of its own.")
 PIPED = ("review-before-pr: cannot tell which folder a `cd` in a pipeline leaves the command in (bash drops it, zsh "
          "keeps it), so not which branch the pull request is for.")
+LOOPED = ("review-before-pr: cannot tell which folder the pull request is opened from: the loop that opens it moves the "
+          "shell (a `cd`, `pushd` or `popd`), so a run after the first begins somewhere else. Open it in a call of its own.")
 # Where a shell is: its folder, and pushd's stack beneath it (the top last). The two move together:
 # a subshell that closes gives both back (CodeRabbit's review of #558 found its stack kept).
 Place = tuple[Folder, tuple[Folder, ...]]
@@ -202,6 +206,8 @@ class Frame:
     pipelines: int = 0            # the pipelines of that list read so far
     either: bool = False          # that list has had a `||`
     piped: bool = False           # the pipeline it is reading has had a `|`
+    pulls: int = 0                # the `gh pr create`s the call had read when it began
+    left: list[Place] = field(default_factory=list)   # a loop: where a `break` or `continue` left its words
 
     def __post_init__(self) -> None:
         self.pipeline_start = self.list_start = self.sure = self.entry = self.saved
@@ -477,6 +483,7 @@ class Call:
         self.mentions = _mentions(root) if mentions is None else mentions
         self.find = find
         self.checked_out = False
+        self.pulls = 0   # the `gh pr create`s read so far that are not waived: where each opens matters
 
 
 class Source:
@@ -789,7 +796,7 @@ class Shell:
 
     def open(self, kind: str, phase: str = "") -> None:
         """A compound command begins: `(`, `{`, `if`, a loop or `case`."""
-        self.frames.append(Frame(kind, self.place, phase=phase))
+        self.frames.append(Frame(kind, self.place, phase=phase, pulls=self.call.pulls))
 
     def close(self, *kinds: str) -> bool:
         """The innermost open compound command of one of `kinds` ends, with any left open inside
@@ -807,9 +814,20 @@ class Shell:
                     elif frame.kind in ("if", "case"):
                         self.place = _either([*frame.arms, self.place, *([] if frame.otherwise else [frame.entry])])
                     elif frame.kind != "{":
-                        self.place = _either([self.place, frame.saved])
+                        self.place = self.looped(frame)
                 return True
         return False
+
+    def looped(self, frame: Frame) -> Place:
+        """Where a loop that ends leaves the shell: where its words ended, where it began (they may
+        not have run), or where a `break` or `continue` left them. Each run after the first begins
+        where the one before ended or a `continue` left it, and the hook reads the words once, from
+        where the loop began: `for ...; do gh pr create; cd <worktree>; done` opened its second pull
+        request from the worktree, unread (the CodeRabbit sweep before 0.22.0). So a loop that opens
+        one and may begin a run somewhere else is stopped."""
+        if self.call.pulls > frame.pulls and any(p != frame.saved for p in (self.place, *frame.left)):
+            raise RefusedError(LOOPED)
+        return _either([self.place, frame.saved, *frame.left])
 
     def pipe(self) -> None:
         """`|`: the command before it ran in a subshell of its own, so a `cd` or `pushd` in it is gone."""
@@ -888,7 +906,8 @@ class Shell:
     def go(self, run: Run) -> None:
         """Where `cd`, `pushd` or `popd` takes the shell; each folder is read from its word as
         written. `cd` alone goes home; `pushd` with no folder or with `+N` turns its stack, and
-        `popd` with an option or `+N` takes from it, which the hook does not follow."""
+        `popd` with an option or `+N` takes from it, which the hook does not follow. `break` and
+        `continue` say where a loop goes on from."""
         if run.name == "cd":
             given = next((w for w in run.args if w.said not in ("-L", "-P", "-e", "-@", "--")), None)
             self.folder = _moved(self.folder, given.raw if given else "~")
@@ -903,6 +922,20 @@ class Shell:
             self.place = (self.dirs[-1], self.dirs[:-1]) if self.dirs and not run.args else (
                 ("review-before-pr: cannot tell which folder `popd` returns to, so not which branch the pull request "
                  "is for."), ())
+        elif run.name in ("break", "continue"):
+            self.leave(run)
+
+    def leave(self, run: Run) -> None:
+        """`break` or `continue`: the loop it is in goes on, or ends, from here, not from the end of
+        its words. With a count (`break 2`) it may leave the loops around that one too; a subshell's
+        loops are its own."""
+        for frame in reversed(self.frames):
+            if frame.kind == "(":
+                return
+            if frame.kind in ("loop", "for"):
+                frame.left.append(self.place)
+                if not run.args:
+                    return
 
     def unsure(self, what: str) -> None:
         """A command name, gh subcommand, `--head` or `--repo` that a variable or a substitution
@@ -992,8 +1025,11 @@ class Shell:
 
     def opened(self, run: Run, options: list[Word]) -> None:
         """Return when one `gh pr create` may run; raise RefusedError when it must not."""
-        if any(w.said.partition("=")[2].strip() for w in run.assigned if w.said.startswith("PR_REVIEW_WAIVED=")):
+        # A waiver counts as written: `PR_REVIEW_WAIVED="$X"` with X unset gives the shell an empty value,
+        # and the hook took the words `$X` for the waiver (the CodeRabbit sweep before 0.22.0).
+        if any(w.literal and w.said.partition("=")[2].strip() for w in run.assigned if w.said.startswith("PR_REVIEW_WAIVED=")):
             return
+        self.call.pulls += 1
         if self.call.find:
             raise RefusedError("found")
         if run.by:

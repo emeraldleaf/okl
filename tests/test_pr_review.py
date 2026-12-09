@@ -286,6 +286,8 @@ EOF
     ("cd ~/repo && gh pr create --fill", "feature"),
     ('cd "$HOME/repo" && gh pr create --fill', "feature"),
     ("cd ${HOME}/repo && gh pr create --fill", "feature"),
+    # A loop that gives its folder back at the end of each run keeps the check (the CodeRabbit sweep before 0.22.0).
+    ("for i in 1 2; do pushd {repo}; gh pr create --fill; popd; done", "feature"),
 ], ids=["cd", "cd-quoted-then-push", "head", "head-with-owner", "head-on-the-next-line", "inside-if", "cd-twice",
         "checked-out-then-named", "body-with-quotes", "substitution-in-double-quotes", "substitution-with-assignment",
         "backticks", "nested-substitutions", "cd-in-a-subshell", "cd-in-a-quoted-substitution", "cd-in-a-subshell-after-cd",
@@ -297,7 +299,7 @@ EOF
         "pushd-in-the-background-then-popd", "pushd-in-a-brace-group-then-popd", "else-after-a-cd-in-then",
         "elif-after-a-cd-in-then", "case-arm-after-a-cd-in-another", "every-arm-cds-to-the-same-folder",
         "cd-earlier-in-the-same-arm", "single-quoted-home", "escaped-tilde", "double-quoted-tilde", "tilde",
-        "home-in-double-quotes", "home-in-braces"])
+        "home-in-double-quotes", "home-in-braces", "loop-that-gives-its-folder-back"])
 def test_the_agent_hook_finds_the_branch_the_pull_request_is_for(branch, command, checked_out):
     """The agent opens pull requests from another folder (`cd <worktree> && gh pr create`) or for a
     named branch (`--head`): the hook reads the branch from the command, not from where the session
@@ -357,6 +359,10 @@ def test_the_agent_hook_finds_the_branch_the_pull_request_is_for(branch, command
     "case x in x) cd {other}; gh pr create --fill;; esac",
     "cd ~/other && gh pr create --fill",
     'cd "$HOME/other" && gh pr create --fill',
+    # The CodeRabbit sweep before 0.22.0: a loop that gives its folder back is read as before, and one
+    # that moves the shell but opens no pull request is not stopped for it.
+    "for i in 1 2; do pushd {other}; gh pr create --fill; popd; done",
+    "for i in 1 2; do cd ..; done; echo 'gh pr create'",
 ], ids=["commit-message", "grep", "an-argument", "heredoc", "other-gh-commands", "waived", "waived-quoted", "another-repo-named",
         "another-repository", "no-repository", "quoted-words-around-a-substitution", "waived-in-a-substitution",
         "another-repository-in-a-subshell", "commit-message-from-a-quoted-heredoc", "quoted-argument", "ansi-c-argument",
@@ -364,7 +370,8 @@ def test_the_agent_hook_finds_the_branch_the_pull_request_is_for(branch, command
         "double-quoted-heredoc-with-backticks", "escaped-heredoc-with-a-substitution", "comment", "for-list",
         "array", "piped-to-grep", "strings-that-open-no-pull-request", "case-words", "quoted-glob-in-a-string",
         "env-split-string-that-opens-no-pull-request", "pushd-in-a-brace-group-stays", "every-arm-leads-to-another-repository",
-        "cd-in-a-case-arm-to-another-repository", "tilde-to-another-repository", "home-in-double-quotes-to-another-repository"])
+        "cd-in-a-case-arm-to-another-repository", "tilde-to-another-repository", "home-in-double-quotes-to-another-repository",
+        "loop-that-gives-its-folder-back", "loop-that-moves-and-opens-nothing"])
 def test_the_agent_hook_lets_through_what_is_not_a_pull_request_for_this_repository(branch, tmp_path, command):
     """On a branch with no review the hook still says nothing (exit 0, no output) to a command that
     only mentions `gh pr create`, to one that says its waiver, and to a pull request for another
@@ -440,6 +447,18 @@ def test_the_agent_hook_lets_through_what_is_not_a_pull_request_for_this_reposit
     ("case x in x) cd ..;& y) gh pr create --fill;; esac", "cannot tell which folder"),
     ("if true; then cd ..; else cd ci; fi; gh pr create --fill", "cannot tell which folder"),
     ("cd $NOPE && gh pr create --fill", "cannot tell which folder `cd $NOPE`"),
+    # The CodeRabbit sweep before 0.22.0: a waiver a variable or a substitution gives may be empty, and
+    # a loop runs its words again from where its last run (or a `continue`) left the shell; after a
+    # `break` it is where the `break` left it. Each first run here opens from a folder that is no
+    # repository, and the next from this one.
+    ('PR_REVIEW_WAIVED="$NOPE" gh pr create --fill', "NO REVIEW RECORDED"),
+    ("PR_REVIEW_WAIVED=$(true) gh pr create --fill", "NO REVIEW RECORDED"),
+    ("cd ..; for i in 1 2; do gh pr create --fill; cd repo; done", "the loop that opens it moves the shell"),
+    ("cd ..; while gh pr create --fill; do pushd repo; done", "the loop that opens it moves the shell"),
+    ("pushd ..; for i in 1 2; do gh pr create --fill; popd; done", "the loop that opens it moves the shell"),
+    ("cd ..; for i in 1 2; do gh pr create --fill; cd repo; [ -e x ] || continue; cd ..; done",
+     "the loop that opens it moves the shell"),
+    ("cd ..; while true; do cd repo; break; cd ..; done; gh pr create --fill", "a `cd` that may not have run"),
 ], ids=["empty-waiver", "waiver-on-another-command", "waiver-in-the-body", "waiver-on-the-first-of-two", "this-repo-named",
         "this-repo-named-with-its-host", "folder-missing", "folder-unknown", "branch-missing", "another-owners-branch",
         "checked-out-first", "pull-request-checked-out-first", "checked-out-in-bash-c", "checked-out-in-eval",
@@ -449,10 +468,12 @@ def test_the_agent_hook_lets_through_what_is_not_a_pull_request_for_this_reposit
         "cd-at-a-pipelines-end", "cd-after-or", "cd-in-an-if", "brace-expanded-gh", "brace-expanded-create",
         "xargs-gives-the-subcommand", "trap", "env-split-string-attached", "env-S-attached", "env-S-in-a-cluster",
         "env-S", "env-split-string", "pushd-in-an-if-then-popd", "case-fall-through-after-a-cd", "arms-that-cd-apart",
-        "folder-from-an-unset-variable"])
+        "folder-from-an-unset-variable", "waiver-from-an-unset-variable", "waiver-from-a-substitution",
+        "loop-that-cds-between-runs", "loop-whose-condition-runs-after-a-pushd", "loop-that-popds-between-runs",
+        "loop-that-continues-before-it-cds-back", "loop-left-by-a-break-after-a-cd"])
 def test_the_agent_hook_stops_what_it_cannot_tell_and_a_waiver_that_was_not_said(branch, command, says):
-    """A waiver counts only as a non-empty assignment on the `gh pr create` command itself, and
-    only for that one. Where the hook cannot tell which branch is meant, it stops the command and
+    """A waiver counts only as a non-empty assignment written out on the `gh pr create` command
+    itself, and only for that one. Where the hook cannot tell which branch is meant, it stops the command and
     says why: silence there would read as reviewed. It runs before the command, so a branch the
     command checks out first is one it cannot read. This repository named with its host is still
     this repository. Code a shell runs from a string or from its input (`eval`, `bash -c`, a
@@ -461,7 +482,10 @@ def test_the_agent_hook_stops_what_it_cannot_tell_and_a_waiver_that_was_not_said
     zsh keeps it) and a `cd` that may not have run (after `||`, in an `if`) are stopped, not
     guessed (the review of the follow-ups to the sweep before 0.21.0); so are a `gh pr create` in
     code `env -S` holds however it is written, a folder that depends on which arm ran, and a
-    folder an unset variable names (CodeRabbit's review of #558)."""
+    folder an unset variable names (CodeRabbit's review of #558); so are a waiver a variable or a
+    substitution gives, which may be empty, a loop that opens a pull request and may begin a run
+    somewhere else than the first, and a folder a `break` may have left (the CodeRabbit sweep
+    before 0.22.0)."""
     repo, _ = branch
     _git(repo, "remote", "add", "origin", "git@example.invalid:me/okl.git")
     (repo / "$NOPE").mkdir()
