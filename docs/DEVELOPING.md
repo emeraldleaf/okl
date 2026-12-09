@@ -193,8 +193,8 @@ That is expected; see CONTRIBUTING.
     A script file's own commands are not read; nor is a pull request opened in the browser, or
     by an agent whose settings do not load this hook.
   - The record is on your machine alone, so the check says nothing in CI.
-- **Sweep every few merges.** Changes that went in without a CLI review (docs, figures,
-  small fixes) get one batched review on an up-to-date `main`:
+- **Sweep every few merges.** Where you have the CLI, changes that went in without a CLI review
+  (docs, figures, small fixes) get one batched review on an up-to-date `main`:
   `coderabbit review --committed --base-commit <the commit the last sweep ended at>`. One
   review covers them all and uses one review of the CLI's hourly allowance. Generated files
   (receipts, renders, the drift snapshot) are left out by `.coderabbit.yaml`. Fix what it

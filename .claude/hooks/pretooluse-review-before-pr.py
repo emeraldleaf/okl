@@ -1137,9 +1137,11 @@ def stop(reason: str) -> NoReturn:
     """Stop the command: the reason goes to stderr, which Claude Code gives the agent with exit 2."""
     sys.stderr.write(
         f"{reason.rstrip()}\n"
-        "PULL REQUEST NOT OPENED (docs/DEVELOPING.md, \"Review before the PR\"). Run the review in that\n"
-        f"  branch's folder first: bash {CHECK}\n"
-        "  Fix what it finds in one push, then open the pull request.\n"
+        "PULL REQUEST NOT OPENED (docs/DEVELOPING.md, \"Review before the PR\"). Where the review CLI is\n"
+        f"  installed, run the review in that branch's folder first: bash {CHECK}\n"
+        "  Fix what it finds in one push, then open the pull request. Without the CLI the review is optional\n"
+        f"  (bash {CHECK} --check says which); where the hook says above that it cannot tell, open the\n"
+        "  pull request in a call of its own.\n"
         "  A docs-only change says so in the command: PR_REVIEW_WAIVED=docs-only gh pr create ...\n"
         "  Any other waiver is the user's to give.\n")
     sys.exit(2)
