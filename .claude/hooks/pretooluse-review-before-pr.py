@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """PreToolUse hook on Bash, in Claude Code: stop `gh pr create` for a branch of this repository
-that has no recorded review (docs/DEVELOPING.md, "Review before the PR").
+that has no recorded review, where the review CLI is installed (docs/DEVELOPING.md, "Review before
+the PR"; the review is optional where it is not).
 
 Why it exists. The rule was a paragraph in the developer guide, and the agent opened twelve pull
 requests in a row without the review (#500 to #511). The push-time line

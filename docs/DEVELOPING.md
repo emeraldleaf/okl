@@ -161,7 +161,8 @@ That is expected; see CONTRIBUTING.
     review printed beside the record, in `.git/okl-pr-review-output/`, one file per review named
     by that commit, so a later count of what reviews found has the findings to read (#129).
   - `bash ci/review-before-pr.sh --check` exits 1 and names the branch when no review of it
-    is recorded. Put it in your pre-push hook as `bash ci/review-before-pr.sh --check || true`:
+    is recorded and the review CLI is installed (on PATH, or where CodeRabbit's installer puts it:
+    a hook may run with a shorter PATH than your shell). Put it in your pre-push hook as `bash ci/review-before-pr.sh --check || true`:
     it reports at the push that precedes the pull request and holds nothing, since a
     docs-only change can wait for the next sweep. Twelve pull requests in a row were opened
     without the review while this rule was only a paragraph here (#500 to #511).
@@ -170,8 +171,8 @@ That is expected; see CONTRIBUTING.
     local branch instead.
   - In Claude Code the rule holds at the step it names. `.claude/hooks/pretooluse-review-before-pr.py`
     runs before every Bash call (a PreToolUse hook, registered in `.claude/settings.json`) and
-    stops `gh pr create` for a branch of this repository with no recorded review, saying how to
-    run one. The push-time line only reports, and an agent opened those twelve pull requests.
+    stops `gh pr create` for a branch of this repository with no recorded review, where the
+    review CLI is installed, saying how to run one. The push-time line only reports, and an agent opened those twelve pull requests.
     The hook reads the command as the shell does: every place a command runs (after `&&`, in a
     loop or a `case` arm, in a command substitution, even one in double quotes or in a heredoc
     whose delimiter is not quoted, behind a wrapper such as env, sudo or timeout, however `gh`
@@ -220,8 +221,9 @@ That is expected; see CONTRIBUTING.
    alert the PR adds, not on one its scheduled scan finds in code already on main. Six
    Dependabot alerts sat for a day in October 2026 and were noticed only because a `git push`
    printed them (#285).
-2. **Sweep what merged since the last sweep** with the CodeRabbit CLI, as above, so every
-   change in the release has had at least one review. Fix what it finds first.
+2. **Sweep what merged since the last sweep** with the CodeRabbit CLI, as above, where you have
+   it, so every change in the release has had at least one review. Fix what it finds first.
+   Without the CLI, say in the release PR that no sweep ran.
 3. **On a `release-X.Y.Z` branch,** set the version in `pyproject.toml`, in `server.json`
    (twice), in `.claude-plugin/plugin.json` and in `docs/GETTING-STARTED.md` (twice).
    Rename the CHANGELOG's `## Unreleased` to `## X.Y.Z`. Run `uv lock`, so the lockfile's own

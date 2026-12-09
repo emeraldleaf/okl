@@ -262,6 +262,27 @@ def test_with_no_review_cli_installed_the_review_is_optional_and_nothing_is_held
     assert run("--check").returncode == 1 and _asked(repo, "gh pr create --fill").returncode == 2
 
 
+def test_coderabbit_installed_outside_the_hooks_path_is_still_found(branch):
+    """A hook can run with a shorter PATH than the developer's shell, and CodeRabbit's installer puts
+    the CLI in ~/.local/bin. Looked up on PATH alone, a CLI the hook could not see read as one not
+    installed, and the optional review let the pull request through unreviewed on the maintainer's
+    own machine (the lesson review of release 0.22.0). With no PR_REVIEW_CMD, the default CLI is also
+    looked for where its installer puts it: found there, the review is asked for and the hook holds."""
+    repo, run = branch
+    default = {"PR_REVIEW_CMD": ""}
+    # A machine with CodeRabbit installed system-wide (Homebrew's prefix) finds it there first.
+    if not any(os.access(at, os.X_OK) for at in ("/opt/homebrew/bin/coderabbit", "/usr/local/bin/coderabbit")):
+        absent = run("--check", **default)
+        assert absent.returncode == 0 and "'coderabbit' is not installed here" in absent.stderr, absent.stderr
+    cli = repo.parent / ".local" / "bin" / "coderabbit"
+    cli.parent.mkdir(parents=True)
+    cli.write_text("#!/bin/sh\nexit 0\n")
+    cli.chmod(0o755)
+    held = run("--check", **default)
+    assert held.returncode == 1 and "NO REVIEW RECORDED for branch 'feature'" in held.stderr, held.stderr
+    assert _asked(repo, "gh pr create --fill", extra=default).returncode == 2
+
+
 BODY = """gh pr create --title "it's ready" --body "$(cat <<'EOF'
 Don't read this as a flag: --head nope
 gh pr create --head nope
