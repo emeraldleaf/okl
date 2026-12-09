@@ -24,8 +24,9 @@
 # git directory (shared by its worktrees, never committed), so this is a check of this machine and
 # says nothing in CI, where no record exists.
 #
-# Exit: 0 reviewed (with --check, also: nothing to review, or no review CLI installed here, since the
-# review is optional), 1 not reviewed (--check), 2 did not run.
+# Exit: 0 reviewed (with --check, also: nothing to review, or no CodeRabbit CLI installed here, since the
+# review is optional), 1 not reviewed, or PR_REVIEW_CMD names a command that is not installed (--check),
+# 2 did not run.
 #
 # PR_REVIEW_CMD   the review command, read as words (default: coderabbit review --committed --base origin/main,
 #                 with coderabbit found on PATH or where its installer puts it)
@@ -87,10 +88,18 @@ if [[ "${1:-}" == "--check" ]]; then
      && [[ -n "$(git rev-list -n 1 "$BASE..$reviewed" 2>/dev/null)" ]]; then
     exit 0
   fi
-  # The review is optional. A clone with no review CLI here (CodeRabbit's, or the one PR_REVIEW_CMD names)
-  # has nothing to run, and holding its pull requests for a tool it does not have made the tool a
-  # requirement; the maintainer asked on 2026-12-08 that CodeRabbit and other tools stay optional.
+  # The review is optional. A clone with no CodeRabbit CLI here has nothing to run, and holding its pull
+  # requests for a tool it does not have made the tool a requirement; the maintainer asked on 2026-12-08
+  # that CodeRabbit and other tools stay optional. A review command PR_REVIEW_CMD names is one someone
+  # chose: one that cannot run (a path with a space is cut at it, since the command is read as words) is
+  # a setting to fix, and passing it read as optional let the pull request through unreviewed (the push
+  # lesson review of release 0.22.0; lesson n_7e292a18d45d: an enforcement check fails closed).
   if ! review_cli; then
+    if [[ -n "${PR_REVIEW_CMD:-}" ]]; then
+      echo "review-before-pr: PR_REVIEW_CMD names '${cmd[0]}', which is not installed here. It is read as words, so" >&2
+      echo "  a path with a space in it is cut there. Name a review command that runs, or unset PR_REVIEW_CMD." >&2
+      exit 1
+    fi
     echo "review-before-pr: '${cmd[0]}' is not installed here, so no review before the pull request is asked for (it is optional)." >&2
     exit 0
   fi

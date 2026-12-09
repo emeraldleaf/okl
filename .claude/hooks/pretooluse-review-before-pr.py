@@ -51,8 +51,8 @@ A waiver is said in the command itself, as written, where whoever approves the c
     PR_REVIEW_WAIVED=docs-only gh pr create ...
 
 Exit: 0 lets the command through (not a `gh pr create`, another repository, reviewed, nothing to
-review, no review CLI installed here, since the review is optional, or waived). 2 stops it, and stderr is the reason Claude Code gives the agent: no review is
-recorded, or the hook could not tell. Input it cannot read as a Bash call is let through.
+review, no CodeRabbit CLI installed here, since the review is optional, or waived). 2 stops it, and stderr is the reason Claude Code gives the agent: no review is
+recorded, the review command PR_REVIEW_CMD names is not installed, or the hook could not tell. Input it cannot read as a Bash call is let through.
 """
 import json
 import os

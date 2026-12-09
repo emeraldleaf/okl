@@ -248,16 +248,29 @@ def test_the_agent_hook_stops_a_pull_request_until_the_branch_has_a_recorded_rev
 
 
 def test_with_no_review_cli_installed_the_review_is_optional_and_nothing_is_held(branch):
-    """The review before a pull request is optional: where its CLI is not installed (CodeRabbit's by
-    default, or the one PR_REVIEW_CMD names), `--check` passes and says why, and the agent hook lets
-    `gh pr create` through, for a branch with no recorded review. The maintainer asked on 2026-12-08
-    that CodeRabbit and other tools stay optional; until then a clone without the CLI was held."""
+    """The review before a pull request is optional: where the CodeRabbit CLI is not installed,
+    `--check` passes and says why, and the agent hook lets `gh pr create` through, for a branch with
+    no recorded review. The maintainer asked on 2026-12-08 that CodeRabbit and other tools stay
+    optional; until then a clone without the CLI was held. A command PR_REVIEW_CMD names is one
+    someone chose, so one that cannot run (a path with a space is cut at it, read as words) holds
+    the pull request: passed as optional, it went through unreviewed (the push lesson review of
+    release 0.22.0)."""
     repo, run = branch
-    missing = {"PR_REVIEW_CMD": "no-such-review-cli review --committed"}
-    told = run("--check", **missing)
-    assert told.returncode == 0 and told.stdout == "", told.stderr
-    assert "'no-such-review-cli' is not installed here" in told.stderr and "optional" in told.stderr
-    assert _asked(repo, "gh pr create --fill", extra=missing).returncode == 0
+    default = {"PR_REVIEW_CMD": ""}
+    if not any(os.access(at, os.X_OK) for at in ("/opt/homebrew/bin/coderabbit", "/usr/local/bin/coderabbit")):
+        told = run("--check", **default)
+        assert told.returncode == 0 and told.stdout == "", told.stderr
+        assert "'coderabbit' is not installed here" in told.stderr and "optional" in told.stderr
+        assert _asked(repo, "gh pr create --fill", extra=default).returncode == 0
+    # Named, it is held, and says the setting is what to fix.
+    cut = repo.parent / "review tools" / "review"
+    cut.parent.mkdir()
+    cut.write_text("#!/bin/sh\nexit 0\n")
+    cut.chmod(0o755)
+    for named in ("no-such-review-cli review --committed", f"{cut} --committed"):
+        held = run("--check", PR_REVIEW_CMD=named)
+        assert held.returncode == 1 and "PR_REVIEW_CMD names" in held.stderr and "not installed" in held.stderr, held.stderr
+        assert _asked(repo, "gh pr create --fill", extra={"PR_REVIEW_CMD": named}).returncode == 2
     # Installed, it is still asked for.
     assert run("--check").returncode == 1 and _asked(repo, "gh pr create --fill").returncode == 2
 
