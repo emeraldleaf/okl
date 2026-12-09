@@ -37,6 +37,11 @@ src/okl/
 
 ## The everyday loop
 
+[How a change reaches main](architecture/okl-dev-workflow.svg) draws this loop end to end: the
+plan, the session, the local checks, drift, the push, CI, the merge and the release, each marked
+with who runs it: Claude Code only, any agent, or the maintainer. okl's own steps and CI are the spine. The dashed boxes are optional
+tools you may add (CodeRabbit, CodeQL, SonarQube Cloud), drawn apart from it.
+
 1. **Branch from main.** Use a git worktree if the main checkout is busy, for example
    during an A/B run. A worktree has no `.okl/` of its own (git ignores it), so okl run in one
    uses the main checkout's config and store, and step 6 works there as it does in the checkout.
