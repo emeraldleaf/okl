@@ -66,6 +66,18 @@ def test_a_limit_runs_only_that_many(tmp_path):
     assert _run(_one(lambda n, c: True), out, limit=2) == 0 and len(paid.answered(out)) == 2
 
 
+def test_the_runner_reads_the_saved_rows_as_the_harness_does(tmp_path):
+    """A harness that reads a row an older version wrote as a try used gets its one more try from the runner,
+    which read the row as written and dropped the call (the CodeRabbit sweep before 0.22.0)."""
+    out = tmp_path / "rows.jsonl"
+    out.write_text('{"id": "t1", "arm": "a", "old": true}\n')
+    def read(path):
+        return [{**r, "unanswered": True} if r.get("old") else r for r in paid.lines(path)]
+    assert [ident(c) for c in paid.left(CALLS, out, ident, 2)][0] == ("t2", "a")
+    assert _run(_one(lambda n, c: True), out, read=read) == 0
+    assert [ident(r) for r in paid.answered(out, read)][0] == ("t1", "a") and paid.left(CALLS, out, ident, 2, read) == []
+
+
 def test_three_unanswered_calls_in_a_row_stop_the_run_and_use_no_try(tmp_path):
     """A usage limit looks like three calls in a row with no answer: no row, and nothing held against a call."""
     out = tmp_path / "rows.jsonl"
