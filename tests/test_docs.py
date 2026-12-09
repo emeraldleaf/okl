@@ -456,6 +456,20 @@ def test_every_verdict_its_own_reason_contradicts_is_corrected_in_the_report():
         assert receipt in body and re.search(rf"\bRow {row}\b", body), f"§{section} does not correct {receipt} row {row}"
 
 
+def test_the_install_command_names_the_distribution_pyproject_publishes():
+    """The README and the guide tell a reader to `pipx install '<name>[mcp]'`: a name pyproject.toml does
+    not publish installs nothing, or someone else's package, and an extra it does not declare installs
+    okl without its MCP server (lesson doc-install-name). Held here, in CI, the lesson governs no files:
+    governing pyproject.toml, it failed the drift gate on every Dependabot PR that bumped a pin there,
+    since a bot cannot re-verify a lesson."""
+    import tomllib
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
+    line = f"pipx install '{project['name']}[mcp]'"
+    assert "mcp" in project["optional-dependencies"], "the docs install an extra pyproject.toml does not declare"
+    for doc in ("README.md", "docs/GETTING-STARTED.md"):
+        assert line in (ROOT / doc).read_text(), f"{doc} does not say {line}"
+
+
 def test_the_readme_headline_is_the_thesis_claim():
     """docs/THESIS.md carries the claim the README's headline states, its baseline and its
     history; when one moves without the other, the thesis has drifted (#317)."""
