@@ -67,6 +67,11 @@ def _records(repo: Path) -> list[Path]:
     return sorted((repo / ".git" / "okl-pr-review").glob("*")) if (repo / ".git" / "okl-pr-review").is_dir() else []
 
 
+def _kept(repo: Path) -> list[Path]:
+    kept = repo / ".git" / "okl-pr-review-output"
+    return sorted(kept.glob("*")) if kept.is_dir() else []
+
+
 def test_a_branch_with_no_recorded_review_is_named_and_one_that_has_it_passes(branch):
     """`--check` exits 1 and names the branch while no review of it is recorded, and says how to run
     one. A finished review records the commit it read; the check then passes, silently, and still
@@ -108,6 +113,31 @@ def test_a_review_that_did_not_finish_records_nothing(branch, mode, says):
     r = run(mode=mode)
     assert r.returncode == 2 and r.stdout == "" and "REVIEW NOT RECORDED" in r.stderr and says in r.stderr, r.stderr
     assert _records(repo) == [] and run("--check").returncode == 1
+    assert _kept(repo) == [], "a review that did not finish found nothing to keep"
+
+
+def test_what_a_finished_review_found_is_kept_under_the_commit_it_read(branch):
+    """The record says only that a review ran. What it printed is kept beside it, a file per review
+    named by the commit it read, in the git directory: #129's count of what reviews found had only a
+    scratch folder's few outputs to read. A second review of the same commit keeps a second file,
+    and a folder that cannot be written loses the output, never the record."""
+    repo, run = branch
+    reviewed = _git(repo, "rev-parse", "HEAD")
+    first = run()
+    assert first.returncode == 0 and first.stdout == "", first.stderr
+    (kept,) = _kept(repo)
+    assert kept.name.startswith(reviewed + "-") and str(kept) in first.stderr
+    lines = kept.read_text().splitlines()
+    assert lines[:2] == [reviewed, "feature"] and "Review completed" in lines and "2 findings" in lines
+    assert _git(repo, "status", "--porcelain") == "", "the output is in the git directory, never the work tree"
+    assert run().returncode == 0 and len(_kept(repo)) == 2, "each review keeps its own file, in the same second too"
+    for f in _kept(repo):
+        f.unlink()
+    (repo / ".git" / "okl-pr-review-output").rmdir()
+    (repo / ".git" / "okl-pr-review-output").write_text("in the way")
+    blocked = run()
+    assert blocked.returncode == 0 and "could not be kept" in blocked.stderr and "recorded a finished review" in blocked.stderr
+    assert _records(repo) and run("--check").returncode == 0
 
 
 def test_the_recorded_commit_is_the_one_read_before_the_review_began(branch):
