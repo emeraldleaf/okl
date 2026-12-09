@@ -24,9 +24,12 @@
 # git directory (shared by its worktrees, never committed), so this is a check of this machine and
 # says nothing in CI, where no record exists.
 #
-# Exit: 0 reviewed (or nothing to review, with --check), 1 not reviewed (--check), 2 did not run.
+# Exit: 0 reviewed (with --check, also: nothing to review, or no CodeRabbit CLI installed here, since the
+# review is optional), 1 not reviewed, or PR_REVIEW_CMD names a command that is not installed (--check),
+# 2 did not run.
 #
-# PR_REVIEW_CMD   the review command, read as words (default: coderabbit review --committed --base origin/main)
+# PR_REVIEW_CMD   the review command, read as words (default: coderabbit review --committed --base origin/main,
+#                 with coderabbit found on PATH or where its installer puts it)
 # PR_REVIEW_BASE  the base the branch is compared with (default: origin/main)
 # PR_REVIEW_DONE  the line that says the review finished (default: Review completed)
 set -uo pipefail
@@ -34,6 +37,27 @@ set -uo pipefail
 BASE="${PR_REVIEW_BASE:-origin/main}"
 DONE="${PR_REVIEW_DONE:-Review completed}"
 did_not_run() { echo "review-before-pr: $1" >&2; exit 2; }
+# The review CLI, as words in cmd: PR_REVIEW_CMD when set, else CodeRabbit's, found on PATH or where its
+# installer puts it. Returns 1 when it is not installed. A hook can run with a shorter PATH than the
+# developer's shell, and the review is optional where the CLI is absent, so a lookup on PATH alone read
+# a CLI it could not see as one not installed and let the pull request through unreviewed on the
+# maintainer's own machine (the lesson review of release 0.22.0).
+review_cli() {
+  if [[ -n "${PR_REVIEW_CMD:-}" ]]; then
+    read -r -a cmd <<< "$PR_REVIEW_CMD"
+    command -v "${cmd[0]}" >/dev/null 2>&1
+    return
+  fi
+  local found=""
+  found=$(command -v coderabbit 2>/dev/null) || found=""
+  if [[ -z "$found" ]]; then
+    for at in "${HOME:-}/.local/bin/coderabbit" /opt/homebrew/bin/coderabbit /usr/local/bin/coderabbit; do
+      [[ -x "$at" ]] && { found=$at; break; }
+    done
+  fi
+  cmd=("${found:-coderabbit}" review --committed --base "$BASE")
+  [[ -n "$found" ]]
+}
 
 command -v git >/dev/null 2>&1 || did_not_run "git is not on PATH."
 tip=$(git rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null) || did_not_run "no commit is checked out here."
@@ -64,6 +88,21 @@ if [[ "${1:-}" == "--check" ]]; then
      && [[ -n "$(git rev-list -n 1 "$BASE..$reviewed" 2>/dev/null)" ]]; then
     exit 0
   fi
+  # The review is optional. A clone with no CodeRabbit CLI here has nothing to run, and holding its pull
+  # requests for a tool it does not have made the tool a requirement; the maintainer asked on 2026-12-08
+  # that CodeRabbit and other tools stay optional. A review command PR_REVIEW_CMD names is one someone
+  # chose: one that cannot run (a path with a space is cut at it, since the command is read as words) is
+  # a setting to fix, and passing it read as optional let the pull request through unreviewed (the push
+  # lesson review of release 0.22.0; lesson n_7e292a18d45d: an enforcement check fails closed).
+  if ! review_cli; then
+    if [[ -n "${PR_REVIEW_CMD:-}" ]]; then
+      echo "review-before-pr: PR_REVIEW_CMD names '${cmd[0]}', which is not installed here. It is read as words, so" >&2
+      echo "  a path with a space in it is cut there. Name a review command that runs, or unset PR_REVIEW_CMD." >&2
+      exit 1
+    fi
+    echo "review-before-pr: '${cmd[0]}' is not installed here, so no review before the pull request is asked for (it is optional)." >&2
+    exit 0
+  fi
   echo "review-before-pr: NO REVIEW RECORDED for branch '$branch'. docs/DEVELOPING.md asks for one before the" >&2
   echo "  pull request: bash ci/review-before-pr.sh (then fix what it finds in one push). A docs-only" >&2
   echo "  change can wait for the next sweep." >&2
@@ -75,8 +114,7 @@ fi
 git rev-parse --verify -q "$BASE^{commit}" >/dev/null 2>&1 || did_not_run "$BASE is not here to compare with (git fetch origin)."
 [[ -n "$(git rev-list -n 1 "$BASE..$tip" 2>/dev/null)" ]] || did_not_run "branch '$branch' has no commit that $BASE lacks, so there is nothing to review."
 # Read as words, never through a shell: the command comes from the environment.
-read -r -a cmd <<< "${PR_REVIEW_CMD:-coderabbit review --committed --base $BASE}"
-command -v "${cmd[0]}" >/dev/null 2>&1 || did_not_run "'${cmd[0]}' is not on PATH (PR_REVIEW_CMD names the review command)."
+review_cli || did_not_run "'${cmd[0]}' is not installed: not on PATH, nor where CodeRabbit's installer puts it (PR_REVIEW_CMD names the review command)."
 
 out=$(mktemp "${TMPDIR:-/tmp}/review-before-pr.XXXXXX") || did_not_run "no temporary file could be made."
 trap 'rm -f "$out"' EXIT

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.0
 
 - **`okl push` reaches an empty copy when a tag's declaration was replaced by a lesson that carries
   the tag.** The lesson needs the tag declared, and the retired declaration needs its replacement on
@@ -11,6 +11,12 @@
   another that carries the tag) lands the same way. A status still changes on the copy only with the
   retirement that says so, a retired lesson never goes back to live, and the push counts the
   declaration as one lesson.
+- **`okl push` reaches a copy that holds such a declaration retired under another title, or as
+  another type.** A declaration renamed with `okl update --title` after a push had retired it, or
+  recorded as the wrong type and corrected with `okl update --type Vocabulary`, then replaced by a
+  lesson carrying its tag, was skipped on the copy as though it declared the tag already, and every
+  push was refused at that lesson; now only a tag the copy does declare skips it, and a row the copy
+  holds retired keeps that status until the retired row arrives with its record of why.
 - **An uncommitted `.gitattributes` no longer hides the change from the review before a push.** git
   reads attributes from the working tree even to compare two commits, so a `*.py -diff` you had not
   committed turned the diff `ci/lesson-review.sh --before-push` gave the reviewer into "Binary files

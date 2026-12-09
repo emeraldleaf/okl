@@ -196,14 +196,46 @@ def _named_nothing_shown(row: dict[str, Any]) -> bool:
     return not row.get("no_call") and bool(row.get("raw")) and row.get("picked") == []
 
 
+def _on_settled_pages(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """`rows` without the last picks that do not stand on their pages as read now.
+
+    A last pick is made once its task's pages are settled, from what they picked. A page row read now as a
+    try used opens its page again, and a last pick made when that row was read as a choice of none was still
+    counted as made, and kept after the page's one more try picked lessons it never saw (the CodeRabbit
+    sweep before 0.22.0). A last pick, answered or a try used, counts only while its pages are settled and
+    have picked what they had when it was made; one that does not is made again once they are."""
+    answer = [not r.get("unanswered") and not r.get("stopped") for r in rows]
+    used = Counter(ident(r) for r in rows if r.get("unanswered"))
+    chosen: dict[str, set[str]] = {}
+    made_from: dict[int, set[str]] = {}
+    for n, r in enumerate(rows):
+        if r["variant"] == "final":
+            made_from[n] = set(chosen.get(r["id"], set()))
+        elif answer[n] and r["variant"].startswith("page"):
+            chosen.setdefault(r["id"], set()).update(r["picked"] or [])
+    pages_answered = {ident(r) for n, r in enumerate(rows) if answer[n]}
+
+    def stands(n: int, task: str) -> bool:
+        settled = all((task, f"page{p}") in pages_answered or used[(task, f"page{p}")] >= TRIES for p in range(1, PAGES + 1))
+        return settled and made_from[n] == chosen.get(task, set())
+    return [r for n, r in enumerate(rows) if n not in made_from or stands(n, r["id"])]
+
+
+def saved(out: Path) -> list[dict[str, Any]]:
+    """The rows in `out` as this script reads them now: a row an earlier run wrote for a reply naming no lesson it
+    was shown is a try used, and a last pick counts only on its pages as they now are. This script's scheduler,
+    the shared runner and the score all read the rows here, so what one sends to be run another does not drop."""
+    return _on_settled_pages([{**r, "unanswered": True} if _named_nothing_shown(r) else r for r in paid.lines(out)])
+
+
 def read_rows() -> list[dict[str, Any]]:
     """Every answered call so far: not a try used, and not a call caught in a stop."""
-    return [r for r in _lines() if not r.get("unanswered") and not r.get("stopped") and not _named_nothing_shown(r)]
+    return paid.answered(OUT, saved)
 
 
 def tries_used() -> Counter[tuple[str, str]]:
     """How many times each call came back with no pick it could read."""
-    return Counter((r["id"], r["variant"]) for r in _lines() if r.get("unanswered") or _named_nothing_shown(r))
+    return Counter((r["id"], r["variant"]) for r in saved(OUT) if r.get("unanswered"))
 
 
 def page_picks(task_id: str, rows: list[dict[str, Any]]) -> list[list[str] | None]:
@@ -268,10 +300,11 @@ def _batch(todo: list[tuple[dict[str, Any], list[str] | None]], by_id: dict[str,
     copy cancelled the queue at a stop and returned, so a page call already running was paid for and its
     answer never written, and the next run paid for the page again (the CodeRabbit sweep before 0.21.0):
     a stop now keeps what running calls answer, and writes each call caught in it as `stopped`, with what
-    it cost and no try used."""
+    it cost and no try used. The runner reads the saved rows as this script does (`saved`)."""
     cands_of = {ident(c): cands for c, cands in todo}
     return paid.run([c for c, _ in todo], lambda c: one(c, by_id[c["id"]], room, cands_of[ident(c)]), OUT, ident,
-                    workers=WORKERS, tries=TRIES, stop_after=STOP_AFTER_EMPTY, say=lambda s: print(s, flush=True)) == 0
+                    workers=WORKERS, tries=TRIES, stop_after=STOP_AFTER_EMPTY, say=lambda s: print(s, flush=True),
+                    read=saved) == 0
 
 
 def run(limit: int | None) -> int:
