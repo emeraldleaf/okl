@@ -37,6 +37,11 @@ src/okl/
 
 ## The everyday loop
 
+[How a change reaches main](architecture/okl-dev-workflow.svg) draws this loop end to end: the
+plan, the session, the local checks, drift, the push, CI, the merge and the release, each marked
+with who runs it: Claude Code only, any agent, or the maintainer. okl's own steps and CI are the spine. The dashed boxes are optional
+tools you may add (CodeRabbit, CodeQL, SonarQube Cloud), drawn apart from it.
+
 1. **Branch from main.** Use a git worktree if the main checkout is busy, for example
    during an A/B run. A worktree has no `.okl/` of its own (git ignores it), so okl run in one
    uses the main checkout's config and store, and step 6 works there as it does in the checkout.
@@ -144,16 +149,21 @@ That is expected; see CONTRIBUTING.
 - **Name the issue.** Write `Closes #N` (or `Part of #N` for a slice) in every PR, so
   merging closes it. The roadmap is the
   [`loop-review` issues](https://github.com/emeraldleaf/okl/issues?q=is%3Aopen+label%3Aloop-review).
-- **Review before the PR, not after.** Run the CodeRabbit CLI on the branch's committed
-  changes with `bash ci/review-before-pr.sh` (it runs
+- **Review before the PR, not after.** Where the CodeRabbit CLI is installed, run it on the
+  branch's committed changes with `bash ci/review-before-pr.sh` (it runs
   `coderabbit review --committed --base origin/main`), and fix what it finds in one
-  push. The PR bot no longer reviews automatically (`.coderabbit.yaml`): every push spent a
+  push. The review is optional: where the CodeRabbit CLI is not installed, the check below
+  passes and says so, and nothing is held. A review command you name in `PR_REVIEW_CMD` is one
+  you chose, so one that cannot run holds the pull request until the setting is fixed. The PR bot no longer reviews automatically (`.coderabbit.yaml`): every push spent a
   review, and the allowance fell to one an hour. Ask for a PR review with
   `@coderabbitai review` when a second look on the PR itself is worth the wait.
   - The script records the commit it reviewed, in the repository's git directory, and only
-    when the review finished: the CLI exits 0 when the allowance refused it.
+    when the review finished: the CLI exits 0 when the allowance refused it. It keeps what the
+    review printed beside the record, in `.git/okl-pr-review-output/`, one file per review named
+    by that commit, so a later count of what reviews found has the findings to read (#129).
   - `bash ci/review-before-pr.sh --check` exits 1 and names the branch when no review of it
-    is recorded. Put it in your pre-push hook as `bash ci/review-before-pr.sh --check || true`:
+    is recorded and the review CLI is installed (on PATH, or where CodeRabbit's installer puts it:
+    a hook may run with a shorter PATH than your shell). Put it in your pre-push hook as `bash ci/review-before-pr.sh --check || true`:
     it reports at the push that precedes the pull request and holds nothing, since a
     docs-only change can wait for the next sweep. Twelve pull requests in a row were opened
     without the review while this rule was only a paragraph here (#500 to #511).
@@ -162,8 +172,8 @@ That is expected; see CONTRIBUTING.
     local branch instead.
   - In Claude Code the rule holds at the step it names. `.claude/hooks/pretooluse-review-before-pr.py`
     runs before every Bash call (a PreToolUse hook, registered in `.claude/settings.json`) and
-    stops `gh pr create` for a branch of this repository with no recorded review, saying how to
-    run one. The push-time line only reports, and an agent opened those twelve pull requests.
+    stops `gh pr create` for a branch of this repository with no recorded review, where the
+    review CLI is installed, saying how to run one. The push-time line only reports, and an agent opened those twelve pull requests.
     The hook reads the command as the shell does: every place a command runs (after `&&`, in a
     loop or a `case` arm, in a command substitution, even one in double quotes or in a heredoc
     whose delimiter is not quoted, behind a wrapper such as env, sudo or timeout, however `gh`
@@ -184,8 +194,8 @@ That is expected; see CONTRIBUTING.
     A script file's own commands are not read; nor is a pull request opened in the browser, or
     by an agent whose settings do not load this hook.
   - The record is on your machine alone, so the check says nothing in CI.
-- **Sweep every few merges.** Changes that went in without a CLI review (docs, figures,
-  small fixes) get one batched review on an up-to-date `main`:
+- **Sweep every few merges.** Where you have the CLI, changes that went in without a CLI review
+  (docs, figures, small fixes) get one batched review on an up-to-date `main`:
   `coderabbit review --committed --base-commit <the commit the last sweep ended at>`. One
   review covers them all and uses one review of the CLI's hourly allowance. Generated files
   (receipts, renders, the drift snapshot) are left out by `.coderabbit.yaml`. Fix what it
@@ -212,8 +222,9 @@ That is expected; see CONTRIBUTING.
    alert the PR adds, not on one its scheduled scan finds in code already on main. Six
    Dependabot alerts sat for a day in October 2026 and were noticed only because a `git push`
    printed them (#285).
-2. **Sweep what merged since the last sweep** with the CodeRabbit CLI, as above, so every
-   change in the release has had at least one review. Fix what it finds first.
+2. **Sweep what merged since the last sweep** with the CodeRabbit CLI, as above, where you have
+   it, so every change in the release has had at least one review. Fix what it finds first.
+   Without the CLI, say in the release PR that no sweep ran.
 3. **On a `release-X.Y.Z` branch,** set the version in `pyproject.toml`, in `server.json`
    (twice), in `.claude-plugin/plugin.json` and in `docs/GETTING-STARTED.md` (twice).
    Rename the CHANGELOG's `## Unreleased` to `## X.Y.Z`. Run `uv lock`, so the lockfile's own

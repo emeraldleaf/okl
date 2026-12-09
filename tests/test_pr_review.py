@@ -67,6 +67,11 @@ def _records(repo: Path) -> list[Path]:
     return sorted((repo / ".git" / "okl-pr-review").glob("*")) if (repo / ".git" / "okl-pr-review").is_dir() else []
 
 
+def _kept(repo: Path) -> list[Path]:
+    kept = repo / ".git" / "okl-pr-review-output"
+    return sorted(kept.glob("*")) if kept.is_dir() else []
+
+
 def test_a_branch_with_no_recorded_review_is_named_and_one_that_has_it_passes(branch):
     """`--check` exits 1 and names the branch while no review of it is recorded, and says how to run
     one. A finished review records the commit it read; the check then passes, silently, and still
@@ -108,6 +113,31 @@ def test_a_review_that_did_not_finish_records_nothing(branch, mode, says):
     r = run(mode=mode)
     assert r.returncode == 2 and r.stdout == "" and "REVIEW NOT RECORDED" in r.stderr and says in r.stderr, r.stderr
     assert _records(repo) == [] and run("--check").returncode == 1
+    assert _kept(repo) == [], "a review that did not finish found nothing to keep"
+
+
+def test_what_a_finished_review_found_is_kept_under_the_commit_it_read(branch):
+    """The record says only that a review ran. What it printed is kept beside it, a file per review
+    named by the commit it read, in the git directory: #129's count of what reviews found had only a
+    scratch folder's few outputs to read. A second review of the same commit keeps a second file,
+    and a folder that cannot be written loses the output, never the record."""
+    repo, run = branch
+    reviewed = _git(repo, "rev-parse", "HEAD")
+    first = run()
+    assert first.returncode == 0 and first.stdout == "", first.stderr
+    (kept,) = _kept(repo)
+    assert kept.name.startswith(reviewed + "-") and str(kept) in first.stderr
+    lines = kept.read_text().splitlines()
+    assert lines[:2] == [reviewed, "feature"] and "Review completed" in lines and "2 findings" in lines
+    assert _git(repo, "status", "--porcelain") == "", "the output is in the git directory, never the work tree"
+    assert run().returncode == 0 and len(_kept(repo)) == 2, "each review keeps its own file, in the same second too"
+    for f in _kept(repo):
+        f.unlink()
+    (repo / ".git" / "okl-pr-review-output").rmdir()
+    (repo / ".git" / "okl-pr-review-output").write_text("in the way")
+    blocked = run()
+    assert blocked.returncode == 0 and "could not be kept" in blocked.stderr and "recorded a finished review" in blocked.stderr
+    assert _records(repo) and run("--check").returncode == 0
 
 
 def test_the_recorded_commit_is_the_one_read_before_the_review_began(branch):
@@ -189,14 +219,17 @@ def test_the_check_can_be_asked_about_a_branch_that_is_not_checked_out(branch):
     assert run("--check", "feature").returncode == 0
 
 
-def _asked(repo: Path, command: str, cwd: Path | None = None, payload: str | None = None) -> subprocess.CompletedProcess:
+def _asked(repo: Path, command: str, cwd: Path | None = None, payload: str | None = None,
+           extra: dict[str, str] | None = None) -> subprocess.CompletedProcess:
     """What the agent hook answers when Claude Code is about to run `command` in `cwd`."""
     hook = repo / ".claude" / "hooks" / HOOK.name
     hook.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy(HOOK, hook)
     sent = payload if payload is not None else json.dumps({
         "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(cwd or repo), "tool_input": {"command": command}})
-    env = {"PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin", "HOME": str(repo.parent)}
+    # A review CLI that is installed: with none, the review is optional and nothing is stopped.
+    env = {"PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin", "HOME": str(repo.parent),
+           "PR_REVIEW_CMD": f"{sys.executable} -c pass", **(extra or {})}
     return subprocess.run([sys.executable, str(hook)], input=sent, env=env, capture_output=True, text=True)
 
 
@@ -212,6 +245,55 @@ def test_the_agent_hook_stops_a_pull_request_until_the_branch_has_a_recorded_rev
     assert run().returncode == 0
     through = _asked(repo, "gh pr create --title x --body y")
     assert (through.returncode, through.stdout, through.stderr) == (0, "", "")
+
+
+def test_with_no_review_cli_installed_the_review_is_optional_and_nothing_is_held(branch):
+    """The review before a pull request is optional: where the CodeRabbit CLI is not installed,
+    `--check` passes and says why, and the agent hook lets `gh pr create` through, for a branch with
+    no recorded review. The maintainer asked on 2026-12-08 that CodeRabbit and other tools stay
+    optional; until then a clone without the CLI was held. A command PR_REVIEW_CMD names is one
+    someone chose, so one that cannot run (a path with a space is cut at it, read as words) holds
+    the pull request: passed as optional, it went through unreviewed (the push lesson review of
+    release 0.22.0)."""
+    repo, run = branch
+    default = {"PR_REVIEW_CMD": ""}
+    if not any(os.access(at, os.X_OK) for at in ("/opt/homebrew/bin/coderabbit", "/usr/local/bin/coderabbit")):
+        told = run("--check", **default)
+        assert told.returncode == 0 and told.stdout == "", told.stderr
+        assert "'coderabbit' is not installed here" in told.stderr and "optional" in told.stderr
+        assert _asked(repo, "gh pr create --fill", extra=default).returncode == 0
+    # Named, it is held, and says the setting is what to fix.
+    cut = repo.parent / "review tools" / "review"
+    cut.parent.mkdir()
+    cut.write_text("#!/bin/sh\nexit 0\n")
+    cut.chmod(0o755)
+    for named in ("no-such-review-cli review --committed", f"{cut} --committed"):
+        held = run("--check", PR_REVIEW_CMD=named)
+        assert held.returncode == 1 and "PR_REVIEW_CMD names" in held.stderr and "not installed" in held.stderr, held.stderr
+        assert _asked(repo, "gh pr create --fill", extra={"PR_REVIEW_CMD": named}).returncode == 2
+    # Installed, it is still asked for.
+    assert run("--check").returncode == 1 and _asked(repo, "gh pr create --fill").returncode == 2
+
+
+def test_coderabbit_installed_outside_the_hooks_path_is_still_found(branch):
+    """A hook can run with a shorter PATH than the developer's shell, and CodeRabbit's installer puts
+    the CLI in ~/.local/bin. Looked up on PATH alone, a CLI the hook could not see read as one not
+    installed, and the optional review let the pull request through unreviewed on the maintainer's
+    own machine (the lesson review of release 0.22.0). With no PR_REVIEW_CMD, the default CLI is also
+    looked for where its installer puts it: found there, the review is asked for and the hook holds."""
+    repo, run = branch
+    default = {"PR_REVIEW_CMD": ""}
+    # A machine with CodeRabbit installed system-wide (Homebrew's prefix) finds it there first.
+    if not any(os.access(at, os.X_OK) for at in ("/opt/homebrew/bin/coderabbit", "/usr/local/bin/coderabbit")):
+        absent = run("--check", **default)
+        assert absent.returncode == 0 and "'coderabbit' is not installed here" in absent.stderr, absent.stderr
+    cli = repo.parent / ".local" / "bin" / "coderabbit"
+    cli.parent.mkdir(parents=True)
+    cli.write_text("#!/bin/sh\nexit 0\n")
+    cli.chmod(0o755)
+    held = run("--check", **default)
+    assert held.returncode == 1 and "NO REVIEW RECORDED for branch 'feature'" in held.stderr, held.stderr
+    assert _asked(repo, "gh pr create --fill", extra=default).returncode == 2
 
 
 BODY = """gh pr create --title "it's ready" --body "$(cat <<'EOF'
@@ -286,6 +368,12 @@ EOF
     ("cd ~/repo && gh pr create --fill", "feature"),
     ('cd "$HOME/repo" && gh pr create --fill', "feature"),
     ("cd ${HOME}/repo && gh pr create --fill", "feature"),
+    # A loop that gives its folder back at the end of each run keeps the check (the CodeRabbit sweep before 0.22.0).
+    ("for i in 1 2; do pushd {repo}; gh pr create --fill; popd; done", "feature"),
+    # The CodeRabbit review of the 0.22.0 release branch: eval runs its code in this shell, so a `cd`
+    # in it moves the shell; `bash -c` runs it in a shell of its own, where a `cd` stays.
+    ("eval 'cd {repo}'; gh pr create --fill", "feature"),
+    ("bash -c 'cd ..'; gh pr create --fill", "feature"),
 ], ids=["cd", "cd-quoted-then-push", "head", "head-with-owner", "head-on-the-next-line", "inside-if", "cd-twice",
         "checked-out-then-named", "body-with-quotes", "substitution-in-double-quotes", "substitution-with-assignment",
         "backticks", "nested-substitutions", "cd-in-a-subshell", "cd-in-a-quoted-substitution", "cd-in-a-subshell-after-cd",
@@ -297,7 +385,8 @@ EOF
         "pushd-in-the-background-then-popd", "pushd-in-a-brace-group-then-popd", "else-after-a-cd-in-then",
         "elif-after-a-cd-in-then", "case-arm-after-a-cd-in-another", "every-arm-cds-to-the-same-folder",
         "cd-earlier-in-the-same-arm", "single-quoted-home", "escaped-tilde", "double-quoted-tilde", "tilde",
-        "home-in-double-quotes", "home-in-braces"])
+        "home-in-double-quotes", "home-in-braces", "loop-that-gives-its-folder-back", "cd-in-eval",
+        "cd-in-bash-c-stays-there"])
 def test_the_agent_hook_finds_the_branch_the_pull_request_is_for(branch, command, checked_out):
     """The agent opens pull requests from another folder (`cd <worktree> && gh pr create`) or for a
     named branch (`--head`): the hook reads the branch from the command, not from where the session
@@ -310,7 +399,8 @@ def test_the_agent_hook_finds_the_branch_the_pull_request_is_for(branch, command
     own, and a `cd` in a pipeline or in the background stays there (the review of the follow-ups
     to that sweep). pushd's stack is given back with the folder when a subshell closes, each arm
     of an `if` or a `case` begins where its condition left the shell, and a folder named in quotes
-    is named as written (CodeRabbit's review of #558)."""
+    is named as written (CodeRabbit's review of #558). A `cd` in code eval runs moves the shell; one
+    in `bash -c` stays there (the CodeRabbit review of the 0.22.0 release branch)."""
     repo, _ = branch
     _git(repo, "remote", "add", "origin", "git@example.invalid:me/okl.git")
     _git(repo, "checkout", "-q", checked_out)
@@ -357,6 +447,13 @@ def test_the_agent_hook_finds_the_branch_the_pull_request_is_for(branch, command
     "case x in x) cd {other}; gh pr create --fill;; esac",
     "cd ~/other && gh pr create --fill",
     'cd "$HOME/other" && gh pr create --fill',
+    # The CodeRabbit sweep before 0.22.0: a loop that gives its folder back is read as before, and one
+    # that moves the shell but opens no pull request is not stopped for it.
+    "for i in 1 2; do pushd {other}; gh pr create --fill; popd; done",
+    "for i in 1 2; do cd ..; done; echo 'gh pr create'",
+    # The CodeRabbit review of the 0.22.0 release branch: a `for` list is expanded once, before the
+    # first run, so a pull request opened there is not the loop's.
+    'cd {other} && for url in "$(gh pr create --fill)"; do cd ..; done',
 ], ids=["commit-message", "grep", "an-argument", "heredoc", "other-gh-commands", "waived", "waived-quoted", "another-repo-named",
         "another-repository", "no-repository", "quoted-words-around-a-substitution", "waived-in-a-substitution",
         "another-repository-in-a-subshell", "commit-message-from-a-quoted-heredoc", "quoted-argument", "ansi-c-argument",
@@ -364,7 +461,8 @@ def test_the_agent_hook_finds_the_branch_the_pull_request_is_for(branch, command
         "double-quoted-heredoc-with-backticks", "escaped-heredoc-with-a-substitution", "comment", "for-list",
         "array", "piped-to-grep", "strings-that-open-no-pull-request", "case-words", "quoted-glob-in-a-string",
         "env-split-string-that-opens-no-pull-request", "pushd-in-a-brace-group-stays", "every-arm-leads-to-another-repository",
-        "cd-in-a-case-arm-to-another-repository", "tilde-to-another-repository", "home-in-double-quotes-to-another-repository"])
+        "cd-in-a-case-arm-to-another-repository", "tilde-to-another-repository", "home-in-double-quotes-to-another-repository",
+        "loop-that-gives-its-folder-back", "loop-that-moves-and-opens-nothing", "loop-list-that-opens-one-before-the-loop"])
 def test_the_agent_hook_lets_through_what_is_not_a_pull_request_for_this_repository(branch, tmp_path, command):
     """On a branch with no review the hook still says nothing (exit 0, no output) to a command that
     only mentions `gh pr create`, to one that says its waiver, and to a pull request for another
@@ -440,6 +538,26 @@ def test_the_agent_hook_lets_through_what_is_not_a_pull_request_for_this_reposit
     ("case x in x) cd ..;& y) gh pr create --fill;; esac", "cannot tell which folder"),
     ("if true; then cd ..; else cd ci; fi; gh pr create --fill", "cannot tell which folder"),
     ("cd $NOPE && gh pr create --fill", "cannot tell which folder `cd $NOPE`"),
+    # The CodeRabbit sweep before 0.22.0: a waiver a variable or a substitution gives may be empty, and
+    # a loop runs its words again from where its last run (or a `continue`) left the shell; after a
+    # `break` it is where the `break` left it. Each first run here opens from a folder that is no
+    # repository, and the next from this one.
+    ('PR_REVIEW_WAIVED="$NOPE" gh pr create --fill', "NO REVIEW RECORDED"),
+    ("PR_REVIEW_WAIVED=$(true) gh pr create --fill", "NO REVIEW RECORDED"),
+    ("cd ..; for i in 1 2; do gh pr create --fill; cd repo; done", "the loop that opens it moves the shell"),
+    ("cd ..; while gh pr create --fill; do pushd repo; done", "the loop that opens it moves the shell"),
+    ("pushd ..; for i in 1 2; do gh pr create --fill; popd; done", "the loop that opens it moves the shell"),
+    ("cd ..; for i in 1 2; do gh pr create --fill; cd repo; [ -e x ] || continue; cd ..; done",
+     "the loop that opens it moves the shell"),
+    ("cd ..; while true; do cd repo; break; cd ..; done; gh pr create --fill", "a `cd` that may not have run"),
+    # The CodeRabbit review of the 0.22.0 release branch: a `continue` that eval runs goes on with
+    # the loop around it.
+    ("cd ..; for i in 1 2; do gh pr create --fill; cd repo; eval continue; cd ..; done",
+     "the loop that opens it moves the shell"),
+    # The CodeRabbit review of the commits after d6b8c96: code eval runs that leaves an `if` open is a
+    # syntax error. Neither shell runs the arm; bash runs the lines before it, zsh none of them.
+    ("eval 'if true; then cd ..'; gh pr create --fill", "code `eval` runs leaves a compound command open"),
+    ("eval 'cd ..\nif true; then :'; gh pr create --fill", "code `eval` runs leaves a compound command open"),
 ], ids=["empty-waiver", "waiver-on-another-command", "waiver-in-the-body", "waiver-on-the-first-of-two", "this-repo-named",
         "this-repo-named-with-its-host", "folder-missing", "folder-unknown", "branch-missing", "another-owners-branch",
         "checked-out-first", "pull-request-checked-out-first", "checked-out-in-bash-c", "checked-out-in-eval",
@@ -449,10 +567,13 @@ def test_the_agent_hook_lets_through_what_is_not_a_pull_request_for_this_reposit
         "cd-at-a-pipelines-end", "cd-after-or", "cd-in-an-if", "brace-expanded-gh", "brace-expanded-create",
         "xargs-gives-the-subcommand", "trap", "env-split-string-attached", "env-S-attached", "env-S-in-a-cluster",
         "env-S", "env-split-string", "pushd-in-an-if-then-popd", "case-fall-through-after-a-cd", "arms-that-cd-apart",
-        "folder-from-an-unset-variable"])
+        "folder-from-an-unset-variable", "waiver-from-an-unset-variable", "waiver-from-a-substitution",
+        "loop-that-cds-between-runs", "loop-whose-condition-runs-after-a-pushd", "loop-that-popds-between-runs",
+        "loop-that-continues-before-it-cds-back", "loop-left-by-a-break-after-a-cd", "loop-that-continues-in-eval",
+        "eval-that-leaves-an-if-open", "eval-that-leaves-an-if-open-after-a-cd"])
 def test_the_agent_hook_stops_what_it_cannot_tell_and_a_waiver_that_was_not_said(branch, command, says):
-    """A waiver counts only as a non-empty assignment on the `gh pr create` command itself, and
-    only for that one. Where the hook cannot tell which branch is meant, it stops the command and
+    """A waiver counts only as a non-empty assignment written out on the `gh pr create` command
+    itself, and only for that one. Where the hook cannot tell which branch is meant, it stops the command and
     says why: silence there would read as reviewed. It runs before the command, so a branch the
     command checks out first is one it cannot read. This repository named with its host is still
     this repository. Code a shell runs from a string or from its input (`eval`, `bash -c`, a
@@ -461,7 +582,12 @@ def test_the_agent_hook_stops_what_it_cannot_tell_and_a_waiver_that_was_not_said
     zsh keeps it) and a `cd` that may not have run (after `||`, in an `if`) are stopped, not
     guessed (the review of the follow-ups to the sweep before 0.21.0); so are a `gh pr create` in
     code `env -S` holds however it is written, a folder that depends on which arm ran, and a
-    folder an unset variable names (CodeRabbit's review of #558)."""
+    folder an unset variable names (CodeRabbit's review of #558); so are a waiver a variable or a
+    substitution gives, which may be empty, a loop that opens a pull request and may begin a run
+    somewhere else than the first, and a folder a `break` may have left (the CodeRabbit sweep
+    before 0.22.0), a `continue` that eval runs (the CodeRabbit review of the 0.22.0 release
+    branch), and the folder after eval code that leaves a compound command open, a syntax error
+    bash and zsh run differently (the CodeRabbit review of the commits after d6b8c96)."""
     repo, _ = branch
     _git(repo, "remote", "add", "origin", "git@example.invalid:me/okl.git")
     (repo / "$NOPE").mkdir()

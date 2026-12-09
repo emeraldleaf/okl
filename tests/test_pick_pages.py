@@ -332,11 +332,68 @@ def test_the_score_costs_every_call_the_ones_with_no_pick_too(monkeypatch, tmp_p
 def test_a_row_written_before_a_reply_naming_nothing_shown_was_no_pick_is_read_as_a_try_used(monkeypatch, tmp_path):
     """A reply naming ids, none of them a lesson the call was shown, became no pick, but a row an earlier run
     wrote for one held its ids and kept none, and a resume took it as answered (CodeRabbit's review of #558). It
-    is read as a try used now; an empty reply, a choice of none, and the last pick made with no call stay answers."""
+    is read as a try used now; an empty reply, a choice of none, stays an answer, and the last pick made with no
+    call is no try used. It waits for page one's one more try (the CodeRabbit sweep before 0.22.0)."""
     rows = [{"id": "t1", "variant": "page1", "raw": ["not-a-lesson-id"], "picked": [], "usd": 0.2, "error": None},
             {"id": "t1", "variant": "page2", "raw": [], "picked": [], "usd": 0.1, "error": None},
             {"id": "t1", "variant": "final", "raw": None, "picked": [], "usd": 0.0, "error": None, "no_call": True}]
     (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
     monkeypatch.setattr(pp, "OUT", tmp_path / "rows.jsonl")
-    assert [r["variant"] for r in pp.read_rows()] == ["page2", "final"]
+    assert [r["variant"] for r in pp.read_rows()] == ["page2"]
     assert pp.tries_used() == {("t1", "page1"): 1}
+
+
+def _saved(tmp_path, rows):
+    """Rows an earlier run wrote, in the order it wrote them."""
+    (tmp_path / "rows.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+
+
+def _row(variant, picked, raw=None, **more):
+    return {"id": "t1", "variant": variant, "effort": "medium", "raw": picked if raw is None else raw, "picked": picked,
+            "ok": True, "error": None, "usd": 0.1, **more}
+
+
+def _legacy_page_one():
+    """A page one that named no lesson it was shown, written as an answer by a run before 0.21.0."""
+    return _row("page1", [], raw=["not-a-lesson-id"], page=1)
+
+
+def test_a_row_read_as_a_try_used_gets_its_one_more_try_from_the_shared_runner(monkeypatch, tmp_path):
+    """This script read such a row as a try used and sent its call on, but the shared runner still read the row
+    as an answer and dropped the call: no run gave the page its one more try, and the task's last pick waited
+    for good (the CodeRabbit sweep before 0.22.0). Both read it the same way now."""
+    def answers(variant, ids):
+        return ids[:2] if variant == "page1" else [] if variant.startswith("page") else ids[:10]
+    ids, asked, _ = _a_run(monkeypatch, tmp_path, answers)
+    _saved(tmp_path, [_legacy_page_one()])
+    assert pp.run(None) == 0 and asked.count("page1") == 1
+    assert [r["picked"] for r in pp.read_rows() if r["variant"] == "final"] == [ids[:2]]
+    assert pp.run(None) == 0 and asked.count("page1") == 1
+
+
+def test_a_last_pick_made_from_a_page_read_now_as_a_try_used_waits_for_it_and_is_made_again(monkeypatch, tmp_path):
+    """A last pick made when such a page was read as choosing none was counted as made while the page had a
+    try left, and stayed when the try picked lessons it never saw (the CodeRabbit sweep before 0.22.0). It
+    counts only once its pages are settled and picked what they had when it was made."""
+    def answers(variant, ids):
+        return ids[:2] if variant == "page1" else []
+    ids, asked, _ = _a_run(monkeypatch, tmp_path, answers)
+    old_final = pp.skipped_final({"id": "t1", "lesson": ids[0]}, [])
+    _saved(tmp_path, [_row("whole", ids[:10]), _row("whole-high", ids[:10]), _legacy_page_one(),
+                      *[_row(f"page{p}", [], page=p) for p in (2, 3, 4)], old_final])
+    assert old_final["picked"] == [] and not any(r["variant"] == "final" for r in pp.read_rows())
+    assert pp.run(None) == 0 and asked == ["page1"]
+    assert [r["picked"] for r in pp.read_rows() if r["variant"] == "final"] == [ids[:2]]
+
+
+def test_a_last_pick_whose_pages_picked_nothing_new_stands(monkeypatch, tmp_path):
+    """When the page's one more try picks nothing, or the row was already its second try, the last pick was
+    made from what the pages picked, and it is kept: no call and no second last pick."""
+    for before, retry in (([], []), ([], None), ([_row("page1", None, unanswered=True)], None)):
+        ids, asked, _ = _a_run(monkeypatch, tmp_path, lambda variant, ids, retry=retry: retry)
+        final = pp.skipped_final({"id": "t1", "lesson": ids[0]}, [])
+        _saved(tmp_path, [_row("whole", ids[:10]), _row("whole-high", ids[:10]), *before, _legacy_page_one(),
+                          *[_row(f"page{p}", [], page=p) for p in (2, 3, 4)], final])
+        assert pp.run(None) == 0 and asked == ([] if before else ["page1"])
+        assert [r for r in pp.read_rows() if r["variant"] == "final"] == [final]
+        assert sum(r["variant"] == "final" for r in pp._lines()) == 1

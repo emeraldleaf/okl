@@ -11,7 +11,11 @@ what okl does for you; these show how it is put together, down to the files and 
 | [How a lesson reaches the agent](#how-a-lesson-reaches-the-agent) | the five moments that hand lessons to the agent: how each chooses them, the form they arrive in, and what was measured |
 | [A lesson's life](#a-lessons-life) | every state a lesson moves through, and the command that moves it |
 
-All five are Excalidraw files under `docs/architecture/`, each with the `.svg` render beside it,
+A sixth, for contributors, draws okl's own development workflow from plan to release:
+[how a change reaches main](architecture/okl-dev-workflow.svg), linked from
+[DEVELOPING.md](DEVELOPING.md#the-everyday-loop).
+
+All six are Excalidraw files under `docs/architecture/`, each with the `.svg` render beside it,
 which is what this page shows: an image looks the same in any viewer and theme. To change one,
 open its `.excalidraw` in Excalidraw (excalidraw.com, or the VS Code extension), edit it, and
 export the `.svg` beside it.

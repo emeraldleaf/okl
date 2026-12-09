@@ -1510,8 +1510,9 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
     copy may arrive retracted with no record, as `record` takes one (a seed pack's retraction).
     A lesson's reason is written before the lesson, as `retire` does: a batch that stops part-way
     never leaves a retired lesson with nothing logged, which a later push would not resend. A
-    declaration superseded by a lesson that carries its tag is written live first, then the lesson,
-    then the declaration retired with its reason (import_order).
+    declaration superseded by a lesson that carries its tag is written live first (at the status the
+    copy holds, if it holds it retired), then the lesson, then the declaration retired with its reason
+    (import_order, _to_write).
     """
     why = _imported_retirements(retirements or [])
     if len(nodes) > IMPORT_MAX_ROWS or len(edges) > IMPORT_MAX_ROWS or len(why) > IMPORT_MAX_ROWS:
@@ -1525,7 +1526,7 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
     # replacement its newest retirement names, by time as _check_status_change reads it, never by the
     # order sent (sorted() is stable: a tie keeps the order sent). Otherwise the order sent.
     replaced = {node_id: by for node_id, rs in sent.items() if rs and (by := sorted(rs, key=lambda r: r.at)[-1].by)}
-    for row in _to_write(store, import_order(whole, replaced, store.declared_tags())):
+    for row, live_copy in _to_write(store, import_order(whole, replaced, store.declared_tags())):
         try:
             node = Node(**{k: v for k, v in row.items() if k in known})
         except TypeError as e:
@@ -1535,9 +1536,10 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
         except ValueError as e:
             raise ValueError(f"imported lesson {row['id']!r}: {e}") from e
         _check_status_change(store, store.get_node(node.id), node, sent.get(node.id, []))
-        # The record goes with the retired row. A declaration that goes live first, ahead of the lesson that
-        # replaced it (import_order), would otherwise log a replacement this copy does not hold yet.
-        for retirement in sent.pop(node.id, []) if node.status in RETIRED_STATUSES else []:
+        # The record goes with the retired row. A declaration that goes first, ahead of the lesson that replaced
+        # it (import_order), live or at the retired status the copy holds, would otherwise log a replacement this
+        # copy does not hold yet.
+        for retirement in sent.pop(node.id, []) if node.status in RETIRED_STATUSES and not live_copy else []:
             store.copy_retirement(retirement)
         try:
             store.add_node(node)
@@ -1554,21 +1556,27 @@ def import_rows(store: Store, nodes: list[dict[str, Any]], edges: list[dict[str,
     return {"nodes": len(nodes), "edges": len(edges), "retirements": len(why)}
 
 
-def _to_write(store: Store, ordered: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The rows of an import to write, in order. A declaration's live copy (import_order) only lets a store
-    that lacks the declaration take the lessons carrying its tag; one that holds it already takes the retired
-    row alone. Sending a batch again was refused, the live copy arriving over the row the first sending had
-    retired (the review of the follow-ups to #555)."""
+def _to_write(store: Store, ordered: list[dict[str, Any]]) -> list[tuple[dict[str, Any], bool]]:
+    """The rows of an import to write, in order, each with whether it is a declaration's live copy
+    (import_order). The live copy only lets a store that lacks the tag take the lessons carrying it; one that
+    declares the tag already takes the retired row alone. Sending a batch again was refused, the live copy
+    arriving over the row the first sending had retired (the review of the follow-ups to #555). A store that
+    holds the lesson retired, declaring another tag or none, takes the live copy at the status it holds, as no
+    push brings a retired lesson back."""
     retired_at = {r["id"]: k for k, r in enumerate(ordered) if _retired(r)}
-
-    def live_copy_not_needed(k: int, row: dict[str, Any]) -> bool:
+    out: list[tuple[dict[str, Any], bool]] = []
+    for k, row in enumerate(ordered):
         if _retired(row) or retired_at.get(row["id"], -1) < k:
-            return False
-        held = store.get_node(row["id"])
-        # Held live under another title, it declares another tag: the copy still needs this one, or the
-        # lessons carrying the new tag are refused, on every push (CodeRabbit's review of #558).
-        return held is not None and (held.status in RETIRED_STATUSES or _tag(held.title) == _tag(row.get("title")))
-    return [row for k, row in enumerate(ordered) if not live_copy_not_needed(k, row)]
+            out.append((row, False))
+        # Only a tag the copy declares already makes the live copy needless. Skipped because the copy held the
+        # lesson, under another title (CodeRabbit's review of #558), as another type than a declaration, or retired
+        # under any title (the CodeRabbit sweep before 0.22.0), the lessons carrying the tag were refused, on every push.
+        elif _tag(row.get("title")) not in store.declared_tags():
+            held = store.get_node(row["id"])
+            if held is not None and held.status in RETIRED_STATUSES:
+                row = {**row, "status": held.status}
+            out.append((row, True))
+    return out
 
 
 def _retired(row: dict[str, Any]) -> bool:

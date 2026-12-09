@@ -32,9 +32,9 @@ def lines(out: Path) -> list[Row]:
     return [json.loads(line) for line in out.read_text().splitlines()] if out.exists() else []
 
 
-def answered(out: Path) -> list[Row]:
-    """The rows with an answer."""
-    return [r for r in lines(out) if not r.get("unanswered") and not r.get("stopped")]
+def answered(out: Path, read: Callable[[Path], list[Row]] = lines) -> list[Row]:
+    """The rows with an answer, read as `read` reads them."""
+    return [r for r in read(out) if not r.get("unanswered") and not r.get("stopped")]
 
 
 def cost(out: Path) -> float:
@@ -84,23 +84,30 @@ def _cancel(future: Any) -> bool:
     return bool(future.cancel())
 
 
-def left(calls: list[Row], out: Path, ident: Callable[[Row], Hashable], tries: int) -> list[Row]:
-    """The calls with no answer yet and a try left, in the order given."""
-    done = {ident(r) for r in answered(out)}
-    used = Counter(ident(r) for r in lines(out) if r.get("unanswered"))
+def left(calls: list[Row], out: Path, ident: Callable[[Row], Hashable], tries: int,
+         read: Callable[[Path], list[Row]] = lines) -> list[Row]:
+    """The calls with no answer yet and a try left, in the order given.
+
+    `read` is how a harness reads its saved rows, when that is not the file as written: one that reads a row
+    an older version of it wrote as a try used must have the runner read it so too. evals/pick_pages.py sent
+    such a call to be run again and this dropped it as answered, on every resume (the CodeRabbit sweep
+    before 0.22.0)."""
+    done = {ident(r) for r in answered(out, read)}
+    used = Counter(ident(r) for r in read(out) if r.get("unanswered"))
     return [c for c in calls if ident(c) not in done and used[ident(c)] < tries]
 
 
 def run(calls: list[Row], one: Callable[[Row], Row], out: Path, ident: Callable[[Row], Hashable], *,
         workers: int, tries: int, stop_after: int, limit: int | None = None,
-        say: Callable[[str], None] = print) -> int:
-    """Run every call in `calls` that has no answer and a try left. 0 when it ran them all, 2 when it stopped.
+        say: Callable[[str], None] = print, read: Callable[[Path], list[Row]] = lines) -> int:
+    """Run every call in `calls` that has no answer and a try left, as `read` reads the saved rows (see
+    `left`). 0 when it ran them all, 2 when it stopped.
 
     At most `workers` calls are out at once, and the next is handed over only after the results in hand
     were read and the run chose to go on. With the whole schedule queued up front, a worker freed by a
     refused call started the next paid call before the refusal was read, and no cancel stops a call that
     has started (the CodeRabbit sweep before 0.21.0; evals/mechanism_query.py's loop already had this shape)."""
-    todo = deque(left(calls, out, ident, tries)[:limit])
+    todo = deque(left(calls, out, ident, tries, read)[:limit])
     total = len(todo)
     say(f"{total} of {len(calls)} calls to run")
     out.parent.mkdir(parents=True, exist_ok=True)
