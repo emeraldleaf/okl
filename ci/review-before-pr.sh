@@ -91,5 +91,17 @@ mkdir -p "$state" || did_not_run "REVIEW NOT RECORDED: $state could not be made.
 record="$state/$(printf '%s' "$branch" | git hash-object --stdin)"
 [[ ! -L "$record" ]] || did_not_run "REVIEW NOT RECORDED: $record is a symlink."
 printf '%s\n%s\n%s\n' "$tip" "$branch" "$(date -u +%Y-%m-%dT%H:%MZ)" > "$record" || did_not_run "REVIEW NOT RECORDED: $record could not be written."
+# What the review found, kept beside the record under the commit it read. The record says only that a
+# review ran, and its output went with the temporary file: when #129 came to count which findings a
+# stored lesson covers, the only CodeRabbit findings left were the few still in a scratch folder.
+# A finished review stays recorded even when this cannot be written.
+kept="$common/okl-pr-review-output"
+found="$kept/$tip-$(date -u +%Y%m%dT%H%M%SZ).txt"
+if [[ ! -L "$kept" && ! -e "$found" && ! -L "$found" ]] && mkdir -p "$kept" \
+   && { printf '%s\n%s\n%s\n\n' "$tip" "$branch" "$(date -u +%Y-%m-%dT%H:%MZ)"; cat "$out"; } > "$found"; then
+  echo "review-before-pr: what it found is kept in $found." >&2
+else
+  echo "review-before-pr: what it found could not be kept in $kept; the review is still recorded." >&2
+fi
 echo "review-before-pr: recorded a finished review of '$branch' at ${tip:0:12}. Fix what it found, in one push." >&2
 exit 0
