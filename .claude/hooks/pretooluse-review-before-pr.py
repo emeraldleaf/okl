@@ -139,6 +139,9 @@ PIPED = ("review-before-pr: cannot tell which folder a `cd` in a pipeline leaves
          "keeps it), so not which branch the pull request is for.")
 LOOPED = ("review-before-pr: cannot tell which folder the pull request is opened from: the loop that opens it moves the "
           "shell (a `cd`, `pushd` or `popd`), so a run after the first begins somewhere else. Open it in a call of its own.")
+UNCLOSED = ("review-before-pr: cannot tell which folder the pull request is opened from: code `eval` runs leaves a "
+            "compound command open (an `if`, a loop, a `case`, a `(` or a `{` with no end), a syntax error after which "
+            "bash keeps what the lines before it did and zsh none of it. Open it in a call of its own.")
 # Where a shell is: its folder, and pushd's stack beneath it (the top last). The two move together:
 # a subshell that closes gives both back (CodeRabbit's review of #558 found its stack kept).
 Place = tuple[Folder, tuple[Folder, ...]]
@@ -1019,7 +1022,11 @@ class Shell:
             self.call.checked_out = self.call.checked_out or looked.checked_out
         if inside:
             finder.end_list(background=False)
-            self.place = finder.place
+            # Code that leaves a compound command open is a syntax error, and the shells part there: bash runs the
+            # whole lines before the one it opens on, zsh none of the code. Read as if its words ran, `eval 'if true;
+            # then cd ..'` moved the shell where neither shell does (the CodeRabbit review of the commits after
+            # d6b8c96), so where such code leaves the shell is not told.
+            self.place = finder.place if len(finder.frames) == 1 else (UNCLOSED, ())
         return False
 
     def holds_create(self, code: Word) -> bool:

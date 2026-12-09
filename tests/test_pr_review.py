@@ -541,6 +541,10 @@ def test_the_agent_hook_lets_through_what_is_not_a_pull_request_for_this_reposit
     # the loop around it.
     ("cd ..; for i in 1 2; do gh pr create --fill; cd repo; eval continue; cd ..; done",
      "the loop that opens it moves the shell"),
+    # The CodeRabbit review of the commits after d6b8c96: code eval runs that leaves an `if` open is a
+    # syntax error. Neither shell runs the arm; bash runs the lines before it, zsh none of them.
+    ("eval 'if true; then cd ..'; gh pr create --fill", "code `eval` runs leaves a compound command open"),
+    ("eval 'cd ..\nif true; then :'; gh pr create --fill", "code `eval` runs leaves a compound command open"),
 ], ids=["empty-waiver", "waiver-on-another-command", "waiver-in-the-body", "waiver-on-the-first-of-two", "this-repo-named",
         "this-repo-named-with-its-host", "folder-missing", "folder-unknown", "branch-missing", "another-owners-branch",
         "checked-out-first", "pull-request-checked-out-first", "checked-out-in-bash-c", "checked-out-in-eval",
@@ -552,7 +556,8 @@ def test_the_agent_hook_lets_through_what_is_not_a_pull_request_for_this_reposit
         "env-S", "env-split-string", "pushd-in-an-if-then-popd", "case-fall-through-after-a-cd", "arms-that-cd-apart",
         "folder-from-an-unset-variable", "waiver-from-an-unset-variable", "waiver-from-a-substitution",
         "loop-that-cds-between-runs", "loop-whose-condition-runs-after-a-pushd", "loop-that-popds-between-runs",
-        "loop-that-continues-before-it-cds-back", "loop-left-by-a-break-after-a-cd", "loop-that-continues-in-eval"])
+        "loop-that-continues-before-it-cds-back", "loop-left-by-a-break-after-a-cd", "loop-that-continues-in-eval",
+        "eval-that-leaves-an-if-open", "eval-that-leaves-an-if-open-after-a-cd"])
 def test_the_agent_hook_stops_what_it_cannot_tell_and_a_waiver_that_was_not_said(branch, command, says):
     """A waiver counts only as a non-empty assignment written out on the `gh pr create` command
     itself, and only for that one. Where the hook cannot tell which branch is meant, it stops the command and
@@ -567,8 +572,9 @@ def test_the_agent_hook_stops_what_it_cannot_tell_and_a_waiver_that_was_not_said
     folder an unset variable names (CodeRabbit's review of #558); so are a waiver a variable or a
     substitution gives, which may be empty, a loop that opens a pull request and may begin a run
     somewhere else than the first, and a folder a `break` may have left (the CodeRabbit sweep
-    before 0.22.0), and a `continue` that eval runs (the CodeRabbit review of the 0.22.0 release
-    branch)."""
+    before 0.22.0), a `continue` that eval runs (the CodeRabbit review of the 0.22.0 release
+    branch), and the folder after eval code that leaves a compound command open, a syntax error
+    bash and zsh run differently (the CodeRabbit review of the commits after d6b8c96)."""
     repo, _ = branch
     _git(repo, "remote", "add", "origin", "git@example.invalid:me/okl.git")
     (repo / "$NOPE").mkdir()
