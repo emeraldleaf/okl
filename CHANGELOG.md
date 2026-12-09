@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.22.0
 
 - **`okl push` reaches an empty copy when a tag's declaration was replaced by a lesson that carries
   the tag.** The lesson needs the tag declared, and the retired declaration needs its replacement on
