@@ -8684,7 +8684,9 @@ what I assumed. Receipt `uncapped-pick-20261210-0937.json`. Not yet recounted by
 harness wrote no commit on its rows, so each was stamped after the run from the eval worktree's HEAD reflog,
 which holds one entry: 990be4f, set before the first call and never moved. One relevant pick (t11) named a
 lesson twice, in two forms, so its size reads 29 where it held 28 lessons; the median, the maximum and the mean
-as rounded are unchanged, no reach changes, and the harness now counts each listed lesson once.
+as rounded are unchanged, no reach changes, and the harness now counts each listed lesson once. The checks'
+prompts, cut at a smaller room than the pick's, held a defect file whole on the same tasks as the pick's
+(counted after the run with the harness's `defect_whole`, no call); a later run's receipt carries that count.
 
 On the 30 tasks the reading is made on (24 changes, 19 lessons), each the second minus the first:
 

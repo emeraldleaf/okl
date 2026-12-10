@@ -136,26 +136,30 @@ def listed(task_id: str) -> tuple[str, ...]:
     return tuple(diag.LISTED.findall((g.built(task_id) / "REVIEW.md").read_text()))
 
 
-def _short(lesson: str) -> str:
-    lesson = lesson.rsplit(":", 1)[-1]
-    return lesson[2:] if lesson.startswith("n_") else lesson
-
-
-def on_list(ids: list[str] | None, menu: tuple[str, ...]) -> list[str] | None:
-    """A pick's ids as the list writes them, an id written short being the same lesson (py_x for
-    seed:pack:py_x, 1a2b for n_1a2b); None, so the call is asked again, when one repeats or is not on the list:
-    either would raise the pick's size and could enter the pool the checks are drawn from (the CodeRabbit
-    review of §4bt's harness; in its run one pick named a lesson twice, in two forms)."""
+def on_list(ids: list[str] | None, menu: tuple[str, ...]) -> tuple[list[str] | None, list[str]]:
+    """A pick's lessons as the list writes them, each once, and the ids that fit none. An id is the listed one
+    as written, or else the one listed id that ends in it after ':' or '_' (py_x for seed:pack:py_x, 1a2b for
+    n_1a2b), since a model echoing ids back shortens them; one that fits none, or more than one, is named and
+    left out, never guessed (lesson model-echoed-ids-get-shortened; ci/lesson-review.sh's resolve() does the
+    same). In §4bt's run one pick named a lesson twice, in two forms, so its size read one too high."""
     if ids is None:
-        return None
-    full = {_short(i): i for i in menu}
-    got = [full.get(_short(i)) for i in ids]
-    return None if None in got or len(set(got)) != len(got) else [g for g in got if g]
+        return None, []
+    kept: list[str] = []
+    unknown: list[str] = []
+    for i in ids:
+        fits = [i] if i in menu else [m for m in menu if m.endswith((":" + i, "_" + i))]
+        if len(fits) != 1:
+            unknown.append(i)
+        elif fits[0] not in kept:
+            kept.append(fits[0])
+    return kept, unknown
 
 
-def defect_whole(task: dict[str, Any]) -> bool:
-    """Whether the pick's prompt holds all of some defect file's part of the change."""
-    return po.whole(task, change(task["id"], PICK_ROOM))
+def defect_whole(task: dict[str, Any], room: int = PICK_ROOM) -> bool:
+    """Whether a prompt cut at `room` holds all of some defect file's part of the change: the pick's, or at
+    CHECK_DIFF_ROOM a check's, whose smaller room could leave out the file the lesson is about (lesson
+    cut-diff-keeps-the-file-under-test)."""
+    return po.whole(task, change(task["id"], room))
 
 
 def prompt(call: dict[str, Any]) -> str:
@@ -245,9 +249,10 @@ def one(call: dict[str, Any], room: Path) -> dict[str, Any]:
            "usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "okl_commit": run_guard.commit()}
     reply = got.get("result") or ""
     if call["kind"] == "pick":
-        ids = on_list(lf.picked(reply), listed(call["id"]))
+        ids, unknown = on_list(lf.picked(reply), listed(call["id"]))
         task = _by_id()[call["id"]]
-        row.update(picked=ids, reached=None if ids is None else task["lesson"] in ids, ok=ids is not None)
+        row.update(picked=ids, unknown=unknown, reached=None if ids is None else task["lesson"] in ids,
+                   ok=ids is not None)
     else:
         answer = dr.answer_in(reply)
         row["breaks"] = answer.get("breaks") if answer and isinstance(answer.get("breaks"), bool) else None
@@ -309,7 +314,9 @@ def score(write: bool) -> int:
     ts = tasks()
     pick = {v: [r for r in rows if r["kind"] == "pick" and r["variant"] == v] for v in PICKS}
     reach = {v: _per_task(rs, "reached") for v, rs in pick.items()}
-    size = {r["id"]: len(r["picked"]) for r in pick["relevant"] if r.get("picked") is not None}
+    # Each listed lesson once, however it was written: a row from before on_list read one lesson twice (t11).
+    size = {r["id"]: len(on_list(r["picked"], listed(r["id"]))[0] or []) for r in pick["relevant"]
+            if r.get("picked") is not None}
     right = _per_task([r for r in rows if r["kind"] == "check" and r["variant"] == "right"], "breaks")
     sets = relevant_sets(rows)
     rand_rows = [r for r in rows if r["kind"] == "check" and r["variant"] == "random"]
@@ -361,7 +368,8 @@ def score(write: bool) -> int:
         "calls": len(rows), "of": len(plan), "answers_left_out": left_out, "model": MODEL, "effort": EFFORT,
         "models": sorted({m for r in rows for m in r.get("models") or []}),
         "rooms": {"pick": PICK_ROOM, "check_diff": CHECK_DIFF_ROOM, "check_files": CHECK_FILES_ROOM},
-        "defect_file_whole_in_the_pick": sum(defect_whole(t) for t in ts), "tasks": len(ts),
+        "defect_file_whole_in_the_pick": sum(defect_whole(t) for t in ts),
+        "defect_file_whole_in_the_check": sum(defect_whole(t, CHECK_DIFF_ROOM) for t in ts), "tasks": len(ts),
         "reach": {v: _rate(r) for v, r in reach.items()},
         "read_on": ids, "contrasts": contrasts,
         "proposed_default": {"review after writing": session, "review before a push": push},

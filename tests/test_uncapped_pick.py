@@ -50,8 +50,9 @@ def test_the_picks_are_the_reviews_own_words_and_the_reading_is_fixed():
 
 def test_a_pick_counts_each_listed_lesson_once_in_any_form_it_is_written():
     """One §4bt pick named a lesson twice, in two forms, so its size read one too high: a short id is the listed
-    lesson, and a repeat or an id off the list makes the reply no answer."""
-    menu = ("seed:python-canon:py_x", "n_1a2b", "n_3c4d")
-    assert u.on_list(["py_x", "1a2b", "n_3c4d"], menu) == list(menu)
-    assert u.on_list(["n_1a2b", "1a2b"], menu) is None and u.on_list(["n_9z"], menu) is None
-    assert u.on_list(None, menu) is None and u.on_list([], menu) == []
+    lesson it alone ends, a repeat counts once, and an id that fits none or more than one is named, not guessed
+    (lesson model-echoed-ids-get-shortened)."""
+    menu = ("seed:python-canon:py_x", "seed:other:py_x", "n_1a2b", "n_3c4d")
+    assert u.on_list(["seed:python-canon:py_x", "1a2b", "n_3c4d"], menu) == (["seed:python-canon:py_x", "n_1a2b", "n_3c4d"], [])
+    assert u.on_list(["n_1a2b", "1a2b", "n_9z", "py_x"], menu) == (["n_1a2b"], ["n_9z", "py_x"])
+    assert u.on_list(None, menu) == (None, []) and u.on_list([], menu) == ([], [])

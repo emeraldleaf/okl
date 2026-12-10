@@ -444,6 +444,13 @@ def test_the_documented_defaults_and_the_ci_deadline_match_the_script():
     manifest = flat("src/okl/scaffold/MANIFEST.md")
     assert f"picks {pick}" in manifest and f"About {calls} calls a run" in manifest
     assert f"pick {pick}" in flat("README.md")
+    # Every other place that states what a run costs in calls: the push review of #574 found four still saying
+    # eleven after the default moved, since no check read them (lesson doc-claim-governs-doc-and-code).
+    for path in ("src/okl/cli/parser.py", "src/okl/cli/install.py", ".github/workflows/ci.yml",
+                 "src/okl/scaffold/ci/method-gates.yml", "src/okl/scaffold/git-hooks/pre-push",
+                 "docs/architecture/okl-lesson-paths.excalidraw"):
+        text = flat(path).lower()
+        assert f"about {calls}" in text and "eleven" not in text, path
     step = (ROOT / ".github" / "workflows" / "ci.yml").read_text().split("      - name: Lesson review\n", 1)[1]
     step = step.split("\n      - ", 1)[0]
     minutes = int(re.search(r"timeout-minutes: (\d+)", step)[1])

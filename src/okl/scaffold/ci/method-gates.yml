@@ -82,9 +82,9 @@ jobs:
           REVIEW_BASE_REF: origin/${{ github.base_ref }}
         run: bash ci/review-agent.sh
 
-      # The review after writing, on every pull request: one call picks the ten lessons the change
-      # is likeliest to break and one fresh call checks each (ci/lesson-review.sh). Eleven calls a
-      # run, so it is off until you also set the LESSON_REVIEW repository variable to "on". It
+      # The review after writing, on every pull request: one call picks every lesson the change could
+      # break and one fresh call checks each (ci/lesson-review.sh). About twenty calls a run at
+      # REPORT §4bt's median, so it is off until you also set the LESSON_REVIEW repository variable to "on". It
       # reports in this job's summary and blocks nothing unless LESSON_REVIEW_BLOCKING is "1".
       # Both steps need REVIEW_CMD too: without it there is nothing to run, and installing okl and
       # seeding every pack first would be work for a soft pass.
