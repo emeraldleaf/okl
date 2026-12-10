@@ -188,7 +188,7 @@ def drawn(task_id: str, k: int, pool: list[str], salt: str) -> list[str]:
     """`k` of `pool`, seeded per task and kind of draw, so a rerun draws the same."""
     rng = random.Random(f"{SEED}-{salt}-{task_id}")  # noqa: S311  # NOSONAR - seeded, reproducible on purpose
     pool = sorted(set(pool))
-    return rng.sample(pool, min(k, len(pool)))
+    return rng.sample(pool, min(k, len(pool)))  # NOSONAR - seeded, reproducible on purpose
 
 
 def relevant_sets(rows: list[dict[str, Any]]) -> dict[str, list[str]]:
