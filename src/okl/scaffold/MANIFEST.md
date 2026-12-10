@@ -82,9 +82,9 @@ lockfiles are left out of the diff as data and listed. Give it your CI's test re
 
 `ci/lesson-review.sh` runs okl's review after writing, whoever wrote the change, on a pull request
 or, with `--before-push` from git's pre-push hook, at a push, in the background, on the machine that holds your store:
-one call says what the change does and picks the ten lessons it is likeliest to break, then one
-fresh call per lesson checks it, asked to list and check every path the lesson's rule covers
-first. Eleven calls a run, so the kit's workflow runs it only when **both** `REVIEW_CMD` and the
+one call says what the change does and picks every lesson the change could break, with no set
+number, then one fresh call per lesson checks it, asked to list and check every path the lesson's rule covers
+first. About twenty calls a run (REPORT §4bt's median), so the kit's workflow runs it only when **both** `REVIEW_CMD` and the
 `LESSON_REVIEW` repository variable (set to `on`) are set. It reports in the job summary and as
 annotations, and blocks nothing unless `LESSON_REVIEW_BLOCKING` is `1`. In CI it reads okl's
 bundled packs: the lessons you record stay in your gitignored `.okl/` and do not reach the runner.

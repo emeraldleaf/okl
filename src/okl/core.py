@@ -1946,13 +1946,40 @@ def review_menu(nodes: Iterable[Node], repo: str, interests: list[str] | None) -
             if n.type != "Vocabulary" and n.status not in _UNBRIEFED and _in_scope(n, scope, interests)]
 
 
+# How many lessons the review after writing checks: `review_pick` in .okl/config.json, OKL_REVIEW_PICK for
+# one session (client.pick_setting reads both). A whole number is a pick of that many; `relevant` is every
+# lesson that bears on the change, however many that is; `all` picks none out and checks every lesson in
+# scope. `relevant` is the default since REPORT §4bt. Ten was, until then: a number chosen for cost, not a
+# measured one, and in §4bj's sessions the lesson the change broke was among the ten 0.43 of the time, so
+# most reviews never checked it (lesson no-arbitrary-cap-on-decision-data). In §4bt relevant held the right
+# lesson 0.767 against ten's 0.721 and checked a median of 19 lessons (at most 37); the gain read
+# inconclusive, and the maintainer chose it so that no number cuts the review.
+REVIEW_PICK_DEFAULT: int | str = "relevant"
+REVIEW_PICK_WORDS = ("relevant", "all")
+_GOVERNED_FIRST = "Any that govern a file it touched are listed first, and are read as well."
+
+
+def pick_step(pick: int | str = REVIEW_PICK_DEFAULT) -> str:
+    """Step 2 of the review after writing, as `review_pick` asks it. Ten's words are the ones §4ay to
+    §4bs read, and relevant's the ones §4bt read (evals/uncapped_pick.py asks this function for both)."""
+    if pick == "all":
+        return ("Check every lesson below: this repo's review picks none out (`review_pick` is all), so each "
+                "one goes to the next step. Any that govern a file it touched are listed first.")
+    if pick == "relevant":
+        return ("From the lessons below, pick every one this change could break: the ones about something the "
+                "code does. There is no set number: leave out only a lesson with no bearing on what this change "
+                f"does, and keep one you are unsure of. {_GOVERNED_FIRST}")
+    many = "ten" if pick == 10 else str(pick)
+    return (f"From the lessons below, pick the {many} this change is most likely to break: the ones about "
+            f"something the code does. {_GOVERNED_FIRST}")
+
+
 REVIEW_STEPS = (
     "Say what the changed code does, one mechanism per sentence: what it calls and from where, what it "
     "reads and writes (files, databases, environment, network, output), what it assumes, how it fails "
     "and what it returns or prints then, what its tests check and with what data, and what the docs it "
     "changes now claim.",
-    "From the lessons below, pick the ten this change is most likely to break: the ones about something "
-    "the code does. Any that govern a file it touched are listed first, and are read as well.",
+    pick_step(REVIEW_PICK_DEFAULT),
     "Check each one on its own, in a fresh context: start a sub-agent for it, a session with none of this "
     "conversation, one lesson each and one after another, since each may change code. In Claude Code, run "
     "each on Sonnet (the Agent tool's model: sonnet), the model the review was measured with (REPORT §4ay, "
@@ -1997,6 +2024,12 @@ def review_note_worktrees(found: list[tuple[str, list[str]]], base: str | None =
     return "\n".join(lines)
 
 
+def _pick_verb(result: dict[str, Any]) -> str:
+    """What the agent does with the list before the checks: picks from it, or, where `review_pick` is all,
+    checks every lesson on it."""
+    return "check" if result.get("pick") == "all" else "pick"
+
+
 def render_review(result: dict[str, Any]) -> str:
     """`okl check --change` for the agent: the steps, the changed files, the lessons governing
     them, and every other lesson in scope, one line each.
@@ -2015,7 +2048,8 @@ def render_review(result: dict[str, Any]) -> str:
     size = sum(len(line) + 1 for line in body if line.startswith("- "))
     lines = [f"{head} · {len(files)} file(s) changed since {since}, committed or not", "",
              f"This review lists {len(lessons)} lesson(s) in about {max(1, round(size / 1000))} KB. Read all of "
-             "it before you pick: if your tool showed only part of this output, read the rest where it saved it.",
+             f"it before you {_pick_verb(result)}: if your tool showed only part of this output, read the rest where "
+             "it saved it.",
              "", "Before you finish, check the code you wrote against this repo's lessons (a step under "
              "measurement, REPORT §4at to §4ay):"]
     lines += [f"{i}. {step}" for i, step in enumerate(review_steps(result), 1)]
@@ -2025,19 +2059,28 @@ def render_review(result: dict[str, Any]) -> str:
 
 # Step 2 where the branch has a planning contract (`okl check --plan`, #546): its lessons are checked
 # first, against the break the plan named for each, and the usual pick still runs over the rest for what
-# the plan did not foresee. Without a contract the review's steps are REVIEW_STEPS, word for word.
-CONTRACT_STEP = ("Check every lesson in the plan's contract below first, as the next step says, giving the "
-                 "checker the break the contract names for it and asking whether the change breaks the lesson "
-                 "that way or any other. Then, from the other lessons, pick the ten this change is most likely "
-                 "to break: the ones about something the code does. Any that govern a file it touched are "
-                 "listed first, and are read as well.")
+# the plan did not foresee. Without a contract, and at the default pick, the review's steps are
+# REVIEW_STEPS, word for word.
+def contract_step(pick: int | str = REVIEW_PICK_DEFAULT) -> str:
+    """Step 2 where the branch has a contract: its lessons first, then the pick `review_pick` asks for."""
+    first = ("Check every lesson in the plan's contract below first, as the next step says, giving the checker "
+             "the break the contract names for it and asking whether the change breaks the lesson that way or "
+             "any other. ")
+    if pick == "all":
+        return first + ("Then check every other lesson as well: this repo's review picks none out (`review_pick` "
+                        "is all). Any that govern a file it touched are listed first.")
+    return first + pick_step(pick).replace("From the lessons below,", "Then, from the other lessons,", 1)
+
+
+CONTRACT_STEP = contract_step(REVIEW_PICK_DEFAULT)
 
 
 def review_steps(result: dict[str, Any]) -> tuple[str, ...]:
-    """The review's steps: REVIEW_STEPS, with CONTRACT_STEP as step 2 where the branch has a contract."""
-    if not result.get("contract"):
-        return REVIEW_STEPS
-    return (REVIEW_STEPS[0], CONTRACT_STEP, *REVIEW_STEPS[2:])
+    """The review's steps: REVIEW_STEPS, with step 2 as the result's `pick` asks it (the default where it
+    names none), and the contract's lessons first where the branch has a contract."""
+    pick = result.get("pick", REVIEW_PICK_DEFAULT)
+    second = contract_step(pick) if result.get("contract") else pick_step(pick)
+    return (REVIEW_STEPS[0], second, *REVIEW_STEPS[2:])
 
 
 _CONTRACT_LINE_CHARS = 2_000   # one contract lesson's line at most: a longer one would outgrow its page
@@ -2102,6 +2145,8 @@ def review_fingerprint(result: dict[str, Any]) -> str:
     the fingerprint to each further page's command, and a page whose review differs is refused, since
     its breaks would fall elsewhere and a lesson could land on no page the agent reads."""
     key = [[e["id"] for e in result.get("lessons") or []], sorted(result.get("governing") or [])]
+    if result.get("pick", REVIEW_PICK_DEFAULT) != REVIEW_PICK_DEFAULT:   # its step 2 sizes page 1's room
+        key.append(["pick", result["pick"]])
     if result.get("contract"):     # listed first, under a heading naming its path: both move every break
         key.append([result["contract"].get("path"), *_contract_lines(result["contract"])])
     return hashlib.sha256(json.dumps(key).encode()).hexdigest()[:8]
@@ -2153,20 +2198,23 @@ def review_pages(result: dict[str, Any], command: str = "okl check --change") ->
              "", changed, ""]
     fp = review_fingerprint(result)
     cmd = lambda n: f"{command} --page {n} --of {fp}"  # noqa: E731
+    verb = _pick_verb(result)
+    now = "check each one" if verb == "check" else "pick, and check each one"
+    act = "check" if verb == "check" else "pick from"
 
     def note(total: int) -> str:
         if total == 1:
             return (f"This review lists {len(lessons)} lesson(s), all on this page; the list of changed files "
-                    "is shortened to fit. Read all of it before you pick.")
+                    f"is shortened to fit. Read all of it before you {verb}.")
         more = _code(cmd(2)) if total == 2 else f"{_code(cmd(2))} through {_code(cmd(total))}, one after another"
         return (f"This review lists {len(lessons)} lesson(s) on {total} pages, each short enough to arrive whole. "
-                f"This is page 1. Before you pick from the lessons below and on every further page, run {more}, "
+                f"This is page 1. Before you {act} the lessons below and on every further page, run {more}, "
                 "each as a command of its own, since a page run beside another command can be cut short with "
                 "it, and read every page; if your tool shows only part of one, read the rest where it saved it.")
 
     def foot(page: int, total: int) -> str:
         return (f"End of page {page} of {total}. Next: {_code(cmd(page + 1))}." if page < total
-                else f"End of page {total} of {total}: that is every lesson. Now pick, and check each one.")
+                else f"End of page {total} of {total}: that is every lesson. Now {now}.")
 
     def page_head(page: int, total: int) -> str:
         return f"{repo_head} · page {page} of {total}, the lessons continued"

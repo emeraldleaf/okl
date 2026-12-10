@@ -1189,7 +1189,7 @@ def _wire_review_before_push(cfg: dict) -> None:
            "It runs in the background, so no push waits: the report is shown at your next push and given to your "
            "agent at its next prompt (--review-holds-push holds the push for it)")
     print(f"• review before a push: on, with `{cfg.get('review_cmd') or '(no reviewer named: --review-before-push <command>)'}`. "
-          f"A branch's first push is reviewed in full, about eleven calls; a later push checks again only what "
+          f"A branch's first push is reviewed in full, one call to pick and one per lesson picked (about twenty at REPORT §4bt's median); a later push checks again only what "
           f"that review reported broken or could not check. {how}. Turn it off with `okl init --no-review-before-push`, or for one "
           "push with OKL_REVIEW_BEFORE_PUSH=0")
 

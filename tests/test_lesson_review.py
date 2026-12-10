@@ -203,6 +203,54 @@ def test_one_call_picks_and_one_fresh_call_checks_each_picked_lesson(setup):
     assert "::warning file=a.py,line=2,title=lesson review%3A l-alpha::finding for l-alpha" in r.stdout
 
 
+def test_the_pick_takes_a_number_relevant_or_all_and_refuses_anything_else(setup):
+    """Ten was a cap chosen for cost, and the lesson a change broke was among the ten 0.43 of the time
+    (REPORT §4bj; lesson no-arbitrary-cap-on-decision-data). `relevant`, the default since §4bt, asks for
+    every lesson that bears on the change with no number and keeps all it names; `all` makes no pick call
+    and checks every lesson in scope; a number still cuts the pick to that many; a value it cannot read is
+    no review, said, not the default."""
+    three = json.dumps(["l-alpha", "l-beta", "l-gamma"])
+    holds = json.dumps({"l-alpha": "holds", "l-beta": "holds", "l-gamma": "holds"})
+    one = setup["run"](PICKED=three, VERDICTS=holds, LESSON_REVIEW_PICK="1")
+    assert one.returncode == 0 and "1 of the 1 lessons picked from 3 in scope were checked" in one.stdout, one.stdout
+    pick = [p for _c, p in setup["prompts"]() if "--- THE LESSONS, ONE LINE EACH ---" in p]
+    assert "pick the 1 this change is most likely to break" in pick[-1]
+    for f in setup["calls"].glob("call-*.txt"):
+        f.unlink()
+    rel = setup["run"](PICKED=three, VERDICTS=holds, LESSON_REVIEW_PICK="relevant")
+    assert rel.returncode == 0 and "3 of the 3 lessons picked from 3 in scope were checked" in rel.stdout, rel.stdout
+    pick = [p for _c, p in setup["prompts"]() if "--- THE LESSONS, ONE LINE EACH ---" in p]
+    assert len(pick) == 1 and "There is no set number" in pick[0] and "pick the " not in pick[0]
+    for f in setup["calls"].glob("call-*.txt"):
+        f.unlink()
+    every = setup["run"](PICKED="[]", VERDICTS=holds, LESSON_REVIEW_PICK="all")
+    assert every.returncode == 0 and "3 of the 3 lessons picked from 3 in scope were checked" in every.stdout, every.stdout
+    calls = setup["prompts"]()
+    assert len(calls) == 3 and not any("--- THE LESSONS, ONE LINE EACH ---" in p for _c, p in calls)
+    for bad in ("ten", "0", "-3"):
+        r = setup["run"]("--before-push", **HOLD, PICKED=three, VERDICTS=holds, LESSON_REVIEW_PICK=bad)
+        assert r.returncode == 2 and "LESSONS NOT REVIEWED" in r.stderr, (bad, r.stdout + r.stderr)
+        assert "must be a whole number above zero, relevant or all" in r.stdout + r.stderr, bad
+
+
+def test_the_repos_review_pick_reaches_the_review_before_a_push(setup):
+    """`review_pick` in .okl/config.json is the one setting for both reviews: okl check --change reports it,
+    and the script reads it there unless LESSON_REVIEW_PICK says otherwise."""
+    (setup["repo"] / ".okl").mkdir(exist_ok=True)
+    (setup["repo"] / ".okl" / "config.json").write_text(json.dumps({"repo": "repo", "review_pick": "all"}))
+    holds = json.dumps({"l-alpha": "holds", "l-beta": "holds", "l-gamma": "holds"})
+    r = setup["run"](PICKED="[]", VERDICTS=holds)
+    assert r.returncode == 0 and "3 of the 3 lessons picked from 3 in scope were checked" in r.stdout, r.stdout + r.stderr
+    assert not any("--- THE LESSONS, ONE LINE EACH ---" in p for _c, p in setup["prompts"]())
+    # A setting okl cannot read stops okl, and LESSON_REVIEW_PICK still overrides it: it reaches okl as well.
+    (setup["repo"] / ".okl" / "config.json").write_text(json.dumps({"repo": "repo", "review_pick": "ten"}))
+    stopped = setup["run"](PICKED=json.dumps(["l-alpha"]), VERDICTS=holds)
+    assert "no lesson review" in stopped.stderr and "relevant or all, not 'ten'" in stopped.stderr, stopped.stderr
+    over = setup["run"](PICKED=json.dumps(["l-alpha"]), VERDICTS=holds, LESSON_REVIEW_PICK="1")
+    assert over.returncode == 0 and "1 of the 1 lessons picked from 3 in scope were checked" in over.stdout, (
+        over.stdout + over.stderr)
+
+
 def test_a_long_change_is_cut_after_its_code_not_in_gits_path_order(setup):
     """In git's path order a change to docs/ comes before one to src/, so a long change was cut in the
     prose and the code went unseen (REPORT §4bo, #533). The cut now keeps code first, then prose, then
@@ -367,30 +415,42 @@ def test_the_documented_defaults_and_the_ci_deadline_match_the_script():
     the run's deadline under its step's timeout (lesson doc-claim-governs-doc-and-code)."""
     script = SCRIPT.read_text()
     default = {name: int(v) for name, v in re.findall(r'number\("([A-Z_]+)", (\d+)\)', script)}
-    words = {4: "four", 10: "ten", 11: "eleven"}
+    pick_default = re.search(
+        r'PICK = pick_setting\(ENV\.get\("LESSON_REVIEW_PICK"\) or change\.get\("pick"\) or "(\w+)"\)', script)[1]
+    assert pick_default == "relevant"
+    words = {4: "four"}
+    # What a relevant pick costs in calls is measured, not set: REPORT §4bt's median, one pick and 19 checks.
+    assert "| calls a review | 11 | 20 | 307 |" in (ROOT / "evals" / "REPORT.md").read_text()
+    pick, calls = "every lesson the change could break", "twenty"
 
     def flat(path: str) -> str:
         return " ".join((ROOT / path).read_text().replace("*", "").split())
 
     rows = {m[0]: m[1] for m in re.findall(r"^\| `([A-Z_]+)` \| `ci/lesson-review\.sh` \| (.*)$",
                                            (ROOT / "docs" / "SCAFFOLD.md").read_text(), re.M)}
-    for name in ("LESSON_REVIEW_PICK", "LESSON_REVIEW_PARALLEL", "LESSON_REVIEW_TIMEOUT", "REVIEW_MAX_LINES",
-                 "LESSON_REVIEW_STATUS_WAIT"):
+    assert f"`{pick_default}` unless set" in rows["LESSON_REVIEW_PICK"], rows.get("LESSON_REVIEW_PICK")
+    for name in ("LESSON_REVIEW_PARALLEL", "LESSON_REVIEW_TIMEOUT", "REVIEW_MAX_LINES", "LESSON_REVIEW_STATUS_WAIT"):
         assert f"{default[name]:,} unless set" in rows[name], (name, rows.get(name))
     before_push = int(re.search(r'LESSON_REVIEW_DEADLINE="\$\{LESSON_REVIEW_DEADLINE:-(\d+)\}"', script)[1])
     assert default["LESSON_REVIEW_DEADLINE"] == 0 and "none unless set" in rows["LESSON_REVIEW_DEADLINE"]
     assert f"{before_push} with `--before-push`" in rows["LESSON_REVIEW_DEADLINE"], rows["LESSON_REVIEW_DEADLINE"]
-    pick, calls, parallel = (words[default["LESSON_REVIEW_PICK"]], words[default["LESSON_REVIEW_PICK"] + 1],
-                             words[default["LESSON_REVIEW_PARALLEL"]])
+    parallel = words[default["LESSON_REVIEW_PARALLEL"]]
     costs = flat("docs/COSTS-AND-KNOBS.md")
     section = costs.split("## Lesson review before a push")[1].split("## ")[0]
     assert f"stops after {before_push} seconds" in section and f"{pick} unless `LESSON_REVIEW_PICK`" in section
     assert f"up to {default['LESSON_REVIEW_STATUS_WAIT']} seconds (`LESSON_REVIEW_STATUS_WAIT`)" in section
     assert f"about {calls} calls" in section
-    assert f"picks the {pick} lessons" in costs and f"{calls} model calls a run, {parallel} at a time" in costs
+    assert f"picks {pick}" in costs and f"about {calls} model calls a run, {parallel} at a time" in costs
     manifest = flat("src/okl/scaffold/MANIFEST.md")
-    assert f"picks the {pick} lessons" in manifest and f"{calls.capitalize()} calls a run" in manifest
-    assert f"pick the {pick} lessons" in flat("README.md")
+    assert f"picks {pick}" in manifest and f"About {calls} calls a run" in manifest
+    assert f"pick {pick}" in flat("README.md")
+    # Every other place that states what a run costs in calls: the push review of #574 found four still saying
+    # eleven after the default moved, since no check read them (lesson doc-claim-governs-doc-and-code).
+    for path in ("src/okl/cli/parser.py", "src/okl/cli/install.py", ".github/workflows/ci.yml",
+                 "src/okl/scaffold/ci/method-gates.yml", "src/okl/scaffold/git-hooks/pre-push",
+                 "docs/architecture/okl-lesson-paths.excalidraw"):
+        text = flat(path).lower()
+        assert f"about {calls}" in text and "eleven" not in text, path
     step = (ROOT / ".github" / "workflows" / "ci.yml").read_text().split("      - name: Lesson review\n", 1)[1]
     step = step.split("\n      - ", 1)[0]
     minutes = int(re.search(r"timeout-minutes: (\d+)", step)[1])

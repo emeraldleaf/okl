@@ -35,6 +35,7 @@ CONFIG_KEYS = frozenset({
     "push_url", "push_token",                                  # okl push
     "standing", "on_edit",                                     # okl standing, okl on-edit
     "review_before_push", "review_cmd",                        # okl init --review-before-push; the pre-push hook reads them
+    "review_pick",                                             # set by hand; okl check --change and ci/lesson-review.sh read it
     "decision", "warm", "hybrid", "rerank", "review_log",      # set by hand
     "review_status",                                           # set by hand; the pre-push hook reads it (#547)
 })
@@ -314,6 +315,23 @@ def review_setting(env: str | None, configured: Any, set_up: bool = True) -> boo
     raise ValueError(f"review_after_writing must be on or off, not {raw!r}")
 
 
+def pick_setting(env: str | None, configured: Any) -> int | str:
+    """How many lessons the review after writing checks (core.pick_step): OKL_REVIEW_PICK wins over the
+    config's `review_pick`. A whole number above zero picks that many; `relevant` picks every lesson that
+    bears on the change, however many; `all` picks none out and checks every lesson in scope. Unset is
+    core.REVIEW_PICK_DEFAULT. Any other value is refused: a mistyped one quietly read as the default would
+    hide the setting it was meant to make."""
+    raw = env if env not in (None, "") else configured
+    if raw in (None, ""):
+        return core.REVIEW_PICK_DEFAULT
+    word = str(raw).strip().lower()
+    if not isinstance(raw, bool) and word.isdigit() and int(word) > 0:
+        return int(word)
+    if word in core.REVIEW_PICK_WORDS:
+        return word
+    raise ValueError(f"review_pick must be a whole number above zero, relevant or all, not {raw!r}")
+
+
 def review_log_setting(env: str | None, configured: Any) -> bool:
     """Whether the Stop hook's log of the review after writing may write its row
     (`okl recap --log-review`, #464): on unless OKL_REVIEW_LOG is 0/off/false or the config's
@@ -421,6 +439,8 @@ class Client:
         # overrides the config for one session.
         self.review_after_writing = review_setting(os.environ.get("OKL_REVIEW_AFTER_WRITING"),
                                                    self.config.get("review_after_writing"), set_up)
+        # How many lessons that review checks: `review_pick`, or OKL_REVIEW_PICK for one session.
+        self.review_pick = pick_setting(os.environ.get("OKL_REVIEW_PICK"), self.config.get("review_pick"))
         self._store: Store | None = None
         self._named_target = False   # see for_service
 

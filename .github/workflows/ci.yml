@@ -263,7 +263,7 @@ jobs:
     if: always() && github.event_name == 'pull_request'
     needs: [ lint-and-test, tests-other-pythons, e2e ]
     runs-on: ubuntu-latest
-    timeout-minutes: 60   # the lesson review's eleven calls, when it is on, after the architecture review
+    timeout-minutes: 60   # the lesson review's calls (about twenty), when it is on, after the architecture review
     permissions:
       contents: read
     steps:
@@ -380,9 +380,9 @@ jobs:
           REVIEW_CI_RESULTS_FILE="$RUNNER_TEMP/ci-results.md" \
             bash ci/review-agent.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # The review after writing, on the pull request: one call picks the ten lessons the change
-      # is likeliest to break, then one fresh call checks each (ci/lesson-review.sh). Eleven calls
-      # a run, so it is off until the LESSON_REVIEW repository variable is "on". It reports and
+      # The review after writing, on the pull request: one call picks every lesson the change could
+      # break, then one fresh call checks each (ci/lesson-review.sh). About twenty calls a run at
+      # REPORT §4bt's median, so it is off until the LESSON_REVIEW repository variable is "on". It reports and
       # blocks nothing; the job below posts its report on the pull request.
       - name: Lesson review
         if: ${{ !cancelled() && vars.LESSON_REVIEW == 'on' }}

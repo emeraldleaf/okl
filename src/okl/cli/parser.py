@@ -98,8 +98,9 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                     help="run the review after writing before each push, once per change, from git's pre-push hook, "
                          "on this machine and against every lesson in its store. REVIEWER is a command that reads a "
                          "prompt on stdin, e.g. \"claude -p --model sonnet\". init installs the pre-push hook and "
-                         "ci/lesson-review.sh for it. A branch's first push is reviewed in full, about eleven calls "
-                         "to the reviewer, in the background, so the push is not held; a later push checks again "
+                         "ci/lesson-review.sh for it. A branch's first push is reviewed in full, one call to the "
+                         "reviewer to pick and one per lesson picked (about twenty at REPORT §4bt's median), in the "
+                         "background, so the push is not held; a later push checks again "
                          "only the lessons that review reported broken or could not check. Default: off")
     pi.add_argument("--review-holds-push", dest="review_holds_push", action="store_true",
                     help="with --review-before-push: run the review in the foreground and hold the push, once per "

@@ -365,7 +365,7 @@ def test_with_a_contract_the_review_keeps_its_other_steps_word_for_word():
     """Only step 2 changes; each lesson is still checked on its own, in a fresh context."""
     steps = core.review_steps({"contract": {"path": "p", "lessons": [{"id": "x"}]}})
     assert steps[0] == core.REVIEW_STEPS[0] and steps[2:] == core.REVIEW_STEPS[2:] and steps[1] == core.CONTRACT_STEP
-    assert core.review_steps({}) is core.REVIEW_STEPS and "next step" in core.CONTRACT_STEP
+    assert core.review_steps({}) == core.REVIEW_STEPS and "next step" in core.CONTRACT_STEP
 
 
 def test_the_documented_numbers_are_the_codes():
