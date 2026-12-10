@@ -70,7 +70,7 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   becomes `--limit N`, and `OKL_BRIEFING_COMPACT=1` sends only the action list, ending with how
   many matched lessons it left out. They are for a model with a small context window; see
   [Small context budgets](SUBAGENTS.md).
-- **What the briefing's search reads, and says it did not**: the prompt hook passes on the first
+- **What the briefing's search reads, and says it did not**: the Claude Code prompt hook passes on the first
   2,000 characters of a prompt, and the search reads its first 40 subject words. When a prompt
   is longer, the briefing says how much it searched, so a lesson named only later in a long prompt
   is not missed in silence (the hook passes the prompt's whole length to okl as `OKL_PROMPT_CHARS`):
