@@ -62,11 +62,21 @@ class DriftHit:
 
 
 
+class GitTimeoutError(Exception):
+    """git did not say in time when a rule's files last changed: the rule was not checked."""
+
+
+GIT_TIMEOUT = 15
+NOT_CHECKED = f"not checked: git took over {GIT_TIMEOUT}s to say when its files last changed"
+
+
 def _git_last_change_ms(globs: list[str], repo_dir: str) -> int | None:
     """Epoch-ms of the most recent commit touching any path matching `globs`.
 
     Uses `git log -1 --format=%ct -- <pathspec...>`. Returns None if git is
-    unavailable, the dir isn't a repo, or no commit ever touched those paths.
+    unavailable, the dir isn't a repo, or no commit ever touched those paths. Raises
+    GitTimeoutError when git does not answer in GIT_TIMEOUT: read as None, the rule was
+    skipped and the gate printed OK with the rest (the 2026-12-09 sweep of silent drops).
     """
     pathspecs = [g.strip() for g in globs if g.strip()]
     if not pathspecs:
@@ -74,10 +84,12 @@ def _git_last_change_ms(globs: list[str], repo_dir: str) -> int | None:
     try:
         out = subprocess.run(
             ["git", "-C", repo_dir, "log", "-1", "--format=%ct", "--", *pathspecs],
-            capture_output=True, text=True, timeout=15,
+            capture_output=True, text=True, timeout=GIT_TIMEOUT,
         )
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+    except FileNotFoundError:
         return None
+    except subprocess.TimeoutExpired as e:
+        raise GitTimeoutError(NOT_CHECKED) from e
     if out.returncode != 0:
         return None
     ts = out.stdout.strip()
@@ -183,7 +195,12 @@ def scan_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".") -> tuple[l
         if not n.files or n.status in RETIRED_STATUSES:
             continue   # a retired lesson is not a rule anyone keeps proven (R2)
         globs = [g for g in n.files.split(",") if g.strip()]
-        last = _git_last_change_ms(globs, repo_dir)
+        try:
+            last = _git_last_change_ms(globs, repo_dir)
+        except GitTimeoutError:
+            # Not checked is not clean: a hit, so the gate and the briefing say so by name.
+            hits.append(DriftHit(n.id, n.title, n.scope, n.files, 0, n.verified_at, NOT_CHECKED))
+            continue
         if last is None:
             continue  # git couldn't attribute a change — not evidence of drift
         checked += 1
@@ -295,7 +312,7 @@ def _record_drift(rec: dict[str, Any], repo_scope: str, repo_dir: str) -> dict[s
         # the CI gate never disagree", with no okl reverify able to clear it (R2 review).
         return None
     globs = [g for g in rec["files"].split(",") if g.strip()]
-    last = _git_last_change_ms(globs, repo_dir)
+    last = _git_last_change_ms(globs, repo_dir)   # GitTimeoutError: the caller marks it not checked
     base = rec.get("verified_at")
     if base is None:
         # Never verified. Say so whenever the governed code is here, committed or not: a
@@ -393,7 +410,10 @@ def annotate_briefing(result: dict[str, Any], repo: str, repo_dir: str = ".") ->
             if not isinstance(rec, dict) or not rec.get("id"):
                 continue
             if rec["id"] not in verdicts:
-                verdicts[rec["id"]] = _record_drift(rec, repo_scope, repo_dir)
+                try:
+                    verdicts[rec["id"]] = _record_drift(rec, repo_scope, repo_dir)
+                except GitTimeoutError:
+                    verdicts[rec["id"]] = {"files": rec["files"], "reason": NOT_CHECKED}
             if briefed and rec["id"] not in proofs:
                 proofs[rec["id"]] = _record_proof(rec, verdicts[rec["id"]])
             _mark(rec, verdicts[rec["id"]], proofs.get(rec["id"]) if briefed else None)
@@ -476,7 +496,7 @@ def render_drift(hits: list[DriftHit], checked: int | None = None) -> str:
                 "last verification.")
     lines = [f"OKL drift: {len(hits)} rule(s) may be stale (source changed after verification):", ""]
     for h in hits:
-        when = _utc_day(h.last_change_ms)
+        when = _utc_day(h.last_change_ms) if h.last_change_ms else "unknown"
         ver = ("never verified" if h.verified_at is None
                else ("stamped " + _utc_day(h.verified_at) + ", unverified") if not h.evidence
                else "verified " + _utc_day(h.verified_at))

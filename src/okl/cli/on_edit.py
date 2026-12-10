@@ -439,8 +439,11 @@ def _run(args: argparse.Namespace, root: Path, approved: dict[str, str], nodes: 
     later = (f"okl on-edit: not run at this edit, too little of the {args.budget}s budget left for their "
              f"--timeout: {', '.join(skipped)}; they run at an edit with time to spare, and in CI") if skipped else ""
     if args.format == "hook":
-        if text:
-            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": text}}))
+        # The checks skipped for time go to the agent too: printed only outside a hook, the agent was
+        # never told and the edit read as every check passing (the 2026-12-09 sweep of silent drops).
+        context = "\n".join(x for x in (text, later) if x)
+        if context:
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": context}}))
     elif code == 2:
         print("\n".join(x for x in (text, later) if x), file=sys.stderr)
     else:

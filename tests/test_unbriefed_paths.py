@@ -293,3 +293,32 @@ def test_a_run_with_no_prompt_event_keeps_the_last_resort_task(repo, tmp_path):
 
     assert r.returncode == 0 and "BRIEFED check" in r.stdout, (r.stdout, r.stderr)
     assert "general work" in log.read_text()
+
+
+def test_the_hook_tells_okl_how_long_the_prompt_was_so_a_cut_is_said(repo, tmp_path):
+    """The hook passes on the first 2,000 characters of a prompt; it said nothing of the rest, so a
+    lesson named later in a long prompt was missed with no trace (the 2026-12-09 sweep of silent
+    drops). It now passes the whole length, and none when OKL_TASK replaced the prompt."""
+    stub = _stub(tmp_path / "bin" / "okl", 'printf "CHARS=%s TASK=%s\\n" "$OKL_PROMPT_CHARS" "${#3}"')
+    _pin(repo, str(stub))
+    def ask(prompt: str, **env: str) -> str:
+        r = subprocess.run(["bash", str(HOOK)], cwd=repo, text=True, capture_output=True,
+                           input=json.dumps({"prompt": prompt}), env={"PATH": BARE, "HOME": str(repo.parent), **env})
+        assert r.returncode == 0, r.stderr
+        return r.stdout
+    assert "CHARS=2999 TASK=2000" in ask("word " * 600)   # stripped, as the hook reads it
+    assert "CHARS=11 TASK=11" in ask("add refunds")
+    assert "CHARS= TASK=" in ask("word " * 600, OKL_TASK="the real task")
+
+
+def test_the_briefing_says_what_its_search_left_unread_and_what_a_short_list_trimmed():
+    """search_cut_note names the characters and words the search did not read; the compact list says
+    how many matched lessons it left out, where it once cut at --limit in silence."""
+    from okl import core
+    words = " ".join(f"word{i}" for i in range(55))
+    note = core.search_cut_note({"task": words, "prompt_chars": 9000})
+    assert note and f"the first {len(words):,} of the prompt's 9,000 characters" in note and "first 40 of 55" in note
+    assert core.search_cut_note({"task": "add a refund endpoint"}) is None
+    actions = [{"id": f"a{i}", "kind": "FIX", "target": f"t{i}", "how": "do"} for i in range(5)]
+    text = core.render_actions_only({"next_actions": actions, "dropped_by_cutoff": 2, "task": "refunds"}, limit=2)
+    assert "5 more matched lesson(s) were left out of this short list" in text

@@ -878,7 +878,8 @@ def test_review_agent_gives_the_reviewer_what_the_diff_cannot_and_annotates_its_
     check, and its findings sat in a log (review on #307). A stand-in reviewer records the
     prompt it was given and answers with a must-fix."""
     scaffold(target=str(tmp_path), repo="r", claude_dir="dotclaude")
-    (tmp_path / "CLAUDE.md").write_text("# rules\nRULE-MARKER: mirror files change together\n")
+    # Longer than the 20,000 bytes it is given, so the cut must be said (the 2026-12-09 sweep of silent drops).
+    (tmp_path / "CLAUDE.md").write_text("# rules\nRULE-MARKER: mirror files change together\n" + "pad\n" * 6000)
 
     def git(*args: str) -> str:
         return subprocess.run(["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t", *args],
@@ -901,7 +902,7 @@ def test_review_agent_gives_the_reviewer_what_the_diff_cannot_and_annotates_its_
     briefing.write_text("BRIEFING-MARKER: pin every tool that gates CI\n")
     env = {"PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin", "HOME": str(tmp_path),
            "REVIEW_CMD": str(fake), "REVIEW_BASE_REF": base, "REVIEW_PR_TITLE": "TITLE-MARKER",
-           "REVIEW_PR_BODY": "what it claims", "REVIEW_BRIEFING_FILE": str(briefing),
+           "REVIEW_PR_BODY": "what it claims" + "x" * 5000, "REVIEW_BRIEFING_FILE": str(briefing),
            "GITHUB_ACTIONS": "true", "PROMPT_OUT": str(prompt)}
     r = subprocess.run(["bash", str(tmp_path / "ci" / "review-agent.sh")], capture_output=True,
                        text=True, cwd=str(tmp_path), env=env)
@@ -909,6 +910,8 @@ def test_review_agent_gives_the_reviewer_what_the_diff_cannot_and_annotates_its_
     seen = prompt.read_text()
     for marker in ("RULE-MARKER", "BRIEFING-MARKER", "TITLE-MARKER", "A\ta.py", '"not_checked"'):
         assert marker in seen, marker
+    assert "[cut here: 20000 of 24050 bytes shown; the rest is in CLAUDE.md]" in seen
+    assert "[the description is cut here: 4000 of 5014 characters shown]" in seen
     assert "checked: c1" in r.stdout and "could not check: n1" in r.stdout
     assert "::error file=a.py,line=3,title=architecture review%3A r1::bad, really: 100%25" in r.stdout
 
