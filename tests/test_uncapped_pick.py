@@ -1,0 +1,48 @@
+"""REPORT §4bt's instrument: what it leaves out for room, how it names it, and how it reads a contrast.
+
+Reads only committed code and made-up values: the rendered reviews are private and are not in CI (lesson
+n_119528a07fa5).
+"""
+import importlib.util
+import sys
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def _load(name: str):
+    sys.path.insert(0, str(REPO / "evals"))
+    spec = importlib.util.spec_from_file_location(name, REPO / "evals" / f"{name}.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+u = _load("uncapped_pick")
+
+
+def test_a_file_that_does_not_fit_is_left_out_whole_and_named_never_cut_mid_file():
+    """Lesson no-arbitrary-cap-on-decision-data: a file goes in whole or is named as left out; a smaller
+    file after a large one still goes in."""
+    parts = [("src/a.py", "a" * 40), ("docs/big.md", "b" * 100), ("tests/t.py", "t" * 50)]
+    text, left = u.fit(parts, 100)
+    assert text == "a" * 40 + "t" * 50 and left == ["docs/big.md"]
+    assert u._named(left) == "\n[left out for room, not shown: docs/big.md]\n" and u._named([]) == ""
+
+
+def test_the_picks_are_the_reviews_own_words_and_the_reading_is_fixed():
+    """The pick's step 2 is the review's (core.pick_step), so the proxy measures the words that ship; a
+    contrast reads better only with a gain of BAR and both low ends at CLEAR, no better with both tops under
+    BAR."""
+    from okl import core
+    assert u.PICKS == {"ten": 10, "relevant": "relevant"}
+    assert core.pick_step(u.PICKS["ten"]) == core.REVIEW_STEPS[1]
+    assert "There is no set number" in core.pick_step(u.PICKS["relevant"])
+
+    def c(mean, lows, highs):
+        return {"by_change": {"mean": mean, "interval": [lows[0], highs[0]]},
+                "by_lesson": {"mean": mean, "interval": [lows[1], highs[1]]}}
+    assert u.reading(c(0.2, (0.06, 0.05), (0.3, 0.4))) == "better"
+    assert u.reading(c(0.2, (0.06, 0.04), (0.3, 0.4))) == "inconclusive"
+    assert u.reading(c(0.0, (-0.1, -0.1), (0.1, 0.14))) == "no better"

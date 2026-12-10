@@ -231,6 +231,45 @@ def test_the_hook_note_follows_the_setting(repo, capsys, monkeypatch):
     assert capsys.readouterr().out == ""
 
 
+def test_the_pick_is_a_setting_ten_by_default_with_relevant_and_all_for_no_cap(repo, capsys, monkeypatch):
+    """Ten is a cap chosen for cost: the lesson a change broke was among the ten 0.43 of the time (REPORT
+    §4bj; lesson no-arbitrary-cap-on-decision-data). `review_pick` sets the review's step 2: a number, every
+    lesson that bears on the change (relevant), or every lesson in scope (all); OKL_REVIEW_PICK wins for one
+    session; the default's words are the ones every earlier measurement read; JSON carries it for the
+    review before a push; and the pages' fingerprint moves with it, since its step sizes page 1."""
+    from okl.client import pick_setting
+    assert core.REVIEW_STEPS[1] == core.pick_step(10) and "pick the ten" in core.REVIEW_STEPS[1]
+    assert core.review_steps({}) == core.REVIEW_STEPS and core.review_steps({"pick": 10}) == core.REVIEW_STEPS
+    assert pick_setting(None, None) == 10 and pick_setting("", 25) == 25 and pick_setting(None, "30") == 30
+    assert pick_setting("relevant", 10) == "relevant" and pick_setting(None, "ALL") == "all"
+    for bad in ("ten", "0", "-1", True, 2.5, "every"):
+        with pytest.raises(ValueError, match="review_pick must be a whole number above zero, relevant or all"):
+            pick_setting(None, bad)
+    _store(repo, _n("b-org"), _n("c-org"))
+    for value, says, never in ((25, "pick the 25 this change", "pick the ten"),
+                               ("relevant", "There is no set number", "pick the "),
+                               ("all", "Check every lesson below", "pick the ")):
+        (repo / ".okl" / "config.json").write_text(json.dumps({"repo": "r", "review_pick": value}))
+        assert main(["check", "--change"]) == 0
+        out = capsys.readouterr().out
+        assert says in out and never not in out, (value, out)
+        assert ("before you check" in out) == (value == "all"), (value, out)
+        assert main(["check", "--change", "--format", "json"]) == 0
+        assert json.loads(capsys.readouterr().out)["pick"] == value
+    monkeypatch.setenv("OKL_REVIEW_PICK", "7")
+    assert main(["check", "--change"]) == 0 and "pick the 7 this change" in capsys.readouterr().out
+    monkeypatch.setenv("OKL_REVIEW_PICK", "seven")
+    assert main(["check", "--change"]) == 2
+    got = capsys.readouterr()
+    assert got.out == "" and "review_pick must be a whole number above zero, relevant or all" in got.err
+    base = {"lessons": [{"id": "a", "title": "t"}], "governing": []}
+    assert core.review_fingerprint(base) == core.review_fingerprint({**base, "pick": 10})
+    assert core.review_fingerprint(base) != core.review_fingerprint({**base, "pick": "all"})
+    contract = core.contract_step("relevant")
+    assert contract.startswith("Check every lesson in the plan's contract") and "There is no set number" in contract
+    assert "Then check every other lesson as well" in core.contract_step("all")
+
+
 def test_a_setting_okl_cannot_read_is_refused_not_ignored(repo, capsys, monkeypatch):
     """A mistyped value that left the review off would look exactly like off."""
     from okl.client import review_setting

@@ -180,6 +180,17 @@ my judgement that a missed lesson costs more than these sessions do. Turn it off
 more to you. The reasoning, its gap and what would reverse it are in
 [the decision record](decisions/2026-11-15-review-after-writing-on-by-default.md).
 
+### How many lessons the review checks
+
+Ten, unless `"review_pick"` in `.okl/config.json` says otherwise (`OKL_REVIEW_PICK` for one session; any
+other value is refused). Ten is a cap chosen for cost, not a measured number: in fewer than half of REPORT
+§4bj's sessions was the lesson the change broke among the ten, so most reviews never checked it. A whole
+number picks that many. `relevant` picks every lesson that bears on the change, however many that is.
+`all` picks none out: every lesson in scope gets its own check, one fresh sub-agent each, which on a store
+of a few hundred lessons is a few hundred checks. The review before a push reads the same setting unless
+`LESSON_REVIEW_PICK` says otherwise. What `relevant` and `all` catch, and what they cost in checks and
+false alarms, is measured in REPORT §4bt before either becomes the default.
+
 ### The log of what the review did
 
 In Claude Code, the Stop hook also logs the review, so the default can be judged on real sessions: at
@@ -208,7 +219,7 @@ mechanisms and paged the same way (`okl check --plan --page N --of <fingerprint>
 the agent opens with `okl show` and the turns it takes to write the contract with you. okl calls no
 model. The contract is a file per branch in the main checkout's `.okl/contracts/`, which okl's
 `.gitignore` keeps out of git. Where one exists, the review after writing lists its lessons first and
-checks each one too, on top of the ten it picks, one fresh context each: a contract of five lessons
+checks each one too, on top of the ten it picks (or `review_pick`), one fresh context each: a contract of five lessons
 makes that review about fifteen checks instead of ten. The review before a push
 (`ci/lesson-review.sh`) does not read the contract yet. Whether the contract catches more than the
 review alone is not measured yet (#546).

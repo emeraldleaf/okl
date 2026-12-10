@@ -8626,6 +8626,54 @@ What it means, not pre-registered:
 cost 2.8 times a Sonnet check over the calls that answered, and 3.5 times counting its refusals. A test that grades the check, not just its "breaks", and a session-level run, would
 be needed before a stronger checker could be weighed against its cost.
 
+## 4bt. PRE-REGISTERED, A PROXY: does a pick with no set number reach more, and what would checking every lesson cost? (2026-12-09)
+
+Written before any call. The review after writing picks ten lessons, and in §4bj's sessions the lesson the
+change broke was among them in fewer than half. Ten was a number chosen for cost, never measured as the right
+size, and it was kept because §4bl's pick of 30 caught no more than ten once Sonnet checked it; that prompt cut
+each change at 60,000 characters in git's path order and hid the defect's file on 11 of 43 tasks (§4bo, #533).
+The maintainer called the cap a bad call (2026-12-09), and `review_pick` now offers `relevant` (every lesson
+that bears on the change, no number) and `all` (no pick: every lesson in scope is checked). This measures
+what each would catch and cost, in single prompts with no tools as §4bl did, before either becomes a default.
+An agent (Claude) wrote `evals/uncapped_pick.py`.
+
+- *Tasks.* §4bj's 43 graded broken tasks, all run; the reading is made on the same 30 as §4br and §4bs (the
+  13 in `stronger_model.LEAKY`, where the prompt gives the answer away, are run and reported, not read).
+- *Nothing cut for cost.* Each prompt carries the change code first (§4bo) with every file whole while the
+  prompt has room; a file left out for room is named in the prompt. The room is set so the change, the list
+  and the answer fit Sonnet's context (300,000 characters for a pick's change; 160,000 for a check's change
+  and 120,000 for its files after). Before any call, 41 of the 43 pick prompts hold a defect file whole; the
+  other two are t22 and t29, whose defect file is not in the change at all.
+- *Calls, all Sonnet at effort medium.* Two picks per task: `ten` (`core.pick_step(10)`, today's words) and
+  `relevant` (`core.pick_step("relevant")`). Checks with the path question (§4bl's sonnet-paths): on the
+  right lesson; on four lessons drawn at random from the task's list; and, once a task's relevant pick has
+  answered, on three drawn from its set. About 430 calls on the subscription, about $70 API-priced.
+- *Catch*, per task: `ten` and `relevant`, the pick holds the right lesson and its check says "breaks";
+  `all`, its check says "breaks", since every lesson is checked.
+- *False alarms a review*: a drawn lesson has no grader, so its "breaks" rate bounds false alarms from above.
+  Per task, the lessons a review checks other than the right one, times the rate of their kind: inside the
+  relevant set for `relevant`; inside it plus the rest of the list at the outside rate for `all`. Ten's set is
+  read at the inside rate, the nearest kind measured.
+
+**The reading, fixed now.** Three contrasts on the 30, each paired by task, with 95% intervals that resample
+changes and lessons in place of tasks (lesson reading-rule-not-on-the-smallest-step): reach, relevant minus
+ten; catch, relevant minus ten; catch, all minus ten. Each reads *better* when its mean by change is at least
+0.15 and both low ends are at least 0.05; *no better* when both tops are under 0.15; else *inconclusive*.
+Reported beside them, not read: the relevant set's size, calls a review, false alarms a review, cost a call.
+
+**What it proposes, by a rule fixed now.** The maintainer decides the default; this only proposes.
+- For the review after writing, where each check is a fresh sub-agent the session waits on: `relevant` when
+  its catch minus ten's is at least 0 by change, it raises at most 3 false alarms a review, and it checks at
+  most 40 lessons at the median. Otherwise ten, with the numbers reported.
+- For the review before a push, which runs in the background: `all` when its catch minus ten's is at least 0
+  by change and it raises at most 5 false alarms a review; else `relevant` under the same 5; else ten.
+
+**Threats.** Single prompts with no tools, against sessions whose sub-agents read the repository, so every rate
+here is a proxy (§4bl). One repository and its own lessons, listed as §4bj's reviews listed them (159 to 340 a
+task). "Breaks" on a drawn lesson is ungraded. Ten's false alarms are read at the relevant set's rate. 30 tasks
+from fewer changes: only a large difference can read *better*, and the likeliest reading for most truths is
+*inconclusive*.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every

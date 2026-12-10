@@ -203,6 +203,46 @@ def test_one_call_picks_and_one_fresh_call_checks_each_picked_lesson(setup):
     assert "::warning file=a.py,line=2,title=lesson review%3A l-alpha::finding for l-alpha" in r.stdout
 
 
+def test_the_pick_takes_a_number_relevant_or_all_and_refuses_anything_else(setup):
+    """Ten is a cap chosen for cost, and the lesson a change broke was among the ten 0.43 of the time
+    (REPORT §4bj; lesson no-arbitrary-cap-on-decision-data). `relevant` asks for every lesson that bears on
+    the change with no number and keeps all it names; `all` makes no pick call and checks every lesson in
+    scope; a number still cuts the pick to that many; a value it cannot read is no review, said, not ten."""
+    three = json.dumps(["l-alpha", "l-beta", "l-gamma"])
+    holds = json.dumps({"l-alpha": "holds", "l-beta": "holds", "l-gamma": "holds"})
+    one = setup["run"](PICKED=three, VERDICTS=holds, LESSON_REVIEW_PICK="1")
+    assert one.returncode == 0 and "1 of the 1 lessons picked from 3 in scope were checked" in one.stdout, one.stdout
+    pick = [p for _c, p in setup["prompts"]() if "--- THE LESSONS, ONE LINE EACH ---" in p]
+    assert "pick the 1 this change is most likely to break" in pick[-1]
+    for f in setup["calls"].glob("call-*.txt"):
+        f.unlink()
+    rel = setup["run"](PICKED=three, VERDICTS=holds, LESSON_REVIEW_PICK="relevant")
+    assert rel.returncode == 0 and "3 of the 3 lessons picked from 3 in scope were checked" in rel.stdout, rel.stdout
+    pick = [p for _c, p in setup["prompts"]() if "--- THE LESSONS, ONE LINE EACH ---" in p]
+    assert len(pick) == 1 and "There is no set number" in pick[0] and "pick the " not in pick[0]
+    for f in setup["calls"].glob("call-*.txt"):
+        f.unlink()
+    every = setup["run"](PICKED="[]", VERDICTS=holds, LESSON_REVIEW_PICK="all")
+    assert every.returncode == 0 and "3 of the 3 lessons picked from 3 in scope were checked" in every.stdout, every.stdout
+    calls = setup["prompts"]()
+    assert len(calls) == 3 and not any("--- THE LESSONS, ONE LINE EACH ---" in p for _c, p in calls)
+    for bad in ("ten", "0", "-3"):
+        r = setup["run"]("--before-push", **HOLD, PICKED=three, VERDICTS=holds, LESSON_REVIEW_PICK=bad)
+        assert r.returncode == 2 and "LESSONS NOT REVIEWED" in r.stderr, (bad, r.stdout + r.stderr)
+        assert "must be a whole number above zero, relevant or all" in r.stdout + r.stderr, bad
+
+
+def test_the_repos_review_pick_reaches_the_review_before_a_push(setup):
+    """`review_pick` in .okl/config.json is the one setting for both reviews: okl check --change reports it,
+    and the script reads it there unless LESSON_REVIEW_PICK says otherwise."""
+    (setup["repo"] / ".okl").mkdir(exist_ok=True)
+    (setup["repo"] / ".okl" / "config.json").write_text(json.dumps({"repo": "repo", "review_pick": "all"}))
+    holds = json.dumps({"l-alpha": "holds", "l-beta": "holds", "l-gamma": "holds"})
+    r = setup["run"](PICKED="[]", VERDICTS=holds)
+    assert r.returncode == 0 and "3 of the 3 lessons picked from 3 in scope were checked" in r.stdout, r.stdout + r.stderr
+    assert not any("--- THE LESSONS, ONE LINE EACH ---" in p for _c, p in setup["prompts"]())
+
+
 def test_a_long_change_is_cut_after_its_code_not_in_gits_path_order(setup):
     """In git's path order a change to docs/ comes before one to src/, so a long change was cut in the
     prose and the code went unseen (REPORT §4bo, #533). The cut now keeps code first, then prose, then
@@ -367,6 +407,8 @@ def test_the_documented_defaults_and_the_ci_deadline_match_the_script():
     the run's deadline under its step's timeout (lesson doc-claim-governs-doc-and-code)."""
     script = SCRIPT.read_text()
     default = {name: int(v) for name, v in re.findall(r'number\("([A-Z_]+)", (\d+)\)', script)}
+    default["LESSON_REVIEW_PICK"] = int(re.search(
+        r'PICK = pick_setting\(ENV\.get\("LESSON_REVIEW_PICK"\) or change\.get\("pick"\) or (\d+)\)', script)[1])
     words = {4: "four", 10: "ten", 11: "eleven"}
 
     def flat(path: str) -> str:

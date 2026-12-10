@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # lesson-review.sh — the review after writing, run on a pull request: the change checked against the
-# store's lessons, ten picked, each checked in a fresh call.
+# store's lessons, those picked each checked in a fresh call.
 #
 # The review after writing (`okl check --change`, the okl-review skill) runs when an agent's Stop hook
 # asks for it, so a change made by hand, by another agent, or in a session whose hook never fired went
@@ -13,8 +13,11 @@
 #
 # The steps are the ones `okl check --change` prints, measured in REPORT §4at to §4bl, with the calls
 # a script can make in place of an agent's sub-agents:
-#   1. one call says what the change does and picks the LESSON_REVIEW_PICK (10) lessons it is most
-#      likely to break, from every lesson in scope (`okl check --change --format json`);
+#   1. one call says what the change does and picks the lessons it is most likely to break, from
+#      every lesson in scope (`okl check --change --format json`): as many as LESSON_REVIEW_PICK says,
+#      else the repo's `review_pick`, else ten. `relevant` picks every lesson that bears on the change,
+#      however many; `all` makes no pick call and checks every lesson in scope. Ten is a cap chosen for
+#      cost: in REPORT §4bj's sessions the lesson a change broke was among the ten 0.43 of the time;
 #   2. one fresh call per picked lesson, given its full text (`okl show`), the change, and the path
 #      question: list every path the lesson's rule covers and check each, then say whether the change
 #      breaks it. Checked together in one pass, the same ten lessons caught far less (§4ax, §4ay);
@@ -152,7 +155,6 @@ def number(name, default):
     return int(value) if value.isdigit() and int(value) > 0 else default
 
 
-PICK = number("LESSON_REVIEW_PICK", 10)
 MAX_LINES = number("REVIEW_MAX_LINES", 4000)
 # Four at a time, before a push as in CI. All ten at once ends a review sooner, but it is ten model
 # CLIs running together on the machine someone is working on, and the review is in the background
@@ -616,6 +618,23 @@ except ValueError:
 files = change.get("files") or []
 lessons = change.get("lessons") or []
 governing = set(change.get("governing") or [])
+
+
+def pick_setting(raw):
+    """A pick as okl's `review_pick` reads it: a whole number above zero, `relevant` or `all`; None for
+    anything else, which is refused rather than read as ten: a mistyped setting quietly read as the cap it
+    was set to lift would look exactly like it (lesson no-arbitrary-cap-on-decision-data)."""
+    word = str(raw).strip().lower()
+    if word.isdigit() and int(word) > 0:
+        return int(word)
+    return word if word in ("relevant", "all") else None
+
+
+PICK = pick_setting(ENV.get("LESSON_REVIEW_PICK") or change.get("pick") or 10)
+if PICK is None:
+    no_review("the pick is set to %r (LESSON_REVIEW_PICK, else the repo's review_pick), and it must be a whole "
+              "number above zero, relevant or all" % (ENV.get("LESSON_REVIEW_PICK") or change.get("pick")),
+              "the review's pick setting could not be read")
 # Before a push, what is committed decides whether there is anything to review (below), never the work in
 # progress: a working tree that reverted a committed change showed nothing changed, and the commit pushed
 # was reported reviewed with nothing checked (the CodeRabbit sweep before 0.21.0).
@@ -834,6 +853,8 @@ if BEFORE_PUSH and MARKER:
 if BEFORE_PUSH:
     doing = ("checking again the %d lesson(s) this branch's review %s" % (
                  len(RECHECK), "reported broken or did not check" if LEFT else "reported broken") if RECHECK is not None
+             else "checking this change against every one of its %d lesson(s), one call each" % len(lessons)
+             if PICK == "all"
              else "checking this change against %d lesson(s): one call to pick, then one per lesson picked" % len(lessons))
     if BACKGROUND:
         # The push goes now, and the review goes on without it: a child of its own session, with
@@ -946,11 +967,16 @@ pick_prompt = """You are picking which of a repository's lessons a change is mos
 --- END OF THE LESSONS ---
 
 1. Say what the changed code does, one mechanism per sentence: what it calls and from where, what it reads and writes (files, databases, environment, network, output), what it assumes, how it fails and what it returns or prints then, what its tests check and with what data, and what the docs it changes now claim.
-2. From the lessons above, pick the %d this change is most likely to break: the ones about something the code does. Pick fewer only when fewer bear on the change at all.
+2. %s
 
 Reply with STRICT JSON and nothing else:
 {"explanation": ["one sentence per mechanism"], "picked": ["the id in brackets of each lesson you pick, the likeliest first"]}
-""" % (repo_note, title or "(no title given)", body, listed, diff_text, menu, PICK)
+""" % (repo_note, title or "(no title given)", body, listed, diff_text, menu,
+       "From the lessons above, pick every one this change could break: the ones about something the code does. "
+       "There is no set number: leave out only a lesson with no bearing on what this change does, and keep one you "
+       "are unsure of." if PICK == "relevant" else
+       "From the lessons above, pick the %s this change is most likely to break: the ones about something the code "
+       "does. Pick fewer only when fewer bear on the change at all." % PICK)
 
 branch_name = ENV.get("LESSON_REVIEW_BRANCH") or run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
 # From here a model is called, so the run gets its line in the runs log however it ends (keep_run).
@@ -965,10 +991,13 @@ for name in ("SIGTERM", "SIGHUP"):
     # ends a run nohup was meant to keep going (lesson process-group-kill-costs-interrupts).
     if sig is not None and signal.getsignal(sig) == signal.SIG_DFL:
         signal.signal(sig, stopped)
-if RECHECK is None:
-    reply, failed = call(pick_prompt)
-else:    # a later push of a branch already reviewed: the lessons to check are the ones it reported broken
+if RECHECK is not None:    # a later push of a branch already reviewed: the lessons it reported broken
     reply, failed = json.dumps({"explanation": [], "picked": RECHECK}), None
+elif PICK == "all":         # nothing picked out: every lesson in scope, those governing a changed file first
+    reply, failed = json.dumps({"explanation": [], "picked": [e["id"] for e in lessons if e["id"] in governing]
+                                + [e["id"] for e in lessons if e["id"] not in governing]}), None
+else:
+    reply, failed = call(pick_prompt)
 picked_reply = last_json(reply, lambda o: isinstance(o.get("picked"), list))
 if picked_reply is None:
     RUN["pick_reply"] = one_line(reply, 2000)
@@ -998,7 +1027,8 @@ for raw in picked_reply["picked"]:
             unknown.append(str(raw).strip())
     elif i not in picked:
         picked.append(i)
-picked = picked[:PICK]
+if isinstance(PICK, int):  # a number asks for that many; `relevant` and `all` are never cut
+    picked = picked[:PICK]
 RUN["picked"] = picked
 # What the pick read the change as, and any id it named that is no lesson here: answers paid for too.
 said = picked_reply.get("explanation") or []
@@ -1130,10 +1160,10 @@ unfinished = [r["id"] for r in missed] + over
 # put in the order the lessons were picked.
 RUN["findings"] = [kept(r) for r in done]
 RUN["unfinished"] = ([{"id": r["id"], "why": one_line(r["why"], 300)} for r in missed]
-                     + [{"id": i, "why": "over the %d lessons one run checks" % PICK} for i in over])
+                     + [{"id": i, "why": "over the %s lessons one run checks" % PICK} for i in over])
 if unfinished:
     out += ["", "Not checked:"] + ["- `%s`: %s" % (r["id"], cell(r["why"], 300)) for r in missed]
-    out += ["- `%s`: over the %d lessons one run checks" % (i, PICK) for i in over]
+    out += ["- `%s`: over the %s lessons one run checks" % (i, PICK) for i in over]
     if BEFORE_PUSH and done:
         out += ["", "The lessons not checked are checked at the next push of this branch."]
 if unknown:

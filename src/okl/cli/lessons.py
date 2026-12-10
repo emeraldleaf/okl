@@ -182,7 +182,7 @@ def _review_after_writing(client: Client, args: argparse.Namespace) -> int:
         listed = {e["id"] for e in lessons}
         governed = sorted(n.id for n in core.governing(nodes, repo, set(files)) if n.id in listed)
     result = {"repo": repo, "base": args.change or None, "merge_base": merge_base, "files": files,
-              "governing": governed, "lessons": lessons}
+              "governing": governed, "lessons": lessons, "pick": client.review_pick}
     found = _branch_contract() if files else None
     contract = plan.for_review(found[1], found[0], {e["id"]: e for e in lessons}) if found else None
     if contract:
