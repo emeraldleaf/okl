@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:cb2d5c3b92f66e90e9682e7689abe5cf45ff829ba0b7ad723407379f80ca3968
+# okl-fingerprint: sha256:2dd7b336e06a3f4e9b3d09ef3df90a051a639d0bb6d05c8ac7ade5ed92b36798
 # UserPromptSubmit hook — inject the org's relevant lessons into the model's context
 # BEFORE it starts the task. This event is the only correct one for delivery: its stdout
 # (exit 0) is added to Claude's context, and its stdin carries the actual prompt text, so
@@ -193,14 +193,21 @@ try:
 except Exception:
     d = None
 event = isinstance(d, dict) and ("prompt" in d or d.get("hook_event_name") == "UserPromptSubmit")
-print("event" if event else "none")
-print(str(d.get("prompt") or "").strip()[:2000] if event else "")
+text = str(d.get("prompt") or "").strip() if event else ""
+print(("event\t%d" % len(text)) if event else "none")
+print(text[:2000])
 ' 2>/dev/null || true)
 prompt=$(printf '%s\n' "$parsed" | sed -n '2,$p')
+# The whole prompt's length, so okl can say when its search read only the first 2,000 characters:
+# the cut was silent, and a lesson named later in a long prompt was missed with nothing to show it.
+first_line=$(printf '%s\n' "$parsed" | sed -n 1p)
+prompt_chars=""
+[[ -z "${OKL_TASK:-}" && "$first_line" == event$'\t'* ]] && prompt_chars="${first_line#event$'\t'}"
+[[ "$prompt_chars" =~ ^[0-9]+$ ]] || prompt_chars=""
 # A prompt with no text (an image or a file alone) names no task. It was briefed on the last
 # commit's subject instead, twelve lessons about unrelated work. okl is not asked: an okl
 # before 0.8.6 answers an empty task with every lesson it has.
-if [[ -z "${OKL_TASK:-}" ]] && [[ -z "$prompt" ]] && [[ "$(printf '%s\n' "$parsed" | sed -n 1p)" = "event" ]]; then
+if [[ -z "${OKL_TASK:-}" ]] && [[ -z "$prompt" ]] && [[ "$first_line" == event* ]]; then
   pass_with "OKL: nothing briefed. This prompt has no text (an image or a file alone), so it names no task to brief on. If the work has a subject, run \`okl check --task \"...\"\` before relying on the absence of a rule." \
     "okl: nothing to brief on (the prompt has no text)"
 fi
@@ -234,7 +241,7 @@ esac
 check_once() {
   [[ -n "$errf" ]] && : > "$errf"   # keep only the last attempt's reason
   # $size_args unquoted on purpose: empty, or validated digits and fixed flags only.
-  out=$("${OKL[@]}" check --task "$TASK" --format "$fmt" $size_args 2>"${errf:-/dev/null}")
+  out=$(OKL_PROMPT_CHARS="$prompt_chars" "${OKL[@]}" check --task "$TASK" --format "$fmt" $size_args 2>"${errf:-/dev/null}")
   rc=$?   # read here: after an if-block, $? is the if's own status, not okl's
 }
 # Retried briefly before blocking. A repo that rebuilds its gitignored store from committed

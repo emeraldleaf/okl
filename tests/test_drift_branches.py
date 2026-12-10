@@ -327,3 +327,26 @@ def test_a_hand_edited_commit_in_the_snapshot_is_read_as_none(branches, tmp_path
     text = drift.render_off_branch([(_lesson("same", branches["same"]), branches["same"])], stamps)
     assert "okl-drift.json keeps this branch's entry)" in text, text
     assert _snapshot_stamps(tmp_path / "absent.json") is None
+
+
+def test_a_rule_git_cannot_date_in_time_is_named_not_checked_never_ok(tmp_path, monkeypatch):
+    """A git call past its timeout skipped the rule and the gate printed OK with the rest (the
+    2026-12-09 sweep of silent drops; lesson no-arbitrary-cap-on-decision-data): now the rule is a
+    hit that says it was not checked, and the briefing marks it the same way."""
+    def slow(*a, **k):
+        raise subprocess.TimeoutExpired(a[0], k.get("timeout"))
+    monkeypatch.setattr(drift.subprocess, "run", slow)
+    rule = Node(id="slow-rule", type="Rule", title="slow", scope="org", files="src/*.py", verified_at=1)
+    hits, checked = drift.scan_drift([rule], "r", str(tmp_path))
+    assert [h.node_id for h in hits] == ["slow-rule"] and hits[0].reason == drift.NOT_CHECKED and checked == 0
+    text = drift.render_drift(hits, checked)
+    assert "OK —" not in text and "not checked: git took over 15s" in text and "unknown" in text
+    # A stamp with no check behind it still reads as one when git timed out (CodeRabbit, the PR review).
+    assert "stamped 1970-01-01, unverified" in text and hits[0].evidence is False, text
+    rec = {"files": "src/*.py", "scope": "org", "verified_at": 1}
+    with pytest.raises(drift.GitTimeoutError):
+        drift._record_drift(rec, "repo:r", str(tmp_path))
+    result = {"rules": [{"id": "slow-rule", **rec}]}
+    drift.annotate_briefing(result, "r", str(tmp_path))
+    assert drift.NOT_CHECKED in json.dumps(result), result
+    assert "NOT CHECKED" in core._drift_tag({"id": "slow-rule", "drift": result["rules"][0]["drift"]})

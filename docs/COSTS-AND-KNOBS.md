@@ -67,9 +67,14 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   answering, doctor says the pinned okl cannot start one again, and exits 0; it also says when the
   model is on and was stopped with `okl warm stop`.
 - **The Claude Code prompt hook takes two of these from the environment**: `OKL_BRIEFING_LIMIT=N`
-  becomes `--limit N`, and `OKL_BRIEFING_COMPACT=1` sends only the action list. They are
-  for a model with a small context window; see
+  becomes `--limit N`, and `OKL_BRIEFING_COMPACT=1` sends only the action list, ending with how
+  many matched lessons it left out. They are for a model with a small context window; see
   [Small context budgets](SUBAGENTS.md).
+- **What the briefing's search reads, and says it did not**: the Claude Code prompt hook passes on the first
+  2,000 characters of a prompt, and the search reads its first 40 subject words. When a prompt
+  is longer, the briefing says how much it searched, so a lesson named only later in a long prompt
+  is not missed in silence (the hook passes the prompt's whole length to okl as `OKL_PROMPT_CHARS`):
+  run `okl check --task "..."` on the part that matters.
 - **`interests`** is the one to reach for on a mature shared store. Tags filter
   inclusively — an org record passes when it is untagged or shares any one tag with your
   interests, so declaring `python` keeps out a record tagged only `dotnet`, but not one
@@ -98,7 +103,8 @@ after an edit), or several, comma-separated. The edit hook costs one read of `.o
 an edit until you approve a check with `okl on-edit add`, which keeps each approval there under
 `"on_edit"`: the lesson's id and a hash of its command and expected output. After that, it costs
 the approved checks' own run time, at most 30 seconds each and 50 an edit
-(`okl on-edit run --timeout` and `--budget`).
+(`okl on-edit run --timeout` and `--budget`). A check the budget cannot fit is not run at that edit,
+and the agent is told which, beside the edit; it runs at an edit with time to spare, and in CI.
 `okl on-edit add --quick` offers only the checks whose last passing run took 10 seconds or less
 (`--under N` to choose another limit, above 0 and up to 30). A check never timed costs one run of
 it to time, with `okl reverify --untimed`, which shows the commands and asks first. While no check

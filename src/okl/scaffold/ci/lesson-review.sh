@@ -952,7 +952,9 @@ if first:
     menu += "Lessons that govern a file this change touches (%d):\n%s\n\n" % (len(first), "\n".join(first))
 menu += "%s lesson in scope (%d):\n%s" % ("Every other" if first else "Every", len(rest), "\n".join(rest))
 title = ENV.get("REVIEW_PR_TITLE", "")
-body = ENV.get("REVIEW_PR_BODY", "")[:4000]
+body = ENV.get("REVIEW_PR_BODY", "")
+if len(body) > 4000:    # said, not cut in silence (the 2026-12-09 sweep of silent drops)
+    body = body[:4000] + "\n[the description is cut here: 4000 of %d characters shown]" % len(body)
 pick_prompt = """You are picking which of a repository's lessons a change is most likely to break. Each lesson is a mistake its team made once and recorded so that it is not made again.
 %s
 

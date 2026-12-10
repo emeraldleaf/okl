@@ -482,7 +482,9 @@ def test_each_check_runs_once_and_one_that_cannot_fit_waits_for_another_edit(tmp
     assert not (repo / "ran.txt").exists(), "a check was started with less than its timeout left"
     hook = _okl(repo, env, "on-edit", "run", "--format", "hook", "--timeout", "30", "--budget", "20",
                 str(repo / "check.py"))
-    assert (hook.returncode, hook.stdout) == (0, ""), hook.stdout
+    # Said to the agent too: printed only outside the hook, a skipped check read as every check passing
+    # (the 2026-12-09 sweep of silent drops).
+    assert hook.returncode == 0 and "not run at this edit" in _context(hook) and "aa-whole" in _context(hook)
 
 
 def _timed_lessons(tmp_path):
@@ -667,3 +669,4 @@ def test_untimed_re_runs_a_check_whose_untimed_last_run_failed(remote):
                                                       on_edit.QUICK)
     assert [n.id for n, _t in quick] == ["passed-timed"] and [n.id for n in unknown] == ["passed-untimed"]
     assert failing == 2
+
