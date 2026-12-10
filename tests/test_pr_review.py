@@ -92,7 +92,10 @@ def test_a_branch_with_no_recorded_review_is_named_and_one_that_has_it_passes(br
     passed = run("--check")
     assert (passed.returncode, passed.stdout, passed.stderr) == (0, "", "")
     _git(repo, "commit", "-q", "--allow-empty", "-m", "fix what it found")
-    assert run("--check").returncode == 0, "the fixes it asked for come after the review"
+    after = run("--check")
+    assert after.returncode == 0, "the fixes it asked for come after the review"
+    # Said, not silent: those commits count as reviewed without having been (the 2026-12-09 sweep).
+    assert "the 1 commit(s) after it were not reviewed" in after.stderr, after.stderr
     # Rewritten, the branch no longer holds the commit that was reviewed.
     _git(repo, "reset", "-q", "--hard", "main")
     _git(repo, "commit", "-q", "--allow-empty", "-m", "the change, written again")

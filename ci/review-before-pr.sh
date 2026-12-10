@@ -86,6 +86,12 @@ if [[ "${1:-}" == "--check" ]]; then
   # come after it. A record from before the branch was started again does not.
   if [[ "$reviewed" =~ ^[0-9a-f]{40,64}$ ]] && git merge-base --is-ancestor "$reviewed" "$tip" 2>/dev/null \
      && [[ -n "$(git rev-list -n 1 "$BASE..$reviewed" 2>/dev/null)" ]]; then
+    # Passed, and the commits after the review are said: they count as reviewed without having
+    # been, which was silent (the 2026-12-09 sweep of silent drops).
+    after=$(git rev-list --count "$reviewed..$tip" 2>/dev/null || echo 0)
+    if [[ "$after" =~ ^[0-9]+$ ]] && (( after > 0 )); then
+      echo "review-before-pr: the review at ${reviewed:0:7} counts for this branch; the $after commit(s) after it were not reviewed (bash $0 reviews them)." >&2
+    fi
     exit 0
   fi
   # The review is optional. A clone with no CodeRabbit CLI here has nothing to run, and holding its pull

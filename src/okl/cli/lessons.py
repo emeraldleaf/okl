@@ -39,6 +39,11 @@ from .verification import _refresh_snapshot
 
 def _briefing_text(result: dict[str, Any], args: argparse.Namespace) -> str:
     """The briefing for the agent: in full, or only its action list under --compact."""
+    # The prompt hook passes on the first 2,000 characters of a prompt and says how long it was, so the
+    # briefing can say what its search did not read (core.search_cut_note).
+    chars = os.environ.get("OKL_PROMPT_CHARS", "")
+    if chars.isdigit():
+        result = {**result, "prompt_chars": int(chars)}
     # getattr, as for interests in cmd_check: a library caller's Namespace may not have it.
     if getattr(args, "compact", False):
         return core.render_actions_only(result, limit=args.limit)

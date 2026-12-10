@@ -152,6 +152,13 @@ def briefing_terms(task: str) -> list[str]:
     dot to the next word, which is part of a name: "Next.js" alone briefed nothing (review
     of #196). Explicit `okl search` is not filtered: a person searching names what they want.
     """
+    out = _briefing_words(task)[:MAX_BRIEFING_TERMS]
+    return out if any(len(w) >= 3 for w in out) else []
+
+
+def _briefing_words(task: str) -> list[str]:
+    """Every word of `task` a briefing could search on, in order, each once: briefing_terms keeps the
+    first MAX_BRIEFING_TERMS, and the briefing says how many it left (search_cut_note)."""
     named = {m.group(1).lower() for m in re.finditer(r"([^\W_]+)\.(?=[^\W_])", task)}
     seen: set[str] = set()
     out: list[str] = []
@@ -161,9 +168,26 @@ def briefing_terms(task: str) -> list[str]:
             continue
         seen.add(w)
         out.append(raw)
-        if len(out) == MAX_BRIEFING_TERMS:
-            break
-    return out if any(len(w) >= 3 for w in out) else []
+    return out
+
+
+def search_cut_note(result: dict[str, Any]) -> str | None:
+    """What the briefing's search left unread, said: the prompt hook passes on the first 2,000
+    characters of a prompt (`prompt_chars` is the whole prompt's length) and the search reads the
+    first MAX_BRIEFING_TERMS subject words. Neither was said, so a lesson named only later in a long
+    prompt was missed with nothing to show it (the 2026-12-09 sweep of silent drops)."""
+    task = str(result.get("task") or "")
+    full = result.get("prompt_chars")
+    words = len(_briefing_words(task))
+    parts = []
+    if isinstance(full, int) and full > len(task):
+        parts.append(f"the first {len(task):,} of the prompt's {full:,} characters")
+    if words > MAX_BRIEFING_TERMS:
+        parts.append(f"{'of those, ' if parts else ''}the first {MAX_BRIEFING_TERMS} of {words} subject words")
+    if not parts:
+        return None
+    return ("> This briefing searched " + " and ".join(parts) + ", so a lesson named only later can be "
+            "missed: for the part that matters, run `okl check --task \"...\"`.")
 
 
 NEAR_MISSES = 12   # the most records the near-miss list names: one line each, about 120 characters
@@ -1825,6 +1849,19 @@ def render_actions_only(result: dict[str, Any], limit: int | None = None) -> str
     briefing ends by naming the paths outside the repo, as the full briefing does.
     """
     text = _actions_text(result, limit)
+    # What this short list left out, said: it cut at the limit and never printed the trimmed count,
+    # so a lesson past it was dropped with no trace (the 2026-12-09 sweep of silent drops).
+    actions = result.get("next_actions") or []
+    shown = min(len(actions), limit) if limit is not None and result.get("paths") is None else len(actions)
+    notes = [f"OKL: {len(actions) - shown} more matched lesson(s) were left out of this short list; the full "
+             "briefing (without --compact) lists them."] if len(actions) > shown else []
+    if result.get("dropped_by_cutoff"):   # cut before rendering, so only a wider search shows them
+        notes.append(f"OKL: {result['dropped_by_cutoff']} lower-ranked record(s) were trimmed by the limit; "
+                     "raise --limit or narrow the task to see them.")
+    cut = search_cut_note(result)
+    notes += [cut.removeprefix("> ")] if cut else []
+    if notes:
+        text = "\n".join([text, *notes])
     outside = result.get("outside_repo")
     if not outside:
         return text
@@ -2255,6 +2292,9 @@ def render_check_for_agent(result: dict[str, Any]) -> str:
     if result.get("dropped_by_cutoff"):
         lines.append(f"> {result['dropped_by_cutoff']} lower-ranked record(s) were trimmed to keep this "
                      "briefing short. Raise --limit or narrow the task if you expected more.")
+    cut = search_cut_note(result)
+    if cut:
+        lines.append(cut)
     lines += _named_lines(result, also)
     if not any_hit:
         lines += _nothing_matched(result, also)
@@ -2474,6 +2514,8 @@ def _drift_tag(item: dict) -> str:
     files = d["files"] if len(d["files"]) <= 60 else d["files"][:59] + "…"
     lead = ("a lead, not a settled rule: re-run its check (okl reverify), "
             "and if it fails, fix the code or change the lesson on purpose")
+    if "changed" not in d and "verified" not in d:   # drift.NOT_CHECKED: git gave no date in time
+        return f" *(NOT CHECKED — governs {files}; {d['reason']}: run okl drift again)*"
     if d["reason"] == "never verified":
         return (f" *(UNVERIFIED — governs {files} but no check has passed; "
                 f"prove it: okl verify {item.get('id')} --run …)*")

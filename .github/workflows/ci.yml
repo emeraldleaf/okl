@@ -371,7 +371,7 @@ jobs:
           # reviewer is told so.
           briefing="$RUNNER_TEMP/briefing.md"
           if [[ "${REVIEW_SEEDED:-}" == 1 ]] \
-             && okl check --task "$REVIEW_PR_TITLE. ${REVIEW_PR_BODY:0:600}" --format agent > "$briefing" 2>/dev/null; then
+             && okl check --task "$REVIEW_PR_TITLE. $REVIEW_PR_BODY" --format agent > "$briefing" 2>/dev/null; then
             printf '\n(From the seed packs only: lessons recorded on the maintainer machine are not in CI.)\n' >> "$briefing"
           else
             briefing=""

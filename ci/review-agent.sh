@@ -138,22 +138,36 @@ fi
 #   that ran without secrets: the reviewer cannot run code while a token is in its environment,
 #   and on okl's own pull requests the run-nothing reviewer passed four changes the same
 #   reviewer, run with tests and probes, found must-fix defects in (a Python 3.13 failure among them).
+# Up to $1 bytes of the file $2, and a line saying how much was left and where, when it was cut: cut in
+# silence, the reviewer read a truncated CLAUDE.md or CI log as the whole of it (the 2026-12-09 sweep of
+# silent drops).
+upto() {
+  local max=$1 file=$2 size
+  size=$(wc -c < "$file" | tr -d ' ')
+  head -c "$max" "$file"
+  if (( size > max )); then
+    printf '\n[cut here: %s of %s bytes shown; the rest is in %s]\n' "$max" "$size" "$file"
+  fi
+}
 instructions=""
 for f in CLAUDE.md AGENTS.md; do
   if [[ -f "$f" ]]; then
-    instructions+=$'\n'"--- $f ---"$'\n'"$(head -c 20000 "$f")"
+    instructions+=$'\n'"--- $f ---"$'\n'"$(upto 20000 "$f")"
   fi
 done
 briefing=""
 if [[ -n "${REVIEW_BRIEFING_FILE:-}" && -f "$REVIEW_BRIEFING_FILE" ]]; then
-  briefing="$(head -c 20000 "$REVIEW_BRIEFING_FILE")"
+  briefing="$(upto 20000 "$REVIEW_BRIEFING_FILE")"
 fi
 ci_results=""
 if [[ -n "${REVIEW_CI_RESULTS_FILE:-}" && -f "$REVIEW_CI_RESULTS_FILE" ]]; then
-  ci_results="$(head -c 30000 "$REVIEW_CI_RESULTS_FILE")"
+  ci_results="$(upto 30000 "$REVIEW_CI_RESULTS_FILE")"
 fi
 pr_title="${REVIEW_PR_TITLE:-}"
-pr_body="$(printf '%s' "${REVIEW_PR_BODY:-}" | head -c 4000)"
+pr_body="${REVIEW_PR_BODY:-}"
+if (( ${#pr_body} > 4000 )); then
+  pr_body="${pr_body:0:4000}"$'\n'"[the description is cut here: 4000 of ${#pr_body} characters shown]"
+fi
 
 # The checklist lives in the agent file — one source of truth for the rules. Only the OUTPUT
 # CONTRACT is supplied here, because the agent is written for interactive use and returns
