@@ -8682,7 +8682,9 @@ about $128 API-priced on the subscription: $0.26 a pick of ten, $0.30 a relevant
 estimate before the run was about $70: the checks, given the whole change and the files after it, cost twice
 what I assumed. Receipt `uncapped-pick-20261210-0937.json`. Not yet recounted by an independent reviewer. The
 harness wrote no commit on its rows, so each was stamped after the run from the eval worktree's HEAD reflog,
-which holds one entry: 990be4f, set before the first call and never moved.
+which holds one entry: 990be4f, set before the first call and never moved. One relevant pick (t11) named a
+lesson twice, in two forms, so its size reads 29 where it held 28 lessons; the median, the maximum and the mean
+as rounded are unchanged, no reach changes, and the harness now counts each listed lesson once.
 
 On the 30 tasks the reading is made on (24 changes, 19 lessons), each the second minus the first:
 

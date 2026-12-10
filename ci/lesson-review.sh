@@ -105,6 +105,10 @@ except ImportError:       # not on every system: there the branch's record is wr
     fcntl = None
 
 ENV = os.environ
+# LESSON_REVIEW_PICK reaches every okl call as okl's own setting: okl refuses a `review_pick` it cannot read,
+# and would stop before the setting meant to override it applied (the CodeRabbit review of review_pick).
+if ENV.get("LESSON_REVIEW_PICK"):
+    ENV["OKL_REVIEW_PICK"] = ENV["LESSON_REVIEW_PICK"]
 BEFORE_PUSH = ENV.get("LESSON_REVIEW_BEFORE_PUSH") == "1"
 if BEFORE_PUSH:
     # Python exits 1 on an error of its own, which a pre-push hook reads as "hold the push". A fault

@@ -46,3 +46,12 @@ def test_the_picks_are_the_reviews_own_words_and_the_reading_is_fixed():
     assert u.reading(c(0.2, (0.06, 0.05), (0.3, 0.4))) == "better"
     assert u.reading(c(0.2, (0.06, 0.04), (0.3, 0.4))) == "inconclusive"
     assert u.reading(c(0.0, (-0.1, -0.1), (0.1, 0.14))) == "no better"
+
+
+def test_a_pick_counts_each_listed_lesson_once_in_any_form_it_is_written():
+    """One §4bt pick named a lesson twice, in two forms, so its size read one too high: a short id is the listed
+    lesson, and a repeat or an id off the list makes the reply no answer."""
+    menu = ("seed:python-canon:py_x", "n_1a2b", "n_3c4d")
+    assert u.on_list(["py_x", "1a2b", "n_3c4d"], menu) == list(menu)
+    assert u.on_list(["n_1a2b", "1a2b"], menu) is None and u.on_list(["n_9z"], menu) is None
+    assert u.on_list(None, menu) is None and u.on_list([], menu) == []

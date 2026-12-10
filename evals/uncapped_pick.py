@@ -136,6 +136,23 @@ def listed(task_id: str) -> tuple[str, ...]:
     return tuple(diag.LISTED.findall((g.built(task_id) / "REVIEW.md").read_text()))
 
 
+def _short(lesson: str) -> str:
+    lesson = lesson.rsplit(":", 1)[-1]
+    return lesson[2:] if lesson.startswith("n_") else lesson
+
+
+def on_list(ids: list[str] | None, menu: tuple[str, ...]) -> list[str] | None:
+    """A pick's ids as the list writes them, an id written short being the same lesson (py_x for
+    seed:pack:py_x, 1a2b for n_1a2b); None, so the call is asked again, when one repeats or is not on the list:
+    either would raise the pick's size and could enter the pool the checks are drawn from (the CodeRabbit
+    review of §4bt's harness; in its run one pick named a lesson twice, in two forms)."""
+    if ids is None:
+        return None
+    full = {_short(i): i for i in menu}
+    got = [full.get(_short(i)) for i in ids]
+    return None if None in got or len(set(got)) != len(got) else [g for g in got if g]
+
+
 def defect_whole(task: dict[str, Any]) -> bool:
     """Whether the pick's prompt holds all of some defect file's part of the change."""
     return po.whole(task, change(task["id"], PICK_ROOM))
@@ -228,7 +245,7 @@ def one(call: dict[str, Any], room: Path) -> dict[str, Any]:
            "usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "okl_commit": run_guard.commit()}
     reply = got.get("result") or ""
     if call["kind"] == "pick":
-        ids = lf.picked(reply)
+        ids = on_list(lf.picked(reply), listed(call["id"]))
         task = _by_id()[call["id"]]
         row.update(picked=ids, reached=None if ids is None else task["lesson"] in ids, ok=ids is not None)
     else:

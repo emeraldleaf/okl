@@ -242,6 +242,13 @@ def test_the_repos_review_pick_reaches_the_review_before_a_push(setup):
     r = setup["run"](PICKED="[]", VERDICTS=holds)
     assert r.returncode == 0 and "3 of the 3 lessons picked from 3 in scope were checked" in r.stdout, r.stdout + r.stderr
     assert not any("--- THE LESSONS, ONE LINE EACH ---" in p for _c, p in setup["prompts"]())
+    # A setting okl cannot read stops okl, and LESSON_REVIEW_PICK still overrides it: it reaches okl as well.
+    (setup["repo"] / ".okl" / "config.json").write_text(json.dumps({"repo": "repo", "review_pick": "ten"}))
+    stopped = setup["run"](PICKED=json.dumps(["l-alpha"]), VERDICTS=holds)
+    assert "no lesson review" in stopped.stderr and "relevant or all, not 'ten'" in stopped.stderr, stopped.stderr
+    over = setup["run"](PICKED=json.dumps(["l-alpha"]), VERDICTS=holds, LESSON_REVIEW_PICK="1")
+    assert over.returncode == 0 and "1 of the 1 lessons picked from 3 in scope were checked" in over.stdout, (
+        over.stdout + over.stderr)
 
 
 def test_a_long_change_is_cut_after_its_code_not_in_gits_path_order(setup):
