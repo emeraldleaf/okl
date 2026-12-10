@@ -341,6 +341,8 @@ def test_a_rule_git_cannot_date_in_time_is_named_not_checked_never_ok(tmp_path, 
     assert [h.node_id for h in hits] == ["slow-rule"] and hits[0].reason == drift.NOT_CHECKED and checked == 0
     text = drift.render_drift(hits, checked)
     assert "OK —" not in text and "not checked: git took over 15s" in text and "unknown" in text
+    # A stamp with no check behind it still reads as one when git timed out (CodeRabbit, the PR review).
+    assert "stamped 1970-01-01, unverified" in text and hits[0].evidence is False, text
     rec = {"files": "src/*.py", "scope": "org", "verified_at": 1}
     with pytest.raises(drift.GitTimeoutError):
         drift._record_drift(rec, "repo:r", str(tmp_path))

@@ -195,15 +195,6 @@ def scan_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".") -> tuple[l
         if not n.files or n.status in RETIRED_STATUSES:
             continue   # a retired lesson is not a rule anyone keeps proven (R2)
         globs = [g for g in n.files.split(",") if g.strip()]
-        try:
-            last = _git_last_change_ms(globs, repo_dir)
-        except GitTimeoutError:
-            # Not checked is not clean: a hit, so the gate and the briefing say so by name.
-            hits.append(DriftHit(n.id, n.title, n.scope, n.files, 0, n.verified_at, NOT_CHECKED))
-            continue
-        if last is None:
-            continue  # git couldn't attribute a change — not evidence of drift
-        checked += 1
         base = n.verified_at
         # A stamp with no observed check behind it is an assertion, and an assertion is not
         # a verification: that is the whole claim this tool makes. The snapshot path has
@@ -212,6 +203,16 @@ def scan_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".") -> tuple[l
         # predicate on both paths now, and in the briefing's mark below.
         stamp = stamp_problem({"verified_at": base, "verified_by": n.verified_by,
                                "verified_commit": n.verified_commit})
+        try:
+            last = _git_last_change_ms(globs, repo_dir)
+        except GitTimeoutError:
+            # Not checked is not clean: a hit, so the gate and the briefing say so by name.
+            hits.append(DriftHit(n.id, n.title, n.scope, n.files, 0, base, NOT_CHECKED,
+                                 evidence=base is None or not stamp))
+            continue
+        if last is None:
+            continue  # git couldn't attribute a change — not evidence of drift
+        checked += 1
         if base is None:
             hits.append(DriftHit(
                 n.id, n.title, n.scope, n.files, last, None,
