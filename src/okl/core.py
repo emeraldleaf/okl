@@ -1912,17 +1912,19 @@ def review_menu(nodes: Iterable[Node], repo: str, interests: list[str] | None) -
 # How many lessons the review after writing checks: `review_pick` in .okl/config.json, OKL_REVIEW_PICK for
 # one session (client.pick_setting reads both). A whole number is a pick of that many; `relevant` is every
 # lesson that bears on the change, however many that is; `all` picks none out and checks every lesson in
-# scope. Ten, the default, is a number chosen for cost, not a measured one: in §4bj's sessions the lesson
-# the change broke was among the ten 0.43 of the time, so most reviews never checked it (lesson
-# no-arbitrary-cap-on-decision-data). The setting exists so that a repo need not keep that cap.
-REVIEW_PICK_DEFAULT = 10
+# scope. `relevant` is the default since REPORT §4bt. Ten was, until then: a number chosen for cost, not a
+# measured one, and in §4bj's sessions the lesson the change broke was among the ten 0.43 of the time, so
+# most reviews never checked it (lesson no-arbitrary-cap-on-decision-data). In §4bt relevant held the right
+# lesson 0.767 against ten's 0.721 and checked a median of 19 lessons (at most 37); the gain read
+# inconclusive, and the maintainer chose it so that no number cuts the review.
+REVIEW_PICK_DEFAULT: int | str = "relevant"
 REVIEW_PICK_WORDS = ("relevant", "all")
 _GOVERNED_FIRST = "Any that govern a file it touched are listed first, and are read as well."
 
 
 def pick_step(pick: int | str = REVIEW_PICK_DEFAULT) -> str:
-    """Step 2 of the review after writing, as `review_pick` asks it; the default's words are the ones
-    every earlier measurement read."""
+    """Step 2 of the review after writing, as `review_pick` asks it. Ten's words are the ones §4ay to
+    §4bs read, and relevant's the ones §4bt read (evals/uncapped_pick.py asks this function for both)."""
     if pick == "all":
         return ("Check every lesson below: this repo's review picks none out (`review_pick` is all), so each "
                 "one goes to the next step. Any that govern a file it touched are listed first.")

@@ -231,16 +231,17 @@ def test_the_hook_note_follows_the_setting(repo, capsys, monkeypatch):
     assert capsys.readouterr().out == ""
 
 
-def test_the_pick_is_a_setting_ten_by_default_with_relevant_and_all_for_no_cap(repo, capsys, monkeypatch):
-    """Ten is a cap chosen for cost: the lesson a change broke was among the ten 0.43 of the time (REPORT
-    §4bj; lesson no-arbitrary-cap-on-decision-data). `review_pick` sets the review's step 2: a number, every
-    lesson that bears on the change (relevant), or every lesson in scope (all); OKL_REVIEW_PICK wins for one
-    session; the default's words are the ones every earlier measurement read; JSON carries it for the
-    review before a push; and the pages' fingerprint moves with it, since its step sizes page 1."""
+def test_the_pick_is_a_setting_relevant_by_default_with_a_number_or_all(repo, capsys, monkeypatch):
+    """Ten was a cap chosen for cost: the lesson a change broke was among the ten 0.43 of the time (REPORT
+    §4bj; lesson no-arbitrary-cap-on-decision-data). `review_pick` sets the review's step 2: every lesson
+    that bears on the change (relevant, the default since §4bt, in the words §4bt read), a number, or every
+    lesson in scope (all); OKL_REVIEW_PICK wins for one session; JSON carries it for the review before a
+    push; and the pages' fingerprint moves with it, since its step sizes page 1."""
     from okl.client import pick_setting
-    assert core.REVIEW_STEPS[1] == core.pick_step(10) and "pick the ten" in core.REVIEW_STEPS[1]
-    assert core.review_steps({}) == core.REVIEW_STEPS and core.review_steps({"pick": 10}) == core.REVIEW_STEPS
-    assert pick_setting(None, None) == 10 and pick_setting("", 25) == 25 and pick_setting(None, "30") == 30
+    assert core.REVIEW_STEPS[1] == core.pick_step("relevant") and "There is no set number" in core.REVIEW_STEPS[1]
+    assert "pick the ten" in core.pick_step(10) and core.review_steps({"pick": 10})[1] == core.pick_step(10)
+    assert core.review_steps({}) == core.REVIEW_STEPS and core.review_steps({"pick": "relevant"}) == core.REVIEW_STEPS
+    assert pick_setting(None, None) == "relevant" and pick_setting("", 25) == 25 and pick_setting(None, "30") == 30
     assert pick_setting("relevant", 10) == "relevant" and pick_setting(None, "ALL") == "all"
     for bad in ("ten", "0", "-1", True, 2.5, "every"):
         with pytest.raises(ValueError, match="review_pick must be a whole number above zero, relevant or all"):
@@ -263,8 +264,8 @@ def test_the_pick_is_a_setting_ten_by_default_with_relevant_and_all_for_no_cap(r
     got = capsys.readouterr()
     assert got.out == "" and "review_pick must be a whole number above zero, relevant or all" in got.err
     base = {"lessons": [{"id": "a", "title": "t"}], "governing": []}
-    assert core.review_fingerprint(base) == core.review_fingerprint({**base, "pick": 10})
-    assert core.review_fingerprint(base) != core.review_fingerprint({**base, "pick": "all"})
+    assert core.review_fingerprint(base) == core.review_fingerprint({**base, "pick": "relevant"})
+    assert len({core.review_fingerprint({**base, "pick": p}) for p in ("relevant", 10, "all")}) == 3
     contract = core.contract_step("relevant")
     assert contract.startswith("Check every lesson in the plan's contract") and "There is no set number" in contract
     assert "Then check every other lesson as well" in core.contract_step("all")

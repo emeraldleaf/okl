@@ -223,7 +223,7 @@ before the code merged.
 | plan | the agent's statement of the task before it writes code | the agent can ask (`okl_check`); nothing yet makes it |
 | file | the lessons governing a file as it is read | yes, `okl check --path` (§4aj) |
 | change | the code as it is written | opt-in: `okl on-edit` runs every approved lesson's check after any edit in the repo, those governing the edited file first (#441, #450); not yet measured as a channel |
-| pull request | lessons against the diff, judged one by one | on by default since 0.17.0: the review after writing (`okl check --change`) asks ten the agent picks, each in a fresh context; reach measured on real PRs (§4ao–§4aq), and end to end a gain of 0.244 over no review on 43 graded tasks, just under its bar of 0.25 with an interval that includes it, and 0.145 where the lesson came before the change (§4bj) |
+| pull request | lessons against the diff, judged one by one | on by default since 0.17.0: the review after writing (`okl check --change`) asks every lesson the agent picks as one the change could break (ten until §4bt), each in a fresh context; reach measured on real PRs (§4ao–§4aq), and end to end a gain of 0.244 over no review on 43 graded tasks, just under its bar of 0.25 with an interval that includes it, and 0.145 where the lesson came before the change (§4bj) |
 
 ## Where each evaluation runs
 

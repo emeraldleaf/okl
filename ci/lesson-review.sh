@@ -15,12 +15,13 @@
 # a script can make in place of an agent's sub-agents:
 #   1. one call says what the change does and picks the lessons it is most likely to break, from
 #      every lesson in scope (`okl check --change --format json`): as many as LESSON_REVIEW_PICK says,
-#      else the repo's `review_pick`, else ten. `relevant` picks every lesson that bears on the change,
-#      however many; `all` makes no pick call and checks every lesson in scope. Ten is a cap chosen for
-#      cost: in REPORT §4bj's sessions the lesson a change broke was among the ten 0.43 of the time;
+#      else the repo's `review_pick`, else `relevant`: every lesson that bears on the change, however
+#      many (a median of 19 in REPORT §4bt). A number picks that many; `all` makes no pick call and checks
+#      every lesson in scope. Ten was the default until §4bt, a cap chosen for cost: in REPORT §4bj's
+#      sessions the lesson a change broke was among the ten 0.43 of the time;
 #   2. one fresh call per picked lesson, given its full text (`okl show`), the change, and the path
 #      question: list every path the lesson's rule covers and check each, then say whether the change
-#      breaks it. Checked together in one pass, the same ten lessons caught far less (§4ax, §4ay);
+#      breaks it. Checked together in one pass, ten lessons caught far less than one at a time (§4ax, §4ay);
 #   3. one report: on stdout (the job summary), as annotations on GitHub, and in LESSON_REVIEW_REPORT
 #      for a job that posts it on the pull request.
 # A checker here reports and fixes nothing. It fails the job only with LESSON_REVIEW_BLOCKING=1: how
@@ -622,15 +623,15 @@ governing = set(change.get("governing") or [])
 
 def pick_setting(raw):
     """A pick as okl's `review_pick` reads it: a whole number above zero, `relevant` or `all`; None for
-    anything else, which is refused rather than read as ten: a mistyped setting quietly read as the cap it
-    was set to lift would look exactly like it (lesson no-arbitrary-cap-on-decision-data)."""
+    anything else, which is refused rather than read as the default: a mistyped setting quietly read as
+    another would hide the one that was meant (lesson no-arbitrary-cap-on-decision-data)."""
     word = str(raw).strip().lower()
     if word.isdigit() and int(word) > 0:
         return int(word)
     return word if word in ("relevant", "all") else None
 
 
-PICK = pick_setting(ENV.get("LESSON_REVIEW_PICK") or change.get("pick") or 10)
+PICK = pick_setting(ENV.get("LESSON_REVIEW_PICK") or change.get("pick") or "relevant")
 if PICK is None:
     no_review("the pick is set to %r (LESSON_REVIEW_PICK, else the repo's review_pick), and it must be a whole "
               "number above zero, relevant or all" % (ENV.get("LESSON_REVIEW_PICK") or change.get("pick")),

@@ -182,14 +182,16 @@ more to you. The reasoning, its gap and what would reverse it are in
 
 ### How many lessons the review checks
 
-Ten, unless `"review_pick"` in `.okl/config.json` says otherwise (`OKL_REVIEW_PICK` for one session; any
-other value is refused). Ten is a cap chosen for cost, not a measured number: in fewer than half of REPORT
-§4bj's sessions was the lesson the change broke among the ten, so most reviews never checked it. A whole
-number picks that many. `relevant` picks every lesson that bears on the change, however many that is.
-`all` picks none out: every lesson in scope gets its own check, one fresh sub-agent each, which on a store
-of a few hundred lessons is a few hundred checks. The review before a push reads the same setting unless
-`LESSON_REVIEW_PICK` says otherwise. What `relevant` and `all` catch, and what they cost in checks and
-false alarms, is measured in REPORT §4bt before either becomes the default.
+Every lesson the change could break, with no set number (`relevant`), unless `"review_pick"` in
+`.okl/config.json` says otherwise (`OKL_REVIEW_PICK` for one session; any other value is refused). Until
+REPORT §4bt the review picked ten: a cap chosen for cost, not a measured number, and in fewer than half of
+§4bj's sessions was the lesson the change broke among the ten, so most reviews never checked it. On
+REPORT §4bt's 43 past bugs of this repository (receipt `uncapped-pick-20261210-0937.json`), a relevant pick
+held the lesson the change broke 0.767 of the time against 0.721 for ten, and checked a median of 19
+lessons (at most 37), so a review makes about twice ten's checks; the gain in reach read inconclusive. A
+whole number picks that many. `all` picks none out: every lesson in scope gets its own check, one fresh
+sub-agent each, 307 checks a review on that store, for a catch whose gain over ten also read
+inconclusive. The review before a push reads the same setting unless `LESSON_REVIEW_PICK` says otherwise.
 
 ### The log of what the review did
 
@@ -219,8 +221,8 @@ mechanisms and paged the same way (`okl check --plan --page N --of <fingerprint>
 the agent opens with `okl show` and the turns it takes to write the contract with you. okl calls no
 model. The contract is a file per branch in the main checkout's `.okl/contracts/`, which okl's
 `.gitignore` keeps out of git. Where one exists, the review after writing lists its lessons first and
-checks each one too, on top of the ten it picks (or `review_pick`), one fresh context each: a contract of five lessons
-makes that review about fifteen checks instead of ten. The review before a push
+checks each one too, on top of the ones it picks (`review_pick`), one fresh context each: a contract of five lessons
+adds about five checks to the review. The review before a push
 (`ci/lesson-review.sh`) does not read the contract yet. Whether the contract catches more than the
 review alone is not measured yet (#546).
 
@@ -256,9 +258,9 @@ that are opt-in.
 
 ## Lesson review in CI (off by default)
 
-`ci/lesson-review.sh` runs the review after writing on a pull request: one call picks the ten
-lessons the change is likeliest to break (`LESSON_REVIEW_PICK`), then one fresh call checks each,
-so **eleven model calls a run**, four at a time (`LESSON_REVIEW_PARALLEL`). It uses the same
+`ci/lesson-review.sh` runs the review after writing on a pull request: one call picks every lesson
+the change could break (`LESSON_REVIEW_PICK`), then one fresh call checks each, so **about twenty
+model calls a run**, four at a time (`LESSON_REVIEW_PARALLEL`), at REPORT §4bt's median. It uses the same
 `REVIEW_CMD`, and the kit's workflow runs it only when the `LESSON_REVIEW` repository variable is
 also `on`:
 
@@ -311,8 +313,8 @@ it off. A pre-push hook of another tool runs it with one line, which holds the p
   --reviews` says how many of the reviews in full kept their findings. The review in CI keeps no
   line.
 - **A branch is reviewed in full once.** Its first push costs one call to pick and one per lesson
-  picked, ten unless `LESSON_REVIEW_PICK` says otherwise, so about eleven calls, four checks at a
-  time (`LESSON_REVIEW_PARALLEL`). A later push of the same branch checks again only the lessons that review reported broken
+  picked, every lesson the change could break unless `LESSON_REVIEW_PICK` says otherwise, so about
+  twenty calls at REPORT §4bt's median, four checks at a time (`LESSON_REVIEW_PARALLEL`). A later push of the same branch checks again only the lessons that review reported broken
   or could not check: a call each, and none once nothing is left. `bash ci/lesson-review.sh` reviews the whole
   change again whenever you ask. New code in a later push is not picked over again; CI's review
   still reads every push.

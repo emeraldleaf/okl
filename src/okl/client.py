@@ -319,8 +319,8 @@ def pick_setting(env: str | None, configured: Any) -> int | str:
     """How many lessons the review after writing checks (core.pick_step): OKL_REVIEW_PICK wins over the
     config's `review_pick`. A whole number above zero picks that many; `relevant` picks every lesson that
     bears on the change, however many; `all` picks none out and checks every lesson in scope. Unset is
-    core.REVIEW_PICK_DEFAULT. Any other value is refused: a mistyped one quietly read as ten would look
-    exactly like the cap it was set to lift."""
+    core.REVIEW_PICK_DEFAULT. Any other value is refused: a mistyped one quietly read as the default would
+    hide the setting it was meant to make."""
     raw = env if env not in (None, "") else configured
     if raw in (None, ""):
         return core.REVIEW_PICK_DEFAULT

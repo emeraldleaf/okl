@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **The review checks every lesson the change could break, not ten.** Both reviews, after writing
+  (`okl check --change`) and before a push (`ci/lesson-review.sh`), picked the ten lessons a change was
+  likeliest to break: a number chosen for cost, and in REPORT §4bj's sessions the lesson the change broke
+  was among the ten fewer than half the time. The pick now has no set number (`relevant`): every lesson
+  that bears on the change, leaving out only one with none. On REPORT §4bt's 43 past bugs it held the
+  lesson the change broke 0.767 of the time against 0.721 for ten, a gain that read inconclusive, and
+  checked a median of 19 lessons, so a review costs about twice ten's checks. `review_pick` in
+  `.okl/config.json` (or `OKL_REVIEW_PICK` for a session, `LESSON_REVIEW_PICK` for the script) sets a
+  number instead, or `all` to check every lesson in scope with no pick; any other value is refused.
+
 ## 0.22.0
 
 - **`okl push` reaches an empty copy when a tag's declaration was replaced by a lesson that carries

@@ -225,7 +225,7 @@ def one(call: dict[str, Any], room: Path) -> dict[str, Any]:
     text = prompt(call)
     got = sb.ask(argv, text, model=MODEL, effort=EFFORT, timeout=TIMEOUT, cwd=room)
     row = {**call, "model": MODEL, "effort": EFFORT, "prompt_sha256": sha(text), "models": got.get("models"),
-           "usd": got.get("cost_usd") or 0.0, "error": got.get("error")}
+           "usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "okl_commit": run_guard.commit()}
     reply = got.get("result") or ""
     if call["kind"] == "pick":
         ids = lf.picked(reply)
@@ -360,8 +360,10 @@ def score(write: bool) -> int:
         "api_priced_usd": paid.cost(OUT),
         "calls_with_no_answer": paid.no_answer(OUT),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "run_commits": sorted({r.get("okl_commit") or "?" for r in rows}),
         "rows": [{k: r.get(k) for k in ("id", "kind", "variant", "role", "lesson", "model", "models", "effort",
-                                        "prompt_sha256", "picked", "reached", "breaks", "usd")} for r in rows],
+                                        "prompt_sha256", "picked", "reached", "breaks", "usd", "okl_commit")}
+                 for r in rows],
     }
     out = guard.stamp(out)
     print(json.dumps({k: v for k, v in out.items() if k != "rows"}, indent=1))

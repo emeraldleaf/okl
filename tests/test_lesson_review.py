@@ -204,10 +204,11 @@ def test_one_call_picks_and_one_fresh_call_checks_each_picked_lesson(setup):
 
 
 def test_the_pick_takes_a_number_relevant_or_all_and_refuses_anything_else(setup):
-    """Ten is a cap chosen for cost, and the lesson a change broke was among the ten 0.43 of the time
-    (REPORT §4bj; lesson no-arbitrary-cap-on-decision-data). `relevant` asks for every lesson that bears on
-    the change with no number and keeps all it names; `all` makes no pick call and checks every lesson in
-    scope; a number still cuts the pick to that many; a value it cannot read is no review, said, not ten."""
+    """Ten was a cap chosen for cost, and the lesson a change broke was among the ten 0.43 of the time
+    (REPORT §4bj; lesson no-arbitrary-cap-on-decision-data). `relevant`, the default since §4bt, asks for
+    every lesson that bears on the change with no number and keeps all it names; `all` makes no pick call
+    and checks every lesson in scope; a number still cuts the pick to that many; a value it cannot read is
+    no review, said, not the default."""
     three = json.dumps(["l-alpha", "l-beta", "l-gamma"])
     holds = json.dumps({"l-alpha": "holds", "l-beta": "holds", "l-gamma": "holds"})
     one = setup["run"](PICKED=three, VERDICTS=holds, LESSON_REVIEW_PICK="1")
@@ -407,32 +408,35 @@ def test_the_documented_defaults_and_the_ci_deadline_match_the_script():
     the run's deadline under its step's timeout (lesson doc-claim-governs-doc-and-code)."""
     script = SCRIPT.read_text()
     default = {name: int(v) for name, v in re.findall(r'number\("([A-Z_]+)", (\d+)\)', script)}
-    default["LESSON_REVIEW_PICK"] = int(re.search(
-        r'PICK = pick_setting\(ENV\.get\("LESSON_REVIEW_PICK"\) or change\.get\("pick"\) or (\d+)\)', script)[1])
-    words = {4: "four", 10: "ten", 11: "eleven"}
+    pick_default = re.search(
+        r'PICK = pick_setting\(ENV\.get\("LESSON_REVIEW_PICK"\) or change\.get\("pick"\) or "(\w+)"\)', script)[1]
+    assert pick_default == "relevant"
+    words = {4: "four"}
+    # What a relevant pick costs in calls is measured, not set: REPORT §4bt's median, one pick and 19 checks.
+    assert "| calls a review | 11 | 20 | 307 |" in (ROOT / "evals" / "REPORT.md").read_text()
+    pick, calls = "every lesson the change could break", "twenty"
 
     def flat(path: str) -> str:
         return " ".join((ROOT / path).read_text().replace("*", "").split())
 
     rows = {m[0]: m[1] for m in re.findall(r"^\| `([A-Z_]+)` \| `ci/lesson-review\.sh` \| (.*)$",
                                            (ROOT / "docs" / "SCAFFOLD.md").read_text(), re.M)}
-    for name in ("LESSON_REVIEW_PICK", "LESSON_REVIEW_PARALLEL", "LESSON_REVIEW_TIMEOUT", "REVIEW_MAX_LINES",
-                 "LESSON_REVIEW_STATUS_WAIT"):
+    assert f"`{pick_default}` unless set" in rows["LESSON_REVIEW_PICK"], rows.get("LESSON_REVIEW_PICK")
+    for name in ("LESSON_REVIEW_PARALLEL", "LESSON_REVIEW_TIMEOUT", "REVIEW_MAX_LINES", "LESSON_REVIEW_STATUS_WAIT"):
         assert f"{default[name]:,} unless set" in rows[name], (name, rows.get(name))
     before_push = int(re.search(r'LESSON_REVIEW_DEADLINE="\$\{LESSON_REVIEW_DEADLINE:-(\d+)\}"', script)[1])
     assert default["LESSON_REVIEW_DEADLINE"] == 0 and "none unless set" in rows["LESSON_REVIEW_DEADLINE"]
     assert f"{before_push} with `--before-push`" in rows["LESSON_REVIEW_DEADLINE"], rows["LESSON_REVIEW_DEADLINE"]
-    pick, calls, parallel = (words[default["LESSON_REVIEW_PICK"]], words[default["LESSON_REVIEW_PICK"] + 1],
-                             words[default["LESSON_REVIEW_PARALLEL"]])
+    parallel = words[default["LESSON_REVIEW_PARALLEL"]]
     costs = flat("docs/COSTS-AND-KNOBS.md")
     section = costs.split("## Lesson review before a push")[1].split("## ")[0]
     assert f"stops after {before_push} seconds" in section and f"{pick} unless `LESSON_REVIEW_PICK`" in section
     assert f"up to {default['LESSON_REVIEW_STATUS_WAIT']} seconds (`LESSON_REVIEW_STATUS_WAIT`)" in section
     assert f"about {calls} calls" in section
-    assert f"picks the {pick} lessons" in costs and f"{calls} model calls a run, {parallel} at a time" in costs
+    assert f"picks {pick}" in costs and f"about {calls} model calls a run, {parallel} at a time" in costs
     manifest = flat("src/okl/scaffold/MANIFEST.md")
-    assert f"picks the {pick} lessons" in manifest and f"{calls.capitalize()} calls a run" in manifest
-    assert f"pick the {pick} lessons" in flat("README.md")
+    assert f"picks {pick}" in manifest and f"About {calls} calls a run" in manifest
+    assert f"pick {pick}" in flat("README.md")
     step = (ROOT / ".github" / "workflows" / "ci.yml").read_text().split("      - name: Lesson review\n", 1)[1]
     step = step.split("\n      - ", 1)[0]
     minutes = int(re.search(r"timeout-minutes: (\d+)", step)[1])

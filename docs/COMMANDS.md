@@ -177,10 +177,10 @@ okl check --change [BASE]
                      #   a list past about 24,000 characters comes in pages, each short enough
                      #   to arrive whole as one command's output, page 1 naming the command for
                      #   each further one), with the steps: say what
-                     #   the changed code does, pick the ten lessons it most likely breaks (or as
-                     #   many as `review_pick` in .okl/config.json says, OKL_REVIEW_PICK for one
-                     #   session: a number, `relevant` for every lesson that bears on the change,
-                     #   `all` for every lesson in scope with no pick; any other value exits 2), check
+                     #   the changed code does, pick every lesson it could break, with no set
+                     #   number (`relevant`; `review_pick` in .okl/config.json, OKL_REVIEW_PICK for
+                     #   one session, can say a number instead, or `all` for every lesson in scope
+                     #   with no pick; any other value exits 2), check
                      #   each in its own fresh sub-agent (on Sonnet in Claude Code, the model it was
                      #   measured with) with one question (does this change break
                      #   it?), asked to list every path the lesson's rule covers first,
@@ -221,8 +221,8 @@ okl check --plan [--repo R] [--interests T] [--page N --of FINGERPRINT]
                      #   contract that is a link or that okl cannot read, a later page of a plan that
                      #   changed or is gone, a store that cannot be read, or --limit, --compact, --format
                      #   actions or hook. Where the branch has a contract, `okl check --change` lists its
-                     #   lessons first with their breaks and checks them first, then picks ten (or `review_pick`) from the
-                     #   rest; a contract lesson the store no longer holds is marked so, and a contract it
+                     #   lessons first with their breaks and checks them first, then picks from the
+                     #   rest as `review_pick` says; a contract lesson the store no longer holds is marked so, and a contract it
                      #   will not read, or lines it cannot, are said on stderr while the review runs
                      #   without them. The review before a push (ci/lesson-review.sh) does not read the
                      #   contract yet. The okl-plan skill runs it.

@@ -37,8 +37,8 @@ def test_the_picks_are_the_reviews_own_words_and_the_reading_is_fixed():
     BAR."""
     from okl import core
     assert u.PICKS == {"ten": 10, "relevant": "relevant"}
-    assert core.pick_step(u.PICKS["ten"]) == core.REVIEW_STEPS[1]
-    assert "There is no set number" in core.pick_step(u.PICKS["relevant"])
+    assert core.pick_step(u.PICKS["relevant"]) == core.REVIEW_STEPS[1]   # the default since §4bt
+    assert "There is no set number" in core.REVIEW_STEPS[1] and "pick the ten" in core.pick_step(u.PICKS["ten"])
 
     def c(mean, lows, highs):
         return {"by_change": {"mean": mean, "interval": [lows[0], highs[0]]},

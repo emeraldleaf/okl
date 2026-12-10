@@ -8674,6 +8674,48 @@ task). "Breaks" on a drawn lesson is ungraded. Ten's false alarms are read at th
 from fewer changes: only a large difference can read *better*, and the likeliest reading for most truths is
 *inconclusive*.
 
+**Result (2026-12-10): inconclusive on all three contrasts; by the rule fixed above it proposes `relevant` for
+the review after writing and `all` for the review before a push.** The plan was committed at 990be4f and every
+call ran there. The run stopped twice at the subscription's usage limit and was started again; no call used a
+try for the limit, and five calls caught in a stop ran again. All 430 calls answered, every one by Sonnet,
+about $128 API-priced on the subscription: $0.26 a pick of ten, $0.30 a relevant pick and $0.30 a check. My
+estimate before the run was about $70: the checks, given the whole change and the files after it, cost twice
+what I assumed. Receipt `uncapped-pick-20261210-0937.json`. Not yet recounted by an independent reviewer. The
+harness wrote no commit on its rows, so each was stamped after the run from the eval worktree's HEAD reflog,
+which holds one entry: 990be4f, set before the first call and never moved.
+
+On the 30 tasks the reading is made on (24 changes, 19 lessons), each the second minus the first:
+
+| contrast | mean by change | 95% by change | 95% by lesson | reads |
+|---|---|---|---|---|
+| reach: relevant minus ten | 0.104 | −0.021 to 0.25 | −0.018 to 0.289 | inconclusive |
+| catch: relevant minus ten | 0.042 | 0 to 0.125 | 0 to 0.158 | inconclusive |
+| catch: all minus ten | 0.083 | 0 to 0.208 | 0 to 0.193 | inconclusive |
+
+Reported beside them on all 43 tasks, not read:
+
+| | ten | relevant | all |
+|---|---|---|---|
+| the pick holds the right lesson | 0.721 | 0.767 | (no pick) |
+| caught: picked, and its check said "breaks" | 0.442 | 0.465 | 0.535 |
+| lessons checked a review (median) | 10 | 19 (at most 37) | 307 |
+| calls a review | 11 | 20 | 307 |
+| false alarms a review | 0.65 | 1.38 | 2.94 |
+
+The check said "breaks" on the right lesson on 0.535 of the tasks; on lessons drawn from the relevant set, 0.07;
+on lessons drawn at random from outside it, 0.006. A file holding the defect went into the pick whole on 41 of
+43 tasks, the other two being the ones whose defect file is not in the change.
+
+**What follows, as pre-registered:** the rule proposes `relevant` for the review after writing (its catch is
+no lower than ten's by change, it raises 1.38 false alarms a review against the 3 allowed, and it checks 19
+lessons at the median against the 40 allowed) and `all` for the review before a push (no lower catch, 2.94
+false alarms against 5). The rule weighed false alarms and checks a session waits on, not what a review costs
+in calls: `all` is 307 checks a push, about $90 API-priced at this run's price a call, where ten is 11 and
+relevant 20. That gap in the plan is mine; the maintainer decides the defaults.
+
+**The decision (2026-12-10):** `relevant` is the default for both reviews, and `all` stays a setting. Against the
+rule's proposal for the push, all's gain in catch over ten read inconclusive at fifteen times relevant's calls.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
