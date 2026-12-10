@@ -321,4 +321,5 @@ def test_the_briefing_says_what_its_search_left_unread_and_what_a_short_list_tri
     assert core.search_cut_note({"task": "add a refund endpoint"}) is None
     actions = [{"id": f"a{i}", "kind": "FIX", "target": f"t{i}", "how": "do"} for i in range(5)]
     text = core.render_actions_only({"next_actions": actions, "dropped_by_cutoff": 2, "task": "refunds"}, limit=2)
-    assert "5 more matched lesson(s) were left out of this short list" in text
+    assert "3 more matched lesson(s) were left out of this short list" in text
+    assert "2 lower-ranked record(s) were trimmed by the limit; raise --limit" in text

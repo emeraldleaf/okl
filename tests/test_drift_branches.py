@@ -347,3 +347,4 @@ def test_a_rule_git_cannot_date_in_time_is_named_not_checked_never_ok(tmp_path, 
     result = {"rules": [{"id": "slow-rule", **rec}]}
     drift.annotate_briefing(result, "r", str(tmp_path))
     assert drift.NOT_CHECKED in json.dumps(result), result
+    assert "NOT CHECKED" in core._drift_tag({"id": "slow-rule", "drift": result["rules"][0]["drift"]})

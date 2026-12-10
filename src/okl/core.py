@@ -1853,9 +1853,11 @@ def render_actions_only(result: dict[str, Any], limit: int | None = None) -> str
     # so a lesson past it was dropped with no trace (the 2026-12-09 sweep of silent drops).
     actions = result.get("next_actions") or []
     shown = min(len(actions), limit) if limit is not None and result.get("paths") is None else len(actions)
-    left = len(actions) - shown + int(result.get("dropped_by_cutoff") or 0)
-    notes = [f"OKL: {left} more matched lesson(s) were left out of this short list; the full briefing "
-             "(without --compact) lists them."] if left else []
+    notes = [f"OKL: {len(actions) - shown} more matched lesson(s) were left out of this short list; the full "
+             "briefing (without --compact) lists them."] if len(actions) > shown else []
+    if result.get("dropped_by_cutoff"):   # cut before rendering, so only a wider search shows them
+        notes.append(f"OKL: {result['dropped_by_cutoff']} lower-ranked record(s) were trimmed by the limit; "
+                     "raise --limit or narrow the task to see them.")
     cut = search_cut_note(result)
     notes += [cut.removeprefix("> ")] if cut else []
     if notes:
@@ -2512,6 +2514,8 @@ def _drift_tag(item: dict) -> str:
     files = d["files"] if len(d["files"]) <= 60 else d["files"][:59] + "…"
     lead = ("a lead, not a settled rule: re-run its check (okl reverify), "
             "and if it fails, fix the code or change the lesson on purpose")
+    if "changed" not in d and "verified" not in d:   # drift.NOT_CHECKED: git gave no date in time
+        return f" *(NOT CHECKED — governs {files}; {d['reason']}: run okl drift again)*"
     if d["reason"] == "never verified":
         return (f" *(UNVERIFIED — governs {files} but no check has passed; "
                 f"prove it: okl verify {item.get('id')} --run …)*")
