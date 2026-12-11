@@ -365,7 +365,10 @@ okl on-edit remove discount-server-side
 Approve checks that finish in a few seconds and need nothing but the checkout: each gets 30
 seconds and one edit gets 50 in all, inside the 60-second timeout okl registers the hook with,
 and a check that runs out of time is stopped (on macOS and Linux, with the processes in its
-group) and reported as not judged. To find the quick ones, `okl verify` and `okl reverify` keep
+group) and reported as not judged. A check the edit's budget cannot fit is not dropped: it runs in
+the background right after, with its whole 30 seconds, and its result goes to the agent with the
+next edit's checks; `okl on-edit later` shows it sooner (`OKL_ON_EDIT_BACKGROUND=0` turns this off).
+To find the quick ones, `okl verify` and `okl reverify` keep
 how long each run took, and `okl on-edit add --quick` lists the lessons whose stored check last
 passed in 10 seconds or less (`--under N` for another limit above 0 and up to 30, such as 2.5),
 each command with its time, and approves them on one yes, each still pinned to its command. It
