@@ -16,28 +16,37 @@
   (0.22.0 said so in the briefing). The hook now hands okl the whole prompt in a private temporary file
   (`okl check --task-file`, removed when the hook ends), and a task over 40 subject words is searched in
   pieces of up to 40, cut only between words and never inside a dotted name, each briefed as a task of
-  its own and the results merged, ranks interleaved so each piece's best comes first. The warm model
-  embeds every piece in one call. Against an okl older than the hook, it falls back to the first 2,000
-  characters, as before.
+  its own and the results merged, ranks interleaved so each piece's best comes first; `--limit` and the
+  five shown in full apply per piece. The warm model embeds every piece in one call, waiting at most 5
+  seconds in all. A shared service searches in pieces too. Against an okl older than the hook, it falls
+  back to the first 2,000 characters, as before, and the briefing says what it did not read.
 - **The hook's briefing fits what Claude Code shows inline.** Claude Code shows a hook's text to the
   agent only up to about 10,000 characters; past that the agent saw a 2 KB preview and a file path, so
   most of a long briefing never reached it. The prompt and file hooks now fit their briefing to 9,500
   bytes: every matched lesson is named, the best in full while they fit and every other one by one line
   (id and title, or id alone when even the titles would not fit), with a line saying how many of each
-  and to read one with `okl show <id>`. The review the prompt hook carries is kept whole. In a terminal
-  and in `--format json`, `okl check` is complete as before, and the header echoes at most 300
-  characters of a long task, on one line.
+  and to read one with `okl show <id>`. Past some 500 matches, when even the ids would not fit, the best
+  are named while they fit and the rest counted, with the command that lists every one. The push
+  review the prompt hook carries is kept whole; one too long to fit beside the briefing is named by its
+  file and stays unread, rather than shown as a 2 KB preview and marked read. A file briefing remembers
+  as read, for the session, only the lessons it showed in full. In a terminal and in `--format json`,
+  `okl check` is complete as before, and the header echoes at most 300 characters of a long task, on
+  one line.
 - **An approved check the edit's budget cannot fit runs in the background, not never.** After an
   edit, `okl on-edit run` skipped any approved check whose whole timeout no longer fit in the edit's
   50 seconds, said so only outside the hook (#573 told the agent too), and the check waited for an
-  edit with time to spare, or for CI. It is now queued and run right after in a detached process, one check at a time with its
+  edit with time to spare. It is now queued and run right after in a detached process, one check at a time with its
   whole `--timeout`, and the next edit hands its result to the agent: a failure as a failure (exit 1),
   with when it was queued and ran and that it must be re-run before acting on it, since later edits may
   have changed what it read. A governing lesson's check that the budget cut short, or left no time
   for, is queued the same way. The runner reads the store and the approvals again before each check,
   so a command changed after it was queued does not run. `okl on-edit later` shows what is running,
   queued and finished (`--run` runs the queue in the foreground); the queue lives in the working tree's
-  git directory, never in the commit tree; `OKL_ON_EDIT_BACKGROUND=0` turns the background off.
+  git directory, never in the commit tree; `OKL_ON_EDIT_BACKGROUND=0` turns the background off. An
+  edit does not run a check beside the runner while the runner is on it: it queues it to run again,
+  since that run began before the edit. The runner is started with `python -P`, so a file of the
+  repo's own named `okl.py` never runs in its place; a queue file okl cannot read is named and left as
+  it is; and a runner that cannot start is said at each edit while checks wait for it.
 - **The lesson review stops calling the model at a usage limit.** `ci/lesson-review.sh` started every
   check it had picked even after the model refused one for a usage limit, so a large pick (`all`, some
   307 calls) kept spending, or being refused, to the end. The first failure that names a usage, rate or

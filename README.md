@@ -140,7 +140,7 @@ okl doctor                  # flags other memory tools, double wiring, a warm mo
 |---|---|---|---|
 | Briefing before each task | a hook on every prompt, automatic, fails closed | the `okl_check` tool, when the agent calls it | `okl check` in the terminal or a script |
 | Briefing when a file is read | a hook after each Read: the lessons governing the file, once a session | `okl_check` with `path` | `okl check --path` |
-| A lesson's check after an edit (opt-in) | a hook after each edit in the repo runs every check you approved with `okl on-edit add`, those of the lessons governing the edited file first, and hands a failure back | not yet: an agent's own hook can call `okl on-edit run <file>` | `okl on-edit run <file>` |
+| A lesson's check after an edit (opt-in) | a hook after each edit in the repo runs every check you approved with `okl on-edit add`, those of the lessons governing the edited file first, and hands a failure back; a check its time budget cannot fit runs in the background, and the next edit hands over its result | not yet: an agent's own hook can call `okl on-edit run <file>` | `okl on-edit run <file>` |
 | Review after writing (on by default) | the Stop hook asks for it once the work changed files here, or another worktree of the repo had a commit or an uncommitted edit in the last hour, and points at the `okl-review` skill; `okl init --no-review-after-writing` turns it off | not yet: the list is about 20k tokens in a 300-lesson store, and the review starts a fresh sub-agent for each lesson it checks | `okl check --change` |
 | Planning contract (opt-in, a prototype) | the `okl-plan` skill, which you or the agent start before a feature; the review after writing checks its lessons first | not yet as a tool: the agent runs `okl check --plan` | `okl check --plan` |
 | Recording what was learned | the Stop hook asks once per session that changed files | the `okl_record` tool | `okl record` |
@@ -409,7 +409,8 @@ touches, what runs when, and a lesson's states) is drawn in [`docs/ARCHITECTURE.
 
 `okl check` is a retrieval pipeline: it searches the task's subject words, then narrows the
 whole corpus to the five or fewer records an agent reads in full, and names the rest of what
-matched in a line each. Two stages can drop a record on what
+matched in a line each. A task over 40 subject words is searched in pieces of up to 40, each
+narrowed so, and their briefings merged with nothing any piece found left out. Two stages can drop a record on what
 it is about, and only one of them is entitled to: the distinction that this project got wrong
 once and measured its way out of ([REPORT §4d](evals/REPORT.md)).
 
@@ -458,7 +459,7 @@ words, each competes with every other lesson on every prompt; named on every tas
 needed on earlier work raised the briefing's reach on later work ([REPORT §4am](evals/REPORT.md),
 model-judged). They are off until a repo lists some.
 
-<img src="docs/okl-retrieval-pipeline.svg" alt="The corpus; the task's subject words, with messages a harness wrote briefed nothing; a BM25 fetch of three times the limit, triggers weighted like the symptom; a scope gate; the exclusive applies_to filter; the inclusive tags-times-interests filter; the calibrated line of three shared subject words in the title, symptom, aliases and triggers, or two nearly as rare as a word in one record, with retired lessons out; the best five in full; the rest of what matched, what cleared the line past five and what the word floor keeps, named one line each, up to twelve; bucketing by type; and rendering. Each stage shows how many records survive it." width="100%">
+<img src="docs/okl-retrieval-pipeline.svg" alt="The corpus; the task's subject words, in pieces of up to 40 for a longer task, with messages a harness wrote briefed nothing; a BM25 fetch of three times the limit, triggers weighted like the symptom; a scope gate; the exclusive applies_to filter; the inclusive tags-times-interests filter; the calibrated line of three shared subject words in the title, symptom, aliases and triggers, or two nearly as rare as a word in one record, with retired lessons out; the best five in full; the rest of what matched, what cleared the line past five and what the word floor keeps, named one line each, up to twelve; bucketing by type; and rendering. Each stage shows how many records survive it." width="100%">
 
 With the optional semantic arm on (`okl check --hybrid --decision floor`), a second
 candidate source joins before the gates: the task as one vector, its nearest records by
@@ -637,7 +638,7 @@ compact briefing does not say how many records it trimmed.
 
 `okl check --format actions` is the imperatives only, about half the size; `--format json` is
 the raw result for scripts; `--format hook` is what the Claude Code hook prints; `--limit N`
-draws on fewer records and says how many it trimmed.
+draws on fewer records (per piece, for a task searched in pieces) and says how many it trimmed.
 
 Every knob, what `okl init` writes, how to turn parts off, and the opt-in architecture review:
 [Costs and knobs](docs/COSTS-AND-KNOBS.md). Subagents and small windows: [docs/SUBAGENTS.md](docs/SUBAGENTS.md).

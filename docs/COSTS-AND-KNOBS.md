@@ -35,9 +35,9 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
 
 - **`--format actions`** is the single biggest saving and loses the least: you keep every
   "when you see X → do Y" and drop the explanatory prose.
-- **`--limit N`** caps how many records are drawn on. The full briefing reports how many
-  it trimmed; `--format actions` does not, so a short actions list can hide a miss
-  without saying so.
+- **`--limit N`** caps how many records are drawn on: per piece, for a task over 40 subject
+  words, which is searched in pieces. The full briefing reports how many it trimmed;
+  `--format actions` does not, so a short actions list can hide a miss without saying so.
 - **`--decision`** is how candidates become a briefing. The default, `tiered`, shows in full
   at most five lessons that share three subject words with the task (or two rare ones) in
   their title, symptom, aliases and triggers, and names the rest of what matched in a line
@@ -80,8 +80,9 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   to about 10,000 characters; past that the agent sees a 2 KB preview and a file path. So the prompt
   and file hooks fit their briefing to 9,500 bytes: every matched lesson is named, the best shown in
   full while they fit, every other one by one line (its id and title, or its id alone when even
-  titles would not fit), and the briefing says how many of each, to read with `okl show <id>`. In a
-  terminal and in `--format json`, `okl check` stays complete.
+  titles would not fit), and the briefing says how many of each, to read with `okl show <id>`. Past
+  some 500 matches, when even the ids would not fit, it names the best while they fit and counts the
+  rest. In a terminal and in `--format json`, `okl check` stays complete.
 - **`interests`** is the one to reach for on a mature shared store. Tags filter
   inclusively — an org record passes when it is untagged or shares any one tag with your
   interests, so declaring `python` keeps out a record tagged only `dotnet`, but not one
@@ -116,7 +117,7 @@ timeout, one check at a time, and its result goes to the agent with the next edi
 on-edit later` shows it sooner). That costs the check's own run time again, beside the agent's work;
 the queue and its results live in the working tree's git directory (`.git/okl-on-edit/`), never in
 the commit tree. `OKL_ON_EDIT_BACKGROUND=0` keeps such checks out of the background: they then run
-at an edit with time to spare, and in CI.
+only at an edit with time to spare (CI runs a lesson's check only where its tests do).
 `okl on-edit add --quick` offers only the checks whose last passing run took 10 seconds or less
 (`--under N` to choose another limit, above 0 and up to 30). A check never timed costs one run of
 it to time, with `okl reverify --untimed`, which shows the commands and asks first. While no check
