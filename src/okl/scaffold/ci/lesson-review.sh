@@ -161,10 +161,14 @@ def number(name, default):
 
 
 MAX_LINES = number("REVIEW_MAX_LINES", 4000)
-# Four at a time, before a push as in CI. All ten at once ends a review sooner, but it is ten model
-# CLIs running together on the machine someone is working on, and the review is in the background
-# there: nobody waits for it.
+# Four at a time, before a push as in CI. Every check at once ends a review sooner, but it is that many
+# model CLIs running together on the machine someone is working on (a median of 19 for a relevant pick,
+# 307 for `all` in REPORT §4bt), and the review is in the background there: nobody waits for it.
 PARALLEL = number("LESSON_REVIEW_PARALLEL", 4)
+# The words a model CLI's failure carries when a usage limit refused it, as evals/paid_calls.py reads them; the
+# first such failure ends the run's new calls, and its lessons stay for the next push.
+LIMIT_WORDS = ("usage credits", "credit limit", "session limit", "hour limit", "usage limit", "rate limit")
+LIMITED = None
 TIMEOUT = number("LESSON_REVIEW_TIMEOUT", 900)
 # The whole run's seconds, 0 for none. Each call's own limit does not bound the run: a pick and three
 # rounds of stalled checks outlast a CI step's timeout, the host kills the step, and no report is
@@ -900,8 +904,11 @@ def call(prompt):
     """One fresh call of REVIEW_CMD, run from an empty folder: a coding agent started in the repo
     would have the repo's own hooks answer in its place (see ci/review-agent.sh). Returns its reply
     and, for a call that failed, why."""
+    global LIMITED
     if STOPPED_BY is not None:
         return "", "the run was stopped by signal %d before this call" % STOPPED_BY
+    if LIMITED is not None:
+        return "", "not started: an earlier call hit the model's usage limit (%s)" % LIMITED
     limit = TIMEOUT
     if DEADLINE:
         left = int(DEADLINE - (time.monotonic() - STARTED))
@@ -919,6 +926,11 @@ def call(prompt):
             return "", "it could not start: %s" % e
     if p.returncode != 0:
         err = last_line(p.stderr)
+        said = (p.stdout + "\n" + p.stderr).lower()
+        if any(w in said for w in LIMIT_WORDS):
+            # The run starts no more calls: `all` is some 307 on a person's own subscription, and every one
+            # after a limit is refused, or spends what is left (lesson eval-run-stop-at-usage-limit).
+            LIMITED = err or last_line(p.stdout) or "exit %d" % p.returncode
         return p.stdout, "it exited %d%s" % (p.returncode, ": " + err if err else "")
     return p.stdout, ""
 
