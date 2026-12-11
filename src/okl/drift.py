@@ -203,7 +203,7 @@ class _History:
             self._unanswered |= todo
             return
         cmd = ["git", "-C", self.repo_dir, *_GIT_PLAIN, "log", "--no-color", "--no-renames", "-m",
-               "--name-only", "-z", "--format=%x00%H %ct", "--", *sorted({s for k in todo for s in k})]
+               "--name-only", "-z", "--format=%x00%H %ct %P", "--", *sorted({s for k in todo for s in k})]
         try:
             # A session of its own, so the deadline ends git and all it started: a process git (or a
             # wrapper around it) started still holds the pipe, and the read waits for it.
@@ -262,17 +262,17 @@ class _History:
         attributed: only the caller knows whether git finished it or the deadline cut it short."""
         if stdout is None:
             return None
-        commit: tuple[str, int] | None = None
+        commit: tuple[str, int, int] | None = None
         blocks: list[list[str]] = []          # a merge's files against each parent, in turn
-        for sha, when, files in _blocks(stdout):
+        for sha, when, parents, files in _blocks(stdout):
             if commit is not None and commit[0] != sha:
-                self._attribute(commit[1], blocks, pending)
+                self._attribute(commit[1], _every_parent(blocks, commit[2]), pending)
                 blocks = []
                 if not pending:
                     return None
-            commit = (sha, when)
+            commit = (sha, when, parents)
             blocks.append(files)
-        return (commit[1], blocks) if commit is not None else None
+        return (commit[1], _every_parent(blocks, commit[2])) if commit is not None else None
 
     def _attribute(self, when: int, blocks: list[list[str]], pending: set[Key]) -> None:
         """Give `when` to every pending key whose entries match a file in each block: one block
@@ -361,13 +361,21 @@ class _History:
         return self._branch[commit or ""]
 
 
-def _blocks(stream: IO[bytes]) -> Iterator[tuple[str, int, list[str]]]:
-    """The blocks of a walk printed with `--format=%x00%H %ct --name-only -z`, as they stream: each
-    commit's hash, its time in epoch-ms and the files it printed; a merge under `-m` is one block
-    per parent. A header follows an empty token (no path is empty), and the first path after it
-    carries the newline git puts between a header and its files."""
+def _every_parent(blocks: list[list[str]], parents: int) -> list[list[str]]:
+    """A merge's blocks with one, empty, for each parent git printed none for. Git 2.30 does not print
+    a merge whose files match one parent's; a newer git (2.56 in CI) prints it under `-m` with a
+    block only for each parent it differs from, and that one block read as a merge differing from
+    every parent: the walk dated a.py by a `-s ours` merge that `git log -- a.py` passes over."""
+    return blocks + [[] for _ in range(parents - len(blocks))]
+
+
+def _blocks(stream: IO[bytes]) -> Iterator[tuple[str, int, int, list[str]]]:
+    """The blocks of a walk printed with `--format=%x00%H %ct %P --name-only -z`, as they stream: each
+    commit's hash, its time in epoch-ms, how many parents it has, and the files it printed; a merge
+    under `-m` is one block per parent it differs from. A header follows an empty token (no path is
+    empty), and the first path after it carries the newline git puts between a header and its files."""
     buf = b""
-    head: tuple[str, int] | None = None
+    head: tuple[str, int, int] | None = None
     files: list[str] = []
     header_next = False
     read = getattr(stream, "read1", stream.read)     # read1: what has arrived, without waiting for more
@@ -377,15 +385,15 @@ def _blocks(stream: IO[bytes]) -> Iterator[tuple[str, int, list[str]]]:
             tok = raw.decode("utf-8", "surrogateescape")
             if header_next:
                 if head is not None:
-                    yield head[0], head[1], files
-                sha, _, ct = tok.partition(" ")
-                head, files, header_next = (sha, int(ct) * 1000 if ct.isdigit() else 0), [], False
+                    yield head[0], head[1], head[2], files
+                sha, ct, *parents = tok.split(" ")
+                head, files, header_next = (sha, int(ct) * 1000 if ct.isdigit() else 0, len(parents)), [], False
             elif tok == "":
                 header_next = True
             elif head is not None:
                 files.append(tok[1:] if not files and tok.startswith("\n") else tok)
     if head is not None:
-        yield head[0], head[1], files
+        yield head[0], head[1], head[2], files
 
 
 def _on_this_branch(commit: str | None, repo_dir: str, timeout: float | None = None) -> bool | None:

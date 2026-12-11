@@ -345,3 +345,22 @@ def test_one_entry_git_refuses_does_not_send_every_rule_stamped_at_a_commit_to_t
     assert hist.changed_since(head, good) is False                      # the rule's own diff: unchanged
     first = _git(history, "rev-list", "--max-parents=0", "HEAD")
     assert hist.changed_since(first, good) is True
+
+
+def test_a_merge_printed_for_only_the_parent_it_differs_from_dates_nothing():
+    """Git 2.30 does not print a merge whose files match one parent's; git 2.56 (CI) prints it under
+    -m with a block only for the parent it differs from, and that one block was read as a merge that
+    differs from every parent: a `-s ours` merge dated a.py, which `git log -- a.py` passes over."""
+    import io
+    p1, p2, m, c = "1" * 40, "2" * 40, "3" * 40, "4" * 40
+    out = (f"\0{m} {T + 1800} {p1} {p2}\n" "\0a.py\0"          # the merge: a block for p2 alone
+           f"\0{c} {T + 1100} {p1}\n" "\0a.py\0").encode()
+    hist = drift._History(".")
+    key = drift._key(["a.py"])
+    hist._specs |= set(key)
+    hist._prefix = ""
+    pending = {key}
+    tail = hist._read(io.BytesIO(out), pending)
+    assert pending == {key} and tail == ((T + 1100) * 1000, [["a.py"]])   # the merge dated nothing
+    both = (f"\0{m} {T + 1800} {p1} {p2}\n" "\0a.py\0" f"\0{m} {T + 1800} {p1} {p2}\n" "\0a.py\0").encode()
+    assert hist._read(io.BytesIO(both), {key}) == ((T + 1800) * 1000, [["a.py"], ["a.py"]])
