@@ -100,7 +100,8 @@ without starting okl. Once one is approved it runs `okl on-edit run` for the fil
 check, those of the lessons governing the file first, each with its own timeout, and a failure goes back to the
 agent as `additionalContext`. It never blocks and never stamps a lesson verified. A check the edit's
 budget cannot fit runs afterwards in a background process, whose queue and results okl keeps in the
-working tree's git directory (`.git/okl-on-edit/`, never committed); the next edit hands its result
+working tree's git directory (`.git/okl-on-edit/` in an ordinary checkout, `okl-on-edit/` in the folder
+`git rev-parse --git-dir` names in a linked worktree; never committed); the next edit hands its result
 to the agent.
 
 **Other agents (AGENTS.md):** `okl scaffold` (not `init`) writes the repo canon to both

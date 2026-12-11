@@ -115,8 +115,9 @@ the approved checks' own run time, at most 30 seconds each and 50 an edit
 and the agent is told which, beside the edit; it runs right after in the background, with its whole
 timeout, one check at a time, and its result goes to the agent with the next edit's checks (`okl
 on-edit later` shows it sooner). That costs the check's own run time again, beside the agent's work;
-the queue and its results live in the working tree's git directory (`.git/okl-on-edit/`), never in
-the commit tree. `OKL_ON_EDIT_BACKGROUND=0` keeps such checks out of the background: they then run
+the queue and its results live in the working tree's git directory (`.git/okl-on-edit/` in an
+ordinary checkout; in a linked worktree, `okl-on-edit/` in the folder `git rev-parse --git-dir`
+names; with no git, beside the config), never in the commit tree. `OKL_ON_EDIT_BACKGROUND=0` keeps such checks out of the background: they then run
 only at an edit with time to spare (CI runs a lesson's check only where its tests do).
 `okl on-edit add --quick` offers only the checks whose last passing run took 10 seconds or less
 (`--under N` to choose another limit, above 0 and up to 30). A check never timed costs one run of

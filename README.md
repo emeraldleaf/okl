@@ -410,7 +410,8 @@ touches, what runs when, and a lesson's states) is drawn in [`docs/ARCHITECTURE.
 `okl check` is a retrieval pipeline: it searches the task's subject words, then narrows the
 whole corpus to the five or fewer records an agent reads in full, and names the rest of what
 matched in a line each. A task over 40 subject words is searched in pieces of up to 40, each
-narrowed so, and their briefings merged with nothing any piece found left out. Two stages can drop a record on what
+narrowed so, and their briefings merged with nothing any piece found left out: the limits below are
+each piece's, so two pieces can show ten records in full. Two stages can drop a record on what
 it is about, and only one of them is entitled to: the distinction that this project got wrong
 once and measured its way out of ([REPORT §4d](evals/REPORT.md)).
 
@@ -418,7 +419,7 @@ Then the decision. A record is briefed only when its title, symptom, aliases and
 hold three of the task's subject words, or two nearly as rare as a word in one record.
 Triggers are phrasings of the moments a lesson applies, written when it is recorded. The line
 was set on 282 real prompts with no subject of their own, so that about one in twenty such
-prompts gets anything; at most five records clear it. Nothing else that matched is hidden:
+prompts gets anything; at most five records clear it (in each piece of a longer task). Nothing else that matched is hidden:
 what cleared the line past the five, and what the earlier word floor keeps, follow one line
 each (id, title and the start of the fix, up to twelve), so the agent can read any of them
 with `okl show <id>` ([REPORT §4y](evals/REPORT.md)).
@@ -459,7 +460,7 @@ words, each competes with every other lesson on every prompt; named on every tas
 needed on earlier work raised the briefing's reach on later work ([REPORT §4am](evals/REPORT.md),
 model-judged). They are off until a repo lists some.
 
-<img src="docs/okl-retrieval-pipeline.svg" alt="The corpus; the task's subject words, in pieces of up to 40 for a longer task, with messages a harness wrote briefed nothing; a BM25 fetch of three times the limit, triggers weighted like the symptom; a scope gate; the exclusive applies_to filter; the inclusive tags-times-interests filter; the calibrated line of three shared subject words in the title, symptom, aliases and triggers, or two nearly as rare as a word in one record, with retired lessons out; the best five in full; the rest of what matched, what cleared the line past five and what the word floor keeps, named one line each, up to twelve; bucketing by type; and rendering. Each stage shows how many records survive it." width="100%">
+<img src="docs/okl-retrieval-pipeline.svg" alt="The corpus; the task's subject words, in pieces of up to 40 for a longer task, with messages a harness wrote briefed nothing; a BM25 fetch of three times the limit, triggers weighted like the symptom; a scope gate; the exclusive applies_to filter; the inclusive tags-times-interests filter; the calibrated line of three shared subject words in the title, symptom, aliases and triggers, or two nearly as rare as a word in one record, with retired lessons out; the best five in full; the rest of what matched, what cleared the line past five and what the word floor keeps, named one line each, up to twelve, both per piece for a longer task; bucketing by type; and rendering. Each stage shows how many records survive it." width="100%">
 
 With the optional semantic arm on (`okl check --hybrid --decision floor`), a second
 candidate source joins before the gates: the task as one vector, its nearest records by

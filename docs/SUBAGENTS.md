@@ -3,8 +3,10 @@
 Part of okl's documentation; the [README](../README.md) is the short version. The measured sizes are in the README's "What it costs"; this page is the cap, what the compact form drops, and how to wire a subagent.
 
 The full briefing is itself capped: `check` keeps the top `--limit` records (12 by
-default) from the ranked, filtered set (from each piece, for a task over 40 subject words, which
-is searched in pieces) and says how many it trimmed. Historically, before
+default) from the ranked, filtered set and says how many it trimmed. In the default decision two
+tiers draw on that: at most five records, and never more than `--limit`, are shown in full, and up
+to `--limit` more are named one line each. A task over 40 subject words is searched in pieces, and
+both caps are each piece's, so a long task can show and name more; budget for that. Historically, before
 that cutoff existed, one task on this repo's store at the time returned 20 records and
 ~4,400 tokens. The cutoff did
 cost one retrieval: `exit_code_trust`'s governing rule ranks below the top 12 for that
