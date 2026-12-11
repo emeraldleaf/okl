@@ -575,12 +575,18 @@ def _later_dir(root: Path) -> Path:
     """Where the background queue lives: the working tree's own git directory (a linked worktree's
     own, since its checks run in its code), never the commit tree; with no git, the folder holding
     the config, which save_config keeps out of version control. Asked once a process: an edit's run
-    both queues and hands over."""
+    both queues and hands over.
+
+    Asked as the plain --git-dir and made absolute here: a git older than 2.13 prints
+    --absolute-git-dir back as its first line, exit 0, and the queue then went in a folder of
+    that name in the working tree (lesson git-option-echoed-by-older-git). An answer of more than
+    one line, or one that starts with "-", is not a directory."""
     try:
-        out = subprocess.run(["git", "-C", str(root), "rev-parse", "--absolute-git-dir"],
+        out = subprocess.run(["git", "-C", str(root), "rev-parse", "--git-dir"],
                              capture_output=True, text=True, timeout=10)
-        if out.returncode == 0 and out.stdout.strip():
-            return Path(out.stdout.strip()) / LATER
+        said = out.stdout.strip()
+        if out.returncode == 0 and said and "\n" not in said and not said.startswith("-"):
+            return (root / said).resolve() / LATER   # a relative answer is relative to root
     except (OSError, subprocess.TimeoutExpired):
         pass
     cfg = _find_config(root)

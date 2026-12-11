@@ -854,6 +854,36 @@ def test_one_runner_holds_the_queue_and_a_dead_runners_check_is_said(tmp_path, m
     assert _later_state(repo)["running"] is None
 
 
+def test_the_queue_is_in_the_git_directory_under_a_git_that_echoes_unknown_options(tmp_path, monkeypatch):
+    """A git older than 2.13 prints an option it does not know back as its first line, exit 0: asked
+    for --absolute-git-dir, it put the queue in a folder of that name in the working tree. okl asks
+    for the plain --git-dir, makes it absolute itself, and takes no answer that starts with "-"."""
+    import shutil
+
+    from okl.cli import on_edit
+    repo = tmp_path / "r"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    real = shutil.which("git")
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    # Every argument that starts with "--" and is not one git 2.12 knew is printed back first.
+    (stub / "git").write_text(
+        "#!/bin/sh\n"
+        'for a in "$@"; do case "$a" in --absolute-git-dir|--path-format=*) echo "$a";; esac; done\n'
+        f'exec "{real}" "$@"\n')
+    (stub / "git").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{stub}{os.pathsep}{os.environ['PATH']}")
+    on_edit._later_dir.cache_clear()
+    try:
+        assert on_edit._later_dir(repo) == (repo / ".git").resolve() / "okl-on-edit"
+        (stub / "git").write_text("#!/bin/sh\necho --git-dir\n")    # an answer that is an option, not a path
+        on_edit._later_dir.cache_clear()
+        assert "--git-dir" not in str(on_edit._later_dir(repo)), "an echoed option was taken as the directory"
+    finally:
+        on_edit._later_dir.cache_clear()
+
+
 def test_a_check_queued_as_the_runner_lets_go_of_the_queue_is_still_run(tmp_path, monkeypatch, capsys):
     """An edit that queues a check after the runner's last look at the queue, but before the runner lets
     go of its lock, sees a runner alive and starts none: the runner looks once more after letting go,
