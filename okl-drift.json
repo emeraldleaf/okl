@@ -8,9 +8,9 @@
       "title": "The README's stated check defaults (limit 12; formats agent, actions, json, hook) match the code",
       "scope": "repo:okl",
       "files": "README.md,src/okl/core.py,src/okl/cli/,src/okl/client.py,src/okl/service.py,src/okl/mcp_server.py",
-      "verified_at": 1796962388605,
-      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit c448fc00a902 @ 2026-12-11T04:13Z",
-      "verified_commit": "c448fc00a90210be34f82671614ef1bfee4d20aa"
+      "verified_at": 1796963662333,
+      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit 018c119758db @ 2026-12-11T04:34Z",
+      "verified_commit": "018c119758db4517a18188913ca9e0ca09ebd1de"
     },
     {
       "id": "doc-init-flags",
@@ -18,9 +18,9 @@
       "title": "Every okl init flag the README and guide document exists in the CLI",
       "scope": "repo:okl",
       "files": "README.md,docs/GETTING-STARTED.md,docs/FROM-SCRATCH.md,docs/AGENT-IDENTITY.md,ci/check-init-flags.py,src/okl/cli/",
-      "verified_at": 1796962388437,
-      "verified_by": "`PYTHONPATH=src python3 ci/check-init-flags.py` exit 0, matched 'INIT FLAGS EXIST' on commit c448fc00a902 @ 2026-12-11T04:13Z",
-      "verified_commit": "c448fc00a90210be34f82671614ef1bfee4d20aa"
+      "verified_at": 1796963662129,
+      "verified_by": "`PYTHONPATH=src python3 ci/check-init-flags.py` exit 0, matched 'INIT FLAGS EXIST' on commit 018c119758db @ 2026-12-11T04:34Z",
+      "verified_commit": "018c119758db4517a18188913ca9e0ca09ebd1de"
     },
     {
       "id": "doc-verified-refused",
@@ -28,9 +28,9 @@
       "title": "The docs' claim that okl record --verified is refused is true",
       "scope": "repo:okl",
       "files": "README.md,docs/GETTING-STARTED.md,src/okl/cli/",
-      "verified_at": 1796962388305,
-      "verified_by": "`R=$PWD; d=$(mktemp -d) && cd $d && git init -q && env -u OKL_DATABASE_URL -u OKL_SERVICE_URL PYTHONPATH=$R/src python3 -m okl init --repo z --no-claude >/dev/null 2>&1; env -u OKL_DATABASE_URL -u OKL_SERVICE_URL PYTHONPATH=$R/src python3 -m okl record --type Rule --scope repo --title x --verified >/dev/null 2>&1; rc=$?; cd $R; rm -rf $d; [ $rc -eq 2 ] && python3 -c \"import sys; t=lambda f: \\\" \\\".join(open(f).read().split()); sys.exit(0 if \\\"exits 2\\\" in t(\\\"README.md\\\") and \\\"okl record --verified\\` is refused\\\" in t(\\\"docs/GETTING-STARTED.md\\\") else 1)\" && echo VERIFIED FLAG REFUSED` exit 0, matched 'VERIFIED FLAG REFUSED' on commit c448fc00a902 @ 2026-12-11T04:13Z",
-      "verified_commit": "c448fc00a90210be34f82671614ef1bfee4d20aa"
+      "verified_at": 1796963661983,
+      "verified_by": "`R=$PWD; d=$(mktemp -d) && cd $d && git init -q && env -u OKL_DATABASE_URL -u OKL_SERVICE_URL PYTHONPATH=$R/src python3 -m okl init --repo z --no-claude >/dev/null 2>&1; env -u OKL_DATABASE_URL -u OKL_SERVICE_URL PYTHONPATH=$R/src python3 -m okl record --type Rule --scope repo --title x --verified >/dev/null 2>&1; rc=$?; cd $R; rm -rf $d; [ $rc -eq 2 ] && python3 -c \"import sys; t=lambda f: \\\" \\\".join(open(f).read().split()); sys.exit(0 if \\\"exits 2\\\" in t(\\\"README.md\\\") and \\\"okl record --verified\\` is refused\\\" in t(\\\"docs/GETTING-STARTED.md\\\") else 1)\" && echo VERIFIED FLAG REFUSED` exit 0, matched 'VERIFIED FLAG REFUSED' on commit 018c119758db @ 2026-12-11T04:34Z",
+      "verified_commit": "018c119758db4517a18188913ca9e0ca09ebd1de"
     },
     {
       "id": "docs-agent-neutral",
@@ -98,9 +98,9 @@
       "title": "A gate that reads commit times needs merge commits — squash and rebase restamp history at merge time",
       "scope": "org",
       "files": "CONTRIBUTING.md,src/okl/drift.py",
-      "verified_at": 1796962388089,
-      "verified_by": "`gh api repos/emeraldleaf/okl --jq 'if .allow_squash_merge or .allow_rebase_merge then error(\"squash or rebase enabled\") else \"MERGE COMMITS ONLY\" end'` exit 0, matched 'MERGE COMMITS ONLY' on commit c448fc00a902 @ 2026-12-11T04:13Z",
-      "verified_commit": "c448fc00a90210be34f82671614ef1bfee4d20aa"
+      "verified_at": 1796963661740,
+      "verified_by": "`gh api repos/emeraldleaf/okl --jq 'if .allow_squash_merge or .allow_rebase_merge then error(\"squash or rebase enabled\") else \"MERGE COMMITS ONLY\" end'` exit 0, matched 'MERGE COMMITS ONLY' on commit 018c119758db @ 2026-12-11T04:34Z",
+      "verified_commit": "018c119758db4517a18188913ca9e0ca09ebd1de"
     },
     {
       "id": "temp-marker-keyed-by-scope",
@@ -108,9 +108,9 @@
       "title": "A once-a-session marker in the temp directory keyed by the session alone drops a lesson in another checkout",
       "scope": "repo:okl",
       "files": "src/okl/cli/lessons.py",
-      "verified_at": 1796962387460,
-      "verified_by": "`env -u OKL_DATABASE_URL python3 -m pytest -q tests/test_check_paths.py -k once_per_session` exit 0, matched '1 passed' on commit c448fc00a902 @ 2026-12-11T04:13Z",
-      "verified_commit": "c448fc00a90210be34f82671614ef1bfee4d20aa"
+      "verified_at": 1796963661152,
+      "verified_by": "`env -u OKL_DATABASE_URL python3 -m pytest -q tests/test_check_paths.py -k once_per_session` exit 0, matched '1 passed' on commit 018c119758db @ 2026-12-11T04:34Z",
+      "verified_commit": "018c119758db4517a18188913ca9e0ca09ebd1de"
     }
   ]
 }
