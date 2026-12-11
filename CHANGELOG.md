@@ -27,6 +27,17 @@
   and to read one with `okl show <id>`. The review the prompt hook carries is kept whole. In a terminal
   and in `--format json`, `okl check` is complete as before, and the header echoes at most 300
   characters of a long task, on one line.
+- **An approved check the edit's budget cannot fit runs in the background, not never.** After an
+  edit, `okl on-edit run` skipped any approved check whose whole timeout no longer fit in the edit's
+  50 seconds, said so only outside the hook (#573 told the agent too), and the check waited for an
+  edit with time to spare, or for CI. It is now queued and run right after in a detached process, one check at a time with its
+  whole `--timeout`, and the next edit hands its result to the agent: a failure as a failure (exit 1),
+  with when it was queued and ran and that it must be re-run before acting on it, since later edits may
+  have changed what it read. A governing lesson's check that the budget cut short, or left no time
+  for, is queued the same way. The runner reads the store and the approvals again before each check,
+  so a command changed after it was queued does not run. `okl on-edit later` shows what is running,
+  queued and finished (`--run` runs the queue in the foreground); the queue lives in the working tree's
+  git directory, never in the commit tree; `OKL_ON_EDIT_BACKGROUND=0` turns the background off.
 - **The lesson review stops calling the model at a usage limit.** `ci/lesson-review.sh` started every
   check it had picked even after the model refused one for a usage limit, so a large pick (`all`, some
   307 calls) kept spending, or being refused, to the end. The first failure that names a usage, rate or

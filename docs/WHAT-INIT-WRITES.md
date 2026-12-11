@@ -98,7 +98,10 @@ after the agent edits a file (`PostToolUse` on `Edit`, `Write`, `MultiEdit` and 
 Until you approve a check with `okl on-edit add` it returns after one read of `.okl/config.json`,
 without starting okl. Once one is approved it runs `okl on-edit run` for the file: every approved
 check, those of the lessons governing the file first, each with its own timeout, and a failure goes back to the
-agent as `additionalContext`. It never blocks and never stamps a lesson verified.
+agent as `additionalContext`. It never blocks and never stamps a lesson verified. A check the edit's
+budget cannot fit runs afterwards in a background process, whose queue and results okl keeps in the
+working tree's git directory (`.git/okl-on-edit/`, never committed); the next edit hands its result
+to the agent.
 
 **Other agents (AGENTS.md):** `okl scaffold` (not `init`) writes the repo canon to both
 `CLAUDE.md` and `AGENTS.md` — one content, two filenames, so Codex/Cursor/anything

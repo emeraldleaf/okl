@@ -111,7 +111,12 @@ an edit until you approve a check with `okl on-edit add`, which keeps each appro
 `"on_edit"`: the lesson's id and a hash of its command and expected output. After that, it costs
 the approved checks' own run time, at most 30 seconds each and 50 an edit
 (`okl on-edit run --timeout` and `--budget`). A check the budget cannot fit is not run at that edit,
-and the agent is told which, beside the edit; it runs at an edit with time to spare, and in CI.
+and the agent is told which, beside the edit; it runs right after in the background, with its whole
+timeout, one check at a time, and its result goes to the agent with the next edit's checks (`okl
+on-edit later` shows it sooner). That costs the check's own run time again, beside the agent's work;
+the queue and its results live in the working tree's git directory (`.git/okl-on-edit/`), never in
+the commit tree. `OKL_ON_EDIT_BACKGROUND=0` keeps such checks out of the background: they then run
+at an edit with time to spare, and in CI.
 `okl on-edit add --quick` offers only the checks whose last passing run took 10 seconds or less
 (`--under N` to choose another limit, above 0 and up to 30). A check never timed costs one run of
 it to time, with `okl reverify --untimed`, which shows the commands and asks first. While no check
