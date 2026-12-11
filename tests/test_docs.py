@@ -1700,5 +1700,5 @@ def test_the_docs_state_the_piece_size_and_the_hooks_budget_the_code_uses():
         stated = re.findall(r"(\d+) subject words|pieces of up to (\d+)", text)
         assert stated, f"{doc} no longer states the piece size: drop it from _PIECE_CLAIMS"
         assert {int(a or b) for a, b in stated} == {MAX_BRIEFING_TERMS}, (doc, stated)
-    budget = re.findall(r"fit their briefing to ([\d,]+) bytes", _flat("docs/COSTS-AND-KNOBS.md"))
-    assert budget == [f"{INLINE_LIMIT:,}"], budget
+    budget = re.findall(r"fits? (?:their briefing to|the same) ([\d,]+) bytes", _flat("docs/COSTS-AND-KNOBS.md"))
+    assert budget == [f"{INLINE_LIMIT:,}"] * 2, budget   # the briefing hooks' fit, and the edit hook's

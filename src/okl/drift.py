@@ -105,10 +105,11 @@ def _kill(proc: subprocess.Popen[bytes]) -> None:
 
 
 def _end(procs: list[subprocess.Popen[bytes]]) -> None:
-    """Kill each of `procs` still running, with its session, and wait for every one."""
+    """Kill each of `procs` with its session, and wait for every one. Even one that has exited: a git
+    wrapper can exit leaving a process it started in the session, and that process outlived the walk
+    when only the running were killed (CodeRabbit)."""
     for p in procs:
-        if p.poll() is None:
-            _kill(p)
+        _kill(p)
     for p in procs:
         p.wait()
 

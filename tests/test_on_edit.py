@@ -1099,3 +1099,26 @@ def test_results_that_cannot_be_told_are_left_in_the_queue(tmp_path, monkeypatch
     text, _bad, unjudged = on_edit._take_later(repo, deliver=True)
     assert "could not be read" in text and "left there" in text and unjudged
     assert json.loads((folder / "state.json").read_text())["results"] == state["results"]
+
+
+def test_the_edit_hooks_text_fits_what_claude_code_shows_inline(tmp_path, monkeypatch, capsys):
+    """Background results are handed over once, and a few failing checks with long output ran past
+    the ~10,000 characters Claude Code shows inline: the agent got a 2 KB preview, and the failures
+    after it were never shown (the lesson review of #576, hook-text-inline-limit). Past core.INLINE_LIMIT
+    the agent gets the head and the path of a file holding all of it."""
+    from okl import core
+    from okl.cli import on_edit
+    monkeypatch.setattr(on_edit.tempfile, "tempdir", str(tmp_path))
+    short = "OKL CHECK FAILED\n- [x] a lesson"
+    assert on_edit._fit_inline(short) == short
+    long = "\n".join(f"- [r{i}] a failing check, its output line {i}: " + "x" * 200 for i in range(200))
+    fitted = on_edit._fit_inline(long)
+    assert core._size(fitted) <= core.INLINE_LIMIT
+    assert fitted.startswith("- [r0] ") and long.startswith(fitted.rsplit("\n", 1)[0])
+    saved = next(tmp_path.glob("okl-on-edit-*.txt"))
+    assert str(saved) in fitted.splitlines()[-1] and saved.read_text() == long + "\n"
+    one_line = "y" * (core.INLINE_LIMIT * 2)
+    assert core._size(on_edit._fit_inline(one_line)) <= core.INLINE_LIMIT
+    on_edit._say("hook", 1, long)
+    told = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
+    assert core._size(told) <= core.INLINE_LIMIT and "Read that file" in told

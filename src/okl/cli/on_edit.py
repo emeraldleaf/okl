@@ -53,6 +53,7 @@ import math
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
@@ -491,7 +492,8 @@ def _say(fmt: str, code: int, said: str) -> None:
     edit read as every check passing (the 2026-12-09 sweep of silent drops)."""
     if fmt == "hook":
         if said:
-            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": said}}))
+            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse",
+                                                     "additionalContext": _fit_inline(said)}}))
     elif code == 2:
         print(said, file=sys.stderr)
     else:
@@ -902,6 +904,35 @@ def _recheck(root: Path, entry: dict[str, Any], base: dict[str, Any]) -> tuple[t
         return None, ("its stored check changed since it was approved; the person can review it with "
                       f"okl on-edit add {shown(base['id'])}")
     return chk, None
+
+
+def _fit_inline(said: str) -> str:
+    """The hook's text within what Claude Code shows the agent inline (core.INLINE_LIMIT): past about
+    10,000 characters the agent gets a 2 KB preview, and background results are handed over once, so
+    the failures after the first few never reached it (the lesson review of #576). Longer, the whole
+    text goes to a private file, and the agent is given its first lines and the file's path; a file
+    that cannot be written leaves the text whole, to Claude Code's own preview and file."""
+    if core._size(said) <= core.INLINE_LIMIT:
+        return said
+    try:
+        fd, path = tempfile.mkstemp(prefix="okl-on-edit-", suffix=".txt")
+        with os.fdopen(fd, "w", encoding="utf-8", errors="surrogateescape") as f:
+            f.write(said + "\n")
+    except OSError:
+        return said
+    note = (f"OKL: this report is longer than a hook can show inline; all of it is in {path}. "
+            "Read that file before you go on: what is cut here was not shown to you.")
+    room = core.INLINE_LIMIT - core._size(note) - 1
+    head: list[str] = []
+    for line in said.splitlines():
+        size = core._size(line) + 1
+        if size > room:
+            if not head:     # one line longer than the room: its start, cut between characters
+                head.append(line.encode("utf-8")[:room - 1].decode("utf-8", "ignore"))
+            break
+        head.append(line)
+        room -= size
+    return "\n".join([*head, note])
 
 
 def _take_later(root: Path, *, deliver: bool) -> tuple[str, bool, bool]:

@@ -33,7 +33,9 @@
   and to read one with `okl show <id>`. Past some 500 matches, when even the ids would not fit, the best
   are named while they fit and the rest counted, with the command that lists every one. The push
   review the prompt hook carries is kept whole; one too long to fit beside the briefing is named by its
-  file and stays unread, rather than shown as a 2 KB preview and marked read. A file briefing remembers
+  file and stays unread, rather than shown as a 2 KB preview and marked read. The edit hook's check
+  results, background ones included, fit the same bytes: longer, the agent gets their first lines and
+  the path of a private file holding all of them. A file briefing remembers
   as read, for the session, only the lessons it showed in full, and names a long list of files by its
   start and how many more. `--compact` past the limit gives the fitted briefing. In a terminal and in
   `--format json`,

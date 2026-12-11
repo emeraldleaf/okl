@@ -5,11 +5,14 @@ date in time and the gate printed OK with the rest; #573 made it say so. Now one
 every rule, and the gate waits for git. These tests hold the walk to what one `git log -1` per
 rule says, on the histories where the two must agree, and hold the briefing's one deadline.
 """
+import contextlib
 import json
 import os
 import shutil
+import signal
 import stat
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -387,3 +390,32 @@ def test_a_merge_printed_for_only_the_parent_it_differs_from_dates_nothing():
     assert pending == {key} and tail == ((T + 1100) * 1000, [["a.py"]])   # the merge dated nothing
     both = (f"\0{m} {T + 1800} {p1} {p2}\n" "\0a.py\0" f"\0{m} {T + 1800} {p1} {p2}\n" "\0a.py\0").encode()
     assert hist._read(io.BytesIO(both), {key}) == ((T + 1800) * 1000, [["a.py"], ["a.py"]])
+
+
+def test_a_walk_ends_what_an_exited_git_left_in_its_session(history, tmp_path, monkeypatch):
+    """A git wrapper that starts a process and exits leaves it in the walk's session; the walk read
+    to its end (a rule no commit dates) and killed only what was still running, so that process
+    outlived it (CodeRabbit)."""
+    real = shutil.which("git")
+    pid_file = tmp_path / "left.pid"
+    shim = tmp_path / "bin3" / "git"
+    shim.parent.mkdir()
+    shim.write_text(f'#!/bin/sh\ncase " $* " in *" --format=%H "*) sleep 30 >/dev/null 2>&1 & '   # the walk's log
+                    f'echo $! > "{pid_file}";; esac\nexec "{real}" "$@"\n')
+    shim.chmod(shim.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{shim.parent}{os.pathsep}{os.environ['PATH']}")
+    hist = drift._History(str(history))
+    hist.walk([drift._key(["never.py"])])
+    left = int(pid_file.read_text())
+    try:
+        for _ in range(50):           # the kill is sent before walk returns; the exit is the kernel's
+            try:
+                os.kill(left, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.02)
+        else:
+            raise AssertionError("a process the wrapper started outlived the walk")
+    finally:
+        with contextlib.suppress(OSError):
+            os.kill(left, signal.SIGKILL)

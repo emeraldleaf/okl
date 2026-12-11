@@ -114,7 +114,8 @@ the approved checks' own run time, at most 30 seconds each and 50 an edit
 (`okl on-edit run --timeout` and `--budget`). A check the budget cannot fit is not run at that edit,
 and the agent is told which, beside the edit; it runs right after in the background, with its whole
 timeout, one check at a time, and its result goes to the agent with the next edit's checks (`okl
-on-edit later` shows it sooner). That costs the check's own run time again, beside the agent's work;
+on-edit later` shows it sooner). What an edit hands the agent fits the same 9,500 bytes as a briefing:
+longer, the agent gets its first lines and the path of a private file holding all of it. That costs the check's own run time again, beside the agent's work;
 the queue and its results live in the working tree's git directory (`.git/okl-on-edit/` in an
 ordinary checkout; in a linked worktree, `okl-on-edit/` in the folder `git rev-parse --git-dir`
 names; with no git, beside the config), never in the commit tree. `OKL_ON_EDIT_BACKGROUND=0` keeps such checks out of the background: they then run
