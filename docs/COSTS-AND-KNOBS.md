@@ -318,6 +318,10 @@ it off. A pre-push hook of another tool runs it with one line, which holds the p
   second ends the run at once. It stays on your machine and okl never sends it anywhere; `okl recap
   --reviews` says how many of the reviews in full kept their findings. The review in CI keeps no
   line.
+- **A usage limit ends the run's calls.** The first call that fails saying it hit a usage, rate or
+  credit limit starts no further one: what answered before it stands, and the lessons it did not
+  reach are named not checked and checked at the next push. With `all`, some 307 calls a review,
+  the run would otherwise go on spending or being refused.
 - **A branch is reviewed in full once.** Its first push costs one call to pick and one per lesson
   picked, every lesson the change could break unless `LESSON_REVIEW_PICK` says otherwise, so about
   twenty calls at REPORT §4bt's median, four checks at a time (`LESSON_REVIEW_PARALLEL`). A later push of the same branch checks again only the lessons that review reported broken

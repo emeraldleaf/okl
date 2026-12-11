@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The lesson review stops calling the model at a usage limit.** `ci/lesson-review.sh` started every
+  check it had picked even after the model refused one for a usage limit, so a large pick (`all`, some
+  307 calls) kept spending, or being refused, to the end. The first failure that names a usage, rate or
+  credit limit now starts no further call; the checks answered before it stand, and the lessons it did
+  not reach are named not checked and checked again at the next push.
 - **The review checks every lesson the change could break, not ten.** Both reviews, after writing
   (`okl check --change`) and before a push (`ci/lesson-review.sh`), picked the ten lessons a change was
   likeliest to break: a number chosen for cost, and in REPORT §4bj's sessions the lesson the change broke

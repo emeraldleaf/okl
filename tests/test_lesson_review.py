@@ -37,8 +37,11 @@ lesson = prompt.split("--- END OF THE LESSON ---")[0]
 for lid, verdict in json.loads(os.environ.get("VERDICTS", "{}")).items():
     if "[%s]" % lid in lesson:
         if verdict == "FAIL":
-            sys.stderr.write("Error: rate limited\n")
+            sys.stderr.write("Error: connection reset\n")
             sys.exit(3)
+        if verdict == "LIMIT":
+            print("Claude AI usage limit reached")
+            sys.exit(1)
         if verdict == "SLEEP":
             time.sleep(float(os.environ.get("SLEEP_SECONDS", "60")))
         if verdict.startswith("UNLINK:"):      # takes away the file UNLINK names (okl, say), then answers
@@ -233,6 +236,21 @@ def test_the_pick_takes_a_number_relevant_or_all_and_refuses_anything_else(setup
         assert "must be a whole number above zero, relevant or all" in r.stdout + r.stderr, bad
 
 
+def test_a_usage_limit_starts_no_more_calls_and_leaves_the_rest_for_the_next_push(setup):
+    """`all` is some 307 calls on a person's own subscription, and the run kept starting them after a usage
+    limit refused one (lesson eval-run-stop-at-usage-limit, the push review of #574). The first failure that
+    says it hit a limit starts no further call; a check answered before it stands, and the lessons after it
+    are named not checked, so the next push checks them. An ordinary failure still lets the rest run."""
+    r = setup["run"](PICKED=json.dumps(["l-alpha", "l-beta", "l-gamma"]),
+                     VERDICTS=json.dumps({"l-alpha": "holds", "l-beta": "LIMIT", "l-gamma": "holds"}))
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "1 of the 3 lessons picked from 3 in scope were checked" in r.stdout, r.stdout
+    assert "- `l-beta`: it exited 1" in r.stdout
+    assert "- `l-gamma`: not started: an earlier call hit the model's usage limit (Claude AI usage limit reached)" in r.stdout
+    checked = [p for _c, p in setup["prompts"]() if "--- THE LESSON ---" in p]
+    assert len(checked) == 2 and not any("[l-gamma]" in p.split("--- END OF THE LESSON ---")[0] for p in checked)
+
+
 def test_the_repos_review_pick_reaches_the_review_before_a_push(setup):
     """`review_pick` in .okl/config.json is the one setting for both reviews: okl check --change reports it,
     and the script reads it there unless LESSON_REVIEW_PICK says otherwise."""
@@ -306,7 +324,7 @@ def test_a_check_that_fails_is_named_with_why_and_the_rest_still_report(setup):
                      VERDICTS=json.dumps({"l-alpha": "FAIL", "l-beta": "holds"}))
     assert r.returncode == 0, r.stdout + r.stderr
     assert "1 of the 3 lessons picked from 3 in scope were checked" in r.stdout
-    assert "- `l-alpha`: it exited 3: Error: rate limited" in r.stdout
+    assert "- `l-alpha`: it exited 3: Error: connection reset" in r.stdout
     assert "- `l-gamma`: its reply held no verdict" in r.stdout
     assert "| `l-beta`" in r.stdout
 
