@@ -56,7 +56,11 @@ def _briefing_shown(result: dict[str, Any], args: argparse.Namespace,
         result = {**result, "prompt_chars": int(chars)}
     # getattr, as for interests in cmd_check: a library caller's Namespace may not have it.
     if getattr(args, "compact", False):
-        return core.render_actions_only(result, limit=args.limit), None
+        text = core.render_actions_only(result, limit=args.limit)
+        if budget is None or core._size(text) <= budget:
+            return text, None
+        # The action list alone past a hook's limit (a file's every lesson is listed, whatever --limit):
+        # the fitted briefing, which names every lesson within it, rather than a 2 KB preview (CodeRabbit).
     if budget is None:
         return core.render_check_for_agent(result), None
     return core.fitted_briefing(result, budget)

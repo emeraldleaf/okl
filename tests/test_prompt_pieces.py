@@ -69,6 +69,16 @@ def test_a_name_with_a_stopword_counts_in_the_piece_that_holds_it():
     assert any("Next" in core.briefing_terms(p) for p in pieces)
 
 
+def test_a_last_piece_of_short_words_takes_one_back_and_is_searched():
+    """Forty subject words, then "S3": a last piece of short words alone reads as naming no subject
+    (briefing_terms) and searched nothing, though the briefing said it searched the whole prompt."""
+    task = _words(40) + " then S3."
+    pieces = core.task_pieces(task)
+    assert "".join(pieces) == task and len(pieces) == 2
+    assert "S3" in core.briefing_terms(pieces[-1])
+    assert all(len(core._briefing_words(p)) <= core.MAX_BRIEFING_TERMS for p in pieces)
+
+
 def _store(tmp_path) -> Store:
     s = Store(f"sqlite:///{tmp_path / 'okl.db'}")
     core.record(s, id="early", type="Rule", scope="org", title="refunds post to the ledger",
@@ -138,6 +148,18 @@ def test_the_merge_keeps_every_record_any_piece_found_once_by_interleaved_rank()
     assert out["dropped_by_cutoff"] == 2 and out["weak_matches"] == 2   # c1, x2; w1, w2 (a1 is shown)
     assert [a_["id"] for a_ in out["next_actions"]] == ["a1", "b1", "a2", "x"]
     assert "_piece" not in out
+
+
+def test_a_record_two_pieces_brief_under_two_kinds_is_briefed_under_the_first_alone():
+    """Retracted between two pieces' searches, a rule came back in rules and in live_retractions,
+    and the agent was told to apply it and to avoid it."""
+    rule = {"id": "x", "type": "Rule", "title": "t", "fix": "do it", "matched_terms": []}
+    a, b = _piece([]), _piece([])
+    a.update(rules=[rule]); a["_piece"]["order"] = ["x"]
+    b.update(live_retractions=[{**rule, "type": "Retraction", "status": "retracted"}]); b["_piece"]["order"] = ["x"]
+    out = core._merge_pieces("t", [a, b])
+    assert [r["id"] for r in out["rules"]] == ["x"] and out["live_retractions"] == []
+    assert [a_["id"] for a_ in out["next_actions"]] == ["x"] and out["match_count"] == 1
 
 
 def test_the_merge_says_for_how_many_pieces_the_warm_model_did_not_answer():
@@ -235,6 +257,39 @@ def test_when_not_even_every_id_fits_the_best_are_named_and_the_rest_counted():
     assert {f"f{i}" for i in range(5)} <= named and "a0" in named and "a1999" not in named
     assert named - {f"f{i}" for i in range(5)} == {f"a{i}" for i in range(len(named) - 5)}   # best first
     assert f"{2005 - len(named)} more matched lesson(s)" in text and "--format json" in text
+
+
+def test_a_file_briefing_that_shows_no_lesson_in_full_does_not_say_none_governs():
+    """Fitted, a file's one governing lesson can be left named on one line: the briefing said "No
+    lesson governs these files" under it."""
+    r = {**_big_result(1, 0), "paths": ["a.py"]}
+    r["rules"][0]["title"] = "long " * 3000
+    r["next_actions"] = core._route_actions({**{k: [] for k in core._FULL_LISTS}, "rules": r["rules"]})
+    text = core.fit_briefing(r)
+    assert core._size(text) <= core.INLINE_LIMIT and "[f0]" in text
+    assert "No lesson governs" not in text and "govern these files" in text
+
+
+def test_a_compact_hook_briefing_past_the_limit_is_fitted_too(capsys):
+    """--compact lists every lesson governing a file, whatever --limit, and its list alone could pass
+    the inline limit; past it the hook gives the fitted briefing, every lesson still named."""
+    r = {**_big_result(60, 0), "paths": ["a.py"]}
+    assert core._size(core.render_actions_only(r, limit=None)) > core.INLINE_LIMIT
+    shown = lessons._print_file_hook(r, argparse.Namespace(compact=True, limit=None))
+    ctx = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
+    assert core._size(ctx) <= core.INLINE_LIMIT and _ids(ctx) == {f"f{i}" for i in range(60)}
+    assert shown is not None and len(shown) < 60
+
+
+def test_a_check_of_many_files_names_them_within_the_limit():
+    """The header named every file, and a check of hundreds passed the inline limit on its own."""
+    paths = [f"src/pkg/module_{i}.py" for i in range(800)]
+    r = {**_big_result(3, 0), "paths": paths}
+    text = core.fit_briefing(r)
+    head = text.splitlines()[0]
+    assert core._size(text) <= core.INLINE_LIMIT and head.startswith("## OKL briefing — r · files: src/pkg/module_0.py")
+    shown = head.count(".py")
+    assert head.endswith(f", and {800 - shown:,} more")
 
 
 def test_the_prompt_hooks_text_fits_with_the_last_reviews_note_beside_it(monkeypatch, capsys):

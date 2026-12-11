@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import itertools
 import json
 import math
 import os
@@ -199,20 +200,29 @@ def task_pieces(task: str) -> list[str]:
     more. Each run ends where the next subject word would be one too many, so no word is in two
     pieces and a word repeated later counts again in its own piece. A cut never falls inside a
     dotted name ("Next.js", "os.path"): a stopword joined by a dot to the next word is a name only
-    beside its dot, and cut there it was dropped as a stopword."""
+    beside its dot, and cut there it was dropped as a stopword.
+
+    A last piece of short words alone ("then S3."), which briefing_terms reads as naming no subject
+    and which so searched nothing, takes words back from the piece before until it names one
+    (CodeRabbit), while it still holds no more than MAX_BRIEFING_TERMS."""
     if len(_briefing_words(task)) <= MAX_BRIEFING_TERMS:
         return [task]
-    pieces: list[str] = []
-    start = 0
+    cuts: list[int] = []        # where each piece after the first starts in `task`
     seen: set[str] = set()      # the subject words of the piece being built, as _briefing_words counts them
+    starts = [unit.start() for unit in _units(task)]
     for unit in _units(task):
         words = {w.lower() for w in _briefing_words(unit.group())}
         if seen and len(seen | words) > MAX_BRIEFING_TERMS:
-            pieces.append(task[start:unit.start()])
-            start, seen = unit.start(), set()       # the unit goes whole to the next piece, every word counted
+            cuts.append(unit.start())
+            seen = set()                            # the unit goes whole to the next piece, every word counted
         seen |= words
-    pieces.append(task[start:])
-    return [piece for piece in pieces if piece.strip()]
+    while cuts and not briefing_terms(task[cuts[-1]:]):
+        back = starts[starts.index(cuts[-1]) - 1]  # the unit before: the piece before keeps at least one
+        if back <= (cuts[-2] if len(cuts) > 1 else 0) or len(_briefing_words(task[back:])) > MAX_BRIEFING_TERMS:
+            break
+        cuts[-1] = back
+    bounds = [0, *cuts, len(task)]
+    return [piece for a, b in itertools.pairwise(bounds) if (piece := task[a:b]).strip()]
 
 
 _UNIT = re.compile(r"[^\W_]+(?:\.[^\W_]+)*")      # a word, or a dotted name whole
@@ -255,9 +265,14 @@ def _merge_pieces(task: str, results: list[dict[str, Any]]) -> dict[str, Any]:
     flags say what held for every piece, or how many pieces it failed for."""
     full: dict[str, dict[str, Any]] = {}
     lists: dict[str, set[str]] = {k: set() for k in _FULL_LISTS}
+    kind: dict[str, str] = {}     # each record's one list, stale warnings aside: the first piece's
     for r in results:
         for k in _FULL_LISTS:
             for rec in r.get(k) or []:
+                # A record changed between two pieces' searches (retracted, say) came back under two
+                # kinds, and the agent was told both to apply and to avoid it (CodeRabbit).
+                if k != "stale_warnings" and kind.setdefault(rec["id"], k) != k:
+                    continue
                 lists[k].add(rec["id"])
                 kept = full.setdefault(rec["id"], rec)
                 if kept is not rec:   # the same record from another piece: the words both matched
@@ -2432,7 +2447,10 @@ def _nothing_matched(result: dict[str, Any], also: list[dict]) -> list[str]:
                      "\"no rule applies here\". Run `okl seed`, or record your first rule "
                      "with `okl record`.")
     elif result.get("paths") is not None:
-        lines.append("_No lesson governs these files: none names them in its `files`._")
+        # A file briefing fitted to the inline limit can name its lessons without showing one in full.
+        lines.append(f"_The {len(also)} lesson(s) named above govern these files: read each with `okl show <id>` "
+                     "before you change them._" if also else
+                     "_No lesson governs these files: none names them in its `files`._")
     elif also:
         # The second tier named lessons; "clean slate" would contradict it (REPORT §4y).
         lines.append(f"_Nothing matched this task closely enough to show in full; the {len(also)} above "
@@ -2457,7 +2475,7 @@ def render_check_for_agent(result: dict[str, Any]) -> str:
     """Format a check() result as compact markdown for injection into agent context."""
     also = result.get("also_matched") or []
     more = f", and {len(also)} more listed by title" if also else ""
-    subject = (f"files: {', '.join(result['paths'])}" if result.get("paths") is not None
+    subject = (f"files: {_paths_echo(result['paths'])}" if result.get("paths") is not None
                else f"task: {_task_echo(result['task'], searched_all=search_cut_note(result) is None)}")
     lines = [f"## OKL briefing — {result['repo']} · {subject}",
              f"_{result['match_count']} relevant node(s) from the org's encoded body{more}._", ""]
@@ -2658,6 +2676,17 @@ def _task_echo(task: str, *, searched_all: bool = True) -> str:
         return line
     said = ", all searched" if searched_all else ""
     return line[:TASK_ECHO].rsplit(" ", 1)[0] + f"… ({len(task):,} characters{said})"
+
+
+def _paths_echo(paths: list[str]) -> str:
+    """The files as the briefing's first line names them: all, or as many as TASK_ECHO characters
+    hold and how many more, so a check of many files cannot alone pass the inline limit."""
+    line = ", ".join(paths)
+    if len(line) <= TASK_ECHO:
+        return line
+    head = line[:TASK_ECHO].rsplit(", ", 1)[0]
+    shown = head.count(", ") + 1
+    return f"{head}, and {len(paths) - shown:,} more"
 
 
 def _search_notes(result: dict[str, Any]) -> list[str]:
