@@ -425,6 +425,8 @@ def _run(args: argparse.Namespace, root: Path, approved: dict[str, str], nodes: 
     notes = [f"[{shown(i)}]: not run, because no lesson has this id any more; the person can drop it with "
              f"okl on-edit remove {shown(i)}" for i in sorted(approved) if rel and i not in nodes]
     skipped: list[Node] = []   # not started: too little of the budget left for its whole --timeout
+    busy: list[Node] = []      # not started: the background runner is running it now
+    busy_id = _running_now(root) if rel and not _background_off() else None
     cut: list[Node] = []       # a governing lesson's check the budget left no time for, or cut short
     ran: set[str] = set()
     passed = 0
@@ -440,8 +442,9 @@ def _run(args: argparse.Namespace, root: Path, approved: dict[str, str], nodes: 
                          + f"; the person can review it with okl on-edit add {shown(n.id)}")
             continue
         left = deadline - time.monotonic()
-        if not mine and left < args.timeout:
-            skipped.append(n)
+        # Not beside the runner: two runs of one check at once can share a build folder or a test database.
+        if n.id == busy_id or (not mine and left < args.timeout):
+            (busy if n.id == busy_id else skipped).append(n)
             continue
         if left <= 0:
             notes.append(f"[{shown(n.id)}] {n.title}: not run, out of time for this edit ({args.budget}s)")
@@ -461,11 +464,12 @@ def _run(args: argparse.Namespace, root: Path, approved: dict[str, str], nodes: 
             failed.append((n, run, expect, result.outcome, said, mine))
     text = _report(rel, failed, notes)
     # Run in the background, not dropped: only said, a skipped check read as every check passing.
-    later = _queue_later(root, skipped, cut, approved=approved, paths=rel, args=args, ran=ran)
+    later = _queue_later(root, skipped, cut, approved=approved, paths=rel, args=args, ran=ran, busy=busy)
     # What earlier edits queued and has finished: handed to the agent once (the hook), and shown to
     # anyone else without being marked as handed over.
     earlier, bad, unjudged = _take_later(root, deliver=args.format == "hook")
-    code = 1 if failed or bad else 2 if notes or unjudged else 0
+    # A governing lesson's check left to the background is not judged at this edit, as one cut short is not.
+    code = 1 if failed or bad else 2 if notes or unjudged or any(n.id in first for n in busy) else 0
     if args.format == "text" and code != 2:
         text = text or _summary(rel, passed, ran_any=bool(governed or rest))
     _say(args.format, code, "\n".join(x for x in (text, later, earlier) if x))
@@ -609,13 +613,19 @@ def _locked(path: Path) -> Iterator[None]:
 @contextlib.contextmanager
 def _state(folder: Path) -> Iterator[dict[str, Any]]:
     """The queue's state, read and written back under its lock: `queue` (waiting), `running` (the one
-    check the runner is on, or None) and `results` (finished, not yet handed to the agent)."""
+    check the runner is on, or None) and `results` (finished, not yet handed to the agent). Only a
+    missing file reads as empty: one that cannot be read or parsed raises OSError naming it and is
+    left as it is, since writing over it would lose results, a failure among them, never told."""
+    path = folder / STATE
     with _locked(folder / "state.lock"):
         try:
-            got = json.loads((folder / STATE).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            got = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
             got = {}
-        got = got if isinstance(got, dict) else {}
+        except (OSError, ValueError) as e:
+            raise OSError(f"{path} could not be read ({e}); remove it to start the queue afresh") from e
+        if not isinstance(got, dict):
+            raise OSError(f"{path} does not hold the queue's state; remove it to start the queue afresh")
         state = {"queue": list(got.get("queue") or []), "running": got.get("running") or None,
                  "results": list(got.get("results") or [])}
         yield state
@@ -655,21 +665,26 @@ def _recover(state: dict[str, Any], folder: Path) -> None:
 
 
 def _queue_later(root: Path, skipped: list[Node], cut: list[Node], *, approved: dict[str, str], paths: list[str],
-                 args: argparse.Namespace, ran: set[str]) -> str:
+                 args: argparse.Namespace, ran: set[str], busy: list[Node] | None = None) -> str:
     """Queue the checks this edit's budget could not fit (`skipped`, not started; `cut`, a governing
     lesson's check left no time or cut short, already said as not judged) to run in the background,
     each with its whole --timeout, and start the runner; return the line saying so. A check already
-    queued or running is not queued again; a queued one this edit ran itself is dropped, since this
-    edit's run read newer code. Nothing is written when there is nothing to queue and no queue exists."""
+    queued or running is not queued again, except one this edit found running (`busy`), whose run
+    began before this edit and so may not read it; a queued one this edit ran itself is dropped,
+    since this edit's run read newer code. Nothing is written when there is nothing to queue and no
+    queue exists."""
+    busy = busy or []
     lead = "; ".join(x for x in (
         (f"not run at this edit, too little of the {args.budget}s budget left for their --timeout: "
          + ", ".join(shown(n.id) for n in skipped)) if skipped else "",
         ("not judged at this edit for want of time, as said above: " + ", ".join(shown(n.id) for n in cut))
-        if cut else "") if x)
+        if cut else "",
+        ("not run at this edit beside the background runner, which is running it now from before this "
+         "edit, so it runs again after: " + ", ".join(shown(n.id) for n in busy)) if busy else "") if x)
     lead = f"okl on-edit: {lead}" if lead else ""
     off = _background_off()
     if off:
-        return f"{lead}; they run at an edit with time to spare, and in CI ({off})" if skipped else ""
+        return f"{lead}; they run only at an edit with time to spare ({off})" if skipped else ""
     folder = _later_dir(root)
     if not lead and not (folder / STATE).exists():
         return ""
@@ -677,21 +692,38 @@ def _queue_later(root: Path, skipped: list[Node], cut: list[Node], *, approved: 
         with _state(folder) as state:
             _recover(state, folder)
             state["queue"] = [e for e in state["queue"] if e.get("id") not in ran]
-            taken = {e.get("id") for e in state["queue"]} | {(state["running"] or {}).get("id")}
+            again = {n.id for n in busy}
+            taken = {e.get("id") for e in state["queue"]} | ({(state["running"] or {}).get("id")} - again)
             state["queue"] += [{"id": n.id, "approval": approved[n.id], "edit": paths, "queued": _utc(),
-                                "timeout": args.timeout} for n in skipped + cut if n.id not in taken]
+                                "timeout": args.timeout} for n in skipped + cut + busy if n.id not in taken]
             waiting = bool(state["queue"])
         why = _start_runner(root, folder) if waiting else None
     except OSError as e:
         return (f"{lead}; they could not be queued for the background ({e}), so they run at an edit with time "
-                "to spare, and in CI") if lead else ""
+                "to spare") if lead else ""
+    if why:
+        head = f"{lead}; queued, but" if lead else "okl on-edit: checks queued at an earlier edit are waiting, but"
+        return (f"{head} the background runner could not start ({why}): the next edit starts it again, or "
+                "`okl on-edit later --run` runs them now")
     if not lead:
         return ""
-    if why:
-        return (f"{lead}; queued, but the background runner could not start ({why}): the next edit starts "
-                "it again, or `okl on-edit later --run` runs them now")
     return (f"{lead}; they are running in the background now, each with its whole {args.timeout}s --timeout, "
             "and their results come with the next edit's checks (`okl on-edit later` shows them sooner)")
+
+
+def _running_now(root: Path) -> str | None:
+    """The id of the check the background runner is on now, or None (none, or the queue unreadable)."""
+    if _no_locks():
+        return None
+    folder = _later_dir(root)
+    if not (folder / STATE).exists():
+        return None
+    try:
+        with _state(folder) as state:
+            _recover(state, folder)
+            return str((state["running"] or {}).get("id") or "") or None
+    except OSError:
+        return None
 
 
 def _start_runner(root: Path, folder: Path) -> str | None:
@@ -704,8 +736,10 @@ def _start_runner(root: Path, folder: Path) -> str | None:
         with (folder / "runner.log").open("wb") as log:
             # Kept, never waited for: the runner outlives okl by design, and a Popen dropped while its
             # process runs warns (ResourceWarning) as if it had been forgotten.
+            # -P: `python -m` run in the checkout looks there first, so a file of the repo's own named
+            # okl.py, or an okl/ folder, would run in place of the installed okl (CodeRabbit).
             _DETACHED.append(subprocess.Popen(
-                [sys.executable, "-m", "okl", "on-edit", "later", "--run"], cwd=root, stdin=subprocess.DEVNULL,
+                [sys.executable, "-P", "-m", "okl", "on-edit", "later", "--run"], cwd=root, stdin=subprocess.DEVNULL,
                 stdout=subprocess.DEVNULL, stderr=log, start_new_session=True, close_fds=True))
     except OSError as e:
         return f"{type(e).__name__}: {e}"
@@ -804,8 +838,6 @@ def _recheck(root: Path, entry: dict[str, Any], base: dict[str, Any]) -> tuple[t
     """The queued check's command and signal as the store holds them now, or None and why it must not
     run: its lesson gone, retired or moved, its approval withdrawn or changed, or its stored command
     changed since it was approved. Fills `base` with the lesson's title and fix."""
-    cfg = _find_config(root)
-    pins = (json.loads(cfg.read_text()).get(KEY) or {}) if cfg else {}
     client = Client()
     node = next((n for n in client.all_nodes() if n.id == base["id"]), None)
     if node is not None:
@@ -813,6 +845,9 @@ def _recheck(root: Path, entry: dict[str, Any], base: dict[str, Any]) -> tuple[t
     why = _why_not(node, client.repo)
     if why:
         return None, why
+    # Read after the store, which can be slow (a service): an approval withdrawn meanwhile is seen.
+    cfg = _find_config(root)
+    pins = (json.loads(cfg.read_text()).get(KEY) or {}) if cfg else {}
     if not isinstance(pins, dict) or pins.get(base["id"]) != entry.get("approval"):
         return None, "its approval was withdrawn or changed after it was queued"
     chk = _stored_check(node.verified_by) if node else None

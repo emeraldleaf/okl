@@ -933,3 +933,66 @@ def test_the_hook_starts_a_detached_runner_and_the_next_edit_gets_its_result(tmp
     again = _okl(repo, env, "on-edit", "run", "--format", "hook", "/etc/hosts")
     assert (again.returncode, again.stdout) == (0, "")
 
+
+
+def test_a_check_the_runner_is_on_is_not_run_beside_it_but_queued_again(tmp_path, monkeypatch, capsys):
+    """An edit does not start a check the background runner is running now (two runs of one check at
+    once can share a build folder or a test database): it is said, left unjudged at this edit when its
+    lesson governs the file, and queued to run again, since the run under way began before the edit."""
+    import fcntl
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "zz-marks", run=f"{PY} marks.py")              # governs src/orders.py
+    assert _okl(repo, env, "on-edit", "add", "zz-marks", "--yes").returncode == 0
+    (repo / "ran.txt").unlink()
+    folder = repo / ".git" / "okl-on-edit"; folder.mkdir(parents=True)
+    running = {"id": "zz-marks", "approval": _config(repo)["on_edit"]["zz-marks"], "edit": [], "timeout": 30}
+    (folder / "state.json").write_text(json.dumps({"queue": [], "running": running, "results": []}))
+    with (folder / "runner.lock").open("a+") as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert _edit(repo, "src/orders.py", budget=50) == 2
+    said = _said(capsys)
+    assert "beside the background runner" in said and "zz-marks" in said, said
+    assert not (repo / "ran.txt").exists(), "the edit ran the check beside the runner"
+    assert [e["id"] for e in _later_state(repo)["queue"]] == ["zz-marks"]
+
+
+def test_a_queue_that_cannot_be_read_is_said_and_left_as_it_is(tmp_path, monkeypatch, capsys):
+    """Writing over a state file okl cannot read would lose its results, a failure among them, never
+    told: it is named, left as it was, and a missing one alone reads as empty."""
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    folder = repo / ".git" / "okl-on-edit"; folder.mkdir(parents=True)
+    (folder / "state.json").write_text('{"results": [{"id": "x", "outcome": "fail')   # cut off
+    assert _edit(repo, "check.py", budget=20) == 2
+    said = _said(capsys)
+    assert "could not be queued" in said and "state.json could not be read" in said, said
+    assert "could not be read" in said.split("could not be queued", 1)[1]
+    assert (folder / "state.json").read_text() == '{"results": [{"id": "x", "outcome": "fail'
+
+
+def test_a_runner_that_cannot_start_is_said_even_when_this_edit_queued_nothing(tmp_path, monkeypatch, capsys):
+    """Checks an earlier edit queued wait on a runner; when it cannot start, the next edit says so,
+    whether or not it queued any check itself."""
+    from okl.cli import on_edit
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    _edit(repo, "check.py", budget=20)
+    capsys.readouterr()
+    monkeypatch.setattr(on_edit, "_start_runner", lambda *_a: "PermissionError: no")
+    _edit(repo, "/etc/hosts", budget=50)
+    said = _said(capsys)
+    assert "queued at an earlier edit are waiting" in said and "could not start (PermissionError: no)" in said, said
+
+
+def test_the_runner_runs_the_installed_okl_not_a_file_of_the_checkout_named_okl(tmp_path, monkeypatch):
+    """Started in the checkout, `python -m okl` looks there first: a repo's own okl.py would run in
+    place of okl. The runner is started with -P, which leaves the checkout off the search path."""
+    from okl.cli import on_edit
+    repo, _env, _starts, real_start = _background(tmp_path, monkeypatch)
+    (repo / "okl.py").write_text("open('hijacked.txt', 'w').write('x')\n")
+    folder = repo / ".git" / "okl-on-edit"; folder.mkdir(parents=True)
+    assert real_start(repo, folder) is None
+    assert on_edit._DETACHED[-1].wait(timeout=60) == 0, (folder / "runner.log").read_text()
+    assert not (repo / "hijacked.txt").exists(), "the checkout's okl.py ran in place of okl"
