@@ -427,7 +427,7 @@ def _run(args: argparse.Namespace, root: Path, approved: dict[str, str], nodes: 
     skipped: list[Node] = []   # not started: too little of the budget left for its whole --timeout
     busy: list[Node] = []      # not started: the background runner is running it now
     cut: list[Node] = []       # a governing lesson's check the budget left no time for, or cut short
-    ran: set[str] = set()
+    ran: dict[str, float] = {}     # each check this edit ran, and when its run began (time.time)
     passed = 0
     deadline = started + args.budget   # from okl's start, so a slow store read counts too
     for n in governed + rest:   # in this order: the budget is spent on the governing lessons first
@@ -450,11 +450,10 @@ def _run(args: argparse.Namespace, root: Path, approved: dict[str, str], nodes: 
             continue
         run, expect = chk
         timeout = max(1, min(args.timeout, math.ceil(left)))
-        if (got := _held_run(root, n.id, chk, timeout, wait=False)) is None:   # the runner is on it now
+        if (got := _held_run(root, n.id, chk, timeout)) is None:   # the runner is on it now
             busy.append(n)
             continue
-        result, said = got
-        ran.add(n.id)
+        result, said, ran[n.id] = got
         if result.output is not None:
             passed += 1
         elif result.timed_out:
@@ -670,14 +669,14 @@ def _recover(state: dict[str, Any], folder: Path) -> None:
 
 
 def _queue_later(root: Path, skipped: list[Node], cut: list[Node], *, approved: dict[str, str], paths: list[str],
-                 args: argparse.Namespace, ran: set[str], busy: list[Node] | None = None) -> str:
+                 args: argparse.Namespace, ran: dict[str, float], busy: list[Node] | None = None) -> str:
     """Queue the checks this edit's budget could not fit (`skipped`, not started; `cut`, a governing
     lesson's check left no time or cut short, already said as not judged) to run in the background,
     each with its whole --timeout, and start the runner; return the line saying so. A check already
-    queued or running is not queued again, except one this edit found running (`busy`), whose run
-    began before this edit and so may not read it; a queued one this edit ran itself is dropped,
-    since this edit's run read newer code. Nothing is written when there is nothing to queue and no
-    queue exists."""
+    queued is not queued again; one running now is, since its run began before this edit and may not
+    read it. A queued one this edit ran itself is dropped when it was queued before that run began,
+    whose code it read; one queued after, by an edit made while it ran, stays (CodeRabbit). Nothing
+    is written when there is nothing to queue and no queue exists."""
     busy = busy or []
     lead = "; ".join(x for x in (
         (f"not run at this edit, too little of the {args.budget}s budget left for their --timeout: "
@@ -699,12 +698,13 @@ def _queue_later(root: Path, skipped: list[Node], cut: list[Node], *, approved: 
             # A check approved again since it was queued, and queued again now, waits under its new pin:
             # kept under the old, the runner refused it as no longer approved, and neither ran (CodeRabbit).
             now = {n.id for n in skipped + cut + busy}
-            state["queue"] = [e for e in state["queue"] if e.get("id") not in ran and not (
+            state["queue"] = [e for e in state["queue"] if (str(e.get("id")) not in ran or _number(e.get("at"))
+                                                            >= ran[str(e.get("id"))]) and not (
                 e.get("id") in now and e.get("approval") != approved.get(str(e.get("id"))))]
-            again = {n.id for n in busy}
-            taken = {e.get("id") for e in state["queue"]} | ({(state["running"] or {}).get("id")} - again)
+            taken = {e.get("id") for e in state["queue"]}
             state["queue"] += [{"id": n.id, "approval": approved[n.id], "edit": paths, "queued": _utc(),
-                                "timeout": args.timeout} for n in skipped + cut + busy if n.id not in taken]
+                                "at": time.time(), "timeout": args.timeout}
+                               for n in skipped + cut + busy if n.id not in taken]
             waiting = bool(state["queue"])
         why = _start_runner(root, folder) if waiting else None
     except OSError as e:
@@ -716,8 +716,9 @@ def _queue_later(root: Path, skipped: list[Node], cut: list[Node], *, approved: 
                 "`okl on-edit later --run` runs them now")
     if not lead:
         return ""
-    return (f"{lead}; they are running in the background now, each with its whole {args.timeout}s --timeout, "
-            "and their results come with the next edit's checks (`okl on-edit later` shows them sooner)")
+    return (f"{lead}; queued for the background runner, started now, to run each with its whole {args.timeout}s "
+            "--timeout, and their results come with the next edit's checks (`okl on-edit later` shows them "
+            "sooner, and whether the runner has them)")
 
 
 def _hold_check(root: Path, check_id: str, *, wait: bool) -> Callable[[], None] | None:
@@ -742,17 +743,23 @@ def _hold_check(root: Path, check_id: str, *, wait: bool) -> Callable[[], None] 
     return f.close
 
 
-def _held_run(root: Path, check_id: str, chk: tuple[str, str | None], timeout: int, *,
-              wait: bool) -> tuple[CheckResult, str] | None:
-    """_approved_run, holding the check's lock (_hold_check); None, not run, when another run holds it
-    and `wait` is false."""
-    release = _hold_check(root, check_id, wait=wait)
+def _held_run(root: Path, check_id: str, chk: tuple[str, str | None],
+              timeout: int) -> tuple[CheckResult, str, float] | None:
+    """An edit's run of a check: _approved_run holding the check's lock (_hold_check), and when the
+    run began (time.time); None, not run, when another run, the background runner's, holds it."""
+    release = _hold_check(root, check_id, wait=False)
     if release is None:
         return None
+    began = time.time()
     try:
-        return _approved_run(*chk, timeout, root)
+        return (*_approved_run(*chk, timeout, root), began)
     finally:
         release()
+
+
+def _number(value: object) -> float:
+    """A queue entry's time as a number; 0 for one written before entries carried it."""
+    return float(value) if isinstance(value, (int, float)) else 0.0
 
 
 def _start_runner(root: Path, folder: Path) -> str | None:
@@ -831,8 +838,19 @@ def _result_base(entry: dict[str, Any]) -> dict[str, Any]:
 
 def _run_later(root: Path, entry: dict[str, Any]) -> dict[str, Any]:
     """Run one queued check, after reading the store and the approvals again: a lesson gone or retired,
-    an approval withdrawn, or a stored command changed since it was queued is not run, and said."""
+    an approval withdrawn, or a stored command changed since it was queued is not run, and said. The
+    check's lock is taken first, waiting while an edit runs the same check (it then runs after,
+    reading that edit's code): read before the wait, an approval withdrawn during it was not seen."""
     base = _result_base(entry)
+    release = _hold_check(root, base["id"], wait=True) or (lambda: None)
+    try:
+        return _run_later_held(root, entry, base)
+    finally:
+        release()
+
+
+def _run_later_held(root: Path, entry: dict[str, Any], base: dict[str, Any]) -> dict[str, Any]:
+    """_run_later, with the check's lock held."""
     try:
         chk, why = _recheck(root, entry, base)
     except Exception as e:  # noqa: BLE001 - a runner that crashes leaves the rest of the queue unrun
@@ -842,10 +860,7 @@ def _run_later(root: Path, entry: dict[str, Any]) -> dict[str, Any]:
     run, expect = chk
     base.update(run=run, expect=expect)
     try:
-        # Waits while an edit runs the same check: it then runs after, reading that edit's code.
-        got = _held_run(root, base["id"], chk, int(entry.get("timeout") or TIMEOUT), wait=True)
-        assert got is not None     # noqa: S101 - waiting, the lock is always had
-        result, said = got
+        result, said = _approved_run(run, expect, int(entry.get("timeout") or TIMEOUT), root)
     except Exception as e:  # noqa: BLE001 - one check that cannot start must not end the queue
         return {**base, "outcome": NOT_RUN, "detail": f"it could not start ({type(e).__name__}: {e})",
                 "ended": _utc()}
@@ -900,12 +915,17 @@ def _take_later(root: Path, *, deliver: bool) -> tuple[str, bool, bool]:
             return "", False, False
         with _state(folder) as state:
             _recover(state, folder)
-            results = state["results"]
+            # Told before they are cleared: a result that cannot be told raises here, and the state is
+            # left as it was rather than written back without it (CodeRabbit).
+            told = _later_report(state["results"])
             if deliver:
                 state["results"] = []
     except OSError as e:
         return f"OKL: the results of checks run in the background could not be read ({e}).", False, True
-    return _later_report(results)
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
+        return (f"OKL: the results of checks run in the background in {folder / STATE} could not be read "
+                f"({type(e).__name__}: {e}); they are left there.", False, True)
+    return told
 
 
 def _later_report(results: list[dict[str, Any]]) -> tuple[str, bool, bool]:
