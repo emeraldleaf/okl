@@ -175,7 +175,10 @@ def _read_task_file(args: argparse.Namespace) -> bool:
     if task_file is None:
         return True
     try:
-        args.task = Path(task_file).read_text(encoding="utf-8", errors="replace")
+        # newline="": a prompt's \r\n kept as it came, so its length is the one the hook counted
+        # (OKL_PROMPT_CHARS), and a whole prompt is not said to have been read in part (CodeRabbit).
+        with Path(task_file).open(encoding="utf-8", errors="replace", newline="") as f:
+            args.task = f.read()
     except OSError as e:
         print(f"okl check: could not read the task from {task_file}: {e.strerror or e}", file=sys.stderr)
         return False

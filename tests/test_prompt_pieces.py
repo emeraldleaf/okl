@@ -150,16 +150,24 @@ def test_the_merge_keeps_every_record_any_piece_found_once_by_interleaved_rank()
     assert "_piece" not in out
 
 
-def test_a_record_two_pieces_brief_under_two_kinds_is_briefed_under_the_first_alone():
+def test_a_record_two_pieces_brief_under_two_kinds_is_briefed_under_one():
     """Retracted between two pieces' searches, a rule came back in rules and in live_retractions,
-    and the agent was told to apply it and to avoid it."""
+    and the agent was told to apply it and to avoid it. The withdrawal is the newer word: avoid it.
+    Two kinds neither of which withdraws it keep the first piece's."""
     rule = {"id": "x", "type": "Rule", "title": "t", "fix": "do it", "matched_terms": []}
-    a, b = _piece([]), _piece([])
-    a.update(rules=[rule]); a["_piece"]["order"] = ["x"]
-    b.update(live_retractions=[{**rule, "type": "Retraction", "status": "retracted"}]); b["_piece"]["order"] = ["x"]
+    gone = {**rule, "type": "Retraction", "status": "retracted"}
+    for first, then in ((rule, gone), (gone, rule)):
+        a, b = _piece([]), _piece([])
+        a.update({"rules" if first is rule else "live_retractions": [first]}); a["_piece"]["order"] = ["x"]
+        b.update({"rules" if then is rule else "live_retractions": [then]}); b["_piece"]["order"] = ["x"]
+        out = core._merge_pieces("t", [a, b])
+        assert out["rules"] == [] and [r["id"] for r in out["live_retractions"]] == ["x"], out
+        assert out["live_retractions"][0]["type"] == "Retraction" and out["match_count"] == 1
+        assert [a_["id"] for a_ in out["next_actions"]] == ["x"]
+    a, b = _piece([], rules=["x"]), _piece([], decisions=["x"])
+    a["_piece"]["order"] = b["_piece"]["order"] = ["x"]
     out = core._merge_pieces("t", [a, b])
-    assert [r["id"] for r in out["rules"]] == ["x"] and out["live_retractions"] == []
-    assert [a_["id"] for a_ in out["next_actions"]] == ["x"] and out["match_count"] == 1
+    assert [r["id"] for r in out["rules"]] == ["x"] and out["decisions"] == []
 
 
 def test_the_merge_says_for_how_many_pieces_the_warm_model_did_not_answer():
@@ -281,6 +289,35 @@ def test_a_compact_hook_briefing_past_the_limit_is_fitted_too(capsys):
     assert shown is not None and len(shown) < 60
 
 
+def test_a_file_line_names_whole_paths_and_counts_the_rest():
+    """Counted from the list, not its commas: one path past the room was "and 0 more", and a path
+    holding ", " counted twice."""
+    assert core._paths_echo(["a.py", "b.py"]) == "a.py, b.py"
+    long = "d/" + "x" * 400
+    assert core._paths_echo([long]) == long[:core.TASK_ECHO] + "…"
+    odd = ["dir, with comma/" + "y" * 150, "z" * 200, "w.py"]
+    assert core._paths_echo(odd) == f"{odd[0]}, and 2 more"
+    out = core.render_check_for_agent({**_big_result(0, 0), "paths": ["a.py"],
+                                       "outside_repo": [f"/elsewhere/{'q' * 110}{i}" for i in range(100)]})
+    assert core._size(out) < 2000 and "and 98 more" in out
+
+
+def test_a_partly_passed_prompt_searched_in_pieces_is_not_said_searched_whole():
+    """An older hook passes 2,000 characters of a longer prompt: the pieces cover what was passed, not
+    the prompt, and the note under the cut note does not contradict it."""
+    r = {**_big_result(0, 0), "task": "x " * 900, "pieces": 2}
+    assert "A long prompt: searched whole" in core.render_check_for_agent(r)
+    cut = core.render_check_for_agent({**r, "prompt_chars": 5000})
+    assert "A long prompt" not in cut and "What okl was given of the prompt: searched whole" in cut
+
+
+def test_a_file_briefing_that_counts_lessons_it_cannot_name_says_how_to_list_them_by_path():
+    """A file briefing has paths, not a task: "okl check on the task" did not list its lessons."""
+    r = {**_big_result(5, 2000), "paths": ["a.py"]}
+    text = core.fit_briefing(r)
+    assert "`okl check --path` on these files" in text and "on the task" not in text
+
+
 def test_a_check_of_many_files_names_them_within_the_limit():
     """The header named every file, and a check of hundreds passed the inline limit on its own."""
     paths = [f"src/pkg/module_{i}.py" for i in range(800)]
@@ -323,6 +360,16 @@ def test_the_header_repeats_a_long_task_on_one_line_by_its_start():
     for part in ({"task": many}, {"task": task, "prompt_chars": len(task) + 5000}):
         head = core.render_check_for_agent({**_big_result(0, 0), **part}).splitlines()[0]
         assert "characters)" in head and "all searched" not in head      # the cut note says what was read
+
+
+def test_a_task_file_with_crlf_line_ends_is_read_at_the_length_the_hook_counted(tmp_path):
+    """Read with universal newlines, a \r\n prompt came out shorter than the hook's count, and the
+    briefing said the search read only part of it."""
+    f = tmp_path / "task.txt"
+    f.write_bytes(b"line one\r\nline two\r\n")
+    args = argparse.Namespace(task_file=str(f), task=None)
+    assert lessons._read_task_file(args) and args.task == "line one\r\nline two\r\n"
+    assert core.search_cut_note({"task": args.task, "prompt_chars": len(args.task)}) is None
 
 
 def test_okl_check_reads_the_task_from_a_file_and_refuses_one_it_cannot_read(tmp_path, capsys):

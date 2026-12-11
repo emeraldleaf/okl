@@ -258,6 +258,27 @@ def _interleave(lists: list[list[str]]) -> list[str]:
     return out
 
 
+_WITHDRAWN = ("live_retractions", "in_scope_tombstones")   # the kinds that say: do not use this
+
+
+def _kept_as(k: str, rec: dict[str, Any], kind: dict[str, str], lists: dict[str, set[str]],
+             full: dict[str, dict[str, Any]]) -> bool:
+    """Whether a piece's record, found under kind `k`, is briefed under it. A record changed between two
+    pieces' searches came back under two kinds, and the agent was told both to apply and to avoid it
+    (CodeRabbit): one kind each, the first piece's, unless a later one saw it withdrawn, which is the
+    newer word and says avoid it, and takes the earlier kind's place. Stale warnings are apart."""
+    if k == "stale_warnings":
+        return True
+    was = kind.setdefault(rec["id"], k)
+    if was == k:
+        return True
+    if k not in _WITHDRAWN or was in _WITHDRAWN:
+        return False
+    lists[was].discard(rec["id"])
+    kind[rec["id"]], full[rec["id"]] = k, rec
+    return True
+
+
 def _merge_pieces(task: str, results: list[dict[str, Any]]) -> dict[str, Any]:
     """The briefings of a long task's pieces as one, with nothing any piece found left out: each
     record any piece briefed in full is briefed in full, each one any piece listed is listed, by
@@ -265,13 +286,11 @@ def _merge_pieces(task: str, results: list[dict[str, Any]]) -> dict[str, Any]:
     flags say what held for every piece, or how many pieces it failed for."""
     full: dict[str, dict[str, Any]] = {}
     lists: dict[str, set[str]] = {k: set() for k in _FULL_LISTS}
-    kind: dict[str, str] = {}     # each record's one list, stale warnings aside: the first piece's
+    kind: dict[str, str] = {}     # each record's one list, stale warnings aside
     for r in results:
         for k in _FULL_LISTS:
             for rec in r.get(k) or []:
-                # A record changed between two pieces' searches (retracted, say) came back under two
-                # kinds, and the agent was told both to apply and to avoid it (CodeRabbit).
-                if k != "stale_warnings" and kind.setdefault(rec["id"], k) != k:
+                if not _kept_as(k, rec, kind, lists, full):
                     continue
                 lists[k].add(rec["id"])
                 kept = full.setdefault(rec["id"], rec)
@@ -2047,7 +2066,7 @@ def render_actions_only(result: dict[str, Any], limit: int | None = None) -> str
     outside = result.get("outside_repo")
     if not outside:
         return text
-    note = f"OKL: outside this repository, so none of its lessons governs {', '.join(outside)}."
+    note = f"OKL: outside this repository, so none of its lessons governs {_paths_echo(outside)}."
     # With no path inside the repo, the line above would read "no lesson governs  (repo)".
     return f"{text}\n{note}" if result.get("paths") else note
 
@@ -2532,7 +2551,7 @@ def render_check_for_agent(result: dict[str, Any]) -> str:
         lines += _nothing_matched(result, also)
     if result.get("outside_repo"):
         lines.append(f"_Outside this repository, so none of its lessons governs them: "
-                     f"{', '.join(result['outside_repo'])}._")
+                     f"{_paths_echo(result['outside_repo'])}._")
     return "\n".join(lines)
 
 
@@ -2629,14 +2648,15 @@ def fitted_briefing(result: dict[str, Any], budget: int = INLINE_LIMIT) -> tuple
                                               rec.get("id") not in records] for k in _FULL_LISTS}}
         r["next_actions"] = [a for a in result.get("next_actions") or [] if a.get("id") in keep or a.get("id") not in records]
         r["match_count"] = full
-        r["also_matched"] = cut(rank[shown.index(i)] for i in gone) + cut(lines["also_matched"])
+        r["also_matched"] = cut(rank[full:len(shown)]) + cut(lines["also_matched"])   # rank opens with `shown`
         for k in _NAMED_LISTS[1:]:
             r[k] = cut(lines[k])
         said = [f"{len(gone)} matched lesson(s) are named first under Also matched, not shown in full"] if gone else []
         said += [f"{named - titles} lesson(s) are named by id alone"] if titles < named else []
         said += ["some one-line lessons are named without the start of their fix"] if fixes < named else []
+        again = "`okl check --path` on these files" if result.get("paths") is not None else "`okl check` on the task"
         said += [f"{total - named} more matched lesson(s), the least relevant, are not named here: "
-                 "`okl check` on the task in a terminal, or with --format json, lists every one"] if named < total else []
+                 f"{again} in a terminal, or with --format json, lists every one"] if named < total else []
         r["fitted"] = (f"To fit the {budget:,} bytes a hook's text is shown inline, " + "; ".join(said)
                        + ": read one with `okl show <id>` before you rely on it.")
         return render_check_for_agent(r)
@@ -2679,14 +2699,18 @@ def _task_echo(task: str, *, searched_all: bool = True) -> str:
 
 
 def _paths_echo(paths: list[str]) -> str:
-    """The files as the briefing's first line names them: all, or as many as TASK_ECHO characters
-    hold and how many more, so a check of many files cannot alone pass the inline limit."""
-    line = ", ".join(paths)
-    if len(line) <= TASK_ECHO:
-        return line
-    head = line[:TASK_ECHO].rsplit(", ", 1)[0]
-    shown = head.count(", ") + 1
-    return f"{head}, and {len(paths) - shown:,} more"
+    """Files as a briefing line names them: all, or as many whole paths as TASK_ECHO characters hold
+    and how many more, so a check of many files cannot alone pass the inline limit; a first path
+    longer than that is shown by its start, marked "…"."""
+    shown: list[str] = []
+    for path in paths:
+        if len(", ".join([*shown, path])) > TASK_ECHO:
+            if not shown:
+                shown.append(path[:TASK_ECHO] + "…")
+            break
+        shown.append(path)
+    more = len(paths) - len(shown)
+    return ", ".join(shown) + (f", and {more:,} more" if more else "")
 
 
 def _search_notes(result: dict[str, Any]) -> list[str]:
@@ -2694,8 +2718,11 @@ def _search_notes(result: dict[str, Any]) -> list[str]:
     prompt was searched in, and the lessons named by one line to fit the inline limit."""
     lines = [cut] if (cut := search_cut_note(result)) else []
     if result.get("pieces"):
-        lines.append(f"> A long prompt: searched whole, in {result['pieces']} pieces of up to "
-                     f"{MAX_BRIEFING_TERMS} subject words, each briefed as a task of its own.")
+        given = result.get("prompt_chars")
+        part = isinstance(given, int) and given > len(str(result.get("task") or ""))
+        lines.append(f"> {'What okl was given of the prompt' if part else 'A long prompt'}: searched whole, in "
+                     f"{result['pieces']} pieces of up to {MAX_BRIEFING_TERMS} subject words, each briefed as a "
+                     "task of its own.")
     if result.get("fitted"):
         lines.append(f"> {result['fitted']}")
     return lines
