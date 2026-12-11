@@ -1184,8 +1184,12 @@ def test_stored_data_never_reaches_a_shell():
 
     # ASSERT (1) — the stored globs go to git as list items, after a `--` guard so a glob
     # beginning with a dash can never be read as a git option.
+    # Every git call that takes them puts them after `--`: the walk, the per-rule log and diff
+    # (*key), the shared diff (*sorted(...)); tests/test_drift_one_walk.py passes a hostile one.
     drift = (src / "drift.py").read_text()
-    assert '"--", *pathspecs' in drift, "drift lost its list-form/-- guard on stored globs"
+    calls = [ln for ln in drift.splitlines() if re.search(r"\*(key\]|sorted\()", ln)]
+    assert len(calls) >= 4 and all('"--", *' in ln for ln in calls), \
+        f"drift lost its list-form/-- guard on stored globs: {calls}"
 
     # ASSERT (2) — exactly one shell=True in the package, and it is verify running the
     # operator's own --run. A second one is a new hazard and must be justified here.

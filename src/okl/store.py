@@ -167,6 +167,45 @@ def path_matches(glob: str, path: str) -> bool:
     return fnmatch.fnmatchcase(path, g)
 
 
+def _entry_magic(glob: str) -> tuple[str, set[str]] | None:
+    """A `files` entry split into its pattern and its pathspec magic; None for an entry that
+    starts with ':' in a form path_matches does not parse (`:!x`, `:^x`, `:(attr:...)x`)."""
+    entry = glob.strip()
+    if not entry.startswith(":"):
+        return entry, set()
+    m = _MAGIC.match(entry)
+    if not m:
+        return None
+    if m.group(3) is not None:
+        return m.group(3), {"top"}
+    return m.group(2), set(filter(None, (m.group(1) or "").split(",")))
+
+
+def reads_like_git(glob: str) -> bool:
+    """Whether path_matches reads this `files` entry exactly as `git log -- <entry>` does, so drift
+    can match the paths of one walk over history in Python. Not for magic it does not know
+    (exclude, attr), a character class or a backslash, which git's wildmatch reads otherwise than
+    fnmatch, or a path git would normalise first (`/x`, `./x`, `a/../b`): drift asks git itself
+    about an entry like those."""
+    split = _entry_magic(glob)
+    if split is None:
+        return False
+    entry, magic = split
+    if magic - {"glob", "literal", "icase", "top"}:
+        return False
+    g = entry.rstrip("/")
+    if not g or g.startswith("/") or any(part in (".", "..", "") for part in g.split("/")):
+        return False
+    return "literal" in magic or not any(c in g for c in "[\\")
+
+
+def from_top(glob: str) -> bool:
+    """Whether a `files` entry names paths from the repository's top (`:(top)x`, `:/x`), not from
+    the folder okl runs in; drift reads the rest from that folder, as git does."""
+    split = _entry_magic(glob)
+    return split is not None and "top" in split[1]
+
+
 # What `okl verify` writes after the command it ran: the signal it matched, the commit, the time.
 _AFTER_RUN = re.compile(r"(?:, matched (?P<expect>.+?))?(?: on commit [0-9a-f]{7,64})? @ \d{4}-\d\d-\d\dT\d\d:\d\dZ\Z",
                         re.DOTALL)

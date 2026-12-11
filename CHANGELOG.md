@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **Drift reads the history once for every rule, and the gate waits for git.** Drift asked git one
+  `git log` per rule, each with its own 15-second timeout, and a rule git could not date in time was
+  skipped (0.22.0 named it "not checked"; before that the gate printed OK with the rest). One walk over
+  the history now dates every rule, stopping once each has its commit, and one diff per verified commit
+  compares the files of every rule checked there. The gate (`okl drift`, CI, the pre-push hook) has no
+  time limit, so no rule goes unchecked. The briefing, which runs inside a prompt hook, gives git 15
+  seconds for all its lessons together and marks any it could not date *NOT CHECKED*, never clean.
+  Listing HEAD's files for "governs nothing" lost its timeout too: when it ran out, every lesson that
+  governs nothing went unreported.
 - **The lesson review stops calling the model at a usage limit.** `ci/lesson-review.sh` started every
   check it had picked even after the model refused one for a usage limit, so a large pick (`all`, some
   307 calls) kept spending, or being refused, to the end. The first failure that names a usage, rate or

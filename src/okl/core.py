@@ -2563,7 +2563,7 @@ def _drift_tag(item: dict) -> str:
     lead = ("a lead, not a settled rule: re-run its check (okl reverify), "
             "and if it fails, fix the code or change the lesson on purpose")
     if "changed" not in d and "verified" not in d:   # drift.NOT_CHECKED: git gave no date in time
-        return f" *(NOT CHECKED — governs {files}; {d['reason']}: run okl drift again)*"
+        return f" *(NOT CHECKED — governs {files}; {d['reason']}: okl drift waits for git and answers)*"
     if d["reason"] == "never verified":
         return (f" *(UNVERIFIED — governs {files} but no check has passed; "
                 f"prove it: okl verify {item.get('id')} --run …)*")
