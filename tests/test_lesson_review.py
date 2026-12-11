@@ -40,7 +40,7 @@ for lid, verdict in json.loads(os.environ.get("VERDICTS", "{}")).items():
             sys.stderr.write("Error: connection reset\n")
             sys.exit(3)
         if verdict == "LIMIT":
-            print("Claude AI usage limit reached")
+            print(os.environ.get("LIMIT_TEXT", "Claude AI usage limit reached"))
             sys.exit(1)
         if verdict == "SLEEP":
             time.sleep(float(os.environ.get("SLEEP_SECONDS", "60")))
@@ -249,6 +249,10 @@ def test_a_usage_limit_starts_no_more_calls_and_leaves_the_rest_for_the_next_pus
     assert "- `l-gamma`: not started: an earlier call hit the model's usage limit (Claude AI usage limit reached)" in r.stdout
     checked = [p for _c, p in setup["prompts"]() if "--- THE LESSON ---" in p]
     assert len(checked) == 2 and not any("[l-gamma]" in p.split("--- END OF THE LESSON ---")[0] for p in checked)
+    credit = setup["run"](PICKED=json.dumps(["l-beta", "l-gamma"]), LIMIT_TEXT="Error: credit limit reached",
+                          VERDICTS=json.dumps({"l-beta": "LIMIT", "l-gamma": "holds"}))
+    assert "- `l-gamma`: not started: an earlier call hit the model's usage limit (Error: credit limit reached)" in (
+        credit.stdout), credit.stdout
 
 
 def test_the_repos_review_pick_reaches_the_review_before_a_push(setup):

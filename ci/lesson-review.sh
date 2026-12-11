@@ -167,7 +167,7 @@ MAX_LINES = number("REVIEW_MAX_LINES", 4000)
 PARALLEL = number("LESSON_REVIEW_PARALLEL", 4)
 # The words a model CLI's failure carries when a usage limit refused it, as evals/paid_calls.py reads them; the
 # first such failure ends the run's new calls, and its lessons stay for the next push.
-LIMIT_WORDS = ("usage credits", "session limit", "hour limit", "usage limit", "rate limit")
+LIMIT_WORDS = ("usage credits", "credit limit", "session limit", "hour limit", "usage limit", "rate limit")
 LIMITED = None
 TIMEOUT = number("LESSON_REVIEW_TIMEOUT", 900)
 # The whole run's seconds, 0 for none. Each call's own limit does not bound the run: a pick and three
