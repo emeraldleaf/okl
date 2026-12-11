@@ -1,0 +1,213 @@
+"""A long prompt is searched whole, in pieces, and its briefing fits what a hook can show (#573's
+follow-up; the 2026-12-09 sweep of silent drops).
+
+The prompt hook passed on the first 2,000 characters and the search read the first 40 subject
+words, so a lesson named later in a long prompt was missed. Now the hook hands okl the whole prompt,
+check() briefs each run of up to 40 subject words as a task of its own and merges them, and the
+hook's text keeps under what Claude Code shows inline (about 10,000 characters; past that the agent
+got a 2 KB preview): every match named, lessons in full best-first while they fit.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+
+import pytest
+
+from okl import core, warm
+from okl.cli import lessons
+from okl.store import Store
+
+
+def _words(n: int, prefix: str = "word") -> str:
+    return " ".join(f"{prefix}{i}" for i in range(n))
+
+
+def test_a_task_within_forty_subject_words_is_one_piece_and_briefed_as_before():
+    """A prompt within the limit is not cut: one piece, the task itself."""
+    task = "add a refund endpoint that posts to the ledger"
+    assert core.task_pieces(task) == [task]
+    assert core.task_pieces(_words(core.MAX_BRIEFING_TERMS)) == [_words(core.MAX_BRIEFING_TERMS)]
+
+
+@pytest.mark.parametrize("n", [41, 80, 81, 250])
+def test_pieces_cover_the_whole_task_in_order_each_within_forty_words(n):
+    """Each piece holds at most MAX_BRIEFING_TERMS of the words a briefing searches on; together they
+    are the task, in order, so every subject word is searched exactly once."""
+    task = "the " + _words(n) + ", and again word3 at the end."
+    pieces = core.task_pieces(task)
+    assert "".join(pieces) == task and len(pieces) >= 2
+    assert all(len(core._briefing_words(p)) <= core.MAX_BRIEFING_TERMS for p in pieces)
+    searched = [w for p in pieces for w in core.briefing_terms(p)]
+    assert set(core._briefing_words(task)) <= set(searched)
+    assert [w for w in searched if w.startswith("word")][:n] == [f"word{i}" for i in range(n)]
+
+
+def test_a_name_with_a_stopword_counts_in_the_piece_that_holds_it():
+    """'Next.js' is a name, not the stopword 'next', in the piece that holds the dot."""
+    task = _words(39) + " Next.js " + _words(5, "more")
+    pieces = core.task_pieces(task)
+    assert all(len(core._briefing_words(p)) <= core.MAX_BRIEFING_TERMS for p in pieces)
+    assert any("Next" in core.briefing_terms(p) for p in pieces)
+
+
+def _store(tmp_path) -> Store:
+    s = Store(f"sqlite:///{tmp_path / 'okl.db'}")
+    core.record(s, id="early", type="Rule", scope="org", title="refunds post to the ledger",
+                symptom="a refund endpoint", fix="post after the charge", triggers="refund endpoint ledger")
+    core.record(s, id="late", type="Rule", scope="org", title="webhooks verify their signature",
+                symptom="a webhook handler", fix="check the signature before parsing", triggers="webhook signature")
+    return s
+
+
+def test_a_lesson_named_past_the_fortieth_word_is_briefed(tmp_path):
+    """The case the cut lost: the subject the lesson is about comes after 40 other subject words."""
+    s = _store(tmp_path)
+    task = "add a refund endpoint for the ledger. " + _words(60, "filler") + " then verify the webhook signature handler."
+    one = core._check_one(s, "r", task, 12, interests=None, hybrid=None, index=False, near_misses=False,
+                          rerank=False, decision="tiered", warm=False)
+    assert "late" not in json.dumps(one)                      # what reading the first 40 words briefed
+    out = core.check(s, "r", task, decision="tiered", warm=False)
+    assert out["pieces"] == len(core.task_pieces(task)) == 2 and "_piece" not in out
+    briefed = set(core.briefed_ids(out)) | {e["id"] for e in out.get("also_matched") or []}
+    assert {"early", "late"} <= briefed, json.dumps(out)[:2000]
+    assert out["task"] == task
+    assert "searched whole, in 2 pieces" in core.render_check_for_agent(out)
+
+
+def test_a_short_task_has_no_piece_fields(tmp_path):
+    """A short task's result is the one it was: no pieces count, no private merge data."""
+    out = core.check(_store(tmp_path), "r", "add a refund endpoint for the ledger", warm=False)
+    assert "pieces" not in out and "_piece" not in out
+
+
+def _piece(order, cut=(), cand=(), **lists):
+    r = {"repo": "r", "task": "t", "decision": "tiered", "replaced": [], **{k: [] for k in core._FULL_LISTS},
+         "_piece": {"order": list(order), "cut": list(cut), "candidates": list(cand)}}
+    for k, ids in lists.items():
+        r[k] = [{"id": i, "title": i, "type": "Rule", "fix": "do it", "matched_terms": [k]} for i in ids]
+    return r
+
+
+def test_the_merge_keeps_every_record_any_piece_found_once_by_interleaved_rank():
+    """Every record any piece briefed is briefed once, ranks interleaved; counts are of distinct records."""
+    a = _piece(["a1", "a2", "x"], cut=["c1", "x2"], cand=["w1", "a1"], rules=["a1", "a2", "x"])
+    b = _piece(["b1", "x"], cut=["c1"], cand=["w1", "w2"], rules=["b1", "x"])
+    a["also_matched"] = [{"id": "m1", "title": "m1"}, {"id": "b1", "title": "b1"}]
+    b["also_matched"] = [{"id": "m1", "title": "m1"}, {"id": "m2", "title": "m2"}]
+    out = core._merge_pieces("the whole task", [a, b])
+    assert [r["id"] for r in out["rules"]] == ["a1", "b1", "a2", "x"]
+    assert [e["id"] for e in out["also_matched"]] == ["m1", "m2"]      # b1 is briefed in full already
+    assert out["match_count"] == 4 and out["pieces"] == 2 and out["task"] == "the whole task"
+    assert out["dropped_by_cutoff"] == 2 and out["weak_matches"] == 2   # c1, x2; w1, w2 (a1 is shown)
+    assert [a_["id"] for a_ in out["next_actions"]] == ["a1", "b1", "a2", "x"]
+    assert "_piece" not in out
+
+
+def test_the_merge_says_for_how_many_pieces_the_warm_model_did_not_answer():
+    """The warm model answering for some pieces is said, never read as answering for all."""
+    a, b = _piece([]), _piece([])
+    a.update(warm=True)
+    b.update(warm=False, warm_unavailable="the warm model did not answer within 0.5 s", warm_reason="timeout")
+    out = core._merge_pieces("t", [a, b])
+    assert out["warm"] is True and out["warm_unavailable"].startswith("for 1 of the 2 pieces: the warm model")
+
+
+def test_the_pieces_are_embedded_in_one_call_and_a_failure_is_not_asked_again(monkeypatch):
+    """One warm call for every piece, with their time together; a failed call is not repeated per piece."""
+    calls = []
+
+    def embed(texts, kind, *, timeout=warm.TIMEOUT_S):
+        calls.append((list(texts), timeout))
+        return [[1.0] for _ in texts]
+    monkeypatch.setattr(warm, "embed", embed)
+    monkeypatch.setattr(warm, "_PRIMED", {})
+    warm.prime(["p1", "p2", "p3"])
+    assert calls == [(["p1", "p2", "p3"], warm.TIMEOUT_S * 3)]
+
+    def down(texts, kind, *, timeout=warm.TIMEOUT_S):
+        calls.append(list(texts))
+        raise warm.WarmUnavailableError("the warm model did not answer within 1.5 s")
+    monkeypatch.setattr(warm, "embed", down)
+    warm.prime(["q1", "q2"])
+
+    class S:
+        def embeddings(self, model):
+            return [("n1", "h", b"\x00\x00\x80\x3f" * warm.DIM)]
+    with pytest.raises(warm.WarmUnavailableError, match="1.5 s"):
+        warm.cosines(S(), "q1")
+    assert calls[-1] == ["q1", "q2"]                       # not asked again for q1
+
+
+def _big_result(full: int, also: int, standing: int = 0) -> dict:
+    recs = [{"id": f"f{i}", "type": "Rule", "title": f"full lesson {i}", "body": "cause " * 200,
+             "symptom": "when you see this", "fix": f"fix {i}. " + "detail " * 40, "matched_terms": []}
+            for i in range(full)]
+    r = {"repo": "r", "task": "a long task", "match_count": full, "rules": recs, "replaced": [],
+         "next_actions": core._route_actions({**{k: [] for k in core._FULL_LISTS}, "rules": recs}),
+         "also_matched": [{"id": f"a{i}", "type": "Rule", "title": f"also lesson {i} " + "word " * 8,
+                           "fix": "do the thing " * 8} for i in range(also)],
+         "standing": [{"id": f"s{i}", "type": "Rule", "title": f"standing {i}", "fix": "always"} for i in range(standing)]}
+    for k in core._FULL_LISTS:
+        r.setdefault(k, [])
+    return r
+
+
+def _ids(text: str) -> set[str]:
+    import re
+    return set(re.findall(r"\[([a-z]\d+)\]", text))
+
+
+def test_a_briefing_within_the_limit_is_left_exactly_as_it_was():
+    """Under the inline limit the hook's briefing is today's, byte for byte."""
+    r = _big_result(2, 3)
+    assert core.fit_briefing(r) == core.render_check_for_agent(r)
+
+
+def test_an_over_long_briefing_fits_and_still_names_every_lesson_best_first_in_full():
+    """Over it: within the limit, every lesson named, the best ones in full, the next by one line."""
+    r = _big_result(30, 20, 5)
+    assert core._size(core.render_check_for_agent(r)) > core.INLINE_LIMIT
+    text = core.fit_briefing(r)
+    assert core._size(text) <= core.INLINE_LIMIT
+    assert _ids(text) == {f"f{i}" for i in range(30)} | {f"a{i}" for i in range(20)} | {f"s{i}" for i in range(5)}
+    full = [i for i in range(30) if f"**FIX: full lesson {i}**" in text]
+    assert full and full == list(range(len(full))) and len(full) < 30     # a prefix of the best
+    assert f"[f{len(full)}] full lesson {len(full)}" in text                # the next, by one line
+    assert "named first under Also matched" in text and "okl show <id>" in text
+
+
+def test_when_titles_cannot_all_fit_the_tail_is_named_by_id():
+    """When even one line each cannot fit, the tail is named by id, and that is said."""
+    r = _big_result(5, 400)
+    text = core.fit_briefing(r)
+    assert core._size(text) <= core.INLINE_LIMIT
+    assert _ids(text) == {f"f{i}" for i in range(5)} | {f"a{i}" for i in range(400)}
+    assert "[f0] full lesson 0" in text and "\n- [a399]\n" in text + "\n" and "named by id alone" in text
+
+
+def test_the_prompt_hooks_text_fits_with_the_last_reviews_note_beside_it(monkeypatch, capsys):
+    """The prompt hook's whole text fits, the last push's review included, and the review is kept whole."""
+    monkeypatch.setattr(lessons, "_review_of_the_last_push", lambda args: "\n" + "review " * 300)
+    lessons._print_prompt_hook(_big_result(12, 20, 5), argparse.Namespace(compact=False, limit=None))
+    ctx = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
+    assert core._size(ctx) <= core.INLINE_LIMIT and ctx.endswith("review " * 299 + "review ")
+
+
+def test_the_header_repeats_a_long_task_on_one_line_by_its_start():
+    """A long prompt repeated whole took the lessons' room, and its newlines began headings."""
+    task = "Review this:\n## Heading\n" + "word " * 400
+    head = core.render_check_for_agent({**_big_result(0, 0), "task": task}).splitlines()[0]
+    assert "\n" not in head and "## Heading" in head and f"({len(task):,} characters, all searched)" in head
+    assert len(head) < core.TASK_ECHO + 120
+
+
+def test_okl_check_reads_the_task_from_a_file_and_refuses_one_it_cannot_read(tmp_path, capsys):
+    """--task-file carries a prompt of any length; a file that cannot be read is a refusal, said."""
+    task = tmp_path / "task.txt"
+    task.write_text("add a refund endpoint " * 300, encoding="utf-8")
+    args = argparse.Namespace(task=None, task_file=str(task))
+    assert lessons._read_task_file(args) and args.task == task.read_text()
+    missing = argparse.Namespace(task=None, task_file=str(tmp_path / "gone.txt"))
+    assert not lessons._read_task_file(missing)
+    assert "could not read the task from" in capsys.readouterr().err

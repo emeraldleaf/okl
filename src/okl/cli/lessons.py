@@ -37,17 +37,18 @@ from .packs import _bundled_seed_dir, _empty_store_guidance
 from .verification import _refresh_snapshot
 
 
-def _briefing_text(result: dict[str, Any], args: argparse.Namespace) -> str:
-    """The briefing for the agent: in full, or only its action list under --compact."""
-    # The prompt hook passes on the first 2,000 characters of a prompt and says how long it was, so the
-    # briefing can say what its search did not read (core.search_cut_note).
+def _briefing_text(result: dict[str, Any], args: argparse.Namespace, budget: int | None = None) -> str:
+    """The briefing for the agent: in full, or only its action list under --compact; within
+    `budget` bytes when given (core.fit_briefing), as a hook's text must be to be shown inline."""
+    # A prompt hook before --task-file passes on the first 2,000 characters of a prompt and says how long
+    # it was, so the briefing can say what its search did not read (core.search_cut_note).
     chars = os.environ.get("OKL_PROMPT_CHARS", "")
     if chars.isdigit():
         result = {**result, "prompt_chars": int(chars)}
     # getattr, as for interests in cmd_check: a library caller's Namespace may not have it.
     if getattr(args, "compact", False):
         return core.render_actions_only(result, limit=args.limit)
-    return core.render_check_for_agent(result)
+    return core.render_check_for_agent(result) if budget is None else core.fit_briefing(result, budget)
 
 
 def _apply_check_flags(client: Client, args: argparse.Namespace) -> None:
@@ -85,6 +86,8 @@ def _checked(client: Client, args: argparse.Namespace) -> dict[str, Any] | None:
     if getattr(args, "page", 1) != 1 or getattr(args, "of", None):
         print("okl check: --page and --of page the review after writing or the plan; give them with --change "
               "or --plan", file=sys.stderr)
+        return None
+    if not _read_task_file(args):
         return None
     try:
         return client.check(args.task or "", repo=args.repo, limit=args.limit, paths=getattr(args, "path", None))
@@ -148,6 +151,19 @@ def cmd_check(args: argparse.Namespace) -> int:
         for line in _person_notes(result):
             print(line, file=sys.stderr)
     return 0
+
+
+def _read_task_file(args: argparse.Namespace) -> bool:
+    """Put `--task-file`'s text in args.task; False, said on stderr, when it cannot be read."""
+    task_file = getattr(args, "task_file", None)
+    if task_file is None:
+        return True
+    try:
+        args.task = Path(task_file).read_text(encoding="utf-8", errors="replace")
+    except OSError as e:
+        print(f"okl check: could not read the task from {task_file}: {e.strerror or e}", file=sys.stderr)
+        return False
+    return True
 
 
 def _review_after_writing(client: Client, args: argparse.Namespace) -> int:
@@ -435,9 +451,10 @@ def _print_prompt_hook(result: dict[str, Any], args: argparse.Namespace) -> None
     # made the hook's output two things and no longer JSON, and a host that cannot parse the output
     # drops the briefing with it (found by CI's review of the change that added it).
     review = _review_of_the_last_push(args)
+    budget = core.INLINE_LIMIT - len(review.encode("utf-8"))
     out: dict[str, Any] = {"hookSpecificOutput": {
         "hookEventName": getattr(args, "hook_event", None) or "UserPromptSubmit",
-        "additionalContext": _briefing_text(result, args) + review}}
+        "additionalContext": _briefing_text(result, args, budget) + review}}
     quiet = os.environ.get("OKL_QUIET") == "1"
     lines = [] if quiet else [x for x in (core.briefing_notice(result), *_person_notes(result)) if x]
     if lines:
@@ -454,7 +471,7 @@ def _print_file_hook(result: dict[str, Any], args: argparse.Namespace) -> None:
     ungoverned file would be noise. OKL_FRAME_LOG names a file that gets the same two values."""
     if not result.get("match_count"):
         return
-    body = _briefing_text(result, args)
+    body = _briefing_text(result, args, core.INLINE_LIMIT - 100)   # 100: room for the frame line
     digest, size = hashlib.sha256(body.encode()).hexdigest(), len(body.encode())
     frame = f"okl-briefing sha256={digest} bytes={size}"
     out: dict[str, Any] = {"hookSpecificOutput": {

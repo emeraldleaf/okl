@@ -11,6 +11,22 @@
   seconds for all its lessons together and marks any it could not date *NOT CHECKED*, never clean.
   Listing HEAD's files for "governs nothing" lost its timeout too: when it ran out, every lesson that
   governs nothing went unreported.
+- **A long prompt is searched whole.** The prompt hook passed okl the first 2,000 characters of a
+  prompt and the search read its first 40 subject words, so a lesson named only later went unbriefed
+  (0.22.0 said so in the briefing). The hook now hands okl the whole prompt in a private temporary file
+  (`okl check --task-file`, removed when the hook ends), and a task over 40 subject words is searched in
+  pieces of up to 40, cut only between words and never inside a dotted name, each briefed as a task of
+  its own and the results merged, ranks interleaved so each piece's best comes first. The warm model
+  embeds every piece in one call. Against an okl older than the hook, it falls back to the first 2,000
+  characters, as before.
+- **The hook's briefing fits what Claude Code shows inline.** Claude Code shows a hook's text to the
+  agent only up to about 10,000 characters; past that the agent saw a 2 KB preview and a file path, so
+  most of a long briefing never reached it. The prompt and file hooks now fit their briefing to 9,500
+  bytes: every matched lesson is named, the best in full while they fit and every other one by one line
+  (id and title, or id alone when even the titles would not fit), with a line saying how many of each
+  and to read one with `okl show <id>`. The review the prompt hook carries is kept whole. In a terminal
+  and in `--format json`, `okl check` is complete as before, and the header echoes at most 300
+  characters of a long task, on one line.
 - **The lesson review stops calling the model at a usage limit.** `ci/lesson-review.sh` started every
   check it had picked even after the model refused one for a usage limit, so a large pick (`all`, some
   307 calls) kept spending, or being refused, to the end. The first failure that names a usage, rate or

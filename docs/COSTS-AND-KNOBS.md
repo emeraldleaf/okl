@@ -70,11 +70,18 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   becomes `--limit N`, and `OKL_BRIEFING_COMPACT=1` sends only the action list, ending with how
   many matched lessons it left out. They are for a model with a small context window; see
   [Small context budgets](SUBAGENTS.md).
-- **What the briefing's search reads, and says it did not**: the Claude Code prompt hook passes on the first
-  2,000 characters of a prompt, and the search reads its first 40 subject words. When a prompt
-  is longer, the briefing says how much it searched, so a lesson named only later in a long prompt
-  is not missed in silence (the hook passes the prompt's whole length to okl as `OKL_PROMPT_CHARS`):
-  run `okl check --task "..."` on the part that matters.
+- **What the briefing's search reads**: all of it. The Claude Code prompt hook hands okl the whole
+  prompt in a private temporary file (`okl check --task-file`), and a task over 40 subject words is
+  searched in pieces of up to 40, cut only between words, each briefed as a task of its own and the
+  results merged, so a lesson named only late in a long prompt is found. The briefing says how many
+  pieces it searched. An okl older than the hook gets the first 2,000 characters, and its briefing
+  says how much it searched (the hook passes the prompt's whole length as `OKL_PROMPT_CHARS`).
+- **What the hook's briefing shows in full**: Claude Code shows a hook's text to the agent only up
+  to about 10,000 characters; past that the agent sees a 2 KB preview and a file path. So the prompt
+  and file hooks fit their briefing to 9,500 bytes: every matched lesson is named, the best shown in
+  full while they fit, every other one by one line (its id and title, or its id alone when even
+  titles would not fit), and the briefing says how many of each, to read with `okl show <id>`. In a
+  terminal and in `--format json`, `okl check` stays complete.
 - **`interests`** is the one to reach for on a mature shared store. Tags filter
   inclusively — an org record passes when it is untagged or shares any one tag with your
   interests, so declaring `python` keeps out a record tagged only `dotnet`, but not one

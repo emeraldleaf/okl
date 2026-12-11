@@ -172,6 +172,24 @@ def embed(texts: list[str], kind: str, *, timeout: float = TIMEOUT_S) -> list[li
     return _unpack(base64.b64decode(reply["vectors"]))
 
 
+# Vectors embedded ahead for cosines(), or why they could not be: the pieces of one long prompt.
+_PRIMED: dict[str, list[float] | WarmUnavailableError] = {}
+
+
+def prime(texts: list[str]) -> None:
+    """Embed `texts` in one call, for cosines() to take: a long prompt's pieces (core.task_pieces),
+    which one call each kept waiting a round trip apiece. Given the time the calls one by one would
+    have had, TIMEOUT_S each. When the model does not answer, each text's cosines() raises why
+    rather than ask again, so a prompt waits that time once."""
+    todo = [t for t in dict.fromkeys(texts) if t not in _PRIMED]
+    if not todo:
+        return
+    try:
+        _PRIMED.update(zip(todo, embed(todo, "query", timeout=TIMEOUT_S * len(todo)), strict=True))
+    except WarmUnavailableError as e:
+        _PRIMED.update(dict.fromkeys(todo, e))
+
+
 def ping(timeout: float = TIMEOUT_S) -> dict[str, Any] | None:
     """The server's model and process id, or None when nothing answers."""
     try:
@@ -186,7 +204,10 @@ def cosines(store: Store, text: str) -> dict[str, float]:
     rows = store.embeddings(MODEL_ID)
     if not rows:
         raise WarmNotIndexedError("no lesson has warm vectors yet: `okl warm index`")
-    q = embed([text], "query")[0]
+    primed = _PRIMED.pop(text, None)
+    if isinstance(primed, WarmUnavailableError):
+        raise primed
+    q = primed if primed is not None else embed([text], "query")[0]
     try:
         import numpy as np
     except ImportError:

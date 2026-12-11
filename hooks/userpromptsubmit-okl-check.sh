@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:2dd7b336e06a3f4e9b3d09ef3df90a051a639d0bb6d05c8ac7ade5ed92b36798
+# okl-fingerprint: sha256:21005af3672ab2e8deb2b3c374336980443ee0dcd6581003d1fe27b80fcb10bc
 # UserPromptSubmit hook — inject the org's relevant lessons into the model's context
 # BEFORE it starts the task. This event is the only correct one for delivery: its stdout
 # (exit 0) is added to Claude's context, and its stdin carries the actual prompt text, so
@@ -185,7 +185,13 @@ fi
 # The task is the prompt itself (stdin JSON: {"prompt": "..."}); OKL_TASK overrides;
 # last-commit-message is only the fallback of last resort, for a run with no prompt event
 # at all. The first line printed says which: "event" when Claude Code sent a prompt.
+# The whole prompt goes to okl in a private file (`okl check --task-file`): one argument cannot
+# carry a long one, and the first 2,000 characters were all the search read (the 2026-12-09
+# sweep of silent drops). Those 2,000 are kept for an okl older than --task-file.
 payload=$(cat 2>/dev/null || true)
+taskf=""
+[[ -z "${OKL_TASK:-}" ]] && { taskf=$(mktemp 2>/dev/null) || taskf=""; }
+[[ -n "$taskf" ]] && trap 'rm -f "$taskf"' EXIT
 parsed=$(printf '%s' "$payload" | python3 -c '
 import json, sys
 try:
@@ -194,12 +200,15 @@ except Exception:
     d = None
 event = isinstance(d, dict) and ("prompt" in d or d.get("hook_event_name") == "UserPromptSubmit")
 text = str(d.get("prompt") or "").strip() if event else ""
+if event and len(sys.argv) > 1 and sys.argv[1]:
+    with open(sys.argv[1], "w", encoding="utf-8", errors="replace") as f:
+        f.write(text)
 print(("event\t%d" % len(text)) if event else "none")
 print(text[:2000])
-' 2>/dev/null || true)
+' "$taskf" 2>/dev/null || true)
 prompt=$(printf '%s\n' "$parsed" | sed -n '2,$p')
-# The whole prompt's length, so okl can say when its search read only the first 2,000 characters:
-# the cut was silent, and a lesson named later in a long prompt was missed with nothing to show it.
+# The whole prompt's length, so an okl older than --task-file can say its search read only the
+# first 2,000 characters: the cut was silent, and a lesson named later was missed with nothing to show it.
 first_line=$(printf '%s\n' "$parsed" | sed -n 1p)
 prompt_chars=""
 [[ -z "${OKL_TASK:-}" && "$first_line" == event$'\t'* ]] && prompt_chars="${first_line#event$'\t'}"
@@ -212,6 +221,8 @@ if [[ -z "${OKL_TASK:-}" ]] && [[ -z "$prompt" ]] && [[ "$first_line" == event* 
     "okl: nothing to brief on (the prompt has no text)"
 fi
 TASK="${OKL_TASK:-${prompt:-$(git log -1 --pretty=%s 2>/dev/null || echo 'general work')}}"
+task_args=(--task "$TASK")
+[[ -n "$prompt" && -n "$taskf" && -s "$taskf" ]] && task_args=(--task-file "$taskf")
 
 # "${OKL[@]}": a spaced path stays whole and "python3 -m okl" stays three words (#140).
 # okl's stderr is kept: it says WHY a check did not run (unreachable, refused, not
@@ -241,7 +252,7 @@ esac
 check_once() {
   [[ -n "$errf" ]] && : > "$errf"   # keep only the last attempt's reason
   # $size_args unquoted on purpose: empty, or validated digits and fixed flags only.
-  out=$(OKL_PROMPT_CHARS="$prompt_chars" "${OKL[@]}" check --task "$TASK" --format "$fmt" $size_args 2>"${errf:-/dev/null}")
+  out=$(OKL_PROMPT_CHARS="$prompt_chars" "${OKL[@]}" check "${task_args[@]}" --format "$fmt" $size_args 2>"${errf:-/dev/null}")
   rc=$?   # read here: after an if-block, $? is the if's own status, not okl's
 }
 # Retried briefly before blocking. A repo that rebuilds its gitignored store from committed
@@ -258,6 +269,13 @@ run_check() {
   for attempt in 1 2 3; do
     started=$SECONDS
     check_once
+    if [[ "$rc" -eq 2 ]] && [[ "${task_args[0]}" = --task-file ]] && [[ -n "$errf" ]] \
+        && grep -qE -- "--task-file|one of the arguments" "$errf" 2>/dev/null; then
+      # An okl older than --task-file: brief on the first 2,000 characters, as before, and let it
+      # say so (OKL_PROMPT_CHARS), rather than block the prompt.
+      task_args=(--task "$TASK")
+      check_once
+    fi
     if [[ "$rc" -eq 2 ]] && [[ "$fmt" = hook ]] && [[ -n "$errf" ]] && grep -q "invalid choice" "$errf" 2>/dev/null; then
       # An okl older than this hook has no --format hook. The plugin updates from main and the
       # CLI only when upgraded, so the two can differ: brief the old way rather than block.

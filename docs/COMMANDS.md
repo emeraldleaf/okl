@@ -159,6 +159,12 @@ okl dedup            # pairs of lessons that may say the same thing, for a perso
                      #   one of a pair and retire the other with `okl retire <other> --by <kept>
                      #   --reason "..."`. Exit 1 when it finds a pair, 0 when none, 2 when okl is
                      #   not configured here.
+okl check --task-file FILE
+                     # read the task from a file instead of --task: how the Claude Code prompt
+                     #   hook hands okl the whole prompt, past what a command line holds. A task
+                     #   over 40 subject words is searched in pieces of up to 40, each briefed as
+                     #   a task of its own, and the results merged; the briefing says so. Exit 2,
+                     #   naming the file on stderr, when it cannot be read.
 okl check --path src/orders.py
                      # every lesson whose `files` govern a file, before it is read or edited,
                      #   with its drift and proof marks, in any --format (repeatable; #94).

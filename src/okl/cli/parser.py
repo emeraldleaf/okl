@@ -149,6 +149,10 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                                       "written (--change)")
     what = pk.add_mutually_exclusive_group(required=True)
     what.add_argument("--task", help="the task about to start: the lessons whose words match it")
+    what.add_argument("--task-file", metavar="FILE",
+                      help="--task, read whole from FILE: the prompt hook passes a prompt this way, since "
+                           "one argument cannot carry a long one. A long task is searched in pieces of 40 "
+                           "subject words, each briefed as its own task")
     what.add_argument("--path", action="append", metavar="FILE",
                       help="a file about to be read or edited: every lesson whose `files` govern it, with "
                            "its drift and proof marks (repeatable; #94). Relative to the working directory "
