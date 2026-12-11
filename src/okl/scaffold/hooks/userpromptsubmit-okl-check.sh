@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:05b890e3016d2c755e72b4ee47d37f0d606a243a25e065ebff3f382c1b04bf4d
+# okl-fingerprint: sha256:388e5ec3c820a42c4bbbaa63c7e893946c531d1e93b1f0a822c393109ce31d24
 # UserPromptSubmit hook — inject the org's relevant lessons into the model's context
 # BEFORE it starts the task. This event is the only correct one for delivery: its stdout
 # (exit 0) is added to Claude's context, and its stdin carries the actual prompt text, so
@@ -230,6 +230,9 @@ task_args=(--task "$TASK")
 # No guessable fallback path: a fixed name under /tmp could be pre-planted as a symlink by
 # another local user. Without a private temp file the reason is lost, not the check.
 errf=$(mktemp 2>/dev/null) || errf=""
+# Without it, an okl older than --task-file could not be told from a refusal: brief on the first
+# 2,000 characters, as before --task-file, rather than block a prompt that okl could brief.
+[[ -z "$errf" ]] && task_args=(--task "$TASK")
 # --format hook: the briefing for the model's context plus one line the person can see,
 # as the JSON Claude Code reads from a UserPromptSubmit hook. Without that line nobody
 # could tell okl helping from okl doing nothing.

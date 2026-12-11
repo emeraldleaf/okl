@@ -326,6 +326,14 @@ def test_the_hook_hands_okl_the_whole_prompt_and_an_older_okl_its_first_2000_cha
     assert "CHARS= TASK=13" in ask(stub, "word " * 600, OKL_TASK="the real task")
     assert "CHARS=2999 TASK=2000" in ask(old, "word " * 600)
     assert "CHARS=2999 TASK=2000" in ask(oldest, "word " * 600), "an okl before 0.14 blocked the prompt"
+    # No private file for okl's stderr (the prompt's own was made): an old okl's refusal of --task-file
+    # cannot be read, so the hook starts with --task rather than block a prompt it could brief.
+    shims, count, real = tmp_path / "shims", tmp_path / "mktemp-count", shutil.which("mktemp")
+    shims.mkdir()
+    (shims / "mktemp").write_text(f'#!/bin/sh\nn=$(cat "{count}" 2>/dev/null || echo 0)\necho $((n+1)) > "{count}"\n'
+                                  f'[ "$n" -ge 1 ] && exit 1\nexec "{real}" "$@"\n')
+    (shims / "mktemp").chmod(0o755)
+    assert "CHARS=2999 TASK=2000" in ask(old, "word " * 600, PATH=f"{shims}:{BARE}")
 
 
 def test_the_briefing_says_what_its_search_left_unread_and_what_a_short_list_trimmed():
