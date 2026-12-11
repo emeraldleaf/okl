@@ -60,6 +60,11 @@ TIMEOUT_S = 0.5    # what a prompt waits for the prompt's vector before briefing
 # What a person's `okl warm stop` or `status` waits: nothing waits on them the way a prompt
 # does, and a server embedding a batch for `okl warm index` is busy for longer (#320).
 COMMAND_TIMEOUT_S = 5.0
+# The most a long prompt's pieces wait for their vectors together (prime): TIMEOUT_S each, but no
+# more than this, the time one read of a remote store is given (client._HTTP_TIMEOUT_S). Sixty pieces
+# at TIMEOUT_S each would wait 30 s for a model that accepts and never answers: Claude Code's whole
+# limit on a prompt hook, past which the prompt goes through unbriefed.
+PRIME_TIMEOUT_S = 5.0
 IDLE_EXIT_S = 4 * 3600
 # How long after a start the default waits before starting the server again: loading takes about
 # a second, so a server that is not up by then failed, and starting another each prompt would
@@ -172,6 +177,24 @@ def embed(texts: list[str], kind: str, *, timeout: float = TIMEOUT_S) -> list[li
     return _unpack(base64.b64decode(reply["vectors"]))
 
 
+# Vectors embedded ahead for cosines(), or why they could not be: the pieces of one long prompt.
+_PRIMED: dict[str, list[float] | WarmUnavailableError] = {}
+
+
+def prime(texts: list[str]) -> None:
+    """Embed `texts` in one call, for cosines() to take: a long prompt's pieces (core.task_pieces),
+    which one call each kept waiting a round trip apiece. Given the time the calls one by one would
+    have had, TIMEOUT_S each, and no more than PRIME_TIMEOUT_S together. When the model does not
+    answer, each text's cosines() raises why rather than ask again, so a prompt waits that time once."""
+    todo = [t for t in dict.fromkeys(texts) if t not in _PRIMED]
+    if not todo:
+        return
+    try:
+        _PRIMED.update(zip(todo, embed(todo, "query", timeout=min(TIMEOUT_S * len(todo), PRIME_TIMEOUT_S)), strict=True))
+    except WarmUnavailableError as e:
+        _PRIMED.update(dict.fromkeys(todo, e))
+
+
 def ping(timeout: float = TIMEOUT_S) -> dict[str, Any] | None:
     """The server's model and process id, or None when nothing answers."""
     try:
@@ -186,7 +209,10 @@ def cosines(store: Store, text: str) -> dict[str, float]:
     rows = store.embeddings(MODEL_ID)
     if not rows:
         raise WarmNotIndexedError("no lesson has warm vectors yet: `okl warm index`")
-    q = embed([text], "query")[0]
+    primed = _PRIMED.pop(text, None)
+    if isinstance(primed, WarmUnavailableError):
+        raise primed
+    q = primed if primed is not None else embed([text], "query")[0]
     try:
         import numpy as np
     except ImportError:

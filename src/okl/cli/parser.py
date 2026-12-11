@@ -24,7 +24,7 @@ from .lessons import (
     cmd_triggers,
     cmd_update,
 )
-from .on_edit import BUDGET, HOOK_TIMEOUT, QUICK, TIMEOUT, cmd_on_edit
+from .on_edit import BUDGET, HOOK_TIMEOUT, LATER_OFF, QUICK, TIMEOUT, cmd_on_edit
 from .packs import cmd_seed
 from .review import cmd_review
 from .servers import cmd_mcp, cmd_serve
@@ -149,6 +149,10 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                                       "written (--change)")
     what = pk.add_mutually_exclusive_group(required=True)
     what.add_argument("--task", help="the task about to start: the lessons whose words match it")
+    what.add_argument("--task-file", metavar="FILE",
+                      help="--task, read whole from FILE: the prompt hook passes a prompt this way, since "
+                           "one argument cannot carry a long one. A long task is searched in pieces of 40 "
+                           "subject words, each briefed as its own task")
     what.add_argument("--path", action="append", metavar="FILE",
                       help="a file about to be read or edited: every lesson whose `files` govern it, with "
                            "its drift and proof marks (repeatable; #94). Relative to the working directory "
@@ -188,8 +192,9 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                          "for callers on a small context budget. json: the raw result. hook: what a "
                          "Claude Code UserPromptSubmit hook prints (briefing + a line for the user).")
     pk.add_argument("--limit", type=int, default=None,
-                    help="cap how many records the briefing draws on (and how many actions "
-                         "'--format actions' prints). Use with subagents on a token budget.")
+                    help="cap how many records the briefing draws on, per piece for a task over 40 "
+                         "subject words (searched in pieces), and how many actions '--format actions' "
+                         "prints. Use with subagents on a token budget.")
     pk.add_argument("--compact", action="store_true",
                     help="only the action list, in the agent and hook formats: roughly half the "
                          "tokens at the same --limit. For models with a small context window; "
@@ -418,8 +423,8 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     poe = sub.add_parser(
         "on-edit", help="the lesson checks that run after every edit the agent makes in the repo, those of "
                         "the lessons governing the edited file first (#435, #450): list them, approve some by id "
-                        "(add) or drop them (remove), or run them for the files given (run, what the Claude "
-                        "Code edit hook calls)")
+                        "(add) or drop them (remove), run them for the files given (run, what the Claude "
+                        "Code edit hook calls), or see the ones run in the background (later)")
     poe.set_defaults(func=cmd_on_edit, action="list", targets=[])
     poe_sub = poe.add_subparsers(dest="action")
     poe_sub.add_parser("list", help="the approved checks, and the lessons whose check could be approved")
@@ -450,7 +455,16 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     poe_run.add_argument("--budget", type=_seconds, default=BUDGET,
                          help=f"seconds for all the checks one edit runs, from okl's start (default {BUDGET}, "
                               f"inside the {HOOK_TIMEOUT}-second timeout okl registers the edit hook with); "
-                              "the rest are reported as not run")
+                              "the checks it cannot fit run in the background with their whole --timeout, "
+                              f"and their results come with the next edit's checks ({LATER_OFF}=0 turns "
+                              "that off)")
+    poe_later = poe_sub.add_parser("later", help="the checks an edit's budget could not fit, run in the "
+                                                 "background: what is running, what is queued, and the "
+                                                 "results not yet handed to the agent (shown, not handed "
+                                                 "over); exit 1 when one failed")
+    poe_later.add_argument("--run", action="store_true",
+                           help="run the queue now, in the foreground, unless a background runner already "
+                                "is (what the edit hook starts in the background)")
 
     pch = sub.add_parser(
         "changes", help="what a change did to the files lessons name: new, deleted and renamed files and "

@@ -295,20 +295,45 @@ def test_a_run_with_no_prompt_event_keeps_the_last_resort_task(repo, tmp_path):
     assert "general work" in log.read_text()
 
 
-def test_the_hook_tells_okl_how_long_the_prompt_was_so_a_cut_is_said(repo, tmp_path):
-    """The hook passes on the first 2,000 characters of a prompt; it said nothing of the rest, so a
-    lesson named later in a long prompt was missed with no trace (the 2026-12-09 sweep of silent
-    drops). It now passes the whole length, and none when OKL_TASK replaced the prompt."""
-    stub = _stub(tmp_path / "bin" / "okl", 'printf "CHARS=%s TASK=%s\\n" "$OKL_PROMPT_CHARS" "${#3}"')
-    _pin(repo, str(stub))
-    def ask(prompt: str, **env: str) -> str:
+def test_the_hook_hands_okl_the_whole_prompt_and_an_older_okl_its_first_2000_characters(repo, tmp_path):
+    """The hook passed on the first 2,000 characters of a prompt, and the search read nothing past them
+    (the 2026-12-09 sweep of silent drops). It now hands okl the whole prompt in a private file
+    (--task-file), which one argument could not carry. An okl older than --task-file gets the first
+    2,000, as before, with the whole length so it can say what it did not read; OKL_TASK replaces
+    the prompt, and is passed as it is."""
+    stub = _stub(tmp_path / "bin" / "okl", 'if [ "$2" = --task-file ]; then printf "FILE=%s CHARS=%s\\n" '
+                                           '"$(wc -c < "$3" | tr -d " ")" "$OKL_PROMPT_CHARS"; '
+                                           'else printf "CHARS=%s TASK=%s\\n" "$OKL_PROMPT_CHARS" "${#3}"; fi')
+    old = _stub(tmp_path / "old" / "okl", 'if [ "$2" = --task-file ]; then echo "okl check: error: one of the '
+                                          'arguments --task --path --change --plan is required" >&2; exit 2; fi; '
+                                          'printf "CHARS=%s TASK=%s\\n" "$OKL_PROMPT_CHARS" "${#3}"')
+    # Before 0.14 --task stood alone, and argparse refused a check without it in other words.
+    oldest = _stub(tmp_path / "oldest" / "okl", 'if [ "$2" = --task-file ]; then echo "okl check: error: the '
+                                                'following arguments are required: --task" >&2; exit 2; fi; '
+                                                'printf "CHARS=%s TASK=%s\\n" "$OKL_PROMPT_CHARS" "${#3}"')
+    tmp = tmp_path / "tmp"
+    tmp.mkdir()
+    def ask(okl: Path, prompt: str, **env: str) -> str:
+        _pin(repo, str(okl))
         r = subprocess.run(["bash", str(HOOK)], cwd=repo, text=True, capture_output=True,
-                           input=json.dumps({"prompt": prompt}), env={"PATH": BARE, "HOME": str(repo.parent), **env})
+                           input=json.dumps({"prompt": prompt}),
+                           env={"PATH": BARE, "HOME": str(repo.parent), "TMPDIR": str(tmp), **env})
         assert r.returncode == 0, r.stderr
+        assert not list(tmp.iterdir()), list(tmp.iterdir())   # the prompt's file is removed
         return r.stdout
-    assert "CHARS=2999 TASK=2000" in ask("word " * 600)   # stripped, as the hook reads it
-    assert "CHARS=11 TASK=11" in ask("add refunds")
-    assert "CHARS= TASK=" in ask("word " * 600, OKL_TASK="the real task")
+    assert "FILE=2999 CHARS=2999" in ask(stub, "word " * 600)   # stripped, as the hook reads it
+    assert "FILE=11 CHARS=11" in ask(stub, "add refunds")
+    assert "CHARS= TASK=13" in ask(stub, "word " * 600, OKL_TASK="the real task")
+    assert "CHARS=2999 TASK=2000" in ask(old, "word " * 600)
+    assert "CHARS=2999 TASK=2000" in ask(oldest, "word " * 600), "an okl before 0.14 blocked the prompt"
+    # No private file for okl's stderr (the prompt's own was made): an old okl's refusal of --task-file
+    # cannot be read, so the hook starts with --task rather than block a prompt it could brief.
+    shims, count, real = tmp_path / "shims", tmp_path / "mktemp-count", shutil.which("mktemp")
+    shims.mkdir()
+    (shims / "mktemp").write_text(f'#!/bin/sh\nn=$(cat "{count}" 2>/dev/null || echo 0)\necho $((n+1)) > "{count}"\n'
+                                  f'[ "$n" -ge 1 ] && exit 1\nexec "{real}" "$@"\n')
+    (shims / "mktemp").chmod(0o755)
+    assert "CHARS=2999 TASK=2000" in ask(old, "word " * 600, PATH=f"{shims}:{BARE}")
 
 
 def test_the_briefing_says_what_its_search_left_unread_and_what_a_short_list_trimmed():
@@ -316,8 +341,15 @@ def test_the_briefing_says_what_its_search_left_unread_and_what_a_short_list_tri
     how many matched lessons it left out, where it once cut at --limit in silence."""
     from okl import core
     words = " ".join(f"word{i}" for i in range(55))
-    note = core.search_cut_note({"task": words, "prompt_chars": 9000})
-    assert note and f"the first {len(words):,} of the prompt's 9,000 characters" in note and "first 40 of 55" in note
+    note = core.search_cut_note({"task": words, "prompt_chars": 9000, "pieces": 2})
+    assert note and f"the first {len(words):,} of the prompt's 9,000 characters" in note
+    assert "subject words" not in note
+    assert core.search_cut_note({"task": words, "pieces": 2}) is None      # 55 words, all searched, in pieces
+    # A store before 0.23, reached as a service, searched only the first 40 words, and its result has
+    # no `pieces`: that is said, not passed off as all of it.
+    old = core.search_cut_note({"task": words})
+    assert old and "the first 40 of 55 subject words" in old, old
+    assert core.search_cut_note({"task": words, "skipped": "harness"}) is None
     assert core.search_cut_note({"task": "add a refund endpoint"}) is None
     actions = [{"id": f"a{i}", "kind": "FIX", "target": f"t{i}", "how": "do"} for i in range(5)]
     text = core.render_actions_only({"next_actions": actions, "dropped_by_cutoff": 2, "task": "refunds"}, limit=2)

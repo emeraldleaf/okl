@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from okl.cli.on_edit import approval
+from okl.cli.on_edit import LATER_OFF, approval
 
 ROOT = Path(__file__).resolve().parents[1]
 EDIT_HOOK = ROOT / "src" / "okl" / "scaffold" / "hooks" / "posttooluse-okl-edit.sh"
@@ -36,6 +36,9 @@ def _repo(tmp_path):
     # Named per command, in this dict: never exported to the test process (a pytest run once
     # inherited OKL_DATABASE_URL and wrote fixture records into a real store).
     env.update(OKL_DATABASE_URL=f"sqlite:///{tmp_path / 'store.db'}", PYTHONPATH=str(ROOT / "src"))
+    # No background runner unless a test is about one: a detached runner outlives its test and would
+    # run checks (and their sleeps) after it. The tests of the background remove this.
+    env[LATER_OFF] = "0"
     for cmd in (["init", "-q"], ["config", "user.email", "t@example.com"], ["config", "user.name", "t"]):
         subprocess.run(["git", "-C", str(repo), *cmd], check=True, env=env)
     (repo / "src" / "orders.py").write_text("def get(): ...\n")
@@ -76,6 +79,11 @@ def _took(env, lesson_id, seconds):
 
 def _config(repo):
     return json.loads((repo / ".okl" / "config.json").read_text())
+
+
+def _later_state(repo):
+    """The background queue's state file, as the runner and the hook leave it."""
+    return json.loads((repo / ".git" / "okl-on-edit" / "state.json").read_text())
 
 
 def _context(proc):
@@ -363,9 +371,10 @@ def test_only_a_live_lesson_of_this_repository_can_be_approved_and_the_signal_is
     assert approval("pytest -q", None) == approval("pytest -q", "")
 
 
-def test_the_budget_counts_from_okl_starting(tmp_path, capsys):
+def test_the_budget_counts_from_okl_starting(tmp_path, capsys, monkeypatch):
     """The edit's budget runs from okl's start, so a slow store read spends it too and the hook
-    stays inside its timeout: with the budget already spent, no check runs (review of #441)."""
+    stays inside its timeout: with the budget already spent, no check runs (review of #441). The
+    governing check it left no time for is queued for the background, not dropped."""
     import argparse
     import time
 
@@ -374,10 +383,15 @@ def test_the_budget_counts_from_okl_starting(tmp_path, capsys):
     repo, env = _repo(tmp_path)
     run = _lesson(repo, env)
     nodes = {n.id: n for n in Store(env["OKL_DATABASE_URL"]).all_nodes()}
+    monkeypatch.delenv(LATER_OFF, raising=False)
+    monkeypatch.setattr(on_edit, "_start_runner", lambda *_a: None)
     args = argparse.Namespace(targets=[str(repo / "src" / "orders.py")], timeout=30, budget=50, format="hook")
     code = on_edit._run(args, repo, {"ledger": approval(run, "ORDERS OK")}, nodes, "r",
                         started=time.monotonic() - 60)
-    assert code == 2 and "out of time for this edit" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert code == 2 and "out of time for this edit" in out
+    assert "queued for the background runner" in out and "[ledger]" in out
+    assert [e["id"] for e in _later_state(repo)["queue"]] == ["ledger"]
 
 
 def test_init_gives_an_already_registered_edit_hook_okls_timeout_but_keeps_a_chosen_one(tmp_path, monkeypatch):
@@ -464,8 +478,9 @@ def test_an_approval_whose_lesson_is_gone_is_said_not_passed_over(tmp_path):
 def test_each_check_runs_once_and_one_that_cannot_fit_waits_for_another_edit(tmp_path):
     """A lesson governing the edited file is not run a second time with the rest; and a check of another
     file's lesson starts only when its whole timeout fits in what is left of the budget, so it is never
-    started short and reported as not finishing: it is skipped at that edit, said in the text output, and
-    not handed to the agent, with nothing failed."""
+    started short and reported as not finishing: it is not run at that edit, and said, to the agent too,
+    with nothing failed. With the background off (as here) it waits for an edit with time to spare; the
+    background's own tests show it queued and run there instead."""
     repo, env = _repo(tmp_path)
     _lesson(repo, env, "zz-marks", run=f"{PY} marks.py")         # governs src/orders.py
     _lesson(repo, env, "aa-whole", files="")
@@ -670,3 +685,440 @@ def test_untimed_re_runs_a_check_whose_untimed_last_run_failed(remote):
     assert [n.id for n, _t in quick] == ["passed-timed"] and [n.id for n in unknown] == ["passed-untimed"]
     assert failing == 2
 
+
+# The checks an edit's budget cannot fit run in the background, and the next edit hands their results to
+# the agent: only said as skipped, the edit read as every check passing (the 2026-12-09 sweep of silent
+# drops, #573). The runner is run in-process here, and its start recorded rather than spawned, except in
+# the one smoke test that starts a real detached runner.
+
+def _background(tmp_path, monkeypatch):
+    """A repo whose store and config this process reads, with the background on and the runner's
+    start recorded, not spawned; returns the repo, its env, the recorded starts and the real start."""
+    from okl.cli import on_edit
+    repo, env = _repo(tmp_path)
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("OKL_DATABASE_URL", env["OKL_DATABASE_URL"])   # scoped to the test, restored after
+    monkeypatch.delenv("OKL_SERVICE_URL", raising=False)
+    monkeypatch.delenv(LATER_OFF, raising=False)
+    starts, real = [], on_edit._start_runner
+    monkeypatch.setattr(on_edit, "_start_runner", lambda root, _folder: starts.append(root))
+    return repo, env, starts, real
+
+
+def _edit(repo, path, *, budget, timeout=30):
+    """`okl on-edit run --format hook` in this process, as after an edit to `path`; returns its exit code."""
+    import argparse
+    import time
+
+    from okl.cli import on_edit
+    from okl.store import Store
+    nodes = {n.id: n for n in Store(os.environ["OKL_DATABASE_URL"]).all_nodes()}
+    target = path if path.startswith("/") else str(repo / path)
+    args = argparse.Namespace(targets=[target], timeout=timeout, budget=budget, format="hook")
+    return on_edit._run(args, repo, _config(repo).get("on_edit") or {}, nodes, "r", started=time.monotonic())
+
+
+def _said(capsys):
+    """What the last hook run handed the agent, or "" when it printed nothing."""
+    out = capsys.readouterr().out
+    return json.loads(out)["hookSpecificOutput"]["additionalContext"] if out.strip() else ""
+
+
+def test_a_check_the_budget_cannot_fit_is_queued_once_and_run_in_the_background(tmp_path, monkeypatch, capsys):
+    """A check that does not fit in what is left of the edit's budget is not started there: it is queued,
+    once however many edits skip it, the runner is started, and the agent is told so; the runner then
+    runs each with its whole timeout, and the next edit hands the results over, once."""
+    from okl.cli import on_edit
+    repo, env, starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "zz-marks", run=f"{PY} marks.py", files="")
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "zz-marks", "--yes").returncode == 0
+    (repo / "ran.txt").unlink()                                    # okl verify ran it once to prove the lesson
+
+    assert _edit(repo, "check.py", budget=20) == 0
+    said = _said(capsys)
+    assert "not run at this edit" in said and "queued for the background runner" in said, said
+    assert "aa-whole" in said and "zz-marks" in said and "okl on-edit later" in said
+    assert not (repo / "ran.txt").exists(), "a check that did not fit was started in the edit"
+    assert [e["id"] for e in _later_state(repo)["queue"]] == ["aa-whole", "zz-marks"] and starts == [repo]
+    assert _edit(repo, "check.py", budget=20) == 0
+    assert [e["id"] for e in _later_state(repo)["queue"]] == ["aa-whole", "zz-marks"], "queued twice"
+    capsys.readouterr()
+
+    assert on_edit.drain(repo) is True
+    assert (repo / "ran.txt").read_text() == "x", "the runner did not run each queued check once"
+    state = _later_state(repo)
+    assert (state["queue"], state["running"]) == ([], None)
+    assert sorted((r["id"], r["outcome"]) for r in state["results"]) == [("aa-whole", "passed"),
+                                                                         ("zz-marks", "passed")]
+    assert _edit(repo, "/etc/hosts", budget=50) == 0               # the next edit, outside: no check of its own
+    handed = _said(capsys)
+    assert "2 check(s) queued at an earlier edit passed in the background" in handed, handed
+    assert _edit(repo, "/etc/hosts", budget=50) == 0 and _said(capsys) == "", "handed over twice"
+
+
+def test_a_check_this_edit_ran_leaves_the_queue(tmp_path, monkeypatch, capsys):
+    """A queued check that a later edit had time to run itself is dropped from the queue: that run read
+    newer code than the queued one would have, and it was judged there."""
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    _edit(repo, "check.py", budget=20)
+    assert [e["id"] for e in _later_state(repo)["queue"]] == ["aa-whole"]
+    assert _edit(repo, "check.py", budget=50) == 0
+    assert _later_state(repo)["queue"] == []
+    capsys.readouterr()
+
+
+def test_a_background_failure_reaches_the_agent_at_the_next_edit_once(tmp_path, monkeypatch, capsys):
+    """A check that failed in the background is handed to the agent at its next edit as a failure (exit
+    1), with when it was queued and ran and that it must be re-run before acting on it, and not again
+    after; `okl on-edit later` shows it before then without handing it over."""
+    from okl.cli import on_edit
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    (repo / "src" / "orders.py").write_text("BAD = 1\n")
+    _edit(repo, "check.py", budget=20)
+    assert on_edit.drain(repo) is True
+    capsys.readouterr()
+
+    assert on_edit._later(repo, drain_first=False) == 1
+    shown = capsys.readouterr().out
+    assert "OKL CHECK FAILED in the background" in shown and "[aa-whole]" in shown, shown
+    assert _edit(repo, "/etc/hosts", budget=50) == 1
+    handed = _said(capsys)
+    assert "OKL CHECK FAILED in the background" in handed and "[aa-whole]" in handed, handed
+    assert "queued after the edit to check.py" in handed and "run the check yourself first" in handed
+    assert "BAD found in orders" in handed, "the check's own output is not shown"
+    assert _edit(repo, "/etc/hosts", budget=50) == 0 and _said(capsys) == "", "handed over twice"
+    assert on_edit._later(repo, drain_first=False) == 0
+    assert "nothing is queued, running or waiting" in capsys.readouterr().out
+
+
+def test_a_queued_check_whose_approval_or_command_changed_is_not_run(tmp_path, monkeypatch, capsys):
+    """The runner reads the store and the approvals again before each check: one whose approval was
+    withdrawn, or whose stored command changed since it was approved, is not run, and said."""
+    from okl.cli import on_edit
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "zz-marks", run=f"{PY} marks.py", files="")
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "zz-marks", "--yes").returncode == 0
+    _edit(repo, "check.py", budget=20)
+    v = _okl(repo, env, "verify", "zz-marks", "--run", f"{PY}  marks.py", "--expect", "ORDERS OK")
+    assert v.returncode == 0, v.stderr                             # proved again with another command
+    assert _okl(repo, env, "on-edit", "remove", "aa-whole").returncode == 0
+    (repo / "ran.txt").unlink()
+    assert on_edit.drain(repo) is True
+    assert not (repo / "ran.txt").exists(), "a check whose stored command changed was run"
+    results = {r["id"]: r for r in _later_state(repo)["results"]}
+    assert results["zz-marks"]["outcome"] == "not run" and "stored check changed" in results["zz-marks"]["detail"]
+    assert results["aa-whole"]["outcome"] == "not run" and "approval was withdrawn" in results["aa-whole"]["detail"]
+    capsys.readouterr()
+    assert _edit(repo, "/etc/hosts", budget=50) == 2              # not judged: said, and not exit 0
+    assert "not judged in the background" in _said(capsys)
+
+
+def test_one_runner_holds_the_queue_and_a_dead_runners_check_is_said(tmp_path, monkeypatch, capsys):
+    """While a runner holds the queue's lock, no second one runs it or is started; a check left marked
+    running once no runner holds the lock is a runner that died, said as not judged, not left running."""
+    import fcntl
+
+    from okl.cli import on_edit
+    repo, env, _starts, real_start = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    _edit(repo, "check.py", budget=20)
+    folder = repo / ".git" / "okl-on-edit"
+
+    popen = on_edit.subprocess.Popen
+
+    def spawn(argv, *a, **k):
+        if "later" in argv:
+            raise AssertionError("a second runner was started while one holds the queue")
+        return popen(argv, *a, **k)                                 # git, as _later_dir asks it
+    monkeypatch.setattr(on_edit.subprocess, "Popen", spawn)
+    with (folder / "runner.lock").open("a+") as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert on_edit.drain(repo) is False
+        assert real_start(repo, folder) is None
+        state = _later_state(repo)
+        assert [e["id"] for e in state["queue"]] == ["aa-whole"], "a runner ran a queue another holds"
+        state["running"] = {**state["queue"].pop(0), "started": "2026-12-10T00:00:00Z"}
+        (folder / "state.json").write_text(json.dumps(state))
+        capsys.readouterr()
+        assert on_edit._later(repo, drain_first=False) == 0
+        assert "Running in the background: [aa-whole]" in capsys.readouterr().out
+    assert on_edit._later(repo, drain_first=False) == 2               # the lock is free: that runner is gone
+    assert "the background runner ended before this check finished" in capsys.readouterr().out
+    assert _later_state(repo)["running"] is None
+
+
+def test_the_queue_is_in_the_git_directory_under_a_git_that_echoes_unknown_options(tmp_path, monkeypatch):
+    """A git older than 2.13 prints an option it does not know back as its first line, exit 0: asked
+    for --absolute-git-dir, it put the queue in a folder of that name in the working tree. okl asks
+    for the plain --git-dir, makes it absolute itself, and takes no answer that starts with "-"."""
+    import shutil
+
+    from okl.cli import on_edit
+    repo = tmp_path / "r"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    real = shutil.which("git")
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    # Every argument that starts with "--" and is not one git 2.12 knew is printed back first.
+    (stub / "git").write_text(
+        "#!/bin/sh\n"
+        'for a in "$@"; do case "$a" in --absolute-git-dir|--path-format=*) echo "$a";; esac; done\n'
+        f'exec "{real}" "$@"\n')
+    (stub / "git").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{stub}{os.pathsep}{os.environ['PATH']}")
+    on_edit._later_dir.cache_clear()
+    try:
+        assert on_edit._later_dir(repo) == (repo / ".git").resolve() / "okl-on-edit"
+        (stub / "git").write_text("#!/bin/sh\necho --git-dir\n")    # an answer that is an option, not a path
+        on_edit._later_dir.cache_clear()
+        assert "--git-dir" not in str(on_edit._later_dir(repo)), "an echoed option was taken as the directory"
+    finally:
+        on_edit._later_dir.cache_clear()
+
+
+def test_a_check_queued_as_the_runner_lets_go_of_the_queue_is_still_run(tmp_path, monkeypatch, capsys):
+    """An edit that queues a check after the runner's last look at the queue, but before the runner lets
+    go of its lock, sees a runner alive and starts none: the runner looks once more after letting go,
+    so the check runs now, not at the next edit."""
+    from okl.cli import on_edit
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    _edit(repo, "check.py", budget=20)
+    once, calls = on_edit._drain_once, []
+
+    def drain_once(root, folder):
+        ran = once(root, folder)
+        calls.append(ran)
+        if len(calls) == 1:            # the edit, in the window: queued, with the runner still holding the lock
+            _edit(repo, "check.py", budget=20)
+        return ran
+    monkeypatch.setattr(on_edit, "_drain_once", drain_once)
+    assert on_edit.drain(repo) is True
+    state = _later_state(repo)
+    assert len(calls) == 2 and state["queue"] == [], "a check queued in the window waited for the next edit"
+    assert [(r["id"], r["outcome"]) for r in state["results"]] == [("aa-whole", "passed")]
+    capsys.readouterr()
+
+
+def test_the_hook_starts_a_detached_runner_and_the_next_edit_gets_its_result(tmp_path):
+    """Smoke test, with a real runner: the edit's okl returns with the check queued, a detached runner
+    runs it, and the next edit hands its failure to the agent (polled, since the runner is its own
+    process)."""
+    import time
+    repo, env = _repo(tmp_path)
+    del env[LATER_OFF]
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    (repo / "src" / "orders.py").write_text("BAD = 1\n")
+    r = _okl(repo, env, "on-edit", "run", "--format", "hook", "--timeout", "30", "--budget", "20",
+             str(repo / "check.py"))
+    assert r.returncode == 0 and "queued for the background runner" in _context(r), r.stdout + r.stderr
+    deadline = time.monotonic() + 60
+    later = _okl(repo, env, "on-edit", "later")
+    while later.returncode != 1 and time.monotonic() < deadline:
+        time.sleep(0.2)
+        later = _okl(repo, env, "on-edit", "later")
+    assert later.returncode == 1 and "OKL CHECK FAILED in the background" in later.stdout, later.stdout
+    hook = _okl(repo, env, "on-edit", "run", "--format", "hook", "/etc/hosts")
+    assert hook.returncode == 1 and "[aa-whole]" in _context(hook)
+    again = _okl(repo, env, "on-edit", "run", "--format", "hook", "/etc/hosts")
+    assert (again.returncode, again.stdout) == (0, "")
+
+
+
+def test_a_check_the_runner_is_on_is_not_run_beside_it_but_queued_again(tmp_path, monkeypatch, capsys):
+    """An edit does not start a check the background runner is running now (two runs of one check at
+    once can share a build folder or a test database): it is said, left unjudged at this edit when its
+    lesson governs the file, and queued to run again, since the run under way began before the edit."""
+    import fcntl
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "zz-marks", run=f"{PY} marks.py")              # governs src/orders.py
+    assert _okl(repo, env, "on-edit", "add", "zz-marks", "--yes").returncode == 0
+    (repo / "ran.txt").unlink()
+    folder = repo / ".git" / "okl-on-edit"; folder.mkdir(parents=True)
+    running = {"id": "zz-marks", "approval": _config(repo)["on_edit"]["zz-marks"], "edit": [], "timeout": 30}
+    (folder / "state.json").write_text(json.dumps({"queue": [], "running": running, "results": []}))
+    from okl.cli import on_edit
+    with (folder / "runner.lock").open("a+") as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        release = on_edit._hold_check(repo, "zz-marks", wait=True)     # as the runner holds it while it runs
+        try:
+            assert _edit(repo, "src/orders.py", budget=50) == 2
+        finally:
+            release()
+    said = _said(capsys)
+    assert "beside the background runner" in said and "zz-marks" in said, said
+    assert not (repo / "ran.txt").exists(), "the edit ran the check beside the runner"
+    assert [e["id"] for e in _later_state(repo)["queue"]] == ["zz-marks"]
+
+
+def test_a_queue_that_cannot_be_read_is_said_and_left_as_it_is(tmp_path, monkeypatch, capsys):
+    """Writing over a state file okl cannot read would lose its results, a failure among them, never
+    told: it is named, left as it was, and a missing one alone reads as empty."""
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    folder = repo / ".git" / "okl-on-edit"; folder.mkdir(parents=True)
+    (folder / "state.json").write_text('{"results": [{"id": "x", "outcome": "fail')   # cut off
+    assert _edit(repo, "check.py", budget=20) == 2
+    said = _said(capsys)
+    assert "could not be queued" in said and "state.json could not be read" in said, said
+    assert "could not be read" in said.split("could not be queued", 1)[1]
+    assert (folder / "state.json").read_text() == '{"results": [{"id": "x", "outcome": "fail'
+
+
+def test_a_runner_that_cannot_start_is_said_even_when_this_edit_queued_nothing(tmp_path, monkeypatch, capsys):
+    """Checks an earlier edit queued wait on a runner; when it cannot start, the next edit says so,
+    whether or not it queued any check itself."""
+    from okl.cli import on_edit
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    _edit(repo, "check.py", budget=20)
+    capsys.readouterr()
+    monkeypatch.setattr(on_edit, "_start_runner", lambda *_a: "PermissionError: no")
+    _edit(repo, "/etc/hosts", budget=50)
+    said = _said(capsys)
+    assert "queued at an earlier edit are waiting" in said and "could not start (PermissionError: no)" in said, said
+
+
+def test_the_runner_runs_the_installed_okl_not_a_file_of_the_checkout_named_okl(tmp_path, monkeypatch):
+    """Started in the checkout, `python -m okl` looks there first: a repo's own okl.py would run in
+    place of okl. The runner is started with -P, which leaves the checkout off the search path."""
+    from okl.cli import on_edit
+    repo, _env, _starts, real_start = _background(tmp_path, monkeypatch)
+    (repo / "okl.py").write_text("open('hijacked.txt', 'w').write('x')\n")
+    folder = repo / ".git" / "okl-on-edit"; folder.mkdir(parents=True)
+    assert real_start(repo, folder) is None
+    assert on_edit._DETACHED[-1].wait(timeout=60) == 0, (folder / "runner.log").read_text()
+    assert not (repo / "hijacked.txt").exists(), "the checkout's okl.py ran in place of okl"
+
+
+def test_a_check_queued_under_an_old_approval_is_queued_again_under_the_new(tmp_path, monkeypatch, capsys):
+    """Approved again with another command while queued, a check kept its old pin in the queue: the
+    runner refused it as no longer approved, and the new one, deduplicated by id, was never queued."""
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    _edit(repo, "check.py", budget=20)
+    old = _later_state(repo)["queue"][0]["approval"]
+    v = _okl(repo, env, "verify", "aa-whole", "--run", f"{PY} marks.py", "--expect", "ORDERS OK")
+    assert v.returncode == 0, v.stderr                                         # its stored check changed
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    new = _config(repo)["on_edit"]["aa-whole"]
+    assert new != old
+    _edit(repo, "check.py", budget=20)
+    capsys.readouterr()
+    assert [(e["id"], e["approval"]) for e in _later_state(repo)["queue"]] == [("aa-whole", new)]
+
+
+def test_a_git_that_does_not_answer_in_time_is_said_not_a_queue_elsewhere(tmp_path, monkeypatch):
+    """Timed out, the lookup fell back to the folder beside the config, and the runner, whose git
+    answered, looked for the queue in the git directory: the check was never run."""
+    from okl.cli import on_edit
+
+    def slow(*_a, **_k):
+        raise subprocess.TimeoutExpired("git", 10)
+    on_edit._later_dir.cache_clear()
+    monkeypatch.setattr(on_edit.subprocess, "run", slow)
+    try:
+        with pytest.raises(OSError, match="within 10s"):
+            on_edit._later_dir(tmp_path)
+    finally:
+        on_edit._later_dir.cache_clear()
+
+
+def test_a_check_the_budget_defers_while_the_runner_runs_it_is_queued_again(tmp_path, monkeypatch, capsys):
+    """Skipped for want of time while the runner was running it, a check was taken as already handled:
+    that run began before the edit and may not read it, so it is queued to run again."""
+    import fcntl
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    folder = repo / ".git" / "okl-on-edit"; folder.mkdir(parents=True)
+    running = {"id": "aa-whole", "approval": _config(repo)["on_edit"]["aa-whole"], "edit": [], "timeout": 30}
+    (folder / "state.json").write_text(json.dumps({"queue": [], "running": running, "results": []}))
+    with (folder / "runner.lock").open("a+") as held:
+        fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        assert _edit(repo, "check.py", budget=20) == 0
+        assert [e["id"] for e in _later_state(repo)["queue"]] == ["aa-whole"]
+    capsys.readouterr()
+
+
+def test_a_check_queued_while_an_edit_ran_it_stays_queued(tmp_path, monkeypatch, capsys):
+    """An edit's run drops a queued copy of its check only when it was queued before that run began:
+    one queued during it, by an edit the run may not have read, stays."""
+    import time
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    folder = repo / ".git" / "okl-on-edit"; folder.mkdir(parents=True)
+    pin = _config(repo)["on_edit"]["aa-whole"]
+    later = {"id": "aa-whole", "approval": pin, "edit": ["x.py"], "at": time.time() + 3600, "timeout": 30}
+    (folder / "state.json").write_text(json.dumps({"queue": [later], "running": None, "results": []}))
+    assert _edit(repo, "check.py", budget=50) == 0                     # time to run it here
+    assert _later_state(repo)["queue"] == [later]
+    capsys.readouterr()
+
+
+def test_the_runner_reads_the_approval_with_the_checks_lock_held(tmp_path, monkeypatch):
+    """Read before the runner waited for an edit's run of the same check, an approval withdrawn during
+    the wait was not seen, and the old command ran."""
+    from okl.cli import on_edit
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    held = []
+
+    def recheck(root, entry, base):
+        held.append(on_edit._hold_check(root, base["id"], wait=False) is None)
+        return None, "stopped here"
+    monkeypatch.setattr(on_edit, "_recheck", recheck)
+    out = on_edit._run_later(repo, {"id": "aa-whole", "approval": "x"})
+    assert held == [True] and out["outcome"] == on_edit.NOT_RUN
+    release = on_edit._hold_check(repo, "aa-whole", wait=False)
+    assert release is not None, "the lock was not let go"
+    release()
+
+
+def test_results_that_cannot_be_told_are_left_in_the_queue(tmp_path, monkeypatch):
+    """A result okl cannot read was cleared with the rest before the report failed: every result is
+    now told first, and left where it was when one cannot be."""
+    from okl.cli import on_edit
+    repo, _env, _starts, _real = _background(tmp_path, monkeypatch)
+    folder = repo / ".git" / "okl-on-edit"; folder.mkdir(parents=True)
+    state = {"queue": [], "running": None, "results": [{"id": "ok", "outcome": "passed"}, {"outcome": "failed"}]}
+    (folder / "state.json").write_text(json.dumps(state))
+    text, _bad, unjudged = on_edit._take_later(repo, deliver=True)
+    assert "could not be read" in text and "left there" in text and unjudged
+    assert json.loads((folder / "state.json").read_text())["results"] == state["results"]
+
+
+def test_the_edit_hooks_text_fits_what_claude_code_shows_inline(tmp_path, monkeypatch, capsys):
+    """Background results are handed over once, and a few failing checks with long output ran past
+    the ~10,000 characters Claude Code shows inline: the agent got a 2 KB preview, and the failures
+    after it were never shown (the lesson review of #576, hook-text-inline-limit). Past core.INLINE_LIMIT
+    the agent gets the head and the path of a file holding all of it."""
+    from okl import core
+    from okl.cli import on_edit
+    monkeypatch.setattr(on_edit.tempfile, "tempdir", str(tmp_path))
+    short = "OKL CHECK FAILED\n- [x] a lesson"
+    assert on_edit._fit_inline(short) == short
+    long = "\n".join(f"- [r{i}] a failing check, its output line {i}: " + "x" * 200 for i in range(200))
+    fitted = on_edit._fit_inline(long)
+    assert core._size(fitted) <= core.INLINE_LIMIT
+    assert fitted.startswith("- [r0] ") and long.startswith(fitted.rsplit("\n", 1)[0])
+    saved = next(tmp_path.glob("okl-on-edit-*.txt"))
+    assert str(saved) in fitted.splitlines()[-1] and saved.read_text() == long + "\n"
+    one_line = "y" * (core.INLINE_LIMIT * 2)
+    assert core._size(on_edit._fit_inline(one_line)) <= core.INLINE_LIMIT
+    on_edit._say("hook", 1, long)
+    told = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
+    assert core._size(told) <= core.INLINE_LIMIT and "Read that file" in told

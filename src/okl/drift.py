@@ -18,21 +18,28 @@ when the governed code moves, not on a fixed schedule.
 """
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import re
+import signal
 import subprocess
-from collections.abc import Iterable, Mapping
+import threading
+import time
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from .store import (
     NOT_ADVICE,
     RETIRED_STATUSES,
     Node,
     _utc_day,
+    from_top,
     has_observed_check,
     path_matches,
+    reads_like_git,
     stamp_problem,
 )
 
@@ -66,68 +73,359 @@ class GitTimeoutError(Exception):
     """git did not say in time when a rule's files last changed: the rule was not checked."""
 
 
+# The briefing's time for git, for every briefed lesson together: the prompt hook cannot wait
+# on a long history, and the drift gate, which waits as long as git takes, is the full answer.
 GIT_TIMEOUT = 15
-NOT_CHECKED = f"not checked: git took over {GIT_TIMEOUT}s to say when its files last changed"
+NOT_CHECKED = (f"not checked: git took over {GIT_TIMEOUT}s to say when the briefed lessons' files "
+               "last changed")
 
-
-def _git_last_change_ms(globs: list[str], repo_dir: str) -> int | None:
-    """Epoch-ms of the most recent commit touching any path matching `globs`.
-
-    Uses `git log -1 --format=%ct -- <pathspec...>`. Returns None if git is
-    unavailable, the dir isn't a repo, or no commit ever touched those paths. Raises
-    GitTimeoutError when git does not answer in GIT_TIMEOUT: read as None, the rule was
-    skipped and the gate printed OK with the rest (the 2026-12-09 sweep of silent drops).
-    """
-    pathspecs = [g.strip() for g in globs if g.strip()]
-    if not pathspecs:
-        return None
-    try:
-        out = subprocess.run(
-            ["git", "-C", repo_dir, "log", "-1", "--format=%ct", "--", *pathspecs],
-            capture_output=True, text=True, timeout=GIT_TIMEOUT,
-        )
-    except FileNotFoundError:
-        return None
-    except subprocess.TimeoutExpired as e:
-        raise GitTimeoutError(NOT_CHECKED) from e
-    if out.returncode != 0:
-        return None
-    ts = out.stdout.strip()
-    if not ts:
-        return None
-    try:
-        return int(ts) * 1000  # git %ct is epoch *seconds*
-    except ValueError:
-        return None
-
+# git's own settings that would change what a walk prints: a root commit's files hidden, a
+# signature inside the header, paths printed from the current folder.
+_GIT_PLAIN = ["-c", "log.showRoot=true", "-c", "log.showSignature=false", "-c", "diff.relative=false"]
 
 # A commit is passed to `git diff`, so anything but a hex object name is not used: a shared
 # store or a committed snapshot can hold whatever someone wrote into it.
 _COMMIT = re.compile(r"[0-9a-f]{7,64}")
 
+Key = tuple[str, ...]
 
-def _git_changed_since(commit: str | None, globs: list[str], repo_dir: str) -> bool | None:
-    """Whether the governed files differ between `commit` and HEAD; None if git can't say.
 
-    Compares content, not history: a change and its revert, or a squash of the commits a
-    check already saw, leave the files as verified. None (no commit recorded, or one this
-    clone does not have) sends the caller back to comparing times.
+def _key(globs: Iterable[str]) -> Key:
+    """A rule's `files` entries as one hashable key, blank ones dropped."""
+    return tuple(g.strip() for g in globs if g.strip())
+
+
+def _kill(proc: subprocess.Popen[bytes]) -> None:
+    """End `proc` and every process in its session (it was started in one of its own)."""
+    if hasattr(os, "killpg"):
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, signal.SIGKILL)
+    with contextlib.suppress(OSError):
+        proc.kill()
+
+
+def _end(procs: list[subprocess.Popen[bytes]]) -> None:
+    """Kill each of `procs` with its session, and wait for every one. Even one that has exited: a git
+    wrapper can exit leaving a process it started in the session, and that process outlived the walk
+    when only the running were killed (CodeRabbit)."""
+    for p in procs:
+        _kill(p)
+    for p in procs:
+        p.wait()
+
+
+class _History:
+    """What git says about the rules' files, asked in as few calls as it takes: ONE walk over
+    history for when every rule's files last changed, one diff per verified commit, one ancestry
+    test per commit.
+
+    One `git log -1` per rule, each with its own 15-second timeout, skipped a rule git could not
+    date in time, and the gate printed OK with the rest (the 2026-12-09 sweep of silent drops;
+    #573 made it say so). The walk reads the history once, whatever the number of rules, and
+    stops when every rule has its answer. `deadline` (time.monotonic) bounds every call together:
+    None, as the gate runs it, waits for git; the briefing, inside a prompt hook, cannot, and what
+    git has not answered by then raises GitTimeoutError, which the briefing marks NOT_CHECKED.
+
+    The walk asks git for the union of every rule's entries and matches each changed path to the
+    rules in Python, with path_matches, the reading the briefing by path uses. `git log` walks the
+    history, simplified as `git log -- <files>` simplifies it, and `git diff-tree -m`, which walks
+    nothing, gives each commit's files and a merge's against each parent, so a merge counts for a
+    rule only where it differs from every parent in that rule's files, as `git log -- <files>`
+    shows it; `--no-renames` lists both sides of a rename. (`-m` on the log itself turns the
+    simplification off on git 2.56, which follows every parent of every merge.) An entry path_matches does not read as git does (store.reads_like_git) is
+    asked of git alone, one `git log -1` for its rule.
+
+    Where the two can differ: `git log -- <files>` follows a merge into only the parent whose
+    files it kept, and the walk follows the parents the union of every rule's files leads to. A
+    merge that dropped one side's change to a rule's file can then be dated by that dropped
+    commit. Only the date shown can differ, never the verdict: it compares the files' content at
+    the commit `okl verify` recorded with HEAD (changed_since), or, with no such commit here, dates
+    the rule by its own `git log -1` (alone), so the gate and the briefing agree. And a rule the
+    whole walk leaves undated is asked alone before it is read as untouched: the parents the union
+    leads to can miss a rule's own history (a file added and deleted on main, beside a merge of a
+    side that never had it), and an undated rule is skipped (CodeRabbit).
     """
-    pathspecs = [g.strip() for g in globs if g.strip()]
-    if not commit or not _COMMIT.fullmatch(commit) or not pathspecs:
-        return None
-    try:
-        out = subprocess.run(
-            ["git", "-C", repo_dir, "diff", "--quiet", "--no-ext-diff", "--no-textconv",
-             commit, "HEAD", "--", *pathspecs],
-            capture_output=True, timeout=15,
-        )
-    except (FileNotFoundError, subprocess.TimeoutExpired):
-        return None
-    return {0: False, 1: True}.get(out.returncode)   # 128: commit unknown to this clone
+
+    def __init__(self, repo_dir: str, deadline: float | None = None) -> None:
+        self.repo_dir = repo_dir
+        self.deadline = deadline
+        self._last: dict[Key, int | None] = {}
+        self._unanswered: set[Key] = set()
+        self._specs: set[str] = set()               # every entry the walk asked about
+        self._prefix: str | None = None            # the folder okl runs in, from the top
+        self._matched: dict[str, frozenset[str]] = {}
+        self._diffs: dict[str, frozenset[str] | None] = {}
+        self._branch: dict[str, bool | None] = {}
+        self._alone: dict[Key, int | None] = {}     # git log -1 for one rule alone (alone())
+
+    def _left(self) -> float | None:
+        """Seconds left before the deadline; None when there is none."""
+        return None if self.deadline is None else max(0.0, self.deadline - time.monotonic())
+
+    def _run(self, args: list[str]) -> subprocess.CompletedProcess[bytes] | None:
+        """git with `args` in the repo, within the deadline; None when git is not there or ran out of time."""
+        left = self._left()
+        if left == 0:
+            return None
+        try:
+            return subprocess.run(["git", "-C", self.repo_dir, *_GIT_PLAIN, *args],
+                                  capture_output=True, timeout=left)
+        except (FileNotFoundError, subprocess.TimeoutExpired):
+            return None
+
+    def walk(self, keys: Iterable[Key]) -> None:
+        """When each rule's files last changed, for every key not asked before, in one walk."""
+        todo = {k for k in keys if k and k not in self._last and k not in self._unanswered}
+        alone = {k for k in todo if not all(reads_like_git(s) for s in k)}
+        for k in sorted(alone):
+            self._per_rule(k)
+        todo -= alone
+        if todo and self._prefix is None:
+            out = self._run(["rev-parse", "--show-prefix"])
+            if out is None or out.returncode != 0:
+                self._no_answer(todo, out)
+                return
+            self._prefix = out.stdout.decode("utf-8", "surrogateescape").strip()
+        if todo:
+            self._specs |= {s for k in todo for s in k}
+            self._walk(todo)
+
+    def _no_answer(self, keys: set[Key], out: object) -> None:
+        """git gave no answer for `keys`: out of time (not checked), or no git or no repository
+        here (no commit touched them, as `git log` found none)."""
+        if out is None and self._left() == 0:
+            self._unanswered |= keys
+        else:
+            self._last.update(dict.fromkeys(keys))
+
+    def _per_rule(self, key: Key) -> None:
+        """One `git log -1` for a rule whose entries the walk cannot match in Python."""
+        out = self._run(["log", "-1", "--format=%ct", "--", *key])
+        if out is None or out.returncode != 0:
+            self._no_answer({key}, out)
+            return
+        ts = out.stdout.decode("ascii", "replace").strip()
+        self._last[key] = int(ts) * 1000 if ts.isdigit() else None   # git %ct is epoch seconds
+
+    def _walk(self, todo: set[Key]) -> None:
+        """The walk itself: every commit that touched any entry in `todo`, newest first, read as
+        it streams, and stopped once every key has a commit."""
+        left = self._left()
+        if left == 0:
+            self._unanswered |= todo
+            return
+        # `git log -- <entries>` walks, and follows a merge into only the parent whose files it kept, as
+        # `git log -1 -- <files>` does for one rule; diff-tree, which walks nothing, prints each commit's
+        # files. `-m` on the log itself turns that simplification off on a newer git (2.56 reads it as
+        # --diff-merges=separate): the walk went down the side a `-s ours` merge discarded (CI on #576).
+        specs = sorted({s for k in todo for s in k})
+        base = ["git", "-C", self.repo_dir, *_GIT_PLAIN]
+        procs: list[subprocess.Popen[bytes]] = []
+        try:
+            # Each in a session of its own, so the deadline ends git and all it started: a process git
+            # (or a wrapper around it) started still holds the pipe, and the read waits for it.
+            procs.append(subprocess.Popen([*base, "log", "--no-color", "--no-renames", "--format=%H", "--", *specs],
+                                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True))
+            procs.append(subprocess.Popen([*base, "diff-tree", "--stdin", "--root", "-m", "-r", "--no-renames",
+                                           "--name-only", "-z", "--format=%x00%H %ct %P", "--", *specs],
+                                          stdin=procs[0].stdout, stdout=subprocess.PIPE,
+                                          stderr=subprocess.DEVNULL, start_new_session=True))
+        except FileNotFoundError:
+            _end(procs)
+            self._last.update(dict.fromkeys(todo))
+            return
+        finally:
+            if procs and procs[0].stdout is not None:   # diff-tree holds it now: the walk ends if diff-tree does
+                procs[0].stdout.close()
+        log, proc = procs
+        stopped = threading.Event()             # set when the deadline, not git, ended the stream
+
+        def stop() -> None:
+            stopped.set()
+            for p in procs:   # even one that has exited: what it started can still hold the pipe
+                _kill(p)
+        timer = threading.Timer(left, stop) if left is not None else None
+        if timer is not None:
+            timer.start()
+        pending = set(todo)
+        rc = None
+        try:
+            tail = self._read(proc.stdout, pending)
+            if pending and not stopped.is_set():
+                # The stream ended: git's own exits, before any kill. diff-tree first, whose output
+                # was read to its end; then the walk, which refuses an entry it rejects.
+                rc = proc.wait() or log.wait()
+        finally:
+            _end(procs)                # done, or every rule has its commit: the rest is not needed
+            if proc.stdout is not None:
+                proc.stdout.close()
+            if timer is not None:
+                timer.cancel()
+        if pending:
+            self._settle(pending, tail, None if stopped.is_set() else rc)
+
+    def _settle(self, pending: set[Key], tail: tuple[int, list[list[str]]] | None, rc: int | None) -> None:
+        """The rules the stream ended without dating, by how it ended: `rc` is git's exit status,
+        None when the deadline stopped it."""
+        if rc is None:
+            # Stopped by the deadline: the last commit may be cut short inside one of a merge's
+            # blocks, or inside its file list, so it dates nothing, and every rule left is not checked.
+            self._unanswered |= pending
+        elif rc != 0:
+            # git refused the walk (an entry it rejects): asked alone, a rule's own entries decide
+            # its answer, and one bad entry cannot leave every rule walked with it undated.
+            for key in sorted(pending):
+                self._per_rule(key)
+        else:
+            if tail is not None:
+                self._attribute(tail[0], tail[1], pending)
+            # History read to its end, and nothing the walk followed touched them: asked alone, since
+            # the merges' parents it followed for the union are not always the ones a rule's own leads to.
+            for key in sorted(pending):
+                self._per_rule(key)
+
+    def _read(self, stdout: IO[bytes] | None, pending: set[Key]) -> tuple[int, list[list[str]]] | None:
+        """Attribute each commit the walk prints to the keys it touched, removing them from
+        `pending`, until every key has one or the output ends. The last commit is returned, not
+        attributed: only the caller knows whether git finished it or the deadline cut it short."""
+        if stdout is None:
+            return None
+        commit: tuple[str, int, int] | None = None
+        blocks: list[list[str]] = []          # a merge's files against each parent, in turn
+        for sha, when, parents, files in _blocks(stdout):
+            if commit is not None and commit[0] != sha:
+                self._attribute(commit[1], _every_parent(blocks, commit[2]), pending)
+                blocks = []
+                if not pending:
+                    return None
+            commit = (sha, when, parents)
+            blocks.append(files)
+        return (commit[1], _every_parent(blocks, commit[2])) if commit is not None else None
+
+    def _attribute(self, when: int, blocks: list[list[str]], pending: set[Key]) -> None:
+        """Give `when` to every pending key whose entries match a file in each block: one block
+        for a commit, one per parent for a merge, which `git log -- <files>` shows only where it
+        differs from every parent in those files."""
+        for key in [k for k in pending if all(any(self._covers(k, p) for p in files) for files in blocks)]:
+            self._last[key] = when
+            pending.discard(key)
+
+    def _covers(self, key: Key, path: str) -> bool:
+        """Whether one of a key's entries matches a path git printed (from the repository's top)."""
+        if path not in self._matched:
+            prefix = self._prefix or ""
+            here = path[len(prefix):] if path.startswith(prefix) else None
+            self._matched[path] = frozenset(
+                s for s in self._specs
+                if (path_matches(s, path) if from_top(s) else here is not None and path_matches(s, here)))
+        return not self._matched[path].isdisjoint(key)
+
+    def alone(self, key: Key) -> int | None:
+        """When the rule's files last changed as `git log -1 -- <its entries>` says it for that rule
+        alone, epoch-ms; None when no commit touched them. A verdict by time rests on this, not on
+        the walk's date, which a merge can make depend on the other rules walked with it: the gate
+        walks every rule and the briefing the briefed ones, and they must not disagree. Raises
+        GitTimeoutError when the deadline passed before git answered."""
+        if key not in self._alone:
+            out = self._run(["log", "-1", "--format=%ct", "--", *key])
+            if out is None and self._left() == 0:
+                raise GitTimeoutError(NOT_CHECKED)
+            ts = out.stdout.decode("ascii", "replace").strip() if out is not None and out.returncode == 0 else ""
+            self._alone[key] = int(ts) * 1000 if ts.isdigit() else None   # git %ct is epoch seconds
+        return self._alone[key]
+
+    def last(self, key: Key) -> int | None:
+        """When the rule's files last changed, epoch-ms; None when no commit touched them or git
+        cannot say. Raises GitTimeoutError when the deadline passed before git answered."""
+        if key not in self._last and key not in self._unanswered:
+            self.walk([key])
+        if key in self._unanswered:
+            raise GitTimeoutError(NOT_CHECKED)
+        return self._last.get(key)
+
+    def changed_since(self, commit: str | None, key: Key) -> bool | None:
+        """Whether the rule's files differ between `commit` and HEAD; None if git can't say.
+
+        Compares content, not history: a change and its revert, or a squash of the commits a
+        check already saw, leave the files as verified. None (no commit recorded, or one this
+        clone does not have) sends the caller back to comparing times. One diff per commit,
+        over every entry the walk asked about, answers every rule stamped at that commit.
+        """
+        if not commit or not _COMMIT.fullmatch(commit) or not key:
+            return None
+        if not all(reads_like_git(s) for s in key) or not set(key) <= self._specs:
+            return self._diff_alone(commit, key)
+        if commit not in self._diffs:
+            out = self._run(["diff", "--name-only", "-z", "--no-renames", commit, "HEAD",
+                             "--", *sorted(self._specs)])
+            self._in_time(out)
+            self._diffs[commit] = (None if out is None or out.returncode != 0   # 128: commit unknown here
+                                   else frozenset(p for p in out.stdout.decode("utf-8", "surrogateescape")
+                                                  .split("\0") if p))
+        paths = self._diffs[commit]
+        if paths is None:
+            # git refused the diff of every rule's entries (one it rejects, which the walk asks alone too) or
+            # does not know the commit: asked of this rule alone, so one bad entry cannot send every rule
+            # stamped at that commit back to the weaker comparison of times (CodeRabbit).
+            return self._diff_alone(commit, key)
+        return any(self._covers(key, p) for p in paths)
+
+    def _diff_alone(self, commit: str, key: Key) -> bool | None:
+        """Whether the rule's own files differ between `commit` and HEAD, asked of git for it alone."""
+        out = self._run(["diff", "--quiet", "--no-ext-diff", "--no-textconv", commit, "HEAD", "--", *key])
+        self._in_time(out)
+        return None if out is None else {0: False, 1: True}.get(out.returncode)
+
+    def _in_time(self, out: object) -> None:
+        """Raise GitTimeoutError when a diff had no answer because the deadline passed: falling
+        back to comparing times would be a weaker verdict, given without a word."""
+        if out is None and self._left() == 0:
+            raise GitTimeoutError(NOT_CHECKED)
+
+    def on_this_branch(self, commit: str | None) -> bool | None:
+        """_on_this_branch, asked once per commit."""
+        if (commit or "") not in self._branch:
+            self._branch[commit or ""] = _on_this_branch(commit, self.repo_dir, self._left())
+        return self._branch[commit or ""]
 
 
-def _on_this_branch(commit: str | None, repo_dir: str) -> bool | None:
+def _every_parent(blocks: list[list[str]], parents: int) -> list[list[str]]:
+    """A merge's blocks with one, empty, for each parent git printed none for: diff-tree -m prints a
+    block only for each parent a merge differs from. The simplified walk passes on only merges that
+    differ from every parent in the union's files, but a walk down every parent (git 2.56's `log -m`)
+    passed one whose files match a parent's, and its one block read as a merge differing from every
+    parent: a `-s ours` merge dated a.py, which `git log -- a.py` passes over."""
+    return blocks + [[] for _ in range(parents - len(blocks))]
+
+
+def _blocks(stream: IO[bytes]) -> Iterator[tuple[str, int, int, list[str]]]:
+    """The blocks diff-tree prints with `--format=%x00%H %ct %P --name-only -z`, as they stream: each
+    commit's hash, its time in epoch-ms, how many parents it has, and the files it printed; a merge
+    under `-m` is one block per parent it differs from. A header follows an empty token (no path is
+    empty), and the first path after it carries the newline git puts between a header and its files."""
+    buf = b""
+    head: tuple[str, int, int] | None = None
+    files: list[str] = []
+    header_next = False
+    read = getattr(stream, "read1", stream.read)     # read1: what has arrived, without waiting for more
+    while chunk := read(1 << 16):
+        *done, buf = (buf + chunk).split(b"\0")
+        for raw in done:
+            tok = raw.decode("utf-8", "surrogateescape")
+            if header_next:
+                if head is not None:
+                    yield head[0], head[1], head[2], files
+                sha, ct, *parents = tok.split(" ")
+                head, files, header_next = (sha, int(ct) * 1000 if ct.isdigit() else 0, len(parents)), [], False
+            elif tok == "":
+                header_next = True
+            elif head is not None:
+                files.append(tok[1:] if not files and tok.startswith("\n") else tok)
+    if head is not None:
+        yield head[0], head[1], head[2], files
+
+
+def _on_this_branch(commit: str | None, repo_dir: str, timeout: float | None = None) -> bool | None:
     """Whether the stamped commit is in HEAD's history; None when git can't say.
 
     One local store serves every branch, so a lesson verified on branch B carries B's
@@ -136,11 +434,11 @@ def _on_this_branch(commit: str | None, repo_dir: str) -> bool | None:
     and a message built from times reads as nonsense ("changed 10-07, after its check on
     10-08"). None: no commit recorded, not an object name, or one this clone lacks.
     """
-    if not commit or not _COMMIT.fullmatch(commit):
+    if not commit or not _COMMIT.fullmatch(commit) or timeout == 0:
         return None
     try:
         out = subprocess.run(["git", "-C", repo_dir, "merge-base", "--is-ancestor", commit, "HEAD"],
-                             capture_output=True, timeout=15)
+                             capture_output=True, timeout=timeout)
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return None
     return {0: True, 1: False}.get(out.returncode)    # 128: commit unknown to this clone
@@ -152,17 +450,21 @@ def _off_branch_reason(commit: str) -> str:
             "governed files differ from it: re-verify on this branch")
 
 
-def _changed_since_check(commit: str | None, verified_at: int, last_change_ms: int,
-                         globs: list[str], repo_dir: str) -> bool:
+def _changed_since_check(commit: str | None, verified_at: int, key: Key, hist: _History) -> bool:
     """The one drift verdict for a verified rule, shared by the gate and the briefing.
 
     Comparing times alone missed a commit made in the same second as the verification,
     because git keeps commit time to the second and `verified_at` is in milliseconds
     (#102), and it trusted whatever clock made each commit. The recorded commit has
-    neither problem; time is only the fallback for verifications that recorded none.
+    neither problem; time is only the fallback for verifications that recorded none, or one
+    this clone does not have, and it dates the rule's files by its own `git log -1`
+    (_History.alone), never by the walk's date, which can depend on the rules walked with it.
     """
-    since = _git_changed_since(commit, globs, repo_dir)
-    return since if since is not None else last_change_ms > verified_at
+    since = hist.changed_since(commit, key)
+    if since is not None:
+        return since
+    own = hist.alone(key)
+    return own is not None and own > verified_at
 
 
 def detect_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".") -> list[DriftHit]:
@@ -189,12 +491,13 @@ def scan_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".") -> tuple[l
     repo_scope = f"repo:{repo}"
     hits: list[DriftHit] = []
     checked = 0
-    for n in nodes:
-        if not (n.scope == "org" or n.scope == repo_scope):
-            continue
-        if not n.files or n.status in RETIRED_STATUSES:
-            continue   # a retired lesson is not a rule anyone keeps proven (R2)
-        globs = [g for g in n.files.split(",") if g.strip()]
+    # A retired lesson is not a rule anyone keeps proven (R2).
+    rules = [(n, n.files) for n in nodes if n.scope in ("org", repo_scope) and n.files
+             and n.status not in RETIRED_STATUSES]
+    hist = _History(repo_dir)   # no deadline: the gate waits for git rather than skip a rule
+    hist.walk(_key(files.split(",")) for _n, files in rules)
+    for n, files in rules:
+        key = _key(files.split(","))
         base = n.verified_at
         # A stamp with no observed check behind it is an assertion, and an assertion is not
         # a verification: that is the whole claim this tool makes. The snapshot path has
@@ -203,29 +506,23 @@ def scan_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".") -> tuple[l
         # predicate on both paths now, and in the briefing's mark below.
         stamp = stamp_problem({"verified_at": base, "verified_by": n.verified_by,
                                "verified_commit": n.verified_commit})
-        try:
-            last = _git_last_change_ms(globs, repo_dir)
-        except GitTimeoutError:
-            # Not checked is not clean: a hit, so the gate and the briefing say so by name.
-            hits.append(DriftHit(n.id, n.title, n.scope, n.files, 0, base, NOT_CHECKED,
-                                 evidence=base is None or not stamp))
-            continue
+        last = hist.last(key)
         if last is None:
             continue  # git couldn't attribute a change — not evidence of drift
         checked += 1
         if base is None:
             hits.append(DriftHit(
-                n.id, n.title, n.scope, n.files, last, None,
+                n.id, n.title, n.scope, files, last, None,
                 "governed source has commits but the rule was never verified",
             ))
         elif stamp:
-            hits.append(DriftHit(n.id, n.title, n.scope, n.files, last, base, stamp,
+            hits.append(DriftHit(n.id, n.title, n.scope, files, last, base, stamp,
                                  evidence=False))
-        elif _changed_since_check(n.verified_commit, base, last, globs, repo_dir):
+        elif _changed_since_check(n.verified_commit, base, key, hist):
             reason = "governed source changed after the rule was last verified"
-            if n.verified_commit and _on_this_branch(n.verified_commit, repo_dir) is False:
+            if n.verified_commit and hist.on_this_branch(n.verified_commit) is False:
                 reason = _off_branch_reason(n.verified_commit)
-            hits.append(DriftHit(n.id, n.title, n.scope, n.files, last, base, reason))
+            hits.append(DriftHit(n.id, n.title, n.scope, files, last, base, reason))
     return hits, checked
 
 
@@ -305,15 +602,25 @@ def _governed_paths_exist(globs: list[str], repo_dir: str) -> bool:
     return False
 
 
-def _record_drift(rec: dict[str, Any], repo_scope: str, repo_dir: str) -> dict[str, Any] | None:
-    """scan_drift's verdict for one briefed record (a dict, as check returns it), or None."""
-    if (not rec.get("files") or rec.get("scope") not in ("org", repo_scope)
-            or rec.get("status") in RETIRED_STATUSES):
-        # Retired: scan_drift skips it, so marking it STALE here broke "the briefing and
-        # the CI gate never disagree", with no okl reverify able to clear it (R2 review).
+def _drift_eligible(rec: dict[str, Any], repo_scope: str) -> bool:
+    """Whether drift judges a briefed record at all: it governs files, is in scope, is live.
+
+    Retired: scan_drift skips it, so marking it STALE here broke "the briefing and the CI
+    gate never disagree", with no okl reverify able to clear it (R2 review)."""
+    return (bool(rec.get("files")) and rec.get("scope") in ("org", repo_scope)
+            and rec.get("status") not in RETIRED_STATUSES)
+
+
+def _record_drift(rec: dict[str, Any], repo_scope: str, repo_dir: str,
+                  hist: _History | None = None) -> dict[str, Any] | None:
+    """scan_drift's verdict for one briefed record (a dict, as check returns it), or None.
+    Raises GitTimeoutError when `hist`'s deadline passed before git said when its files changed."""
+    if not _drift_eligible(rec, repo_scope):
         return None
+    hist = hist or _History(repo_dir)
     globs = [g for g in rec["files"].split(",") if g.strip()]
-    last = _git_last_change_ms(globs, repo_dir)   # GitTimeoutError: the caller marks it not checked
+    key = _key(globs)
+    last = hist.last(key)
     base = rec.get("verified_at")
     if base is None:
         # Never verified. Say so whenever the governed code is here, committed or not: a
@@ -331,13 +638,13 @@ def _record_drift(rec: dict[str, Any], repo_scope: str, repo_dir: str) -> dict[s
         return {"files": rec["files"], "changed": _utc_day(last),
                 "reason": "verified with no observed check"}
     commit = rec.get("verified_commit")
-    if last is None or not _changed_since_check(commit, base, last, globs, repo_dir):
+    if last is None or not _changed_since_check(commit, base, key, hist):
         return None
     out = {"files": rec["files"], "changed": _utc_day(last), "verified": _utc_day(base),
            "reason": "changed since last verified"}
     # Checked on another branch: its dates cannot explain the verdict (the check can be
     # newer than the change), so say what happened instead (#126).
-    if commit and _on_this_branch(commit, repo_dir) is False:
+    if commit and hist.on_this_branch(commit) is False:
         out.update(reason="verified on another branch", commit=commit[:7])
     return out
 
@@ -394,8 +701,10 @@ def annotate_briefing(result: dict[str, Any], repo: str, repo_dir: str = ".") ->
     Until now only `okl drift` and the CI gate said so; the briefing that puts a lesson in
     front of the agent stayed silent, so the agent trusted a lesson that might no longer
     hold. Copilot Memory re-checks citations before using a fact for the same reason.
-    Only the briefed records are checked (one `git log` each), and it runs on the client
-    because a shared service has no checkout of this repo. Returns how many were marked.
+    Only the briefed records are checked, all of them in one walk over history within
+    GIT_TIMEOUT (one `git log` each, 15 s apiece, could keep a prompt waiting minutes), and
+    it runs on the client because a shared service has no checkout of this repo. Returns
+    how many were marked.
 
     Every other briefed lesson that no observed check backs is marked unchecked (#222), and
     counted apart: drift's count is still what the gate would say.
@@ -403,6 +712,9 @@ def annotate_briefing(result: dict[str, Any], repo: str, repo_dir: str = ".") ->
     repo_scope = f"repo:{repo}"
     verdicts: dict[str, dict[str, Any] | None] = {}
     proofs: dict[str, str | None] = {}
+    hist = _History(repo_dir, deadline=time.monotonic() + GIT_TIMEOUT)
+    hist.walk(_key(rec["files"].split(",")) for value in result.values() if isinstance(value, list)
+              for rec in value if isinstance(rec, dict) and _drift_eligible(rec, repo_scope))
     for key, value in result.items():
         if key == "next_actions" or not isinstance(value, list):
             continue
@@ -412,7 +724,7 @@ def annotate_briefing(result: dict[str, Any], repo: str, repo_dir: str = ".") ->
                 continue
             if rec["id"] not in verdicts:
                 try:
-                    verdicts[rec["id"]] = _record_drift(rec, repo_scope, repo_dir)
+                    verdicts[rec["id"]] = _record_drift(rec, repo_scope, repo_dir, hist)
                 except GitTimeoutError:
                     verdicts[rec["id"]] = {"files": rec["files"], "reason": NOT_CHECKED}
             if briefed and rec["id"] not in proofs:
@@ -436,9 +748,11 @@ def annotate_briefing(result: dict[str, Any], repo: str, repo_dir: str = ".") ->
 def _head_files(repo_dir: str) -> list[str] | None:
     """Every path committed at HEAD, or None when git cannot say (no repo, no commits)."""
     try:
+        # No timeout: one listing of HEAD, and a timeout here read as no file at all, so every
+        # lesson that governs nothing went unreported (the 2026-12-09 sweep of silent drops).
         out = subprocess.run(["git", "-C", repo_dir, "ls-tree", "-r", "--name-only", "-z", "HEAD"],
-                             capture_output=True, timeout=15)
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+                             capture_output=True)
+    except FileNotFoundError:
         return None
     if out.returncode != 0:
         return None

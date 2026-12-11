@@ -262,7 +262,7 @@ footer b { color: var(--text); font-weight: 600; }
         <div class="ph"><span class="num">3</span><h3>Proven by your check</h3><svg class="ic"><use href="#i-stamp"/></svg></div>
         <p class="who">okl runs it</p>
         <p class="lede">okl runs the check you chose and stamps the lesson only when it passes, keeping the command, the commit and the time.</p>
-        <p class="mech">A pass is exit 0, plus the text you expect if you name one. For a lesson that covers files, a stamp with no observed run counts as unproven. Every run is logged, pass or fail. A pass speaks for the code as it stood; <code>--covers new-code</code> records that a check reads code not yet written too. In Claude Code, the checks you approve also run after each edit.</p>
+        <p class="mech">A pass is exit 0, plus the text you expect if you name one. For a lesson that covers files, a stamp with no observed run counts as unproven. Every run is logged, pass or fail. A pass speaks for the code as it stood; <code>--covers new-code</code> records that a check reads code not yet written too. In Claude Code, the checks you approve also run after each edit; one the edit has no time for runs in the background, and the next edit hands over its result.</p>
       </article>
     </div>
   </section>
@@ -351,7 +351,7 @@ OKL drift: <span class="t-ok">OK</span> — 1 rule(s) checked, no encoded rule's
       <p class="kicker">Under the hood</p>
       <h3>How it ranks, what it costs</h3>
       <dl class="spec">
-        <dt>Rank</dt><dd>the prompt's subject words, up to 40 → BM25 in SQLite full-text search (title 8, body, symptom, aliases and triggers 4, fix 2, tags 1) → 36 fetched → filtered by scope, and org lessons by <code>applies_to</code> and the repo's interests → shown in full if three subject words, or two rare ones, are in its title, symptom, aliases or triggers, at most 5 → the rest that matched named in a line each, up to 12</dd>
+        <dt>Rank</dt><dd>the prompt's subject words, a long prompt in pieces of up to 40, each ranked on its own → BM25 in SQLite full-text search (title 8, body, symptom, aliases and triggers 4, fix 2, tags 1) → 36 fetched → filtered by scope, and org lessons by <code>applies_to</code> and the repo's interests → shown in full if three subject words, or two rare ones, are in its title, symptom, aliases or triggers, at most 5 → the rest that matched named in a line each, up to 12 a piece → in a Claude Code hook, fitted to the 9,500 bytes shown inline, the best in full and every other match by title</dd>
         <dt>Cost</dt><dd>about 1,580 tokens for a full briefing, a median of about 720 on real prompts before the briefing's marks (about 5% more), and about 0.1&nbsp;s for <code>okl check</code>; no model runs until you turn one on. Of the three optional local models, the warm one runs once <code>okl warm index</code> has embedded the store, adding what a lesson means at a median of 114 ms a prompt and about 1.6 GB of memory</dd>
         <dt>Stale</dt><dd>the committed content of the lesson's files differs from the proven commit (commit times, if that commit is missing); a lesson with files and no observed pass holds the push too</dd>
         <dt>Review</dt><dd>a lesson with no files and no observed check is marked UNCHECKED, and drift never re-reads it; <code>okl review</code>, which runs a model only when you run it, checks each against the committed repo and reports what no longer holds (REPORT §4ai)</dd>

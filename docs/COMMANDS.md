@@ -67,7 +67,16 @@ okl on-edit          # the approved lesson checks, which run after every edit in
                      #   1 when a check failed, 2 when one could not be judged (out of time, or
                      #   changed since approved), 0 when every one passed or the file lies
                      #   outside the repo; each gets --timeout (30 s) and one edit --budget (50 s). Nothing is
-                     #   stamped verified, and nothing runs until a check is approved.
+                     #   stamped verified, and nothing runs until a check is approved. A check the
+                     #   budget cannot fit runs in the background right after, with its whole
+                     #   --timeout, and the next `run` hands its result over and counts it in its
+                     #   exit code (OKL_ON_EDIT_BACKGROUND=0 turns that off).
+okl on-edit later    # the checks an edit's budget could not fit, run in the background: what is
+                     #   running, what is queued, and the finished results the agent has not been
+                     #   handed yet (shown here, still handed over at the next edit). Exit 1 when
+                     #   one failed, 2 when one was not judged (its lesson, approval or command
+                     #   changed after it was queued, or it ran out of time), else 0. `--run` runs
+                     #   the queue now, in the foreground, unless a background runner already is.
 okl on-edit list     # what `okl on-edit` alone prints: the approved checks, each with the command
                      #   it runs, marked NOT RUN when its stored check changed since it was
                      #   approved or its lesson can no longer have one (gone, retired, another
@@ -159,6 +168,12 @@ okl dedup            # pairs of lessons that may say the same thing, for a perso
                      #   one of a pair and retire the other with `okl retire <other> --by <kept>
                      #   --reason "..."`. Exit 1 when it finds a pair, 0 when none, 2 when okl is
                      #   not configured here.
+okl check --task-file FILE
+                     # read the task from a file instead of --task: how the Claude Code prompt
+                     #   hook hands okl the whole prompt, past what a command line holds. A task
+                     #   over 40 subject words is searched in pieces of up to 40, each briefed as
+                     #   a task of its own, and the results merged; the briefing says so. Exit 2,
+                     #   naming the file on stderr, when it cannot be read.
 okl check --path src/orders.py
                      # every lesson whose `files` govern a file, before it is read or edited,
                      #   with its drift and proof marks, in any --format (repeatable; #94).

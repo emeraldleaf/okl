@@ -11,13 +11,14 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import itertools
 import json
 import math
 import os
 import re
 import shlex
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -172,22 +173,173 @@ def _briefing_words(task: str) -> list[str]:
 
 
 def search_cut_note(result: dict[str, Any]) -> str | None:
-    """What the briefing's search left unread, said: the prompt hook passes on the first 2,000
-    characters of a prompt (`prompt_chars` is the whole prompt's length) and the search reads the
-    first MAX_BRIEFING_TERMS subject words. Neither was said, so a lesson named only later in a long
-    prompt was missed with nothing to show it (the 2026-12-09 sweep of silent drops)."""
+    """What the briefing's search left unread, said: a prompt hook before okl 0.23 passes on the
+    first 2,000 characters of a prompt (`prompt_chars` is the whole prompt's length), and a store
+    before 0.23, reached as a service, searches only a task's first MAX_BRIEFING_TERMS subject
+    words. Neither was said, so a lesson named only later in a long prompt was missed with nothing
+    to show it (the 2026-12-09 sweep of silent drops). The hook now passes the whole prompt (`okl
+    check --task-file`), and this okl searches every subject word, in pieces (task_pieces): a
+    result over MAX_BRIEFING_TERMS words without `pieces` came from a store that did not."""
     task = str(result.get("task") or "")
     full = result.get("prompt_chars")
     words = len(_briefing_words(task))
     parts = []
     if isinstance(full, int) and full > len(task):
         parts.append(f"the first {len(task):,} of the prompt's {full:,} characters")
-    if words > MAX_BRIEFING_TERMS:
+    if words > MAX_BRIEFING_TERMS and not result.get("pieces") and not result.get("skipped"):
         parts.append(f"{'of those, ' if parts else ''}the first {MAX_BRIEFING_TERMS} of {words} subject words")
     if not parts:
         return None
     return ("> This briefing searched " + " and ".join(parts) + ", so a lesson named only later can be "
             "missed: for the part that matters, run `okl check --task \"...\"`.")
+
+
+def task_pieces(task: str) -> list[str]:
+    """`task` cut into consecutive runs of its text, each holding at most MAX_BRIEFING_TERMS of the
+    words a briefing searches on (_briefing_words): one piece, the task itself, when it holds no
+    more. Each run ends where the next subject word would be one too many, so no word is in two
+    pieces and a word repeated later counts again in its own piece. A cut never falls inside a
+    dotted name ("Next.js", "os.path"): a stopword joined by a dot to the next word is a name only
+    beside its dot, and cut there it was dropped as a stopword.
+
+    A last piece of short words alone ("then S3."), which briefing_terms reads as naming no subject
+    and which so searched nothing, takes words back from the piece before until it names one
+    (CodeRabbit), while it still holds no more than MAX_BRIEFING_TERMS."""
+    if len(_briefing_words(task)) <= MAX_BRIEFING_TERMS:
+        return [task]
+    cuts: list[int] = []        # where each piece after the first starts in `task`
+    seen: set[str] = set()      # the subject words of the piece being built, as _briefing_words counts them
+    starts = [unit.start() for unit in _units(task)]
+    for unit in _units(task):
+        words = {w.lower() for w in _briefing_words(unit.group())}
+        if seen and len(seen | words) > MAX_BRIEFING_TERMS:
+            cuts.append(unit.start())
+            seen = set()                            # the unit goes whole to the next piece, every word counted
+        seen |= words
+    while cuts and not briefing_terms(task[cuts[-1]:]):
+        back = starts[starts.index(cuts[-1]) - 1]  # the unit before: the piece before keeps at least one
+        if back <= (cuts[-2] if len(cuts) > 1 else 0) or len(_briefing_words(task[back:])) > MAX_BRIEFING_TERMS:
+            break
+        cuts[-1] = back
+    bounds = [0, *cuts, len(task)]
+    return [piece for a, b in itertools.pairwise(bounds) if (piece := task[a:b]).strip()]
+
+
+_UNIT = re.compile(r"[^\W_]+(?:\.[^\W_]+)*")      # a word, or a dotted name whole
+_WORD = re.compile(r"[^\W_]+")
+
+
+def _units(task: str) -> Iterator[re.Match[str]]:
+    """The units task_pieces cuts between: each word, and each dotted name whole, except one holding
+    more subject words than a piece can, which is cut at its dots rather than searched in part."""
+    for unit in _UNIT.finditer(task):
+        if len(_briefing_words(unit.group())) > MAX_BRIEFING_TERMS:
+            yield from _WORD.finditer(task, unit.start(), unit.end())
+        else:
+            yield unit
+
+
+# The lists of a check result that hold records briefed in full, in the order the briefing reads
+# them; _merge_pieces rebuilds each from the pieces' answers.
+_FULL_LISTS = ("armed_gates", "relevant_defects", "live_retractions", "in_scope_tombstones",
+               "threat_prior_art", "rules", "vocabulary", "decisions", "context", "stale_warnings")
+
+
+def _interleave(lists: list[list[str]]) -> list[str]:
+    """Each list's first, then each one's second, and so on, every id once: the pieces' ranks
+    merged without letting one piece's whole list go before another's best."""
+    out: list[str] = []
+    seen: set[str] = set()
+    for rank in range(max((len(x) for x in lists), default=0)):
+        for x in lists:
+            if rank < len(x) and x[rank] not in seen:
+                seen.add(x[rank])
+                out.append(x[rank])
+    return out
+
+
+_WITHDRAWN = ("live_retractions", "in_scope_tombstones")   # the kinds that say: do not use this
+
+
+def _kept_as(k: str, rec: dict[str, Any], kind: dict[str, str], lists: dict[str, set[str]],
+             full: dict[str, dict[str, Any]]) -> bool:
+    """Whether a piece's record, found under kind `k`, is briefed under it. A record changed between two
+    pieces' searches came back under two kinds, and the agent was told both to apply and to avoid it
+    (CodeRabbit): one kind each, the first piece's, unless a later one saw it withdrawn, which is the
+    newer word and says avoid it, and takes the earlier kind's place. Stale warnings are apart."""
+    if k == "stale_warnings":
+        return True
+    was = kind.setdefault(rec["id"], k)
+    if was == k:
+        return True
+    if k not in _WITHDRAWN or was in _WITHDRAWN:
+        return False
+    lists[was].discard(rec["id"])
+    kind[rec["id"]], full[rec["id"]] = k, rec
+    return True
+
+
+def _merge_pieces(task: str, results: list[dict[str, Any]]) -> dict[str, Any]:
+    """The briefings of a long task's pieces as one, with nothing any piece found left out: each
+    record any piece briefed in full is briefed in full, each one any piece listed is listed, by
+    the pieces' ranks interleaved (_interleave). The counts are of distinct records, and the
+    flags say what held for every piece, or how many pieces it failed for."""
+    full: dict[str, dict[str, Any]] = {}
+    lists: dict[str, set[str]] = {k: set() for k in _FULL_LISTS}
+    kind: dict[str, str] = {}     # each record's one list, stale warnings aside
+    for r in results:
+        for k in _FULL_LISTS:
+            for rec in r.get(k) or []:
+                if not _kept_as(k, rec, kind, lists, full):
+                    continue
+                lists[k].add(rec["id"])
+                kept = full.setdefault(rec["id"], rec)
+                if kept is not rec:   # the same record from another piece: the words both matched
+                    kept["matched_terms"] = list(dict.fromkeys([*kept.get("matched_terms", []),
+                                                                *rec.get("matched_terms", [])]))
+    order = _interleave([r["_piece"]["order"] for r in results])
+    order += [i for i in full if i not in set(order)]   # none: every record briefed is in its piece's order
+    buckets = {k: [full[i] for i in order if i in lists[k]] for k in _FULL_LISTS}
+    shown = set(full)
+    out = {**results[0], **buckets, "task": task, "pieces": len(results)}
+    out.pop("_piece", None)
+    out["next_actions"] = _route_actions(buckets)
+    out["match_count"] = sum(len(v) for k, v in buckets.items() if k != "stale_warnings")
+    named = set(shown)
+    for key in ("also_matched", "near_misses"):
+        if any(key in r for r in results):
+            entries: dict[str, dict[str, Any]] = {}
+            for r in results:
+                for e in r.get(key) or []:
+                    entries.setdefault(e["id"], e)
+            ids = [i for i in _interleave([[e["id"] for e in r.get(key) or []] for r in results]) if i not in named]
+            out[key] = [entries[i] for i in ids]
+            named |= set(ids)
+    if "index" in out:
+        out["index"] = [e for e in out["index"] if e["id"] not in shown]
+    cut = {i for r in results for i in r["_piece"]["cut"]} - named
+    out["dropped_by_cutoff"] = len(cut)
+    out["weak_matches"] = len({i for r in results for i in r["_piece"]["candidates"]} - named - cut)
+    out["replaced"] = list({e["id"]: e for r in results for e in r.get("replaced") or []}.values())[:3]
+    if out["match_count"] or "store_records" not in out:
+        out.pop("store_records", None)
+    _merge_warm(out, results)
+    return out
+
+
+def _merge_warm(out: dict[str, Any], results: list[dict[str, Any]]) -> None:
+    """The warm model's flags over every piece: on when it answered for any, and said when it did
+    not answer for some, with the first reason."""
+    missed = [r for r in results if r.get("warm_unavailable")]
+    out.pop("warm_unavailable", None)
+    out.pop("warm_reason", None)
+    if any("warm" in r for r in results):
+        out["warm"] = any(r.get("warm") for r in results)
+    if missed:
+        why = missed[0]["warm_unavailable"]
+        out["warm_unavailable"] = (why if len(missed) == len(results)
+                                   else f"for {len(missed)} of the {len(results)} pieces: {why}")
+        out["warm_reason"] = missed[0].get("warm_reason")
 
 
 NEAR_MISSES = 12   # the most records the near-miss list names: one line each, about 120 characters
@@ -257,7 +409,33 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     off by default.
     When asked for and not possible here (no extra, no cached model, no vectors) the
     briefing is the full-text one and `hybrid_unavailable` in the result says why.
+
+    A task with more than MAX_BRIEFING_TERMS subject words is searched in pieces (task_pieces):
+    each piece, a run of the task holding at most that many, is briefed as a task of its own,
+    by the same decision, and the briefings are merged (_merge_pieces). The search read only the
+    first MAX_BRIEFING_TERMS words, so a lesson named later in a long prompt was missed (the
+    2026-12-09 sweep of silent drops, said since #573). A task within it is briefed as before.
     """
+    decide.check_setting(decision)
+    kw: dict[str, Any] = {"interests": interests, "hybrid": hybrid, "index": index,
+                          "near_misses": near_misses, "rerank": rerank, "decision": decision, "warm": warm}
+    pieces = [] if decide.from_harness(task) else task_pieces(task)
+    if len(pieces) <= 1:
+        out = _check_one(store, repo, task, limit, **kw)
+        out.pop("_piece", None)
+        return out
+    if _warm_ready(store, on=warm is not False and decision != "floor", auto=warm is None):
+        _prime_warm(pieces)   # one call for every piece's vector, not one each
+    memo: dict[str, Any] = {}  # what every piece reads alike: the live lessons and their rarity
+    return _merge_pieces(task, [_check_one(store, repo, piece, limit, memo=memo, **kw) for piece in pieces])
+
+
+def _check_one(store: Store, repo: str, task: str, limit: int, *, interests: list[str] | None,
+               hybrid: str | None, index: bool, near_misses: bool, rerank: bool, decision: str,
+               warm: bool | None, memo: dict[str, Any] | None = None) -> dict[str, Any]:
+    """check() for one task or one piece of a long one: the result check returns, and under
+    `_piece` what _merge_pieces needs and a result never shows (the ids in rank order, those the
+    cutoff left out, and every candidate)."""
     # THE PIPELINE, in four steps. Each one narrows what reaches the agent:
     #
     #   1. SEARCH   — full-text match the task description against every record's title
@@ -269,7 +447,6 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     #   3. BUCKET   — sort survivors by type, so the briefing can lead with gates and
     #                 defects rather than emitting one undifferentiated list.
     #   4. ROUTE    — turn the buckets into an ordered list of imperatives.
-    decide.check_setting(decision)
     repo_scope = f"repo:{repo}"
     # A message a harness delivers as a user turn searches as an empty task: nothing.
     harness = decide.from_harness(task)
@@ -291,7 +468,8 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
                                                on=warm is not False and decision != "floor", auto=warm is None)
     if decision in ("calibrated", "tiered"):
         hits, matched, weak, limit, untriggered, own_untriggered = _calibrated(store, hits, query, limit,
-                                                                               meaning=meaning, words=candidates)
+                                                                               meaning=meaning, words=candidates,
+                                                                               memo=memo)
     else:
         candidates, hits, matched, weak, replaced, cand = _floor_widened(
             store, query, limit, repo_scope, interests, hybrid=hybrid, rerank=rerank,
@@ -302,15 +480,15 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     # taking the top `limit` keeps what matters and drops the tail. This is the fix for
     # the recorded defect "ranking works, filtering doesn't" — raise `limit` when a task
     # genuinely needs more, rather than removing the cap.
-    dropped = max(0, len(hits) - limit)
+    cut = [n.id for n in hits[limit:]]   # their count is dropped_by_cutoff
     kept_ids = {n.id for n in hits[:limit]}
     # What matched and was left out, in rank order: the cutoff's tail first (it passed the
     # floor), then the floor's weak matches. The near-miss list (REPORT §4s) is drawn from it.
     left_out = [n for n in candidates if n.id not in kept_ids and n.status not in RETIRED_STATUSES]
     also: list[Node] = []
     if decision == "tiered" and query:
-        also, dropped = _also_matched(store, query, asked, repo_scope, interests, hybrid=hybrid, rerank=rerank,
-                                      first=first, overflow=hits[limit:], shown=kept_ids)
+        also, cut = _also_matched(store, query, asked, repo_scope, interests, hybrid=hybrid, rerank=rerank,
+                                  first=first, overflow=hits[limit:], shown=kept_ids)
         listed = kept_ids | {n.id for n in also}
         weak = sum(1 for n in candidates if n.id not in listed)
     hits = hits[:limit]
@@ -331,7 +509,7 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     # counted inside their own type bucket; including them would double-count.
     total = sum(len(v) for k, v in buckets.items() if k != "stale_warnings")
     out: dict[str, Any] = {"repo": repo, "task": task, "match_count": total,
-           "next_actions": actions, "dropped_by_cutoff": dropped, "weak_matches": weak,
+           "next_actions": actions, "dropped_by_cutoff": len(cut), "weak_matches": weak,
            "hybrid": hybrid if hybrid and cand.note is None else None, "decision": decision,
            **buckets, "replaced": replaced[:3]}
     out.update({"skipped": "harness"} if harness else {})
@@ -357,6 +535,7 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
                   near=left_out[:NEAR_MISSES] if near_misses else None,
                   index_scope=(repo_scope, interests) if index else None)
     _attach_cover(out, store)
+    out["_piece"] = {"order": [n.id for n in hits], "cut": cut, "candidates": [n.id for n in candidates]}
     return out
 
 
@@ -848,6 +1027,7 @@ def lessons_without_triggers(nodes: list[Node]) -> list[Node]:
 
 def _calibrated(store: Store, hits: list[Node], query: str, limit: int, *,
                 meaning: dict[str, float] | None = None, words: list[Node] | None = None,
+                memo: dict[str, Any] | None = None,
                 ) -> tuple[list[Node], dict[str, list[str]], int, int, list[str], int]:
     """The calibrated decision (decide.py) in place of the floor and its widening: what clears
     the line, best first; each record's shared words; how many fell below the line; the limit
@@ -855,17 +1035,38 @@ def _calibrated(store: Store, hits: list[Node], query: str, limit: int, *,
     many of the store's own lessons have none. With `meaning` from the warm model, the score
     and the line are §4z's, and the count below the line is of `words`, the full-text
     candidates: the model's own neighbours are scored too, and counting them told the person
-    that up to 36 more lessons shared too little of the task's subject (review on #300)."""
-    live_all = [n for n in store.all_nodes() if n.status not in RETIRED_STATUSES]
+    that up to 36 more lessons shared too little of the task's subject (review on #300). `memo`
+    keeps the live lessons and their rarity for the next piece of the same task."""
+    if memo is None or "live" not in memo:
+        live = [n for n in store.all_nodes() if n.status not in RETIRED_STATUSES]
+        found = (live, decide.Rarity(live), _packs_without_triggers(live), len(lessons_without_triggers(live)))
+        if memo is not None:
+            memo["live"] = found
+    live_all, rarity, packs, untriggered = memo["live"] if memo is not None else found
     if meaning:
-        kept, matched, _weak = decide.select(hits, briefing_terms(query), decide.Rarity(live_all),
+        kept, matched, _weak = decide.select(hits, briefing_terms(query), rarity,
                                              meaning=meaning, weight=warm.WEIGHT, line=warm.LINE)
         shown = {n.id for n in kept}
         weak = sum(1 for n in (hits if words is None else words) if n.id not in shown)
     else:
-        kept, matched, weak = decide.select(hits, briefing_terms(query), decide.Rarity(live_all))
-    return (kept, matched, weak, min(limit, decide.CALIBRATED_CAP), _packs_without_triggers(live_all),
-            len(lessons_without_triggers(live_all)))
+        kept, matched, weak = decide.select(hits, briefing_terms(query), rarity)
+    return kept, matched, weak, min(limit, decide.CALIBRATED_CAP), packs, untriggered
+
+
+def _prime_warm(texts: list[str]) -> None:
+    """warm.prime, from where check()'s `warm` argument hides the module."""
+    warm.prime(texts)
+
+
+def _warm_opted_in(store: Store) -> bool:
+    """Whether a store opted in to the warm model when nothing set it: a local store `okl warm
+    index` embedded, and not stopped with `okl warm stop` (_warm_candidates)."""
+    return not warm.stopped() and store.local and store.has_embeddings(warm.MODEL_ID)
+
+
+def _warm_ready(store: Store, *, on: bool, auto: bool) -> bool:
+    """Whether _warm_candidates will ask the warm model, so its pieces can be embedded ahead."""
+    return on and (not auto or (_warm_opted_in(store) and warm.installed()))
 
 
 def _warm_candidates(store: Store, query: str, hits: list[Node], repo_scope: str, interests: list[str] | None,
@@ -882,7 +1083,7 @@ def _warm_candidates(store: Store, query: str, hits: list[Node], repo_scope: str
     (review on #300)."""
     if not on or not briefing_terms(query):
         return {}, hits, None
-    if auto and (warm.stopped() or not store.local or not store.has_embeddings(warm.MODEL_ID)):
+    if auto and not _warm_opted_in(store):
         return {}, hits, None
     if auto and not warm.installed():
         return {}, hits, warm.WarmUnavailableError(
@@ -900,10 +1101,10 @@ def _warm_candidates(store: Store, query: str, hits: list[Node], repo_scope: str
 def _also_matched(store: Store, query: str, limit: int, repo_scope: str, interests: list[str] | None, *,
                   hybrid: str | None, rerank: bool,
                   first: tuple[list[Node], list[dict[str, Any]], bool, Candidates],
-                  overflow: list[Node], shown: set[str]) -> tuple[list[Node], int]:
+                  overflow: list[Node], shown: set[str]) -> tuple[list[Node], list[str]]:
     """The tiered decision's second tier: what cleared the calibrated line past its cap, then
-    what the floor keeps, each once and not already shown, at most `limit`; and how many more
-    there were. On real prompts the line alone left out most of the lessons that applied, and
+    what the floor keeps, each once and not already shown, at most `limit`; and the ids of the
+    rest, which the cutoff left out. On real prompts the line alone left out most of the lessons that applied, and
     nearly all of them were among the floor's (REPORT §4x, §4y).
 
     The floor is asked for `limit` beyond what is shown, so the lessons shown in full never use
@@ -917,7 +1118,7 @@ def _also_matched(store: Store, query: str, limit: int, repo_scope: str, interes
         if n.id not in seen:
             seen.add(n.id)
             also.append(n)
-    return also[:limit], max(0, len(also) - limit)
+    return also[:limit], [n.id for n in also[limit:]]
 
 
 # The most characters of a lesson's fix its one line in the second tier carries.
@@ -1865,7 +2066,7 @@ def render_actions_only(result: dict[str, Any], limit: int | None = None) -> str
     outside = result.get("outside_repo")
     if not outside:
         return text
-    note = f"OKL: outside this repository, so none of its lessons governs {', '.join(outside)}."
+    note = f"OKL: outside this repository, so none of its lessons governs {_paths_echo(outside)}."
     # With no path inside the repo, the line above would read "no lesson governs  (repo)".
     return f"{text}\n{note}" if result.get("paths") else note
 
@@ -1928,9 +2129,10 @@ def _also_line(e: dict[str, Any]) -> str:
     """One second-tier lesson: id, title and the start of its fix (REPORT §4y); a withdrawn
     record or a retired identifier as what to avoid."""
     stale = " *(STALE — re-verify)*" if e.get("stale") else ""
+    stale += f" *({e['drift_word']})*" if e.get("drift_word") else ""
     if e.get("avoid"):
         return f"- [{e['id']}] AVOID ({e['avoid']}): {e['title']}{stale}"
-    return (f"- [{e['id']}] {e['title']}{stale}{_proof_tag(e)}"
+    return (f"- [{e['id']}]{' ' + e['title'] if e.get('title') else ''}{stale}{_proof_tag(e)}"
             + (f" — {e['fix']}" if e.get("fix") else ""))
 
 
@@ -2264,7 +2466,10 @@ def _nothing_matched(result: dict[str, Any], also: list[dict]) -> list[str]:
                      "\"no rule applies here\". Run `okl seed`, or record your first rule "
                      "with `okl record`.")
     elif result.get("paths") is not None:
-        lines.append("_No lesson governs these files: none names them in its `files`._")
+        # A file briefing fitted to the inline limit can name its lessons without showing one in full.
+        lines.append(f"_The {len(also)} lesson(s) named above govern these files: read each with `okl show <id>` "
+                     "before you change them._" if also else
+                     "_No lesson governs these files: none names them in its `files`._")
     elif also:
         # The second tier named lessons; "clean slate" would contradict it (REPORT §4y).
         lines.append(f"_Nothing matched this task closely enough to show in full; the {len(also)} above "
@@ -2289,8 +2494,8 @@ def render_check_for_agent(result: dict[str, Any]) -> str:
     """Format a check() result as compact markdown for injection into agent context."""
     also = result.get("also_matched") or []
     more = f", and {len(also)} more listed by title" if also else ""
-    subject = (f"files: {', '.join(result['paths'])}" if result.get("paths") is not None
-               else f"task: {result['task']}")
+    subject = (f"files: {_paths_echo(result['paths'])}" if result.get("paths") is not None
+               else f"task: {_task_echo(result['task'], searched_all=search_cut_note(result) is None)}")
     lines = [f"## OKL briefing — {result['repo']} · {subject}",
              f"_{result['match_count']} relevant node(s) from the org's encoded body{more}._", ""]
 
@@ -2340,16 +2545,187 @@ def render_check_for_agent(result: dict[str, Any]) -> str:
     if result.get("dropped_by_cutoff"):
         lines.append(f"> {result['dropped_by_cutoff']} lower-ranked record(s) were trimmed to keep this "
                      "briefing short. Raise --limit or narrow the task if you expected more.")
-    cut = search_cut_note(result)
-    if cut:
-        lines.append(cut)
+    lines += _search_notes(result)
     lines += _named_lines(result, also)
     if not any_hit:
         lines += _nothing_matched(result, also)
     if result.get("outside_repo"):
         lines.append(f"_Outside this repository, so none of its lessons governs them: "
-                     f"{', '.join(result['outside_repo'])}._")
+                     f"{_paths_echo(result['outside_repo'])}._")
     return "\n".join(lines)
+
+
+# What a hook's context may hold to be shown inline, in UTF-8 bytes. Claude Code shows a hook's text
+# inline only up to about 10,000 characters; past that the agent gets a 2 KB preview and the path of a
+# file holding the rest. In this repo's transcripts every briefing saved that way was 9.8 KB or more,
+# and 9 of the 32 briefings of 2026-12-09 and 10 were (core.fit_briefing).
+INLINE_LIMIT = 9_500
+
+# The lists a briefing names lessons in, one line each; fit_briefing shortens them in this order.
+_NAMED_LISTS = ("also_matched", "standing", "near_misses", "index")
+
+
+def _size(text: str) -> int:
+    return len(text.encode("utf-8"))
+
+
+def _shown_in_full(result: dict[str, Any]) -> list[str]:
+    """The ids of the records a briefing shows in full, in the order it shows them: the routed
+    actions, then each section's records not routed (render_check_for_agent)."""
+    ids = [a["id"] for a in result.get("next_actions") or [] if a.get("id")]
+    for key in _FULL_LISTS:
+        ids += [r["id"] for r in result.get(key) or [] if r.get("id")]
+    return list(dict.fromkeys(ids))
+
+
+def _drift_word(d: dict[str, Any]) -> str:
+    """drift's verdict as one word, for a lesson named on one line (_drift_tag says it in full)."""
+    if "changed" not in d and "verified" not in d:
+        return "NOT CHECKED"
+    return {"never verified": "UNVERIFIED", "verified with no observed check": "UNPROVEN"}.get(str(d.get("reason")),
+                                                                                             "STALE")
+
+
+def _one_line_entry(rec: dict[str, Any]) -> dict[str, Any]:
+    """A record shown in full, as the one-line entry the second tier gives (_also_entry), with its
+    drift and proof marks kept."""
+    entry: dict[str, Any] = {"id": rec["id"], "type": rec.get("type"), "title": rec.get("title", "")}
+    if rec.get("type") == "Retraction" or rec.get("status") == "retracted":
+        entry["avoid"] = "retracted"
+    elif rec.get("type") == "Tombstone":
+        entry["avoid"] = "retired identifier"
+    else:
+        fix = re.split(r"(?<=[.!?])\s", (rec.get("fix") or "").strip(), maxsplit=1)[0]
+        entry["fix"] = fix[:ALSO_FIX_CHARS].rsplit(" ", 1)[0].rstrip(",;:") + "…" if len(fix) > ALSO_FIX_CHARS else fix
+    for k in ("stale", "proof"):
+        if rec.get(k):
+            entry[k] = rec[k]
+    if rec.get("drift"):
+        entry["drift_word"] = _drift_word(rec["drift"])
+    return entry
+
+
+def fit_briefing(result: dict[str, Any], budget: int = INLINE_LIMIT) -> str:
+    """render_check_for_agent within `budget` bytes: fitted_briefing's text."""
+    return fitted_briefing(result, budget)[0]
+
+
+def fitted_briefing(result: dict[str, Any], budget: int = INLINE_LIMIT) -> tuple[str, list[str]]:
+    """render_check_for_agent within `budget` bytes, so a hook's briefing reaches the agent whole,
+    with every lesson it names still named (the maintainer's choice, 2026-12-10); and the ids of
+    the records it still shows in full, which a file hook alone remembers as read
+    (cli.lessons._once_per_session).
+
+    Past about 10,000 characters Claude Code shows the agent a 2 KB preview of a hook's text and a
+    file path for the rest (INLINE_LIMIT), so most of an over-long briefing never reached it. When
+    the briefing is over, what it keeps comes in this order: every lesson named by id and title;
+    then lessons in full, best first (the order the briefing shows them), as many as fit; then the
+    start of each one-line lesson's fix, best first. A briefing whose one-line lists cannot all
+    carry a title names the rest by id; one whose ids alone cannot fit (some 500 matches) names
+    them best first while they fit and counts the rest, with the command that lists every one,
+    rather than pass the limit and show the agent a 2 KB preview. A line says what was done and how
+    to read the rest. Within the budget the briefing is exactly render_check_for_agent's; the JSON
+    result and the terminal's text are never cut."""
+    text = render_check_for_agent(result)
+    records = {rec["id"]: rec for k in _FULL_LISTS for rec in result.get(k) or [] if rec.get("id")}
+    shown = [i for i in _shown_in_full(result) if i in records]
+    if _size(text) <= budget:
+        return text, shown
+    lines = {k: list(result.get(k) or []) for k in _NAMED_LISTS}
+    rank = [*(_one_line_entry(records[i]) for i in shown), *(e for k in _NAMED_LISTS for e in lines[k])]
+    order = {id(e): n for n, e in enumerate(rank)}
+    total = len(rank)
+
+    def render(full: int, fixes: int, titles: int, named: int = total) -> str:
+        """The briefing with the first `full` shown records kept in full, the rest at the head of
+        Also matched; and of all one-line entries in rank order, the first `named` at all, the first
+        `fixes` with their fix and the first `titles` with their title."""
+        keep, gone = set(shown[:full]), shown[full:]
+        def cut(es: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+            return [{**e, "fix": e.get("fix", "") if n < fixes else "", "title": e["title"] if n < titles else ""}
+                    for e in es if (n := order[id(e)]) < named]
+        r: dict[str, Any] = {**result, **{k: [rec for rec in result.get(k) or [] if rec.get("id") in keep or
+                                              rec.get("id") not in records] for k in _FULL_LISTS}}
+        r["next_actions"] = [a for a in result.get("next_actions") or [] if a.get("id") in keep or a.get("id") not in records]
+        r["match_count"] = full
+        r["also_matched"] = cut(rank[full:len(shown)]) + cut(lines["also_matched"])   # rank opens with `shown`
+        for k in _NAMED_LISTS[1:]:
+            r[k] = cut(lines[k])
+        said = [f"{len(gone)} matched lesson(s) are named first under Also matched, not shown in full"] if gone else []
+        said += [f"{named - titles} lesson(s) are named by id alone"] if titles < named else []
+        said += ["some one-line lessons are named without the start of their fix"] if fixes < named else []
+        again = "`okl check --path` on these files" if result.get("paths") is not None else "`okl check` on the task"
+        said += [f"{total - named} more matched lesson(s), the least relevant, are not named here: "
+                 f"{again} in a terminal, or with --format json, lists every one"] if named < total else []
+        r["fitted"] = (f"To fit the {budget:,} bytes a hook's text is shown inline, " + "; ".join(said)
+                       + ": read one with `okl show <id>` before you rely on it.")
+        return render_check_for_agent(r)
+
+    def most(fits: Any, hi: int) -> int:
+        """The largest n in 0..hi with fits(n), fits being true up to some n and false after."""
+        lo = -1
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if fits(mid):
+                lo = mid
+            else:
+                hi = mid - 1
+        return lo
+
+    if _size(render(0, 0, 0)) > budget:          # not even every id fits: name the best, count the rest
+        named = max(0, most(lambda n: _size(render(0, 0, 0, n)) <= budget, total))
+        return render(0, 0, 0, named), []
+    if _size(render(0, 0, total)) > budget:      # not every title fits: the tail is named by id
+        titles = max(0, most(lambda t: _size(render(0, 0, t)) <= budget, total))
+        return render(0, 0, titles), []
+    full = max(0, most(lambda k: _size(render(k, 0, total)) <= budget, len(shown)))
+    fixes = most(lambda f: _size(render(full, f, total)) <= budget, total)
+    return render(full, max(fixes, 0), total), shown[:full]
+
+
+TASK_ECHO = 300   # characters of the task the briefing's first line repeats
+
+
+def _task_echo(task: str, *, searched_all: bool = True) -> str:
+    """The task as the briefing's first line repeats it: whole when short; else its start and its
+    length. The agent has the prompt itself, and a long one repeated whole took the room the
+    lessons need to be shown inline (fit_briefing). "All searched" only when it was: a search that
+    read part of it (search_cut_note) says so below, and this line does not contradict it."""
+    line = " ".join(task.split())            # on one line: a newline in it began a heading of its own
+    if len(line) <= TASK_ECHO:
+        return line
+    said = ", all searched" if searched_all else ""
+    return line[:TASK_ECHO].rsplit(" ", 1)[0] + f"… ({len(task):,} characters{said})"
+
+
+def _paths_echo(paths: list[str]) -> str:
+    """Files as a briefing line names them: all, or as many whole paths as TASK_ECHO characters hold
+    and how many more, so a check of many files cannot alone pass the inline limit; a first path
+    longer than that is shown by its start, marked "…"."""
+    shown: list[str] = []
+    for path in paths:
+        if len(", ".join([*shown, path])) > TASK_ECHO:
+            if not shown:
+                shown.append(path[:TASK_ECHO] + "…")
+            break
+        shown.append(path)
+    more = len(paths) - len(shown)
+    return ", ".join(shown) + (f", and {more:,} more" if more else "")
+
+
+def _search_notes(result: dict[str, Any]) -> list[str]:
+    """What the briefing says of its own search and size: what it did not read, the pieces a long
+    prompt was searched in, and the lessons named by one line to fit the inline limit."""
+    lines = [cut] if (cut := search_cut_note(result)) else []
+    if result.get("pieces"):
+        given = result.get("prompt_chars")
+        part = isinstance(given, int) and given > len(str(result.get("task") or ""))
+        lines.append(f"> {'What okl was given of the prompt' if part else 'A long prompt'}: searched whole, in "
+                     f"{result['pieces']} pieces of up to {MAX_BRIEFING_TERMS} subject words, each briefed as a "
+                     "task of its own.")
+    if result.get("fitted"):
+        lines.append(f"> {result['fitted']}")
+    return lines
 
 
 def _standing_lines(result: dict[str, Any]) -> list[str]:
@@ -2563,7 +2939,7 @@ def _drift_tag(item: dict) -> str:
     lead = ("a lead, not a settled rule: re-run its check (okl reverify), "
             "and if it fails, fix the code or change the lesson on purpose")
     if "changed" not in d and "verified" not in d:   # drift.NOT_CHECKED: git gave no date in time
-        return f" *(NOT CHECKED — governs {files}; {d['reason']}: run okl drift again)*"
+        return f" *(NOT CHECKED — governs {files}; {d['reason']}: okl drift waits for git and answers)*"
     if d["reason"] == "never verified":
         return (f" *(UNVERIFIED — governs {files} but no check has passed; "
                 f"prove it: okl verify {item.get('id')} --run …)*")

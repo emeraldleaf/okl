@@ -1184,8 +1184,12 @@ def test_stored_data_never_reaches_a_shell():
 
     # ASSERT (1) — the stored globs go to git as list items, after a `--` guard so a glob
     # beginning with a dash can never be read as a git option.
+    # Every git call that takes them puts them after `--`: the walk, the per-rule log and diff
+    # (*key), the shared diff (*sorted(...)); tests/test_drift_one_walk.py passes a hostile one.
     drift = (src / "drift.py").read_text()
-    assert '"--", *pathspecs' in drift, "drift lost its list-form/-- guard on stored globs"
+    calls = [ln for ln in drift.splitlines() if re.search(r"\*(key\]|sorted\()", ln)]
+    assert len(calls) >= 4 and all('"--", *' in ln for ln in calls), \
+        f"drift lost its list-form/-- guard on stored globs: {calls}"
 
     # ASSERT (2) — exactly one shell=True in the package, and it is verify running the
     # operator's own --run. A second one is a new hazard and must be justified here.
@@ -1628,8 +1632,9 @@ def test_hooks_anchor_to_the_project_not_the_sessions_cwd(tmp_path):
     for d in (proj, elsewhere, markers):
         d.mkdir()
     subprocess.run(["git", "init", "-q", str(proj)], check=True)
+    # PYTHONPATH: this checkout's okl, not whichever one the venv installed (a worktree's own code).
     base = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "TMPDIR": str(markers),
-            "OKL_BIN": f"{sys.executable} -m okl"}
+            "OKL_BIN": f"{sys.executable} -m okl", "PYTHONPATH": str(scaffold.parents[2])}
     subprocess.run([sys.executable, "-m", "okl", "init", "--repo", "p"], cwd=proj, env=base,
                    capture_output=True, check=True)
     (proj / "dirty.txt").write_text("uncommitted change")
