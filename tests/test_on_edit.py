@@ -947,9 +947,14 @@ def test_a_check_the_runner_is_on_is_not_run_beside_it_but_queued_again(tmp_path
     folder = repo / ".git" / "okl-on-edit"; folder.mkdir(parents=True)
     running = {"id": "zz-marks", "approval": _config(repo)["on_edit"]["zz-marks"], "edit": [], "timeout": 30}
     (folder / "state.json").write_text(json.dumps({"queue": [], "running": running, "results": []}))
+    from okl.cli import on_edit
     with (folder / "runner.lock").open("a+") as held:
         fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        assert _edit(repo, "src/orders.py", budget=50) == 2
+        release = on_edit._hold_check(repo, "zz-marks", wait=True)     # as the runner holds it while it runs
+        try:
+            assert _edit(repo, "src/orders.py", budget=50) == 2
+        finally:
+            release()
     said = _said(capsys)
     assert "beside the background runner" in said and "zz-marks" in said, said
     assert not (repo / "ran.txt").exists(), "the edit ran the check beside the runner"
@@ -996,3 +1001,37 @@ def test_the_runner_runs_the_installed_okl_not_a_file_of_the_checkout_named_okl(
     assert real_start(repo, folder) is None
     assert on_edit._DETACHED[-1].wait(timeout=60) == 0, (folder / "runner.log").read_text()
     assert not (repo / "hijacked.txt").exists(), "the checkout's okl.py ran in place of okl"
+
+
+def test_a_check_queued_under_an_old_approval_is_queued_again_under_the_new(tmp_path, monkeypatch, capsys):
+    """Approved again with another command while queued, a check kept its old pin in the queue: the
+    runner refused it as no longer approved, and the new one, deduplicated by id, was never queued."""
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    _edit(repo, "check.py", budget=20)
+    old = _later_state(repo)["queue"][0]["approval"]
+    v = _okl(repo, env, "verify", "aa-whole", "--run", f"{PY} marks.py", "--expect", "ORDERS OK")
+    assert v.returncode == 0, v.stderr                                         # its stored check changed
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    new = _config(repo)["on_edit"]["aa-whole"]
+    assert new != old
+    _edit(repo, "check.py", budget=20)
+    capsys.readouterr()
+    assert [(e["id"], e["approval"]) for e in _later_state(repo)["queue"]] == [("aa-whole", new)]
+
+
+def test_a_git_that_does_not_answer_in_time_is_said_not_a_queue_elsewhere(tmp_path, monkeypatch):
+    """Timed out, the lookup fell back to the folder beside the config, and the runner, whose git
+    answered, looked for the queue in the git directory: the check was never run."""
+    from okl.cli import on_edit
+
+    def slow(*_a, **_k):
+        raise subprocess.TimeoutExpired("git", 10)
+    on_edit._later_dir.cache_clear()
+    monkeypatch.setattr(on_edit.subprocess, "run", slow)
+    try:
+        with pytest.raises(OSError, match="within 10s"):
+            on_edit._later_dir(tmp_path)
+    finally:
+        on_edit._later_dir.cache_clear()

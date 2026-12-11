@@ -54,7 +54,7 @@ import os
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -426,7 +426,6 @@ def _run(args: argparse.Namespace, root: Path, approved: dict[str, str], nodes: 
              f"okl on-edit remove {shown(i)}" for i in sorted(approved) if rel and i not in nodes]
     skipped: list[Node] = []   # not started: too little of the budget left for its whole --timeout
     busy: list[Node] = []      # not started: the background runner is running it now
-    busy_id = _running_now(root) if rel and not _background_off() else None
     cut: list[Node] = []       # a governing lesson's check the budget left no time for, or cut short
     ran: set[str] = set()
     passed = 0
@@ -442,9 +441,8 @@ def _run(args: argparse.Namespace, root: Path, approved: dict[str, str], nodes: 
                          + f"; the person can review it with okl on-edit add {shown(n.id)}")
             continue
         left = deadline - time.monotonic()
-        # Not beside the runner: two runs of one check at once can share a build folder or a test database.
-        if n.id == busy_id or (not mine and left < args.timeout):
-            (busy if n.id == busy_id else skipped).append(n)
+        if not mine and left < args.timeout:
+            skipped.append(n)
             continue
         if left <= 0:
             notes.append(f"[{shown(n.id)}] {n.title}: not run, out of time for this edit ({args.budget}s)")
@@ -452,7 +450,10 @@ def _run(args: argparse.Namespace, root: Path, approved: dict[str, str], nodes: 
             continue
         run, expect = chk
         timeout = max(1, min(args.timeout, math.ceil(left)))
-        result, said = _approved_run(run, expect, timeout, root)
+        if (got := _held_run(root, n.id, chk, timeout, wait=False)) is None:   # the runner is on it now
+            busy.append(n)
+            continue
+        result, said = got
         ran.add(n.id)
         if result.output is not None:
             passed += 1
@@ -584,15 +585,19 @@ def _later_dir(root: Path) -> Path:
     Asked as the plain --git-dir and made absolute here: a git older than 2.13 prints
     --absolute-git-dir back as its first line, exit 0, and the queue then went in a folder of
     that name in the working tree (lesson git-option-echoed-by-older-git). An answer of more than
-    one line, or one that starts with "-", is not a directory."""
+    one line, or one that starts with "-", is not a directory. A git that does not answer in time
+    raises OSError rather than fall back: the queue would be written beside the config, and the
+    runner, whose git answers, would look for it in the git directory (CodeRabbit)."""
     try:
         out = subprocess.run(["git", "-C", str(root), "rev-parse", "--git-dir"],
                              capture_output=True, text=True, timeout=10)
         said = out.stdout.strip()
         if out.returncode == 0 and said and "\n" not in said and not said.startswith("-"):
             return (root / said).resolve() / LATER   # a relative answer is relative to root
-    except (OSError, subprocess.TimeoutExpired):
-        pass
+    except subprocess.TimeoutExpired as e:
+        raise OSError(f"git did not say where this checkout's git directory is within {e.timeout:g}s") from e
+    except OSError:
+        pass                                   # no git here: the folder beside the config
     cfg = _find_config(root)
     return (cfg.parent if cfg else root / ".okl") / LATER
 
@@ -685,13 +690,17 @@ def _queue_later(root: Path, skipped: list[Node], cut: list[Node], *, approved: 
     off = _background_off()
     if off:
         return f"{lead}; they run only at an edit with time to spare ({off})" if skipped else ""
-    folder = _later_dir(root)
-    if not lead and not (folder / STATE).exists():
-        return ""
     try:
+        folder = _later_dir(root)
+        if not lead and not (folder / STATE).exists():
+            return ""
         with _state(folder) as state:
             _recover(state, folder)
-            state["queue"] = [e for e in state["queue"] if e.get("id") not in ran]
+            # A check approved again since it was queued, and queued again now, waits under its new pin:
+            # kept under the old, the runner refused it as no longer approved, and neither ran (CodeRabbit).
+            now = {n.id for n in skipped + cut + busy}
+            state["queue"] = [e for e in state["queue"] if e.get("id") not in ran and not (
+                e.get("id") in now and e.get("approval") != approved.get(str(e.get("id"))))]
             again = {n.id for n in busy}
             taken = {e.get("id") for e in state["queue"]} | ({(state["running"] or {}).get("id")} - again)
             state["queue"] += [{"id": n.id, "approval": approved[n.id], "edit": paths, "queued": _utc(),
@@ -711,19 +720,39 @@ def _queue_later(root: Path, skipped: list[Node], cut: list[Node], *, approved: 
             "and their results come with the next edit's checks (`okl on-edit later` shows them sooner)")
 
 
-def _running_now(root: Path) -> str | None:
-    """The id of the check the background runner is on now, or None (none, or the queue unreadable)."""
+def _hold_check(root: Path, check_id: str, *, wait: bool) -> Callable[[], None] | None:
+    """Take the lock every run of one check holds while it runs, so an edit and the background runner
+    never run the same check at once (two runs of one check can share a build folder or a test
+    database): what lets go of it, or None when `wait` is false and another run holds it. Where the
+    platform has no file locks, or the queue's folder cannot be had, there is none to take."""
     if _no_locks():
+        return lambda: None
+    import fcntl
+    try:
+        lock = _later_dir(root) / "checks" / f"{hashlib.sha256(check_id.encode()).hexdigest()[:16]}.lock"
+        lock.parent.mkdir(parents=True, exist_ok=True)
+        f = lock.open("a+")
+    except OSError:
+        return lambda: None
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+    except OSError:
+        f.close()
         return None
-    folder = _later_dir(root)
-    if not (folder / STATE).exists():
+    return f.close
+
+
+def _held_run(root: Path, check_id: str, chk: tuple[str, str | None], timeout: int, *,
+              wait: bool) -> tuple[CheckResult, str] | None:
+    """_approved_run, holding the check's lock (_hold_check); None, not run, when another run holds it
+    and `wait` is false."""
+    release = _hold_check(root, check_id, wait=wait)
+    if release is None:
         return None
     try:
-        with _state(folder) as state:
-            _recover(state, folder)
-            return str((state["running"] or {}).get("id") or "") or None
-    except OSError:
-        return None
+        return _approved_run(*chk, timeout, root)
+    finally:
+        release()
 
 
 def _start_runner(root: Path, folder: Path) -> str | None:
@@ -813,7 +842,10 @@ def _run_later(root: Path, entry: dict[str, Any]) -> dict[str, Any]:
     run, expect = chk
     base.update(run=run, expect=expect)
     try:
-        result, said = _approved_run(run, expect, int(entry.get("timeout") or TIMEOUT), root)
+        # Waits while an edit runs the same check: it then runs after, reading that edit's code.
+        got = _held_run(root, base["id"], chk, int(entry.get("timeout") or TIMEOUT), wait=True)
+        assert got is not None     # noqa: S101 - waiting, the lock is always had
+        result, said = got
     except Exception as e:  # noqa: BLE001 - one check that cannot start must not end the queue
         return {**base, "outcome": NOT_RUN, "detail": f"it could not start ({type(e).__name__}: {e})",
                 "ended": _utc()}
@@ -862,10 +894,10 @@ def _take_later(root: Path, *, deliver: bool) -> tuple[str, bool, bool]:
     and whether one was not judged. With `deliver` they are handed over: marked so, and not told again."""
     if _no_locks():
         return "", False, False
-    folder = _later_dir(root)
-    if not (folder / STATE).exists():
-        return "", False, False
     try:
+        folder = _later_dir(root)
+        if not (folder / STATE).exists():
+            return "", False, False
         with _state(folder) as state:
             _recover(state, folder)
             results = state["results"]
@@ -926,10 +958,14 @@ def _later(root: Path, *, drain_first: bool) -> int:
     if missing:
         print(f"okl on-edit later: {missing}", file=sys.stderr)
         return 2
-    if drain_first and not drain(root):
-        print("okl on-edit later: a background runner is already running this queue; it runs what is "
-              "queued, and its results come with the next edit's checks")
-    status = _queue_status(_later_dir(root))
+    try:
+        if drain_first and not drain(root):
+            print("okl on-edit later: a background runner is already running this queue; it runs what is "
+                  "queued, and its results come with the next edit's checks")
+        status = _queue_status(_later_dir(root))
+    except OSError as e:
+        print(f"okl on-edit later: the background queue could not be read: {e}", file=sys.stderr)
+        return 2
     text, bad, unjudged = _take_later(root, deliver=False)
     said = "\n".join(x for x in (*status, text) if x)
     print(said or "okl on-edit later: nothing is queued, running or waiting to be handed to the agent here")

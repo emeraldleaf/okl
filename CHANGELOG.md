@@ -10,16 +10,20 @@
   time limit, so no rule goes unchecked. The briefing, which runs inside a prompt hook, gives git 15
   seconds for all its lessons together and marks any it could not date *NOT CHECKED*, never clean.
   Listing HEAD's files for "governs nothing" lost its timeout too: when it ran out, every lesson that
-  governs nothing went unreported.
+  governs nothing went unreported. A rule the walk leaves undated is asked of git alone before it is
+  read as untouched, since the merges the walk follows for every rule together are not always the ones
+  a rule's own history leads through; and the briefing's deadline ends git and anything it started.
 - **A long prompt is searched whole.** The prompt hook passed okl the first 2,000 characters of a
   prompt and the search read its first 40 subject words, so a lesson named only later went unbriefed
   (0.22.0 said so in the briefing). The hook now hands okl the whole prompt in a private temporary file
   (`okl check --task-file`, removed when the hook ends), and a task over 40 subject words is searched in
   pieces of up to 40, cut only between words and never inside a dotted name, each briefed as a task of
   its own and the results merged, ranks interleaved so each piece's best comes first; `--limit` and the
-  five shown in full apply per piece. The warm model embeds every piece in one call, waiting at most 5
+  five shown in full apply per piece. A last piece of short words alone ("then S3.") takes words
+  back from the piece before, since on its own it reads as naming no subject. The warm model embeds every piece in one call, waiting at most 5
   seconds in all. A shared service searches in pieces too. Against an okl older than the hook, it falls
-  back to the first 2,000 characters, as before, and the briefing says what it did not read.
+  back to the first 2,000 characters, as before, and the briefing says what it did not read; so it
+  does, from the start, when it cannot make the private file okl's refusal would be read from.
 - **The hook's briefing fits what Claude Code shows inline.** Claude Code shows a hook's text to the
   agent only up to about 10,000 characters; past that the agent saw a 2 KB preview and a file path, so
   most of a long briefing never reached it. The prompt and file hooks now fit their briefing to 9,500
@@ -29,7 +33,9 @@
   are named while they fit and the rest counted, with the command that lists every one. The push
   review the prompt hook carries is kept whole; one too long to fit beside the briefing is named by its
   file and stays unread, rather than shown as a 2 KB preview and marked read. A file briefing remembers
-  as read, for the session, only the lessons it showed in full. In a terminal and in `--format json`,
+  as read, for the session, only the lessons it showed in full, and names a long list of files by its
+  start and how many more. `--compact` past the limit gives the fitted briefing. In a terminal and in
+  `--format json`,
   `okl check` is complete as before, and the header echoes at most 300 characters of a long task, on
   one line.
 - **An approved check the edit's budget cannot fit runs in the background, not never.** After an
@@ -43,8 +49,9 @@
   so a command changed after it was queued does not run. `okl on-edit later` shows what is running,
   queued and finished (`--run` runs the queue in the foreground); the queue lives in the working tree's
   git directory, never in the commit tree; `OKL_ON_EDIT_BACKGROUND=0` turns the background off. An
-  edit does not run a check beside the runner while the runner is on it: it queues it to run again,
-  since that run began before the edit. The runner is started with `python -P`, so a file of the
+  edit does not run a check beside the runner while the runner is on it (each run of a check holds a
+  lock of its own): it queues it to run again, since that run began before the edit. A check approved
+  again while queued is queued under its new approval. The runner is started with `python -P`, so a file of the
   repo's own named `okl.py` never runs in its place; a queue file okl cannot read is named and left as
   it is; and a runner that cannot start is said at each edit while checks wait for it.
 - **The lesson review stops calling the model at a usage limit.** `ci/lesson-review.sh` started every
