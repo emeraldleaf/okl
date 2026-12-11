@@ -18,8 +18,11 @@ when the governed code moves, not on a fixed schedule.
 """
 from __future__ import annotations
 
+import contextlib
 import json
+import os
 import re
+import signal
 import subprocess
 import threading
 import time
@@ -92,6 +95,15 @@ def _key(globs: Iterable[str]) -> Key:
     return tuple(g.strip() for g in globs if g.strip())
 
 
+def _kill(proc: subprocess.Popen[bytes]) -> None:
+    """End `proc` and every process in its session (it was started in one of its own)."""
+    if hasattr(os, "killpg"):
+        with contextlib.suppress(OSError):
+            os.killpg(proc.pid, signal.SIGKILL)
+    with contextlib.suppress(OSError):
+        proc.kill()
+
+
 class _History:
     """What git says about the rules' files, asked in as few calls as it takes: ONE walk over
     history for when every rule's files last changed, one diff per verified commit, one ancestry
@@ -116,7 +128,10 @@ class _History:
     merge that dropped one side's change to a rule's file can then be dated by that dropped
     commit. Only the date shown can differ, never the verdict: it compares the files' content at
     the commit `okl verify` recorded with HEAD (changed_since), or, with no such commit here, dates
-    the rule by its own `git log -1` (alone), so the gate and the briefing agree.
+    the rule by its own `git log -1` (alone), so the gate and the briefing agree. And a rule the
+    whole walk leaves undated is asked alone before it is read as untouched: the parents the union
+    leads to can miss a rule's own history (a file added and deleted on main, beside a merge of a
+    side that never had it), and an undated rule is skipped (CodeRabbit).
     """
 
     def __init__(self, repo_dir: str, deadline: float | None = None) -> None:
@@ -190,7 +205,9 @@ class _History:
         cmd = ["git", "-C", self.repo_dir, *_GIT_PLAIN, "log", "--no-color", "--no-renames", "-m",
                "--name-only", "-z", "--format=%x00%H %ct", "--", *sorted({s for k in todo for s in k})]
         try:
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            # A session of its own, so the deadline ends git and all it started: a process git (or a
+            # wrapper around it) started still holds the pipe, and the read waits for it.
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
         except FileNotFoundError:
             self._last.update(dict.fromkeys(todo))
             return
@@ -198,7 +215,7 @@ class _History:
 
         def stop() -> None:
             stopped.set()
-            proc.kill()
+            _kill(proc)
         timer = threading.Timer(left, stop) if left is not None else None
         if timer is not None:
             timer.start()
@@ -209,7 +226,8 @@ class _History:
             if pending and not stopped.is_set():
                 rc = proc.wait()               # the stream ended: git's own exit, before any kill
         finally:
-            proc.kill()                # done, or every rule has its commit: the rest is not needed
+            if proc.poll() is None:    # done, or every rule has its commit: the rest is not needed
+                _kill(proc)
             proc.wait()
             if proc.stdout is not None:
                 proc.stdout.close()
@@ -233,7 +251,10 @@ class _History:
         else:
             if tail is not None:
                 self._attribute(tail[0], tail[1], pending)
-            self._last.update(dict.fromkeys(pending))   # history read to its end: nothing touched them
+            # History read to its end, and nothing the walk followed touched them: asked alone, since
+            # the merges' parents it followed for the union are not always the ones a rule's own leads to.
+            for key in sorted(pending):
+                self._per_rule(key)
 
     def _read(self, stdout: IO[bytes] | None, pending: set[Key]) -> tuple[int, list[list[str]]] | None:
         """Attribute each commit the walk prints to the keys it touched, removing them from

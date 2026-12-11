@@ -122,7 +122,10 @@ def test_one_walk_for_any_number_of_rules(history, monkeypatch):
              enumerate(s for s in SPECS if reads_like_git(s.split(",")[0]) and s != "./a.py")]
     assert len(rules) >= 15
     hits, checked = drift.scan_drift(rules, "r", str(history))
-    assert len(walks) == 1 and "-m" in walks[0], walks      # the walk, and no rule asked one by one
+    ran = list(walks)                           # what drift ran, before the test's own git calls below
+    undated = sum(1 for n in rules if _one_by_one(history, n.files) is None)
+    assert "-m" in ran[0] and all("-1" in w for w in ran[1:]), ran
+    assert len(ran) == 1 + undated, ran         # the walk, and alone only each rule it left undated
     assert checked == sum(1 for n in rules if _one_by_one(history, n.files) is not None)
     assert all(h.reason.startswith("governed source has commits") for h in hits)
 
@@ -204,7 +207,7 @@ def test_the_briefing_reads_every_briefed_lesson_in_one_walk(history, monkeypatc
     result = {"rules": [{"id": f"r{i}", "files": s, "scope": "org", "verified_at": None}
                         for i, s in enumerate(specs)]}
     drift.annotate_briefing(result, "r", str(history))
-    assert len(walks) == 1
+    assert len(walks) == 2 and "-1" in walks[1] and "never.py" in walks[1]   # the walk; never.py, undated, alone
     marked = {r["files"] for r in result["rules"] if r.get("drift")}
     assert marked == set(specs) - {"never.py"}, json.dumps(result)
 
@@ -283,3 +286,50 @@ def test_a_walk_git_refuses_asks_each_rule_alone_and_a_cut_stream_dates_nothing(
     whole._specs |= set(good)
     whole._settle({good}, (T * 1000, [["a.py"]]), 0)
     assert whole.last(good) == T * 1000
+
+
+def test_a_rule_the_walk_leaves_undated_is_asked_alone_before_it_is_skipped(tmp_path):
+    """r.py added and verified on main, then deleted there; a side that never had it, changing only
+    s.py, merged. Walked with s.py, git follows the merge into the side, where r.py never was, and
+    r.py came back undated: the gate skipped it as untouched, though its own `git log` finds the
+    deletion and a briefing of it alone says drifted (CodeRabbit)."""
+    import datetime as dt
+    repo = tmp_path / "d"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    _commit(repo, 1000, **{"s.py": "1"})
+    _git(repo, "switch", "-qc", "side")
+    _commit(repo, 1100, **{"s.py": "side"})
+    _git(repo, "switch", "-q", "main")
+    _commit(repo, 1200, **{"r.py": "1"})
+    verified = _git(repo, "rev-parse", "HEAD")
+    _commit(repo, 1300, **{"r.py": None})
+    _git(repo, "merge", "-q", "--no-edit", "side", when=1400)
+    at = (T + 1250) * 1000
+    stamp = f"`true` exit 0 @ {dt.datetime.fromtimestamp(at / 1000, dt.UTC):%Y-%m-%dT%H:%MZ}"
+    r = Node(id="r", type="Rule", title="r", scope="org", files="r.py", verified_at=at, verified_by=stamp,
+             verified_commit=verified)
+    s_ = Node(id="s", type="Rule", title="s", scope="org", files="s.py", verified_at=at, verified_by=stamp,
+              verified_commit=verified)
+    alone, _ = drift.scan_drift([r], "x", str(repo))
+    together, checked = drift.scan_drift([r, s_], "x", str(repo))
+    assert "r" in {h.node_id for h in alone}
+    assert "r" in {h.node_id for h in together} and checked == 2, together
+
+
+def test_the_deadline_ends_what_git_started_too(history, tmp_path, monkeypatch):
+    """A process git, or a wrapper around it, started holds the walk's pipe open after git is
+    killed, and the read waited for it, past the prompt hook's time (CodeRabbit). The deadline
+    ends git's whole session."""
+    import time
+    real = shutil.which("git")
+    shim = tmp_path / "bin2" / "git"
+    shim.parent.mkdir()
+    shim.write_text(f'#!/bin/sh\ncase " $* " in *" log "*) sleep 30 & wait;; esac\nexec "{real}" "$@"\n')
+    shim.chmod(shim.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{shim.parent}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(drift, "GIT_TIMEOUT", 0.5)
+    result = {"rules": [{"id": "x", "files": "a.py", "scope": "org", "verified_at": 1}]}
+    began = time.monotonic()
+    drift.annotate_briefing(result, "r", str(history))
+    assert time.monotonic() - began < 5, "the read waited for a process git started"
+    assert result["rules"][0]["drift"]["reason"] == drift.NOT_CHECKED
