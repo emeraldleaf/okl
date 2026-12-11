@@ -61,7 +61,7 @@ dev = [
   # uv.lock is what `uv sync` builds, and it drifted from this file for weeks with nothing
   # reading it (#285, #331). 0.13.6 installed and run green in CI
   # on 2026-11-02 (#338); 0.13.12 (released 2026-12-01, Dependabot's #487) on 2026-12-08.
-  "uv==0.13.12",
+  "uv==0.13.13",
   "fastapi>=0.110", "uvicorn>=0.54.0", "pydantic>=2.14.1", "httpx>=0.28.1",
   # The service tests use Starlette's TestClient. Starlette 1.2.0 (2026-05-28) moved it to
   # httpx2 (github.com/pydantic/httpx2, which Pydantic maintains as httpx's successor) and
