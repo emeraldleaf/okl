@@ -504,7 +504,10 @@ def test_after_a_compaction_the_read_hook_briefs_a_lesson_again(tmp_path):
     assert forgot.returncode == 0 and forgot.stdout == "", forgot.stderr
     assert "audit_trail_7Q" in _read_hook(repo, env, tmp_path, orders).stdout   # briefed again
     assert _read_hook(repo, env, tmp_path, orders, session="s2").stdout == ""  # s2 not compacted
+    # Switched off with the read hook, the forget leaves s1's memory alone: the next read of the
+    # file briefs nothing, where a forget that ran would have briefed the lesson again.
     assert _forget_hook(repo, env, tmp_path, OKL_DISABLED_HOOKS="read").stdout == ""
+    assert _read_hook(repo, env, tmp_path, orders).stdout == ""
     broken = _forget_hook(repo, env, tmp_path, source="clear", OKL_BIN="/no/such/okl",
                           PATH="/usr/bin:/bin", PYTHONPATH="/nowhere")
     out = json.loads(broken.stdout)["hookSpecificOutput"]
