@@ -854,6 +854,31 @@ def test_one_runner_holds_the_queue_and_a_dead_runners_check_is_said(tmp_path, m
     assert _later_state(repo)["running"] is None
 
 
+def test_a_check_queued_as_the_runner_lets_go_of_the_queue_is_still_run(tmp_path, monkeypatch, capsys):
+    """An edit that queues a check after the runner's last look at the queue, but before the runner lets
+    go of its lock, sees a runner alive and starts none: the runner looks once more after letting go,
+    so the check runs now, not at the next edit."""
+    from okl.cli import on_edit
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    _edit(repo, "check.py", budget=20)
+    once, calls = on_edit._drain_once, []
+
+    def drain_once(root, folder):
+        ran = once(root, folder)
+        calls.append(ran)
+        if len(calls) == 1:            # the edit, in the window: queued, with the runner still holding the lock
+            _edit(repo, "check.py", budget=20)
+        return ran
+    monkeypatch.setattr(on_edit, "_drain_once", drain_once)
+    assert on_edit.drain(repo) is True
+    state = _later_state(repo)
+    assert len(calls) == 2 and state["queue"] == [], "a check queued in the window waited for the next edit"
+    assert [(r["id"], r["outcome"]) for r in state["results"]] == [("aa-whole", "passed")]
+    capsys.readouterr()
+
+
 def test_the_hook_starts_a_detached_runner_and_the_next_edit_gets_its_result(tmp_path):
     """Smoke test, with a real runner: the edit's okl returns with the check queued, a detached runner
     runs it, and the next edit hands its failure to the agent (polled, since the runner is its own

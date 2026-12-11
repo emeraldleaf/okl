@@ -711,10 +711,27 @@ _DETACHED: list[subprocess.Popen] = []   # the runners this process started: see
 
 def drain(root: Path) -> bool:
     """Run the background queue until it is empty: the runner. False, running nothing, when another
-    runner holds the queue (it drains what is added meanwhile)."""
-    import fcntl
+    runner holds the queue (it drains what is added meanwhile).
+
+    The queue is looked at once more after the runner's lock is let go: an edit that queued a check
+    between the runner's last look and that release saw a runner alive and started none, so without
+    this second look its check waited for the next edit. Queued before the look, the runner takes it;
+    after, the edit finds the lock free and starts a runner."""
     folder = _later_dir(root)
     folder.mkdir(parents=True, exist_ok=True)
+    if not _drain_once(root, folder):
+        return False
+    while True:
+        with _state(folder) as state:
+            if not state["queue"]:
+                return True
+        if not _drain_once(root, folder):   # another runner took it between the look and the lock
+            return True
+
+
+def _drain_once(root: Path, folder: Path) -> bool:
+    """Hold the runner's lock and run the queue until it is empty; False when another runner holds it."""
+    import fcntl
     with (folder / "runner.lock").open("a+") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
