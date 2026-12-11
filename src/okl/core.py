@@ -17,7 +17,7 @@ import os
 import re
 import shlex
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -173,16 +173,24 @@ def _briefing_words(task: str) -> list[str]:
 
 def search_cut_note(result: dict[str, Any]) -> str | None:
     """What the briefing's search left unread, said: a prompt hook before okl 0.23 passes on the
-    first 2,000 characters of a prompt (`prompt_chars` is the whole prompt's length). It was not
-    said, so a lesson named only later in a long prompt was missed with nothing to show it (the
-    2026-12-09 sweep of silent drops). The hook now passes the whole prompt (`okl check
-    --task-file`), and every subject word is searched, in pieces (task_pieces)."""
+    first 2,000 characters of a prompt (`prompt_chars` is the whole prompt's length), and a store
+    before 0.23, reached as a service, searches only a task's first MAX_BRIEFING_TERMS subject
+    words. Neither was said, so a lesson named only later in a long prompt was missed with nothing
+    to show it (the 2026-12-09 sweep of silent drops). The hook now passes the whole prompt (`okl
+    check --task-file`), and this okl searches every subject word, in pieces (task_pieces): a
+    result over MAX_BRIEFING_TERMS words without `pieces` came from a store that did not."""
     task = str(result.get("task") or "")
     full = result.get("prompt_chars")
-    if not (isinstance(full, int) and full > len(task)):
+    words = len(_briefing_words(task))
+    parts = []
+    if isinstance(full, int) and full > len(task):
+        parts.append(f"the first {len(task):,} of the prompt's {full:,} characters")
+    if words > MAX_BRIEFING_TERMS and not result.get("pieces") and not result.get("skipped"):
+        parts.append(f"{'of those, ' if parts else ''}the first {MAX_BRIEFING_TERMS} of {words} subject words")
+    if not parts:
         return None
-    return (f"> This briefing searched the first {len(task):,} of the prompt's {full:,} characters, so a "
-            "lesson named only later can be missed: for the part that matters, run `okl check --task \"...\"`.")
+    return ("> This briefing searched " + " and ".join(parts) + ", so a lesson named only later can be "
+            "missed: for the part that matters, run `okl check --task \"...\"`.")
 
 
 def task_pieces(task: str) -> list[str]:
@@ -196,15 +204,29 @@ def task_pieces(task: str) -> list[str]:
         return [task]
     pieces: list[str] = []
     start = 0
-    seen: set[str] = set()
-    for unit in re.finditer(r"[^\W_]+(?:\.[^\W_]+)*", task):     # a word, or a dotted name whole
-        new = [w for w in _briefing_words(unit.group()) if w.lower() not in seen]
-        if new and seen and len(seen) + len(new) > MAX_BRIEFING_TERMS:
+    seen: set[str] = set()      # the subject words of the piece being built, as _briefing_words counts them
+    for unit in _units(task):
+        words = {w.lower() for w in _briefing_words(unit.group())}
+        if seen and len(seen | words) > MAX_BRIEFING_TERMS:
             pieces.append(task[start:unit.start()])
-            start, seen = unit.start(), set()
-        seen.update(w.lower() for w in new)
+            start, seen = unit.start(), set()       # the unit goes whole to the next piece, every word counted
+        seen |= words
     pieces.append(task[start:])
     return [piece for piece in pieces if piece.strip()]
+
+
+_UNIT = re.compile(r"[^\W_]+(?:\.[^\W_]+)*")      # a word, or a dotted name whole
+_WORD = re.compile(r"[^\W_]+")
+
+
+def _units(task: str) -> Iterator[re.Match[str]]:
+    """The units task_pieces cuts between: each word, and each dotted name whole, except one holding
+    more subject words than a piece can, which is cut at its dots rather than searched in part."""
+    for unit in _UNIT.finditer(task):
+        if len(_briefing_words(unit.group())) > MAX_BRIEFING_TERMS:
+            yield from _WORD.finditer(task, unit.start(), unit.end())
+        else:
+            yield unit
 
 
 # The lists of a check result that hold records briefed in full, in the order the briefing reads
@@ -2436,7 +2458,7 @@ def render_check_for_agent(result: dict[str, Any]) -> str:
     also = result.get("also_matched") or []
     more = f", and {len(also)} more listed by title" if also else ""
     subject = (f"files: {', '.join(result['paths'])}" if result.get("paths") is not None
-               else f"task: {_task_echo(result['task'])}")
+               else f"task: {_task_echo(result['task'], searched_all=search_cut_note(result) is None)}")
     lines = [f"## OKL briefing — {result['repo']} · {subject}",
              f"_{result['match_count']} relevant node(s) from the org's encoded body{more}._", ""]
 
@@ -2547,43 +2569,56 @@ def _one_line_entry(rec: dict[str, Any]) -> dict[str, Any]:
 
 
 def fit_briefing(result: dict[str, Any], budget: int = INLINE_LIMIT) -> str:
+    """render_check_for_agent within `budget` bytes: fitted_briefing's text."""
+    return fitted_briefing(result, budget)[0]
+
+
+def fitted_briefing(result: dict[str, Any], budget: int = INLINE_LIMIT) -> tuple[str, list[str]]:
     """render_check_for_agent within `budget` bytes, so a hook's briefing reaches the agent whole,
-    with every lesson it names still named (the maintainer's choice, 2026-12-10).
+    with every lesson it names still named (the maintainer's choice, 2026-12-10); and the ids of
+    the records it still shows in full, which a file hook alone remembers as read
+    (cli.lessons._once_per_session).
 
     Past about 10,000 characters Claude Code shows the agent a 2 KB preview of a hook's text and a
     file path for the rest (INLINE_LIMIT), so most of an over-long briefing never reached it. When
     the briefing is over, what it keeps comes in this order: every lesson named by id and title;
     then lessons in full, best first (the order the briefing shows them), as many as fit; then the
     start of each one-line lesson's fix, best first. A briefing whose one-line lists cannot all
-    carry a title names the rest by id. A line says what was done and how to read the rest. Within
-    the budget the briefing is exactly render_check_for_agent's; the JSON result is never cut."""
+    carry a title names the rest by id; one whose ids alone cannot fit (some 500 matches) names
+    them best first while they fit and counts the rest, with the command that lists every one,
+    rather than pass the limit and show the agent a 2 KB preview. A line says what was done and how
+    to read the rest. Within the budget the briefing is exactly render_check_for_agent's; the JSON
+    result and the terminal's text are never cut."""
     text = render_check_for_agent(result)
-    if _size(text) <= budget:
-        return text
     records = {rec["id"]: rec for k in _FULL_LISTS for rec in result.get(k) or [] if rec.get("id")}
     shown = [i for i in _shown_in_full(result) if i in records]
+    if _size(text) <= budget:
+        return text, shown
     lines = {k: list(result.get(k) or []) for k in _NAMED_LISTS}
     rank = [*(_one_line_entry(records[i]) for i in shown), *(e for k in _NAMED_LISTS for e in lines[k])]
     order = {id(e): n for n, e in enumerate(rank)}
+    total = len(rank)
 
-    def render(full: int, fixes: int, titles: int) -> str:
+    def render(full: int, fixes: int, titles: int, named: int = total) -> str:
         """The briefing with the first `full` shown records kept in full, the rest at the head of
-        Also matched; and of all one-line entries in rank order, the first `fixes` with their fix
-        and the first `titles` with their title."""
+        Also matched; and of all one-line entries in rank order, the first `named` at all, the first
+        `fixes` with their fix and the first `titles` with their title."""
         keep, gone = set(shown[:full]), shown[full:]
-        def cut(e: dict[str, Any]) -> dict[str, Any]:
-            n = order[id(e)]
-            return {**e, "fix": e.get("fix", "") if n < fixes else "", "title": e["title"] if n < titles else ""}
+        def cut(es: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+            return [{**e, "fix": e.get("fix", "") if n < fixes else "", "title": e["title"] if n < titles else ""}
+                    for e in es if (n := order[id(e)]) < named]
         r: dict[str, Any] = {**result, **{k: [rec for rec in result.get(k) or [] if rec.get("id") in keep or
                                               rec.get("id") not in records] for k in _FULL_LISTS}}
         r["next_actions"] = [a for a in result.get("next_actions") or [] if a.get("id") in keep or a.get("id") not in records]
         r["match_count"] = full
-        r["also_matched"] = [cut(rank[shown.index(i)]) for i in gone] + [cut(e) for e in lines["also_matched"]]
+        r["also_matched"] = cut(rank[shown.index(i)] for i in gone) + cut(lines["also_matched"])
         for k in _NAMED_LISTS[1:]:
-            r[k] = [cut(e) for e in lines[k]]
+            r[k] = cut(lines[k])
         said = [f"{len(gone)} matched lesson(s) are named first under Also matched, not shown in full"] if gone else []
-        said += [f"{len(rank) - titles} lesson(s) are named by id alone"] if titles < len(rank) else []
-        said += ["some one-line lessons are named without the start of their fix"] if fixes < len(rank) else []
+        said += [f"{named - titles} lesson(s) are named by id alone"] if titles < named else []
+        said += ["some one-line lessons are named without the start of their fix"] if fixes < named else []
+        said += [f"{total - named} more matched lesson(s), the least relevant, are not named here: "
+                 "`okl check` on the task in a terminal, or with --format json, lists every one"] if named < total else []
         r["fitted"] = (f"To fit the {budget:,} bytes a hook's text is shown inline, " + "; ".join(said)
                        + ": read one with `okl show <id>` before you rely on it.")
         return render_check_for_agent(r)
@@ -2599,26 +2634,30 @@ def fit_briefing(result: dict[str, Any], budget: int = INLINE_LIMIT) -> str:
                 hi = mid - 1
         return lo
 
-    total = len(rank)
+    if _size(render(0, 0, 0)) > budget:          # not even every id fits: name the best, count the rest
+        named = max(0, most(lambda n: _size(render(0, 0, 0, n)) <= budget, total))
+        return render(0, 0, 0, named), []
     if _size(render(0, 0, total)) > budget:      # not every title fits: the tail is named by id
         titles = max(0, most(lambda t: _size(render(0, 0, t)) <= budget, total))
-        return render(0, 0, titles)
-    full = most(lambda k: _size(render(k, 0, total)) <= budget, len(shown))
+        return render(0, 0, titles), []
+    full = max(0, most(lambda k: _size(render(k, 0, total)) <= budget, len(shown)))
     fixes = most(lambda f: _size(render(full, f, total)) <= budget, total)
-    return render(full, max(fixes, 0), total)
+    return render(full, max(fixes, 0), total), shown[:full]
 
 
 TASK_ECHO = 300   # characters of the task the briefing's first line repeats
 
 
-def _task_echo(task: str) -> str:
+def _task_echo(task: str, *, searched_all: bool = True) -> str:
     """The task as the briefing's first line repeats it: whole when short; else its start and its
     length. The agent has the prompt itself, and a long one repeated whole took the room the
-    lessons need to be shown inline (fit_briefing); the search reads all of it."""
+    lessons need to be shown inline (fit_briefing). "All searched" only when it was: a search that
+    read part of it (search_cut_note) says so below, and this line does not contradict it."""
     line = " ".join(task.split())            # on one line: a newline in it began a heading of its own
     if len(line) <= TASK_ECHO:
         return line
-    return line[:TASK_ECHO].rsplit(" ", 1)[0] + f"… ({len(task):,} characters, all searched)"
+    said = ", all searched" if searched_all else ""
+    return line[:TASK_ECHO].rsplit(" ", 1)[0] + f"… ({len(task):,} characters{said})"
 
 
 def _search_notes(result: dict[str, Any]) -> list[str]:

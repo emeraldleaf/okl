@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -30,6 +31,7 @@ from ..client import (
     contracts_dir,
     mark_review_read,
     unread_review,
+    unread_review_path,
 )
 from ..store import backend_errors
 from .common import _print_json
@@ -40,6 +42,13 @@ from .verification import _refresh_snapshot
 def _briefing_text(result: dict[str, Any], args: argparse.Namespace, budget: int | None = None) -> str:
     """The briefing for the agent: in full, or only its action list under --compact; within
     `budget` bytes when given (core.fit_briefing), as a hook's text must be to be shown inline."""
+    return _briefing_shown(result, args, budget)[0]
+
+
+def _briefing_shown(result: dict[str, Any], args: argparse.Namespace,
+                    budget: int | None = None) -> tuple[str, list[str] | None]:
+    """_briefing_text, and the ids of the records it shows in full when it was fitted to `budget`
+    (None: every record the result briefs, as the text was not cut)."""
     # A prompt hook before --task-file passes on the first 2,000 characters of a prompt and says how long
     # it was, so the briefing can say what its search did not read (core.search_cut_note).
     chars = os.environ.get("OKL_PROMPT_CHARS", "")
@@ -47,8 +56,10 @@ def _briefing_text(result: dict[str, Any], args: argparse.Namespace, budget: int
         result = {**result, "prompt_chars": int(chars)}
     # getattr, as for interests in cmd_check: a library caller's Namespace may not have it.
     if getattr(args, "compact", False):
-        return core.render_actions_only(result, limit=args.limit)
-    return core.render_check_for_agent(result) if budget is None else core.fit_briefing(result, budget)
+        return core.render_actions_only(result, limit=args.limit), None
+    if budget is None:
+        return core.render_check_for_agent(result), None
+    return core.fitted_briefing(result, budget)
 
 
 def _apply_check_flags(client: Client, args: argparse.Namespace) -> None:
@@ -129,11 +140,12 @@ def cmd_check(args: argparse.Namespace) -> int:
     result = _checked(client, args)
     if result is None:
         return 2
-    if getattr(args, "path", None) and getattr(args, "session", None):
-        _once_per_session(result, args.session, f"{Path.cwd().resolve()}\0{result.get('repo') or client.repo}")
-    if args.format == "hook":
-        (_print_file_hook if getattr(args, "path", None) else _print_prompt_hook)(result, args)
+    remember = (_once_per_session(result, args.session, f"{Path.cwd().resolve()}\0{result.get('repo') or client.repo}")
+                if getattr(args, "path", None) and getattr(args, "session", None) else lambda shown: None)
+    if args.format == "hook":   # a file hook gives back the lessons it showed in full; a prompt hook, None
+        remember((_print_file_hook if getattr(args, "path", None) else _print_prompt_hook)(result, args))
         return 0
+    remember(None)
     if args.format == "json":
         _print_json(result)
     elif args.format == "actions":
@@ -417,9 +429,11 @@ _BRIEFED_BUCKETS = ("armed_gates", "relevant_defects", "live_retractions", "in_s
                     "threat_prior_art", "rules", "vocabulary", "decisions", "context")
 
 
-def _once_per_session(result: dict[str, Any], session: str, where: str) -> None:
+def _once_per_session(result: dict[str, Any], session: str, where: str) -> Callable[[list[str] | None], None]:
     """Drop from a file briefing the lessons this session was already briefed by file, unless
-    drift marks one (stale, or never verified), and remember the rest (#94). A lesson the agent
+    drift marks one (stale, or never verified), and give back what remembers the rest (#94) once
+    the briefing is out: given the ids it showed in full, only those, since a lesson a fitted
+    briefing named on one line was not read (core.fitted_briefing); given None, all. A lesson the agent
     has read once need not fill its context again on every read of the file; a stale one is
     news each time. Remembered in the temp directory, per session, as the Stop hook's marker is,
     and per `where` (the directory okl runs from and its repo). Claude Code's hook anchors to one
@@ -438,10 +452,14 @@ def _once_per_session(result: dict[str, Any], session: str, where: str) -> None:
     result["next_actions"] = [a for a in result.get("next_actions") or [] if keep(a)]
     result["match_count"] = sum(len(result[k]) for k in _BRIEFED_BUCKETS)
     briefed = {r["id"] for k in _BRIEFED_BUCKETS for r in result[k] if r.get("id")}
-    if briefed - seen:
-        # A temp directory that cannot be written costs a repeat, not the briefing.
-        with contextlib.suppress(OSError):
-            seen_file.write_text("\n".join(sorted(seen | briefed)) + "\n")
+
+    def remember(shown: list[str] | None) -> None:
+        read = (briefed if shown is None else briefed & set(shown)) - seen
+        if read:
+            # A temp directory that cannot be written costs a repeat, not the briefing.
+            with contextlib.suppress(OSError):
+                seen_file.write_text("\n".join(sorted(seen | read)) + "\n")
+    return remember
 
 
 def _print_prompt_hook(result: dict[str, Any], args: argparse.Namespace) -> None:
@@ -451,27 +469,37 @@ def _print_prompt_hook(result: dict[str, Any], args: argparse.Namespace) -> None
     # made the hook's output two things and no longer JSON, and a host that cannot parse the output
     # drops the briefing with it (found by CI's review of the change that added it).
     review = _review_of_the_last_push(args)
-    budget = core.INLINE_LIMIT - len(review.encode("utf-8"))
+    text = _briefing_text(result, args, core.INLINE_LIMIT - core._size(review))
+    whole = core._size(text) + core._size(review) <= core.INLINE_LIMIT
+    if review and not whole:
+        # A report too long to sit inline even beside the smallest briefing: printed, Claude Code would
+        # show the agent a 2 KB preview of both, and the report would be marked read unread. Named
+        # instead, and left unread.
+        review = (f"\n\n## OKL: the lesson review of your last push reported findings too long to show "
+                  f"here ({core._size(review):,} bytes)\nRead them whole in {unread_review_path()}. They "
+                  "stay unread, and this note comes with each prompt, until `okl check --task \"...\"` "
+                  "prints them in a terminal.")
+        text = _briefing_text(result, args, core.INLINE_LIMIT - core._size(review))
     out: dict[str, Any] = {"hookSpecificOutput": {
         "hookEventName": getattr(args, "hook_event", None) or "UserPromptSubmit",
-        "additionalContext": _briefing_text(result, args, budget) + review}}
+        "additionalContext": text + review}}
     quiet = os.environ.get("OKL_QUIET") == "1"
     lines = [] if quiet else [x for x in (core.briefing_notice(result), *_person_notes(result)) if x]
     if lines:
         out["systemMessage"] = " · ".join(lines)
     print(json.dumps(out))
-    if review:
+    if review and whole:
         mark_review_read()      # once it is out, and not before
 
 
-def _print_file_hook(result: dict[str, Any], args: argparse.Namespace) -> None:
+def _print_file_hook(result: dict[str, Any], args: argparse.Namespace) -> list[str] | None:
     """What a Claude Code hook prints after a file is read: the lessons that govern it, framed by
     their own sha256 and byte count so a transcript shows whether they arrived whole (#94,
     REPORT §4aj), and nothing at all when no lesson does, since a line on every read of an
     ungoverned file would be noise. OKL_FRAME_LOG names a file that gets the same two values."""
     if not result.get("match_count"):
-        return
-    body = _briefing_text(result, args, core.INLINE_LIMIT - 100)   # 100: room for the frame line
+        return []
+    body, shown = _briefing_shown(result, args, core.INLINE_LIMIT - 100)   # 100: room for the frame line
     digest, size = hashlib.sha256(body.encode()).hexdigest(), len(body.encode())
     frame = f"okl-briefing sha256={digest} bytes={size}"
     out: dict[str, Any] = {"hookSpecificOutput": {
@@ -490,6 +518,7 @@ def _print_file_hook(result: dict[str, Any], args: argparse.Namespace) -> None:
         except OSError as e:
             print(f"okl: could not write OKL_FRAME_LOG: {e}", file=sys.stderr)
     print(json.dumps(out))
+    return shown
 
 
 # Below this, a handful of new lessons recorded without triggers do not earn a line on every prompt;

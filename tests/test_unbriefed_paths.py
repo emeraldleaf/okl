@@ -307,6 +307,10 @@ def test_the_hook_hands_okl_the_whole_prompt_and_an_older_okl_its_first_2000_cha
     old = _stub(tmp_path / "old" / "okl", 'if [ "$2" = --task-file ]; then echo "okl check: error: one of the '
                                           'arguments --task --path --change --plan is required" >&2; exit 2; fi; '
                                           'printf "CHARS=%s TASK=%s\\n" "$OKL_PROMPT_CHARS" "${#3}"')
+    # Before 0.14 --task stood alone, and argparse refused a check without it in other words.
+    oldest = _stub(tmp_path / "oldest" / "okl", 'if [ "$2" = --task-file ]; then echo "okl check: error: the '
+                                                'following arguments are required: --task" >&2; exit 2; fi; '
+                                                'printf "CHARS=%s TASK=%s\\n" "$OKL_PROMPT_CHARS" "${#3}"')
     tmp = tmp_path / "tmp"
     tmp.mkdir()
     def ask(okl: Path, prompt: str, **env: str) -> str:
@@ -321,6 +325,7 @@ def test_the_hook_hands_okl_the_whole_prompt_and_an_older_okl_its_first_2000_cha
     assert "FILE=11 CHARS=11" in ask(stub, "add refunds")
     assert "CHARS= TASK=13" in ask(stub, "word " * 600, OKL_TASK="the real task")
     assert "CHARS=2999 TASK=2000" in ask(old, "word " * 600)
+    assert "CHARS=2999 TASK=2000" in ask(oldest, "word " * 600), "an okl before 0.14 blocked the prompt"
 
 
 def test_the_briefing_says_what_its_search_left_unread_and_what_a_short_list_trimmed():
@@ -328,9 +333,15 @@ def test_the_briefing_says_what_its_search_left_unread_and_what_a_short_list_tri
     how many matched lessons it left out, where it once cut at --limit in silence."""
     from okl import core
     words = " ".join(f"word{i}" for i in range(55))
-    note = core.search_cut_note({"task": words, "prompt_chars": 9000})
+    note = core.search_cut_note({"task": words, "prompt_chars": 9000, "pieces": 2})
     assert note and f"the first {len(words):,} of the prompt's 9,000 characters" in note
-    assert core.search_cut_note({"task": words}) is None      # 55 words, all searched, in pieces
+    assert "subject words" not in note
+    assert core.search_cut_note({"task": words, "pieces": 2}) is None      # 55 words, all searched, in pieces
+    # A store before 0.23, reached as a service, searched only the first 40 words, and its result has
+    # no `pieces`: that is said, not passed off as all of it.
+    old = core.search_cut_note({"task": words})
+    assert old and "the first 40 of 55 subject words" in old, old
+    assert core.search_cut_note({"task": words, "skipped": "harness"}) is None
     assert core.search_cut_note({"task": "add a refund endpoint"}) is None
     actions = [{"id": f"a{i}", "kind": "FIX", "target": f"t{i}", "how": "do"} for i in range(5)]
     text = core.render_actions_only({"next_actions": actions, "dropped_by_cutoff": 2, "task": "refunds"}, limit=2)

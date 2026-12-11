@@ -1632,8 +1632,9 @@ def test_hooks_anchor_to_the_project_not_the_sessions_cwd(tmp_path):
     for d in (proj, elsewhere, markers):
         d.mkdir()
     subprocess.run(["git", "init", "-q", str(proj)], check=True)
+    # PYTHONPATH: this checkout's okl, not whichever one the venv installed (a worktree's own code).
     base = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "TMPDIR": str(markers),
-            "OKL_BIN": f"{sys.executable} -m okl"}
+            "OKL_BIN": f"{sys.executable} -m okl", "PYTHONPATH": str(scaffold.parents[2])}
     subprocess.run([sys.executable, "-m", "okl", "init", "--repo", "p"], cwd=proj, env=base,
                    capture_output=True, check=True)
     (proj / "dirty.txt").write_text("uncommitted change")

@@ -323,9 +323,9 @@ def test_once_per_session_drops_a_lesson_already_briefed_unless_drift_marks_it(t
         return {"rules": [{"id": "proven"}, {"id": "stale", "drift": {"reason": "changed"}}],
                 "next_actions": [{"id": "proven"}, {"id": "stale", "drift": {"reason": "changed"}}],
                 "match_count": 2}
-    first = result(); _once_per_session(first, "s1", "/work/api\0api")
+    first = result(); _once_per_session(first, "s1", "/work/api\0api")(None)
     assert [r["id"] for r in first["rules"]] == ["proven", "stale"]
-    second = result(); _once_per_session(second, "s1", "/work/api\0api")
+    second = result(); _once_per_session(second, "s1", "/work/api\0api")(None)
     assert [r["id"] for r in second["rules"]] == ["stale"] and second["match_count"] == 1
     other = result(); _once_per_session(other, "s2", "/work/api\0api")
     assert [r["id"] for r in other["rules"]] == ["proven", "stale"]
@@ -334,6 +334,32 @@ def test_once_per_session_drops_a_lesson_already_briefed_unless_drift_marks_it(t
     # A checkout whose name is not valid UTF-8 reaches Python with surrogates in it (review of #366).
     odd = result(); _once_per_session(odd, "s1", os.fsdecode(b"/work/caf\xe9") + "\0cafe")
     assert [r["id"] for r in odd["rules"]] == ["proven", "stale"]
+
+
+def test_a_file_briefing_fitted_to_the_limit_remembers_only_the_lessons_it_showed_in_full(tmp_path, monkeypatch, capsys):
+    """A lesson a fitted briefing named on one line was not read: the session's next read of a file
+    it governs shows it again, rather than leave it out as already briefed."""
+    import argparse
+
+    from okl import core
+    from okl.cli.lessons import _once_per_session, _print_file_hook
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    def result():
+        rules = [{"id": f"r{i}", "type": "Rule", "title": f"rule {i}", "body": "cause " * 300,
+                  "fix": f"fix {i}. " + "detail " * 60, "matched_terms": []} for i in range(20)]
+        r = {"repo": "t", "paths": ["a.py"], "rules": rules, "match_count": 20,
+             "next_actions": core._route_actions({**{k: [] for k in core._FULL_LISTS}, "rules": rules})}
+        for k in core._FULL_LISTS:
+            r.setdefault(k, [])
+        return r
+    args = argparse.Namespace(compact=False, limit=None, session="s1")
+    first = result(); remember = _once_per_session(first, "s1", "/w\0t")
+    shown = _print_file_hook(first, args)
+    remember(shown)
+    assert shown and 0 < len(shown) < 20 and core._size(json.loads(capsys.readouterr().out)
+                                                       ["hookSpecificOutput"]["additionalContext"]) <= core.INLINE_LIMIT
+    second = result(); _once_per_session(second, "s1", "/w\0t")
+    assert [r["id"] for r in second["rules"]] == [f"r{i}" for i in range(len(shown), 20)]
 
 
 def test_the_e2e_instrument_builds_measures_and_summarizes_without_a_session(tmp_path, monkeypatch):

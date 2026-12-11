@@ -43,6 +43,24 @@ def test_pieces_cover_the_whole_task_in_order_each_within_forty_words(n):
     assert [w for w in searched if w.startswith("word")][:n] == [f"word{i}" for i in range(n)]
 
 
+def test_a_dotted_name_that_opens_a_piece_counts_every_word_it_holds():
+    """alpha among the first forty words, then alpha.beta and thirty-nine new ones: the name goes
+    whole to the next piece, and that piece counts alpha again, as its own search does. A name
+    holding more subject words than a piece can is cut at its dots, not searched in part."""
+    task = "alpha " + _words(39) + " alpha.beta " + _words(39, "more")
+    pieces = core.task_pieces(task)
+    assert "".join(pieces) == task
+    assert all(len(core._briefing_words(p)) <= core.MAX_BRIEFING_TERMS for p in pieces), \
+        [len(core._briefing_words(p)) for p in pieces]
+    searched = {w.lower() for p in pieces for w in core.briefing_terms(p)}
+    assert {w.lower() for w in core._briefing_words(task)} <= searched
+    long_name = ".".join(f"part{i}" for i in range(90))
+    pieces = core.task_pieces("fix " + long_name)
+    assert "".join(pieces) == "fix " + long_name and len(pieces) >= 3
+    assert all(len(core._briefing_words(p)) <= core.MAX_BRIEFING_TERMS for p in pieces)
+    assert {f"part{i}" for i in range(90)} <= {w for p in pieces for w in core.briefing_terms(p)}
+
+
 def test_a_name_with_a_stopword_counts_in_the_piece_that_holds_it():
     """'Next.js' is a name, not the stopword 'next', in the piece that holds the dot."""
     task = _words(39) + " Next.js " + _words(5, "more")
@@ -73,6 +91,24 @@ def test_a_lesson_named_past_the_fortieth_word_is_briefed(tmp_path):
     assert {"early", "late"} <= briefed, json.dumps(out)[:2000]
     assert out["task"] == task
     assert "searched whole, in 2 pieces" in core.render_check_for_agent(out)
+
+
+def test_a_shared_service_searches_a_long_task_whole_too(remote):
+    """Through Client to a shared service, as a connected repo asks: the service pieces the task as
+    the local store does, so the lesson past the fortieth word is briefed and no cut is said."""
+    from okl.client import Client
+    for id_, title, symptom, fix, triggers in (
+            ("early", "refunds post to the ledger", "a refund endpoint", "post after the charge", "refund endpoint ledger"),
+            ("late", "webhooks verify their signature", "a webhook handler", "check the signature before parsing",
+             "webhook signature")):
+        core.record(remote.store, id=id_, type="Rule", scope="org", title=title, symptom=symptom, fix=fix,
+                    triggers=triggers)
+    task = "add a refund endpoint for the ledger. " + _words(60, "filler") + " then verify the webhook signature handler."
+    out = Client().check(task)
+    assert remote.sent and remote.sent[-1][1]["task"] == task            # sent whole, not its first words
+    assert out["pieces"] == 2 and core.search_cut_note(out) is None
+    briefed = set(core.briefed_ids(out)) | {e["id"] for e in out.get("also_matched") or []}
+    assert {"early", "late"} <= briefed, json.dumps(out)[:2000]
 
 
 def test_a_short_task_has_no_piece_fields(tmp_path):
@@ -124,6 +160,9 @@ def test_the_pieces_are_embedded_in_one_call_and_a_failure_is_not_asked_again(mo
     monkeypatch.setattr(warm, "_PRIMED", {})
     warm.prime(["p1", "p2", "p3"])
     assert calls == [(["p1", "p2", "p3"], warm.TIMEOUT_S * 3)]
+    many = [f"m{i}" for i in range(60)]
+    warm.prime(many)                                       # 60 x 0.5 s would be the hook's whole 30 s
+    assert calls[-1] == (many, warm.PRIME_TIMEOUT_S) and warm.PRIME_TIMEOUT_S < warm.TIMEOUT_S * 60
 
     def down(texts, kind, *, timeout=warm.TIMEOUT_S):
         calls.append(list(texts))
@@ -186,6 +225,18 @@ def test_when_titles_cannot_all_fit_the_tail_is_named_by_id():
     assert "[f0] full lesson 0" in text and "\n- [a399]\n" in text + "\n" and "named by id alone" in text
 
 
+def test_when_not_even_every_id_fits_the_best_are_named_and_the_rest_counted():
+    """Past some 500 matches the ids alone pass the limit: the best are named, the rest counted, never
+    a briefing over the limit that shows the agent a 2 KB preview."""
+    r = _big_result(5, 2000)
+    text = core.fit_briefing(r)
+    assert core._size(text) <= core.INLINE_LIMIT
+    named = _ids(text)
+    assert {f"f{i}" for i in range(5)} <= named and "a0" in named and "a1999" not in named
+    assert named - {f"f{i}" for i in range(5)} == {f"a{i}" for i in range(len(named) - 5)}   # best first
+    assert f"{2005 - len(named)} more matched lesson(s)" in text and "--format json" in text
+
+
 def test_the_prompt_hooks_text_fits_with_the_last_reviews_note_beside_it(monkeypatch, capsys):
     """The prompt hook's whole text fits, the last push's review included, and the review is kept whole."""
     monkeypatch.setattr(lessons, "_review_of_the_last_push", lambda args: "\n" + "review " * 300)
@@ -194,12 +245,29 @@ def test_the_prompt_hooks_text_fits_with_the_last_reviews_note_beside_it(monkeyp
     assert core._size(ctx) <= core.INLINE_LIMIT and ctx.endswith("review " * 299 + "review ")
 
 
+def test_a_review_too_long_to_show_inline_is_named_and_left_unread(monkeypatch, capsys):
+    """A push's review that cannot sit inline even beside the smallest briefing is not printed for a
+    2 KB preview and marked read: the briefing names where it is, and it stays unread."""
+    read = []
+    monkeypatch.setattr(lessons, "_review_of_the_last_push", lambda args: "\n" + "review " * 2000)
+    monkeypatch.setattr(lessons, "unread_review_path", lambda: "/w/.okl/review-unread.md")
+    monkeypatch.setattr(lessons, "mark_review_read", lambda: read.append(1))
+    lessons._print_prompt_hook(_big_result(12, 20, 5), argparse.Namespace(compact=False, limit=None))
+    ctx = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
+    assert core._size(ctx) <= core.INLINE_LIMIT and "review review" not in ctx
+    assert "too long to show here (14,001 bytes)" in ctx and "/w/.okl/review-unread.md" in ctx and read == []
+
+
 def test_the_header_repeats_a_long_task_on_one_line_by_its_start():
     """A long prompt repeated whole took the lessons' room, and its newlines began headings."""
     task = "Review this:\n## Heading\n" + "word " * 400
     head = core.render_check_for_agent({**_big_result(0, 0), "task": task}).splitlines()[0]
     assert "\n" not in head and "## Heading" in head and f"({len(task):,} characters, all searched)" in head
     assert len(head) < core.TASK_ECHO + 120
+    many = " ".join(f"subject{i}" for i in range(55)) + " " + "word " * 100   # a store that did not cut it
+    for part in ({"task": many}, {"task": task, "prompt_chars": len(task) + 5000}):
+        head = core.render_check_for_agent({**_big_result(0, 0), **part}).splitlines()[0]
+        assert "characters)" in head and "all searched" not in head      # the cut note says what was read
 
 
 def test_okl_check_reads_the_task_from_a_file_and_refuses_one_it_cannot_read(tmp_path, capsys):

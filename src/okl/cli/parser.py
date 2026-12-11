@@ -192,8 +192,9 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                          "for callers on a small context budget. json: the raw result. hook: what a "
                          "Claude Code UserPromptSubmit hook prints (briefing + a line for the user).")
     pk.add_argument("--limit", type=int, default=None,
-                    help="cap how many records the briefing draws on (and how many actions "
-                         "'--format actions' prints). Use with subagents on a token budget.")
+                    help="cap how many records the briefing draws on, per piece for a task over 40 "
+                         "subject words (searched in pieces), and how many actions '--format actions' "
+                         "prints. Use with subagents on a token budget.")
     pk.add_argument("--compact", action="store_true",
                     help="only the action list, in the agent and hook formats: roughly half the "
                          "tokens at the same --limit. For models with a small context window; "

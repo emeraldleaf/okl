@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:21005af3672ab2e8deb2b3c374336980443ee0dcd6581003d1fe27b80fcb10bc
+# okl-fingerprint: sha256:05b890e3016d2c755e72b4ee47d37f0d606a243a25e065ebff3f382c1b04bf4d
 # UserPromptSubmit hook — inject the org's relevant lessons into the model's context
 # BEFORE it starts the task. This event is the only correct one for delivery: its stdout
 # (exit 0) is added to Claude's context, and its stdin carries the actual prompt text, so
@@ -270,9 +270,11 @@ run_check() {
     started=$SECONDS
     check_once
     if [[ "$rc" -eq 2 ]] && [[ "${task_args[0]}" = --task-file ]] && [[ -n "$errf" ]] \
-        && grep -qE -- "--task-file|one of the arguments" "$errf" 2>/dev/null; then
-      # An okl older than --task-file: brief on the first 2,000 characters, as before, and let it
-      # say so (OKL_PROMPT_CHARS), rather than block the prompt.
+        && grep -qE -- "--task-file|one of the arguments|required: --task" "$errf" 2>/dev/null; then
+      # An okl older than --task-file refuses it ("unrecognized arguments: --task-file", or, before
+      # 0.14, where --task stood alone, "the following arguments are required: --task"): brief on
+      # the first 2,000 characters, as before, and let it say so (OKL_PROMPT_CHARS), rather than
+      # block the prompt.
       task_args=(--task "$TASK")
       check_once
     fi

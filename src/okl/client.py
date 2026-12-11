@@ -85,6 +85,12 @@ def unread_review() -> str | None:
         return None
 
 
+def unread_review_path() -> Path | None:
+    """Where the unread report is kept (unread_review), for a note that cannot carry it whole."""
+    cfg = _find_config()
+    return None if cfg is None else cfg.parent / REVIEW_UNREAD
+
+
 def mark_review_read() -> None:
     """Mark the unread report read, after it was delivered: marked first, a briefing that then
     failed to print took the report with it."""
