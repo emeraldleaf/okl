@@ -185,18 +185,28 @@ def reads_like_git(glob: str) -> bool:
     """Whether path_matches reads this `files` entry exactly as `git log -- <entry>` does, so drift
     can match the paths of one walk over history in Python. Not for magic it does not know
     (exclude, attr), a character class or a backslash, which git's wildmatch reads otherwise than
-    fnmatch, or a path git would normalise first (`/x`, `./x`, `a/../b`): drift asks git itself
-    about an entry like those."""
+    fnmatch, a `?` (one byte to git, one character here), a non-ASCII `:(icase)` entry, a `**` git
+    reads otherwise in `:(glob)`, or a path git would normalise first (`/x`, `./x`, `a/../b`):
+    drift asks git itself about an entry like those."""
     split = _entry_magic(glob)
-    if split is None:
+    return split is not None and not _read_otherwise(split[0].rstrip("/"), split[1])
+
+
+def _read_otherwise(g: str, magic: set[str]) -> bool:
+    """Whether git reads the entry `g` (its trailing slashes gone), under `magic`, otherwise than
+    path_matches does: see reads_like_git."""
+    if magic - {"glob", "literal", "icase", "top"} or not g or g.startswith("/") \
+            or any(part in (".", "..", "") for part in g.split("/")):
+        return True
+    if "icase" in magic and not g.isascii():
+        return True      # git folds case in ASCII only; str.lower folds all of Unicode
+    if "literal" in magic:
         return False
-    entry, magic = split
-    if magic - {"glob", "literal", "icase", "top"}:
-        return False
-    g = entry.rstrip("/")
-    if not g or g.startswith("/") or any(part in (".", "..", "") for part in g.split("/")):
-        return False
-    return "literal" in magic or not any(c in g for c in "[\\")
+    # git's `?` takes one byte, _glob_regex and fnmatch one character (é is two); in :(glob), git
+    # reads `**` as any directories only as a whole segment other than the only one, and
+    # _glob_regex reads the rest (`**` alone, `dd**`) as `*`.
+    return "?" in g or any(c in g for c in "[\\") or (
+        "glob" in magic and "**" in g and (g == "**" or any("**" in part and part != "**" for part in g.split("/"))))
 
 
 def from_top(glob: str) -> bool:

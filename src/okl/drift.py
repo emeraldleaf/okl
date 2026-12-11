@@ -114,8 +114,9 @@ class _History:
     Where the two can differ: `git log -- <files>` follows a merge into only the parent whose
     files it kept, and the walk follows the parents the union of every rule's files leads to. A
     merge that dropped one side's change to a rule's file can then be dated by that dropped
-    commit. Only the date can differ, not the verdict where `okl verify` recorded a commit: that
-    verdict compares the files' content at that commit with HEAD (changed_since).
+    commit. Only the date shown can differ, never the verdict: it compares the files' content at
+    the commit `okl verify` recorded with HEAD (changed_since), or, with no such commit here, dates
+    the rule by its own `git log -1` (alone), so the gate and the briefing agree.
     """
 
     def __init__(self, repo_dir: str, deadline: float | None = None) -> None:
@@ -128,6 +129,7 @@ class _History:
         self._matched: dict[str, frozenset[str]] = {}
         self._diffs: dict[str, frozenset[str] | None] = {}
         self._branch: dict[str, bool | None] = {}
+        self._alone: dict[Key, int | None] = {}     # git log -1 for one rule alone (alone())
 
     def _left(self) -> float | None:
         """Seconds left before the deadline; None when there is none."""
@@ -192,12 +194,20 @@ class _History:
         except FileNotFoundError:
             self._last.update(dict.fromkeys(todo))
             return
-        timer = threading.Timer(left, proc.kill) if left is not None else None
+        stopped = threading.Event()             # set when the deadline, not git, ended the stream
+
+        def stop() -> None:
+            stopped.set()
+            proc.kill()
+        timer = threading.Timer(left, stop) if left is not None else None
         if timer is not None:
             timer.start()
         pending = set(todo)
+        rc = None
         try:
-            self._read(proc.stdout, pending)
+            tail = self._read(proc.stdout, pending)
+            if pending and not stopped.is_set():
+                rc = proc.wait()               # the stream ended: git's own exit, before any kill
         finally:
             proc.kill()                # done, or every rule has its commit: the rest is not needed
             proc.wait()
@@ -205,16 +215,32 @@ class _History:
                 proc.stdout.close()
             if timer is not None:
                 timer.cancel()
-        if pending and left is not None and self._left() == 0:
-            self._unanswered |= pending          # stopped by the deadline, not by the end of history
+        if pending:
+            self._settle(pending, tail, None if stopped.is_set() else rc)
+
+    def _settle(self, pending: set[Key], tail: tuple[int, list[list[str]]] | None, rc: int | None) -> None:
+        """The rules the stream ended without dating, by how it ended: `rc` is git's exit status,
+        None when the deadline stopped it."""
+        if rc is None:
+            # Stopped by the deadline: the last commit may be cut short inside one of a merge's
+            # blocks, or inside its file list, so it dates nothing, and every rule left is not checked.
+            self._unanswered |= pending
+        elif rc != 0:
+            # git refused the walk (an entry it rejects): asked alone, a rule's own entries decide
+            # its answer, and one bad entry cannot leave every rule walked with it undated.
+            for key in sorted(pending):
+                self._per_rule(key)
         else:
+            if tail is not None:
+                self._attribute(tail[0], tail[1], pending)
             self._last.update(dict.fromkeys(pending))   # history read to its end: nothing touched them
 
-    def _read(self, stdout: IO[bytes] | None, pending: set[Key]) -> None:
+    def _read(self, stdout: IO[bytes] | None, pending: set[Key]) -> tuple[int, list[list[str]]] | None:
         """Attribute each commit the walk prints to the keys it touched, removing them from
-        `pending`, until every key has one or the output ends."""
+        `pending`, until every key has one or the output ends. The last commit is returned, not
+        attributed: only the caller knows whether git finished it or the deadline cut it short."""
         if stdout is None:
-            return
+            return None
         commit: tuple[str, int] | None = None
         blocks: list[list[str]] = []          # a merge's files against each parent, in turn
         for sha, when, files in _blocks(stdout):
@@ -222,11 +248,10 @@ class _History:
                 self._attribute(commit[1], blocks, pending)
                 blocks = []
                 if not pending:
-                    return
+                    return None
             commit = (sha, when)
             blocks.append(files)
-        if commit is not None:
-            self._attribute(commit[1], blocks, pending)
+        return (commit[1], blocks) if commit is not None else None
 
     def _attribute(self, when: int, blocks: list[list[str]], pending: set[Key]) -> None:
         """Give `when` to every pending key whose entries match a file in each block: one block
@@ -245,6 +270,20 @@ class _History:
                 s for s in self._specs
                 if (path_matches(s, path) if from_top(s) else here is not None and path_matches(s, here)))
         return not self._matched[path].isdisjoint(key)
+
+    def alone(self, key: Key) -> int | None:
+        """When the rule's files last changed as `git log -1 -- <its entries>` says it for that rule
+        alone, epoch-ms; None when no commit touched them. A verdict by time rests on this, not on
+        the walk's date, which a merge can make depend on the other rules walked with it: the gate
+        walks every rule and the briefing the briefed ones, and they must not disagree. Raises
+        GitTimeoutError when the deadline passed before git answered."""
+        if key not in self._alone:
+            out = self._run(["log", "-1", "--format=%ct", "--", *key])
+            if out is None and self._left() == 0:
+                raise GitTimeoutError(NOT_CHECKED)
+            ts = out.stdout.decode("ascii", "replace").strip() if out is not None and out.returncode == 0 else ""
+            self._alone[key] = int(ts) * 1000 if ts.isdigit() else None   # git %ct is epoch seconds
+        return self._alone[key]
 
     def last(self, key: Key) -> int | None:
         """When the rule's files last changed, epoch-ms; None when no commit touched them or git
@@ -344,17 +383,21 @@ def _off_branch_reason(commit: str) -> str:
             "governed files differ from it: re-verify on this branch")
 
 
-def _changed_since_check(commit: str | None, verified_at: int, last_change_ms: int,
-                         key: Key, hist: _History) -> bool:
+def _changed_since_check(commit: str | None, verified_at: int, key: Key, hist: _History) -> bool:
     """The one drift verdict for a verified rule, shared by the gate and the briefing.
 
     Comparing times alone missed a commit made in the same second as the verification,
     because git keeps commit time to the second and `verified_at` is in milliseconds
     (#102), and it trusted whatever clock made each commit. The recorded commit has
-    neither problem; time is only the fallback for verifications that recorded none.
+    neither problem; time is only the fallback for verifications that recorded none, or one
+    this clone does not have, and it dates the rule's files by its own `git log -1`
+    (_History.alone), never by the walk's date, which can depend on the rules walked with it.
     """
     since = hist.changed_since(commit, key)
-    return since if since is not None else last_change_ms > verified_at
+    if since is not None:
+        return since
+    own = hist.alone(key)
+    return own is not None and own > verified_at
 
 
 def detect_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".") -> list[DriftHit]:
@@ -408,7 +451,7 @@ def scan_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".") -> tuple[l
         elif stamp:
             hits.append(DriftHit(n.id, n.title, n.scope, files, last, base, stamp,
                                  evidence=False))
-        elif _changed_since_check(n.verified_commit, base, last, key, hist):
+        elif _changed_since_check(n.verified_commit, base, key, hist):
             reason = "governed source changed after the rule was last verified"
             if n.verified_commit and hist.on_this_branch(n.verified_commit) is False:
                 reason = _off_branch_reason(n.verified_commit)
@@ -528,7 +571,7 @@ def _record_drift(rec: dict[str, Any], repo_scope: str, repo_dir: str,
         return {"files": rec["files"], "changed": _utc_day(last),
                 "reason": "verified with no observed check"}
     commit = rec.get("verified_commit")
-    if last is None or not _changed_since_check(commit, base, last, key, hist):
+    if last is None or not _changed_since_check(commit, base, key, hist):
         return None
     out = {"files": rec["files"], "changed": _utc_day(last), "verified": _utc_day(base),
            "reason": "changed since last verified"}

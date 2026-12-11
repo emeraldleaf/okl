@@ -130,9 +130,15 @@ def test_one_walk_for_any_number_of_rules(history, monkeypatch):
 def test_entries_the_walk_cannot_read_as_git_does_are_asked_of_git():
     """Exclusion, attributes, character classes, escapes and paths git normalises go to git."""
     assert all(reads_like_git(s) for s in ["a.py", "docs/", "src/*.py", ":(glob)**/x", ":/a",
-                                            ":(top,icase)A", ":(literal)a[1].py"])
+                                            ":(top,icase)A", ":(literal)a[1].py", ":(glob)a/**",
+                                            ":(glob)a/**/b", "a**"])
     assert not any(reads_like_git(s) for s in [":!a.py", ":^a.py", ":(exclude)a", ":(attr:x)a",
                                                 "src/ok[l]", "a\\*", "./a.py", "a/../b", "/abs", ":()"])
+    # In :(glob), git reads `**` alone as everything and a `**` inside a segment unlike path_matches.
+    assert not any(reads_like_git(s) for s in [":(glob)**", ":(glob)dd**", ":(glob)a/b**/c"])
+    # git's `?` is one byte and its icase ASCII only: é is two bytes, and É folds only in Python.
+    assert not any(reads_like_git(s) for s in [":(glob)src/??.py", "a?.py", ":(icase)É.py"])
+    assert reads_like_git(":(literal)a?.py") and reads_like_git(":(icase)A.py")
     assert from_top(":/a") and from_top(":(top)a") and not from_top("a") and not from_top(":(glob)a")
 
 
@@ -223,3 +229,57 @@ def test_an_entry_that_looks_like_an_option_reaches_git_as_a_path(history, tmp_p
     assert hist.last(drift._key([f"--output={pwned}"])) is None
     assert hist.changed_since(head, drift._key([f"--output={pwned}", "a.py"])) is False
     assert not pwned.exists() and not (history / "pwned").exists() and checked == len(rules), hits
+
+
+def test_a_verdict_by_time_does_not_depend_on_the_rules_walked_with_it(tmp_path):
+    """A rule verified with no commit this clone has is judged by time, and its files are dated by
+    their own `git log -1`: the walk's date can follow a merge's other parent when another rule's
+    files lead there, and the gate (every rule) and the briefing (the briefed ones) then disagreed.
+    Here a merge keeps main's r.py and the side's s.py; r.py last changed at 1000, before the check."""
+    import datetime as dt
+    repo = tmp_path / "m"
+    subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    _commit(repo, 1000, **{"r.py": "1", "s.py": "1"})
+    _git(repo, "switch", "-qc", "side")
+    _commit(repo, 2000, **{"r.py": "side", "s.py": "side"})
+    _git(repo, "switch", "-q", "main")
+    _commit(repo, 1500, **{"other.txt": "main"})
+    subprocess.run(["git", "-C", str(repo), *GIT, "merge", "-q", "--no-commit", "--no-ff", "side"],
+                   capture_output=True, env={**os.environ, "GIT_COMMITTER_DATE": f"@{T + 3000} +0000",
+                                             "GIT_AUTHOR_DATE": f"@{T + 3000} +0000"})
+    _git(repo, "checkout", "-q", "main", "--", "r.py")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "merge", when=3000)
+    assert _git(repo, "log", "-1", "--format=%ct", "--", "r.py") == str(T + 1000)
+    at = (T + 1500) * 1000                       # verified after r.py's own last change, before side's
+    stamp = f"`true` exit 0 @ {dt.datetime.fromtimestamp(at / 1000, dt.UTC):%Y-%m-%dT%H:%MZ}"
+    r = Node(id="r", type="Rule", title="r", scope="org", files="r.py", verified_at=at, verified_by=stamp)
+    s = Node(id="s", type="Rule", title="s", scope="org", files="s.py", verified_at=at, verified_by=stamp)
+    together, _ = drift.scan_drift([r, s], "x", str(repo))
+    alone, _ = drift.scan_drift([r], "x", str(repo))
+    assert "r" not in {h.node_id for h in together} | {h.node_id for h in alone}, together
+    assert "s" in {h.node_id for h in together}             # s.py did change after the check
+    result = {"rules": [{"id": "r", "files": "r.py", "scope": "org", "verified_at": at, "verified_by": stamp}]}
+    drift.annotate_briefing(result, "x", str(repo))
+    assert not result["rules"][0].get("drift"), result
+
+
+def test_a_walk_git_refuses_asks_each_rule_alone_and_a_cut_stream_dates_nothing(history):
+    """git refuses the whole walk over one entry it rejects (glob and literal together), and its
+    other rules were all left undated as if no commit had touched them: each is now asked alone.
+    A stream the deadline stopped can end inside a commit (one block of a merge, part of its
+    files), so that last commit dates nothing and every rule left is not checked."""
+    bad, good = drift._key([":(glob,literal)a.py"]), drift._key(["a.py"])
+    hist = drift._History(str(history))
+    hist.walk([bad, good])
+    assert hist.last(good) == int(_git(history, "log", "-1", "--format=%ct", "--", "a.py")) * 1000
+    assert hist.last(bad) is None
+    cut = drift._History(str(history))
+    cut._specs |= set(good)
+    cut._settle({good}, (T * 1000, [["a.py"]]), None)
+    with pytest.raises(drift.GitTimeoutError):
+        cut.last(good)
+    whole = drift._History(str(history))
+    whole._specs |= set(good)
+    whole._settle({good}, (T * 1000, [["a.py"]]), 0)
+    assert whole.last(good) == T * 1000
