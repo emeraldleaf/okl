@@ -8,7 +8,8 @@
   so for the rest of the session a read of the file a lesson governs briefed nothing about it (#577,
   part of #94). A fifth Claude Code hook, on `SessionStart` after a compaction or `/clear`, runs the new
   `okl check --forget --session <id>`, and the next read briefs those lessons in full again. It needs no
-  store and never blocks; when okl cannot forget, the hook says so in one line. `okl init` installs and
+  store and never blocks; when okl cannot forget, the hook says so in one line, and names an okl too
+  old to have `--forget` as such. `okl init` installs and
   registers it, refresh adds it to a repo set up earlier, and `OKL_DISABLED_HOOKS=read` turns it off
   with the read hook. The memory is now named by its session first, so forgetting clears every record
   of the session, whatever directory made it.

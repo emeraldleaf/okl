@@ -511,3 +511,11 @@ def test_after_a_compaction_the_read_hook_briefs_a_lesson_again(tmp_path):
     assert broken.returncode == 0 and out["hookEventName"] == "SessionStart"
     assert out["additionalContext"].startswith("OKL: the context was cleared") and "okl check --path" in \
         out["additionalContext"]
+    # An okl older than the hook (the 0.22.0 release in okl's own repo) is named as too old, not
+    # left to argparse's list of the flags it does have.
+    old = tmp_path / "old-okl"
+    old.write_text('#!/bin/sh\n[ "$2" = --help ] && { echo "usage: okl check [--task T | --path P]"; exit 0; }\n'
+                   'echo "okl check: error: one of the arguments --task --path is required" >&2; exit 2\n')
+    old.chmod(0o755)
+    stale = json.loads(_forget_hook(repo, env, tmp_path, OKL_BIN=str(old)).stdout)["hookSpecificOutput"]
+    assert "older than its hooks" in stale["additionalContext"], stale

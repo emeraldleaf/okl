@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:f0d577d6ea2d7beffae851f8dcf36df078e66b89589b4b49de232c09df3c5a79
+# okl-fingerprint: sha256:6aaee66ae4c3aa613d230c3437456c8506cd9051e366986d67cbc37c4c48fd63
 # SessionStart hook, after a compaction or /clear: forget which lessons the read hook briefed (#577).
 #
 # The read hook briefs each lesson once a session (#94) and remembers the ones it showed in full,
@@ -141,6 +141,14 @@ while { [[ "$rc" -eq 126 ]] || [[ "$rc" -eq 127 ]]; } && [[ "$run_s" -lt 2 ]]; d
 done
 if [[ "$rc" -ne 0 ]]; then
   why=$( { [[ -n "$errf" ]] && tail -n 1 "$errf"; } 2>/dev/null)
+  # An okl older than this hook has no --forget, and argparse then names the flags it does have:
+  # in okl's own repo, the 0.22.0 release under this hook said only that one of --task --path
+  # --change --plan is required, which told the agent nothing. The help is read into a variable,
+  # not piped to grep -q, because pipefail would count okl's SIGPIPE as a missing flag.
+  if [[ "$rc" -eq 2 ]]; then
+    help=$("${OKL[@]}" check --help 2>/dev/null)
+    [[ "$help" == *--forget* ]] || why="this okl is older than its hooks and has no \`okl check --forget\`; upgrade okl"
+  fi
   not_forgotten "okl exited $rc${why:+: $why}"
 fi
 [[ -n "$errf" ]] && rm -f "$errf"
