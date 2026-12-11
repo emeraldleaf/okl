@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **A compaction no longer hides the lessons the read hook briefed.** The read hook briefs each lesson
+  once a session and remembers the ones it showed in full. A compaction, automatic or `/compact`,
+  replaces their text in the agent's context with a summary, but the memory still counted them read,
+  so for the rest of the session a read of the file a lesson governs briefed nothing about it (#577,
+  part of #94). A fifth Claude Code hook, on `SessionStart` after a compaction or `/clear`, runs the new
+  `okl check --forget --session <id>`, and the next read briefs those lessons in full again. It needs no
+  store and never blocks; when okl cannot forget, the hook says so in one line. `okl init` installs and
+  registers it, refresh adds it to a repo set up earlier, and `OKL_DISABLED_HOOKS=read` turns it off
+  with the read hook. The memory is now named by its session first, so forgetting clears every record
+  of the session, whatever directory made it.
 - **Drift reads the history once for every rule, and the gate waits for git.** Drift asked git one
   `git log` per rule, each with its own 15-second timeout, and a rule git could not date in time was
   skipped (0.22.0 named it "not checked"; before that the gate printed OK with the rest). One walk over

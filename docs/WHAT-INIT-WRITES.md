@@ -23,9 +23,10 @@ touches only the current directory, and only these:
 | `.claude/hooks/stop-okl-encode.sh` | **executable**; runs at session end: asks for the review after writing (on unless turned off) and what was learned, when the session changed files here or another worktree of the repo had a commit or an uncommitted edit in the last hour (it names that worktree; an edited copy from before that is kept, and init says it cannot see other worktrees until `okl init --force`). At a later stop of the same session it reads the session's transcript and its sub-agents' under `~/.claude/projects` and writes a row for each review the session asked for or ran to the store, which is `.okl/okl.db` unless `OKL_DATABASE_URL` names a shared database (`okl recap --log-review`: ids, paths, counts and model names, no code, command line or session text; `okl recap --reviews` reads it back). It prints nothing, cannot change whether the session ends, is cut off after about five seconds, and writes nothing where the review after writing is off or `OKL_REVIEW_LOG=0` (or `"review_log": false` in `.okl/config.json`) turns the log off |
 | `.claude/hooks/posttooluse-okl-read.sh` | **executable**; runs after the agent reads a file, briefs the lessons that govern it |
 | `.claude/hooks/posttooluse-okl-edit.sh` | **executable**; runs after the agent edits a file in the repo, runs every lesson check you approved with `okl on-edit add`, the file's lessons first (none until you approve one) |
+| `.claude/hooks/sessionstart-okl-forget.sh` | **executable**; runs when the session starts again after a compaction or `/clear`, so the read hook briefs again the lessons whose text left the agent's context |
 | `.claude/skills/okl-review/SKILL.md` | the review after writing as a skill: run `okl check --change` where the work is, read every page, follow its steps. The Stop hook names it. Kept, like the hooks, once you edit it (`--force` replaces it) |
 | `.claude/skills/okl-plan/SKILL.md` | the planning contract as a skill: before a feature is written, list its mechanisms in the branch's contract, run `okl check --plan`, pick the lessons it could break and write how, and agree them with the person. Nothing runs it by itself: you or your agent start it. The contract it writes lives in `.okl/contracts/`, never committed. Kept once you edit it (`--force` replaces it) |
-| `.claude/settings.json` | registers those four hooks (merged in place; your existing keys are preserved) |
+| `.claude/settings.json` | registers those five hooks (merged in place; your existing keys are preserved) |
 | `.mcp.json` | registers the okl MCP server — only when the `mcp` extra is installed |
 | `.github/workflows/okl-verify.yml` | **a CI workflow** running the drift gate on pull requests — only with `--ci`, or where an earlier okl installed it |
 | `.github/okl-version` | **one line, the okl release CI installs**, written beside the workflow so CI runs what your hooks run. `okl init` writes it for an okl installed from PyPI, and moves it when re-run after an upgrade, never backwards; a dev or editable okl leaves it alone. Written only where okl's workflow reads it: an edited workflow from before 0.11.0 is kept and does not, so init says so instead (`--force` replaces the workflow). Without it, CI installs the newest release. Commit it |
@@ -78,7 +79,7 @@ is written outside the directory you run `init` in; nothing contacts a network u
 run `okl connect` and point it somewhere yourself.
 
 `init` writes `.okl/config.json`. When it wires Claude Code (the repo has a `.claude/`
-directory, `claude` is on PATH, or you passed `--claude`), it also installs four hooks:
+directory, `claude` is on PATH, or you passed `--claude`), it also installs five hooks:
 a `UserPromptSubmit` hook that runs `check` on
 the prompt you actually typed (or on `OKL_TASK` instead, when that is set) and puts the
 briefing into the model's context (the
@@ -91,7 +92,8 @@ anything worth `okl record`ing?* — so the write side of the loop gets a mechan
 not just a convention. It fires once per session and never loops. The third runs after the
 agent reads a file (`PostToolUse` on `Read`): it returns `okl check --path` for that file as
 `additionalContext`, which Claude Code puts next to the read's result, before any edit. Each
-lesson is briefed once a session, again only while drift marks it; a file no lesson governs
+lesson is briefed once a session, again only while drift marks it or after a compaction (the fifth
+hook); a file no lesson governs
 gets nothing; when okl cannot answer it says so in one line. REPORT §4aj measured that the
 briefing arrives (5 of 5 sessions); it did not show that it changes the edit. The fourth runs
 after the agent edits a file (`PostToolUse` on `Edit`, `Write`, `MultiEdit` and `NotebookEdit`).
@@ -102,7 +104,12 @@ agent as `additionalContext`. It never blocks and never stamps a lesson verified
 budget cannot fit runs afterwards in a background process, whose queue and results okl keeps in the
 working tree's git directory (`.git/okl-on-edit/` in an ordinary checkout, `okl-on-edit/` in the folder
 `git rev-parse --git-dir` names in a linked worktree; never committed); the next edit hands its result
-to the agent.
+to the agent. The fifth runs when the session starts again after a compaction or `/clear`
+(`SessionStart`, matchers `compact` and `clear`): a compaction replaces the briefed lessons' text in
+the agent's context with a summary, while the read hook still counted them read, so it runs
+`okl check --forget --session <id>` and the next read of a file a lesson governs briefs it in full
+again. It never blocks; when okl cannot forget, it says so in one line, and
+`OKL_DISABLED_HOOKS=read` turns it off with the read hook.
 
 **Other agents (AGENTS.md):** `okl scaffold` (not `init`) writes the repo canon to both
 `CLAUDE.md` and `AGENTS.md` — one content, two filenames, so Codex/Cursor/anything

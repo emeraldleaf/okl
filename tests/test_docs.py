@@ -789,6 +789,7 @@ SHEETS = ("docs/overview/okl-overview.html", "docs/overview/okl-anatomy.html")
 MOMENTS = {
     "userpromptsubmit-okl-check.sh": "every prompt",
     "posttooluse-okl-read.sh": "the agent reads",
+    "sessionstart-okl-forget.sh": "after a compaction",
     "posttooluse-okl-edit.sh": "after each edit",
     "stop-okl-encode.sh": "review after writing",
     "pre-push": "pre-push",

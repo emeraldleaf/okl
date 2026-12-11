@@ -89,13 +89,16 @@ OWNER_DENY = ("Bash(gh api *protection*)", "Bash(gh api *Protection*)", "Bash(gh
 # Code may run it, or None for its default). The read hook briefs the lessons governing a file
 # when it is read, which comes before an edit (#94); the edit hook runs every approved check after an
 # edit, the edited file's lessons first (#435, #450), under a timeout of okl's own: Claude Code's
-# default for a PostToolUse hook is ten minutes, not the minute okl's budget was written for.
+# default for a PostToolUse hook is ten minutes, not the minute okl's budget was written for. The
+# session-start hook forgets what the read hook briefed once a compaction or /clear has taken the
+# lessons' text out of the agent's context (#577).
 HOOKS: tuple[tuple[str, str | None, str, int | None], ...] = (
     ("UserPromptSubmit", None, '"$CLAUDE_PROJECT_DIR"/.claude/hooks/userpromptsubmit-okl-check.sh', None),
     ("Stop", None, '"$CLAUDE_PROJECT_DIR"/.claude/hooks/stop-okl-encode.sh', None),
     ("PostToolUse", "Read", '"$CLAUDE_PROJECT_DIR"/.claude/hooks/posttooluse-okl-read.sh', None),
     ("PostToolUse", "Edit|Write|MultiEdit|NotebookEdit",
      '"$CLAUDE_PROJECT_DIR"/.claude/hooks/posttooluse-okl-edit.sh', HOOK_TIMEOUT),
+    ("SessionStart", "compact|clear", '"$CLAUDE_PROJECT_DIR"/.claude/hooks/sessionstart-okl-forget.sh', None),
 )
 # Every timeout okl has written for a hook. Init replaces one of these, or a missing one, with
 # the current value; any other is the person's and is kept. Changing HOOK_TIMEOUT? Add the old
@@ -219,6 +222,7 @@ def _uninstall_files(act: str, dry_run: bool) -> list[str]:
              (Path(".claude/hooks/stop-okl-encode.sh"), scaffold / "hooks" / "stop-okl-encode.sh"),
              (Path(".claude/hooks/posttooluse-okl-read.sh"), scaffold / "hooks" / "posttooluse-okl-read.sh"),
              (Path(".claude/hooks/posttooluse-okl-edit.sh"), scaffold / "hooks" / "posttooluse-okl-edit.sh"),
+             (Path(".claude/hooks/sessionstart-okl-forget.sh"), scaffold / "hooks" / "sessionstart-okl-forget.sh"),
              (MCP_LAUNCHER, scaffold / "hooks" / "okl-mcp.sh"),
              (REVIEW_SKILL, REVIEW_SKILL_SRC),
              (PLAN_SKILL, PLAN_SKILL_SRC),
@@ -572,9 +576,10 @@ def _init_dry_run(args: argparse.Namespace) -> int:
         print("  .claude/hooks/stop-okl-encode.sh             executable; runs when a session ends")
         print("  .claude/hooks/posttooluse-okl-read.sh        executable; runs after the agent reads a file")
         print("  .claude/hooks/posttooluse-okl-edit.sh        executable; runs approved lesson checks after an edit")
+        print("  .claude/hooks/sessionstart-okl-forget.sh     executable; after a compaction, lets the read hook brief again")
         print("  .claude/skills/okl-review/SKILL.md      the review after writing as a skill; the Stop hook names it")
         print("  .claude/skills/okl-plan/SKILL.md        the planning contract as a skill (okl check --plan)")
-        print("  .claude/settings.json                   registers those four hooks (merged, existing keys kept)")
+        print("  .claude/settings.json                   registers those five hooks (merged, existing keys kept)")
         print("  .claude/hooks/okl-mcp.sh                     executable; starts the okl MCP server the way the hooks do")
         print("  .mcp.json                               registers the okl MCP server (both only if the [mcp] extra is installed)")
     elif why:
@@ -967,7 +972,8 @@ def _merge_owner_denies(claude: Path) -> bool:
 def _install_claude_wiring(claude: Path, force: bool = False) -> None:
     """Install AND register the hooks: the UserPromptSubmit check (the enforced read), the
     Stop encode reminder (the write-side catch), the read briefing after a file is read
-    (PostToolUse on Read, #94), and the edit checks (PostToolUse on edits, #435). Scripts come
+    (PostToolUse on Read, #94), the edit checks (PostToolUse on edits, #435), and the forgetting of
+    what the read hook briefed after a compaction or /clear (SessionStart, #577). Scripts come
     from the packaged scaffold — one canonical source, no drift. Also registers the MCP server
     when the extra exists."""
     hooks = claude / "hooks"
@@ -977,7 +983,9 @@ def _install_claude_wiring(claude: Path, force: bool = False) -> None:
                         ("stop-okl-encode.sh", "encode reminder (Stop hook)"),
                         ("posttooluse-okl-read.sh", "read briefing (PostToolUse on Read)"),
                         ("posttooluse-okl-edit.sh", "edit checks (PostToolUse on edits; runs only checks "
-                                                    "approved with okl on-edit add)")]:
+                                                    "approved with okl on-edit add)"),
+                        ("sessionstart-okl-forget.sh", "read-briefing reset (SessionStart after a compaction "
+                                                       "or /clear)")]:
         _place_owned(hooks / name, (scaffold_hooks / name).read_text(), label, force)
     _place_owned(claude / REVIEW_SKILL.relative_to(".claude"), REVIEW_SKILL_SRC.read_text(),
                  "review-after-writing skill (okl-review; the Stop hook names it)", force)
@@ -985,7 +993,7 @@ def _install_claude_wiring(claude: Path, force: bool = False) -> None:
                  "planning-contract skill (okl-plan; okl check --plan)", force)
     if _merge_hook_settings(claude):
         print("✓ registered the hooks in .claude/settings.json (UserPromptSubmit, Stop, PostToolUse on Read "
-              "and on edits)")
+              "and on edits, SessionStart after a compaction)")
     else:
         print("• hooks already registered in .claude/settings.json")
     # MCP: register the okl server only if the extra is importable (a registration whose

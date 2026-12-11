@@ -106,7 +106,8 @@ never the task: a briefing's task is usually your prompt.
 `OKL_QUIET=1` keeps the briefing but hides the one-line *okl · briefed …* notice. Switch a
 hook off by name with `OKL_DISABLED_HOOKS=briefing` (the pre-task read),
 `OKL_DISABLED_HOOKS=encode` (the end-of-session question), `OKL_DISABLED_HOOKS=read` (the
-lessons briefed when the agent reads a file), `OKL_DISABLED_HOOKS=edit` (the lesson checks
+lessons briefed when the agent reads a file, and the hook that lets them be briefed again after a
+compaction), `OKL_DISABLED_HOOKS=edit` (the lesson checks
 after an edit), or several, comma-separated. The edit hook costs one read of `.okl/config.json`
 an edit until you approve a check with `okl on-edit add`, which keeps each approval there under
 `"on_edit"`: the lesson's id and a hash of its command and expected output. After that, it costs

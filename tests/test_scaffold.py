@@ -1463,6 +1463,8 @@ def test_hooks_step_aside_in_a_repo_okl_was_never_set_up_in(tmp_path):
     r = hook("posttooluse-okl-read.sh", {"session_id": "u1", "tool_name": "Read",
                                          "tool_input": {"file_path": str(other / "dirty.txt")}})
     assert r.returncode == 0 and r.stdout == "" and r.stderr == "", (r.returncode, r.stderr)
+    r = hook("sessionstart-okl-forget.sh", {"session_id": "u1", "source": "compact"})
+    assert r.returncode == 0 and r.stdout == "" and r.stderr == "", (r.returncode, r.stderr)
     # Enrolled, but okl cannot run: still fail-closed.
     (other / ".okl").mkdir(); (other / ".okl" / "config.json").write_text('{"repo": "o"}')
     r = hook("userpromptsubmit-okl-check.sh", {"prompt": "fix the login page"},
@@ -1534,6 +1536,7 @@ def test_hooks_in_a_worktree_use_the_main_checkouts_config_and_pinned_okl(tmp_pa
                                                                    "tool_input": {"file_path": str(wt / "a.py")}}),
         "posttooluse-okl-edit.sh": run("posttooluse-okl-edit.sh", {"session_id": "w1", "tool_name": "Edit",
                                                                    "tool_input": {"file_path": str(wt / "a.py")}}),
+        "sessionstart-okl-forget.sh": run("sessionstart-okl-forget.sh", {"session_id": "w1", "source": "compact"}),
         "okl-mcp.sh": run("okl-mcp.sh", None),
         "pre-push": run("pre-push", None),     # git's hook, which `okl init --git-hook` installs
     }
@@ -2169,6 +2172,10 @@ def test_init_wires_claude_code_without_an_existing_claude_dir(tmp_path):
     assert registered["PostToolUse"][1]["matcher"] == "Edit|Write|MultiEdit|NotebookEdit"
     assert "posttooluse-okl-edit.sh" in json.dumps(registered["PostToolUse"][1])
     assert os.access(p / ".claude" / "hooks" / "posttooluse-okl-edit.sh", os.X_OK)
+    # and the reset after a compaction or /clear, so the read hook briefs again (#577)
+    assert registered["SessionStart"][0]["matcher"] == "compact|clear"
+    assert "sessionstart-okl-forget.sh" in json.dumps(registered["SessionStart"])
+    assert os.access(p / ".claude" / "hooks" / "sessionstart-okl-forget.sh", os.X_OK)
     # Claude Code installed: wired without the flag, and the dry run says why.
     p = repo("detected")
     (bare / "claude").write_text("#!/bin/sh\n"); (bare / "claude").chmod(0o755)

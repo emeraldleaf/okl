@@ -139,7 +139,7 @@ okl doctor                  # flags other memory tools, double wiring, a warm mo
 | | Claude Code | Any MCP agent (Cursor, Codex, Copilot …) | Any agent, or none |
 |---|---|---|---|
 | Briefing before each task | a hook on every prompt, automatic, fails closed | the `okl_check` tool, when the agent calls it | `okl check` in the terminal or a script |
-| Briefing when a file is read | a hook after each Read: the lessons governing the file, once a session | `okl_check` with `path` | `okl check --path` |
+| Briefing when a file is read | a hook after each Read: the lessons governing the file, once a session, and again after the session is compacted | `okl_check` with `path` | `okl check --path` |
 | A lesson's check after an edit (opt-in) | a hook after each edit in the repo runs every check you approved with `okl on-edit add`, those of the lessons governing the edited file first, and hands a failure back; a check its time budget cannot fit runs in the background, and the next edit hands over its result | not yet: an agent's own hook can call `okl on-edit run <file>` | `okl on-edit run <file>` |
 | Review after writing (on by default) | the Stop hook asks for it once the work changed files here, or another worktree of the repo had a commit or an uncommitted edit in the last hour, and points at the `okl-review` skill; `okl init --no-review-after-writing` turns it off | not yet: the list is about 20k tokens in a 300-lesson store, and the review starts a fresh sub-agent for each lesson it checks | `okl check --change` |
 | Planning contract (opt-in, a prototype) | the `okl-plan` skill, which you or the agent start before a feature; the review after writing checks its lessons first | not yet as a tool: the agent runs `okl check --plan` | `okl check --plan` |
@@ -684,7 +684,7 @@ measurements above. [What it is not for](#what-okl-is-not-for) and
 /plugin install okl@okl
 ```
 
-The plugin carries the four hooks, the MCP tools and the seeding commands. It does not
+The plugin carries the five hooks, the MCP tools and the seeding commands. It does not
 carry okl itself: install the CLI first, **with the MCP extra**, because the plugin
 registers the `okl mcp` server (`pipx install 'observed-knowledge-ledger[mcp]'`), then run
 `okl init` in the repo for the store and the drift gate (a pre-push hook; `--ci` for the

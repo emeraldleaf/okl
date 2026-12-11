@@ -182,8 +182,16 @@ okl check --path src/orders.py
                      #   the repo has none. Instead of --task; okl_check takes `path` too.
                      #   --format hook --hook-event PostToolUse --session <id> is what the
                      #   Claude Code read hook runs: each lesson once a session, again only
-                     #   while drift marks it, the briefing framed by its sha256 and bytes.
+                     #   while drift marks it or after a compaction (--forget, below), the
+                     #   briefing framed by its sha256 and bytes.
                      #   OKL_FRAME_LOG=<file> appends that frame too (REPORT §4aj's instrument).
+okl check --forget --session ID
+                     # forget which lessons session ID was briefed by file, so the next read
+                     #   of a file a lesson governs briefs it in full again: a compaction or
+                     #   /clear took their text out of the agent's context, while okl still
+                     #   counted them read. The Claude Code SessionStart hook runs it after
+                     #   either (#577). Reads no store, so it needs no config. Exit 2, the
+                     #   reason on stderr, without --session or when a record cannot be removed.
 okl check --change [BASE]
                      # the review after writing: the files changed since BASE (default: the
                      #   remote's default branch, then main, then master), committed or not,

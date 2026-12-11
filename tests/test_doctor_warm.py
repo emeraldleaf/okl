@@ -130,7 +130,7 @@ def test_the_okl_asked_is_the_one_the_hooks_run_in_the_order_they_look(envs, mon
 
 
 HOOKS_THAT_LOOK = ("userpromptsubmit-okl-check.sh", "stop-okl-encode.sh", "posttooluse-okl-read.sh",
-                   "posttooluse-okl-edit.sh", "okl-mcp.sh")
+                   "posttooluse-okl-edit.sh", "sessionstart-okl-forget.sh", "okl-mcp.sh")
 
 
 def _the_hook_picks(hook: str, pin: str | None, folder: Path) -> str:
