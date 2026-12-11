@@ -333,3 +333,15 @@ def test_the_deadline_ends_what_git_started_too(history, tmp_path, monkeypatch):
     drift.annotate_briefing(result, "r", str(history))
     assert time.monotonic() - began < 5, "the read waited for a process git started"
     assert result["rules"][0]["drift"]["reason"] == drift.NOT_CHECKED
+
+
+def test_one_entry_git_refuses_does_not_send_every_rule_stamped_at_a_commit_to_times(history):
+    """git refuses a diff over every rule's entries when one of them is bad, and every rule verified at
+    that commit was judged by time instead: a change reverted since then read as drift."""
+    bad, good = drift._key([":(glob,literal)a.py"]), drift._key(["docs/"])
+    hist = drift._History(str(history))
+    hist.walk([bad, good])
+    head = _git(history, "rev-parse", "HEAD")
+    assert hist.changed_since(head, good) is False                      # the rule's own diff: unchanged
+    first = _git(history, "rev-list", "--max-parents=0", "HEAD")
+    assert hist.changed_since(first, good) is True

@@ -326,9 +326,7 @@ class _History:
         if not commit or not _COMMIT.fullmatch(commit) or not key:
             return None
         if not all(reads_like_git(s) for s in key) or not set(key) <= self._specs:
-            out = self._run(["diff", "--quiet", "--no-ext-diff", "--no-textconv", commit, "HEAD", "--", *key])
-            self._in_time(out)
-            return None if out is None else {0: False, 1: True}.get(out.returncode)
+            return self._diff_alone(commit, key)
         if commit not in self._diffs:
             out = self._run(["diff", "--name-only", "-z", "--no-renames", commit, "HEAD",
                              "--", *sorted(self._specs)])
@@ -337,7 +335,18 @@ class _History:
                                    else frozenset(p for p in out.stdout.decode("utf-8", "surrogateescape")
                                                   .split("\0") if p))
         paths = self._diffs[commit]
-        return None if paths is None else any(self._covers(key, p) for p in paths)
+        if paths is None:
+            # git refused the diff of every rule's entries (one it rejects, which the walk asks alone too) or
+            # does not know the commit: asked of this rule alone, so one bad entry cannot send every rule
+            # stamped at that commit back to the weaker comparison of times (CodeRabbit).
+            return self._diff_alone(commit, key)
+        return any(self._covers(key, p) for p in paths)
+
+    def _diff_alone(self, commit: str, key: Key) -> bool | None:
+        """Whether the rule's own files differ between `commit` and HEAD, asked of git for it alone."""
+        out = self._run(["diff", "--quiet", "--no-ext-diff", "--no-textconv", commit, "HEAD", "--", *key])
+        self._in_time(out)
+        return None if out is None else {0: False, 1: True}.get(out.returncode)
 
     def _in_time(self, out: object) -> None:
         """Raise GitTimeoutError when a diff had no answer because the deadline passed: falling
