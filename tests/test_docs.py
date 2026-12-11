@@ -1681,3 +1681,24 @@ def test_a_doc_that_says_to_run_the_suite_across_cores_has_the_plugin_declared()
     import tomllib
     dev = tomllib.loads((ROOT / "pyproject.toml").read_text())["dependency-groups"]["dev"]
     assert any(d.startswith("pytest-xdist==") for d in dev), f"{told} say `pytest -n`; the dev group has no pytest-xdist"
+
+
+# Each live doc that states how long a task is searched whole, or what the hooks fit a briefing
+# to, with the sentence it is stated in. The CHANGELOG is the record of a release and is left as
+# written (doc-claim-governs-doc-and-code, from the lesson review of #576).
+_PIECE_CLAIMS = ["README.md", "docs/SUBAGENTS.md", "docs/COSTS-AND-KNOBS.md", "docs/COMMANDS.md",
+                 "docs/overview/okl-anatomy.html"]
+
+
+def test_the_docs_state_the_piece_size_and_the_hooks_budget_the_code_uses():
+    """Every '<N> subject words' and 'pieces of up to <N>' in the live docs is MAX_BRIEFING_TERMS,
+    and the fitted hook briefing's byte budget is INLINE_LIMIT: a constant changed without its docs
+    fails here."""
+    from okl.core import INLINE_LIMIT, MAX_BRIEFING_TERMS
+    for doc in _PIECE_CLAIMS:
+        text = _flat(doc)
+        stated = re.findall(r"(\d+) subject words|pieces of up to (\d+)", text)
+        assert stated, f"{doc} no longer states the piece size: drop it from _PIECE_CLAIMS"
+        assert {int(a or b) for a, b in stated} == {MAX_BRIEFING_TERMS}, (doc, stated)
+    budget = re.findall(r"fit their briefing to ([\d,]+) bytes", _flat("docs/COSTS-AND-KNOBS.md"))
+    assert budget == [f"{INLINE_LIMIT:,}"], budget

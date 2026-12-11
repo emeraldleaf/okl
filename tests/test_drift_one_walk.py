@@ -97,6 +97,27 @@ def test_one_walk_dates_every_rule_as_one_git_log_per_rule_does(history):
     assert got == want
 
 
+def test_the_walk_dates_as_git_log_does_on_a_git_whose_m_follows_every_parent(history, monkeypatch):
+    """git 2.56 reads `-m` as --diff-merges=separate, which turns history simplification off: the
+    walk, run with `-m`, went down the side a `-s ours` merge discarded and dated a.py by it (CI on
+    #576), where `git log -1 -- a.py` follows only the parent the merge kept. That git is emulated on
+    any git here by adding --full-history wherever a `git log` carries -m."""
+    real = subprocess.Popen
+
+    def popen(cmd, *a, **k):
+        if "log" in cmd and "-m" in cmd:
+            at = cmd.index("log") + 1
+            cmd = [*cmd[:at], "--full-history", *cmd[at:]]
+        return real(cmd, *a, **k)
+    monkeypatch.setattr(drift.subprocess, "Popen", popen)
+    hist = drift._History(str(history))
+    keys = [drift._key(s.split(",")) for s in SPECS]
+    hist.walk(keys)
+    got = {s: hist.last(k) for s, k in zip(SPECS, keys, strict=True)}
+    monkeypatch.setattr(drift.subprocess, "Popen", real)
+    assert got == {s: _one_by_one(history, s) for s in SPECS}
+
+
 def test_the_walk_reads_entries_from_the_folder_okl_runs_in(history):
     """In a folder below the top, git reads an entry from that folder and `:(top)` from the top;
     the walk's paths come from the top, so it reads them the same way."""
@@ -124,7 +145,8 @@ def test_one_walk_for_any_number_of_rules(history, monkeypatch):
     hits, checked = drift.scan_drift(rules, "r", str(history))
     ran = list(walks)                           # what drift ran, before the test's own git calls below
     undated = sum(1 for n in rules if _one_by_one(history, n.files) is None)
-    assert "-m" in ran[0] and all("-1" in w for w in ran[1:]), ran
+    assert "-m" not in ran[0], ran            # the walk is git log's own: -m on it follows every parent
+    assert all("-1" in w for w in ran[1:]), ran
     assert len(ran) == 1 + undated, ran         # the walk, and alone only each rule it left undated
     assert checked == sum(1 for n in rules if _one_by_one(history, n.files) is not None)
     assert all(h.reason.startswith("governed source has commits") for h in hits)
@@ -348,9 +370,10 @@ def test_one_entry_git_refuses_does_not_send_every_rule_stamped_at_a_commit_to_t
 
 
 def test_a_merge_printed_for_only_the_parent_it_differs_from_dates_nothing():
-    """Git 2.30 does not print a merge whose files match one parent's; git 2.56 (CI) prints it under
-    -m with a block only for the parent it differs from, and that one block was read as a merge that
-    differs from every parent: a `-s ours` merge dated a.py, which `git log -- a.py` passes over."""
+    """diff-tree -m prints a merge's block only for each parent it differs from (git 2.56, walking
+    every parent under -m, passed it one whose files match a parent's), and that one block was read
+    as a merge that differs from every parent: a `-s ours` merge dated a.py, which `git log -- a.py`
+    passes over."""
     import io
     p1, p2, m, c = "1" * 40, "2" * 40, "3" * 40, "4" * 40
     out = (f"\0{m} {T + 1800} {p1} {p2}\n" "\0a.py\0"          # the merge: a block for p2 alone

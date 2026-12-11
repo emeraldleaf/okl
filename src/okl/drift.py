@@ -104,6 +104,15 @@ def _kill(proc: subprocess.Popen[bytes]) -> None:
         proc.kill()
 
 
+def _end(procs: list[subprocess.Popen[bytes]]) -> None:
+    """Kill each of `procs` still running, with its session, and wait for every one."""
+    for p in procs:
+        if p.poll() is None:
+            _kill(p)
+    for p in procs:
+        p.wait()
+
+
 class _History:
     """What git says about the rules' files, asked in as few calls as it takes: ONE walk over
     history for when every rule's files last changed, one diff per verified commit, one ancestry
@@ -117,10 +126,12 @@ class _History:
     git has not answered by then raises GitTimeoutError, which the briefing marks NOT_CHECKED.
 
     The walk asks git for the union of every rule's entries and matches each changed path to the
-    rules in Python, with path_matches, the reading the briefing by path uses: `-m` gives a merge's
-    files against each parent, so a merge counts for a rule only where it differs from every
-    parent in that rule's files, as `git log -- <files>` shows it, and `--no-renames` lists both
-    sides of a rename. An entry path_matches does not read as git does (store.reads_like_git) is
+    rules in Python, with path_matches, the reading the briefing by path uses. `git log` walks the
+    history, simplified as `git log -- <files>` simplifies it, and `git diff-tree -m`, which walks
+    nothing, gives each commit's files and a merge's against each parent, so a merge counts for a
+    rule only where it differs from every parent in that rule's files, as `git log -- <files>`
+    shows it; `--no-renames` lists both sides of a rename. (`-m` on the log itself turns the
+    simplification off on git 2.56, which follows every parent of every merge.) An entry path_matches does not read as git does (store.reads_like_git) is
     asked of git alone, one `git log -1` for its rule.
 
     Where the two can differ: `git log -- <files>` follows a merge into only the parent whose
@@ -202,20 +213,36 @@ class _History:
         if left == 0:
             self._unanswered |= todo
             return
-        cmd = ["git", "-C", self.repo_dir, *_GIT_PLAIN, "log", "--no-color", "--no-renames", "-m",
-               "--name-only", "-z", "--format=%x00%H %ct %P", "--", *sorted({s for k in todo for s in k})]
+        # `git log -- <entries>` walks, and follows a merge into only the parent whose files it kept, as
+        # `git log -1 -- <files>` does for one rule; diff-tree, which walks nothing, prints each commit's
+        # files. `-m` on the log itself turns that simplification off on a newer git (2.56 reads it as
+        # --diff-merges=separate): the walk went down the side a `-s ours` merge discarded (CI on #576).
+        specs = sorted({s for k in todo for s in k})
+        base = ["git", "-C", self.repo_dir, *_GIT_PLAIN]
+        procs: list[subprocess.Popen[bytes]] = []
         try:
-            # A session of its own, so the deadline ends git and all it started: a process git (or a
-            # wrapper around it) started still holds the pipe, and the read waits for it.
-            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
+            # Each in a session of its own, so the deadline ends git and all it started: a process git
+            # (or a wrapper around it) started still holds the pipe, and the read waits for it.
+            procs.append(subprocess.Popen([*base, "log", "--no-color", "--no-renames", "--format=%H", "--", *specs],
+                                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True))
+            procs.append(subprocess.Popen([*base, "diff-tree", "--stdin", "--root", "-m", "-r", "--no-renames",
+                                           "--name-only", "-z", "--format=%x00%H %ct %P", "--", *specs],
+                                          stdin=procs[0].stdout, stdout=subprocess.PIPE,
+                                          stderr=subprocess.DEVNULL, start_new_session=True))
         except FileNotFoundError:
+            _end(procs)
             self._last.update(dict.fromkeys(todo))
             return
+        finally:
+            if procs and procs[0].stdout is not None:   # diff-tree holds it now: the walk ends if diff-tree does
+                procs[0].stdout.close()
+        log, proc = procs
         stopped = threading.Event()             # set when the deadline, not git, ended the stream
 
         def stop() -> None:
             stopped.set()
-            _kill(proc)
+            for p in procs:   # even one that has exited: what it started can still hold the pipe
+                _kill(p)
         timer = threading.Timer(left, stop) if left is not None else None
         if timer is not None:
             timer.start()
@@ -224,11 +251,11 @@ class _History:
         try:
             tail = self._read(proc.stdout, pending)
             if pending and not stopped.is_set():
-                rc = proc.wait()               # the stream ended: git's own exit, before any kill
+                # The stream ended: git's own exits, before any kill. diff-tree first, whose output
+                # was read to its end; then the walk, which refuses an entry it rejects.
+                rc = proc.wait() or log.wait()
         finally:
-            if proc.poll() is None:    # done, or every rule has its commit: the rest is not needed
-                _kill(proc)
-            proc.wait()
+            _end(procs)                # done, or every rule has its commit: the rest is not needed
             if proc.stdout is not None:
                 proc.stdout.close()
             if timer is not None:
@@ -362,15 +389,16 @@ class _History:
 
 
 def _every_parent(blocks: list[list[str]], parents: int) -> list[list[str]]:
-    """A merge's blocks with one, empty, for each parent git printed none for. Git 2.30 does not print
-    a merge whose files match one parent's; a newer git (2.56 in CI) prints it under `-m` with a
-    block only for each parent it differs from, and that one block read as a merge differing from
-    every parent: the walk dated a.py by a `-s ours` merge that `git log -- a.py` passes over."""
+    """A merge's blocks with one, empty, for each parent git printed none for: diff-tree -m prints a
+    block only for each parent a merge differs from. The simplified walk passes on only merges that
+    differ from every parent in the union's files, but a walk down every parent (git 2.56's `log -m`)
+    passed one whose files match a parent's, and its one block read as a merge differing from every
+    parent: a `-s ours` merge dated a.py, which `git log -- a.py` passes over."""
     return blocks + [[] for _ in range(parents - len(blocks))]
 
 
 def _blocks(stream: IO[bytes]) -> Iterator[tuple[str, int, int, list[str]]]:
-    """The blocks of a walk printed with `--format=%x00%H %ct %P --name-only -z`, as they stream: each
+    """The blocks diff-tree prints with `--format=%x00%H %ct %P --name-only -z`, as they stream: each
     commit's hash, its time in epoch-ms, how many parents it has, and the files it printed; a merge
     under `-m` is one block per parent it differs from. A header follows an empty token (no path is
     empty), and the first path after it carries the newline git puts between a header and its files."""
