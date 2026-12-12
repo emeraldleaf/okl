@@ -168,7 +168,8 @@ Setting up another agent: [Getting started](docs/GETTING-STARTED.md#using-anothe
   briefed on and those whose files it changed, so the agent can propose correcting or
   retiring one (you approve).
 - **Using GitHub Copilot in VS Code?** `okl init --copilot` adds an owned block to
-  `.github/copilot-instructions.md` and registers the MCP tools. This is
+  `.github/copilot-instructions.md` and, where it can, registers the MCP tools (it needs the
+  `mcp` extra, and init says when it does not). This is
   instruction-guided: a fresh session must visibly call `okl_check` before you rely on it.
   Copilot cloud agent MCP is configured separately in the repository's GitHub settings.
 - **Using another agent?** The briefing and recording are MCP tools (`okl mcp`); register

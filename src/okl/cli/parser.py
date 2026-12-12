@@ -88,7 +88,7 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                          "and no `claude` on PATH; --no-claude skips it. Default: wire when "
                          ".claude/ exists or `claude` is on PATH")
     pi.add_argument("--copilot", action=argparse.BooleanOptionalAction, default=None,
-                    help="--copilot wires GitHub Copilot in VS Code (repository instructions and MCP); "
+                    help="--copilot wires GitHub Copilot in VS Code (repository instructions and, where it can, MCP); "
                          f"--no-copilot removes OKL's block and saves the opt-out. "
                          f"{COPILOT_DEFAULT_HELP}")
     pi.add_argument("--ci", action=argparse.BooleanOptionalAction, default=None,
@@ -138,7 +138,7 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     pi.add_argument("--force", action="store_true",
                     help="replace okl files you have edited with okl's version")
     pi.add_argument("--uninstall", action="store_true",
-                    help="remove okl's hooks, registrations and CI workflow (never .okl/); "
+                    help="remove okl's hooks, registrations, CI workflow and Copilot block (never .okl/); "
                          "edited files are kept. Combine with --dry-run to preview")
     pi.set_defaults(func=cmd_init)
 

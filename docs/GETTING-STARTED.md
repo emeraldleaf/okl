@@ -63,7 +63,8 @@ okl init --repo shop
   instruction block. It adds an owned block to
   `.github/copilot-instructions.md` that calls `okl_check` for the task and relevant paths,
   and, only when no existing `okl` entry points at a live launcher, registers the MCP server
-  in `.mcp.json`. This is instruction-guided, not a fail-closed
+  in `.mcp.json` (with the `mcp` extra; not under okl's Claude Code plugin, whose server is
+  Claude Code's alone: init says so). This is instruction-guided, not a fail-closed
   Claude Code prompt hook: a fresh Copilot chat must visibly run `okl_check` before you rely on it.
   This local wiring is for Copilot in VS Code. Copilot cloud agent and code review need the
   equivalent MCP server configured by a repository administrator in GitHub settings.
@@ -113,7 +114,10 @@ okl your hooks run cannot load it.
 ### Commit the wiring
 
 ```bash
-git add .claude .mcp.json      # and .github/ (the workflow and okl-version) if you ran init --ci,
+git add .claude .mcp.json      # .claude if init wired Claude Code; with --copilot also
+                               # .github/copilot-instructions.md and .github/okl-mcp.sh (the
+                               # .mcp.json entry runs that launcher, so a clone needs it);
+                               # and .github/ (the workflow and okl-version) if you ran init --ci,
                                # and the CODEOWNERS init named if you ran init --owner
                                # (.github/CODEOWNERS, unless one already existed elsewhere)
 git commit -m "Wire okl"
@@ -134,7 +138,7 @@ the tool result appears in the conversation.
 
 The store, the CLI, the MCP tools and the CI drift gate do not depend on Claude Code.
 Claude Code gets fail-closed per-prompt hooks and an end-of-session question. GitHub
-Copilot gets an owned repository instruction plus workspace MCP registration:
+Copilot gets an owned repository instruction plus, where it can, workspace MCP registration:
 
 ```bash
 okl init --copilot
@@ -153,7 +157,7 @@ reference dated December 9, 2026, the experimental
 `chat.mcp.workspaceRootConfig.enabled` setting is needed only to offer that destination in
 the guided **Add Server** flow; an existing workspace-root `.mcp.json` remains available
 when the setting is off. `okl init` does not write `.vscode/mcp.json`, which VS Code treats
-as the deprecated Local harness format. The installed launcher runs through `/bin/sh`, so
+as the deprecated Local harness format. The `.mcp.json` entry runs the launcher through `/bin/sh`, so
 this Copilot launcher is not supported on Windows yet.
 
 With another MCP-capable agent (Cursor, Codex, Gemini CLI…):

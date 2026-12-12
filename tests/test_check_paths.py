@@ -90,7 +90,7 @@ def test_the_compact_format_names_the_paths_outside_the_repo():
 
 
 def test_okl_check_path_from_the_cli(tmp_path):
-    """A repo-relative path, an absolute path, or a cwd-relative path from a subdirectory names the same
+    """A path relative to the working directory, absolute, or from a subdirectory names the same
     file; the lesson comes with its drift mark (governed files, never verified); a path outside
     the repo is named as such; --task and --path are one or the other."""
     repo, env = _repo(tmp_path)
@@ -99,8 +99,7 @@ def test_okl_check_path_from_the_cli(tmp_path):
              "--fix", "filter by the customer id from the session")
     assert r.returncode == 0, r.stderr
 
-    for cwd, path in ((repo, "src/orders.py"), (repo, str(repo / "src" / "orders.py")),
-                      (repo / "src", "orders.py"), (repo / "src", "src/orders.py")):
+    for cwd, path in ((repo, "src/orders.py"), (repo, str(repo / "src" / "orders.py")), (repo / "src", "orders.py")):
         r = _okl(tmp_path, cwd, env, "check", "--path", path)
         assert r.returncode == 0, r.stderr
         assert "files: src/orders.py" in r.stdout and "[scoped-orders]" in r.stdout, (path, r.stdout)
@@ -115,24 +114,6 @@ def test_okl_check_path_from_the_cli(tmp_path):
     assert nothing.returncode == 0 and "No lesson governs these files" in nothing.stdout
     assert _okl(tmp_path, repo, env, "check", "--path", "x", "--task", "y").returncode == 2
     assert _okl(tmp_path, repo, env, "check").returncode == 2
-
-
-def test_repo_relative_fallback_preserves_a_cwd_file_with_the_same_name(tmp_path):
-    """A normal relative path means the cwd first; the repo-root fallback applies only when
-    that candidate is absent."""
-    from okl.client import _repo_relative
-
-    (tmp_path / "src").mkdir()
-    (tmp_path / "orders.py").write_text("root\n")
-    (tmp_path / "src" / "orders.py").write_text("src\n")
-    monkeypatch_cwd = __import__("os").chdir
-    old = Path.cwd()
-    try:
-        monkeypatch_cwd(tmp_path / "src")
-        inside, outside = _repo_relative(["orders.py"], tmp_path)
-    finally:
-        monkeypatch_cwd(old)
-    assert inside == ["src/orders.py"] and outside == []
 
 
 def test_a_service_answers_paths_and_an_older_one_is_refused(remote, monkeypatch):

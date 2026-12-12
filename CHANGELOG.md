@@ -3,13 +3,20 @@
 ## Unreleased
 
 - **GitHub Copilot wiring is opt-in without changing repos that skip it.** `okl init
-  --copilot` adds an owned block to `.github/copilot-instructions.md`, reuses an existing live
-  `okl` MCP launcher when one exists (including Claude Code's and the plugin's), and otherwise
-  installs `.github/okl-mcp.sh` plus a workspace `.mcp.json` entry. Plain `init`, or
-  `--no-copilot`, keeps main's Claude MCP files byte-for-byte when Copilot was not enabled;
-  `--no-copilot` removes only the unedited OKL instruction block and reports anything refused or
-  kept. The guidance is tested in a real Copilot VS Code session, but remains instruction-guided,
-  not a fail-closed prompt hook. The launcher needs `/bin/sh`, so Windows is not supported yet.
+  --copilot` adds an owned, fingerprinted block to `.github/copilot-instructions.md` that tells
+  Copilot to call `okl_check` for the task and the paths it touches, and registers the MCP server
+  in `.mcp.json` where it can: it shares Claude Code's live entry when init wired one, and
+  otherwise installs `.github/okl-mcp.sh` with its own entry, which runs the launcher from the
+  repository root (so the repo-relative paths Copilot passes resolve there) and never runs one
+  above that root. It needs the `mcp` extra, and under okl's Claude Code plugin Copilot gets no
+  server (the plugin's is Claude Code's, and a project entry would register it twice): init says
+  so in each case. A plain `init` writes nothing for Copilot, and its files are what they were
+  before; the choice is saved as `copilot`, and `--no-copilot` removes only an unedited okl block
+  and names anything it keeps. An `.mcp.json` okl cannot merge into, invalid JSON as before or now
+  also a root or `mcpServers` that is not an object (a traceback before), stops init with exit 2
+  and is never rewritten. Copilot's read is instruction-guided, not a fail-closed prompt hook: a
+  fresh Copilot chat must visibly call `okl_check` before you count it briefed. The entry runs
+  `/bin/sh`, so Windows is not supported yet (part of #57).
 - **A reviewer whose path has a space in it runs.** `ci/review-agent.sh`, and the copy `okl scaffold`
   writes, took the program in `REVIEW_CMD` up to its first space and ran the rest unquoted, so a
   reviewer, or the Python running it, in a folder with a space in its name (`Program Files` on Windows)

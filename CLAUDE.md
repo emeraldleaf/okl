@@ -46,7 +46,7 @@ okl drift                          # rules whose governed source changed after v
 
 - **Mirror files are byte-identical, test-enforced**: `ci/okl-verify.yml` ==
   `.github/workflows/okl-verify.yml` == `src/okl/scaffold/ci/okl-verify.yml`,
-  `hooks/*.sh` == `src/okl/scaffold/hooks/*.sh`, `ci/review-agent.sh` and `ci/lesson-review.sh` ==
+  `hooks/*.sh` == `src/okl/scaffold/hooks/*.sh` (and `.github/okl-mcp.sh` == its `okl-mcp.sh`), `ci/review-agent.sh` and `ci/lesson-review.sh` ==
   their `src/okl/scaffold/ci/` copies, and `gates/*.sh` == `src/okl/scaffold/gates/*.sh`; `.claude/hooks`, `.claude/commands/record.md`
   and `.claude/skills/encoding-loop`, `okl-review` and `okl-plan` mirror theirs too. The scaffold copies are what consumers
   receive; the repo copies are the dogfood. Edit ONE, copy to the others in the same

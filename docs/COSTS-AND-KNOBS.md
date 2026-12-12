@@ -9,7 +9,9 @@ skips it). `--ci` installs `.github/workflows/okl-verify.yml`, which runs the ga
 PR, instead of the hook, and `--no-ci` leaves it out; `init` records both choices in
 `.okl/config.json` (`"ci"` and `"git_hook"`), so a later run keeps them. A hook or workflow
 an earlier `init` installed stays: `--no-git-hook` and `--no-ci` only stop `init` installing them, and
-`okl init --uninstall` removes them.
+`okl init --uninstall` removes them. GitHub Copilot is opt-in: `--copilot` (recorded as
+`"copilot"`) adds okl's block to `.github/copilot-instructions.md` and, where Claude Code's
+entry is not there to share, `.github/okl-mcp.sh` with its `.mcp.json` entry.
 CI has no store of its own (the local one is gitignored), so give it one: once a lesson
 governs files, commit `okl-drift.json` (`okl verify` refreshes it; `okl export --drift`
 writes it; a snapshot of the rules drift reads, no lesson bodies), or set the
@@ -141,15 +143,17 @@ from CI, and through the MCP server whether or not any hook is installed.
 
 To remove okl from a repo: `okl init --uninstall` (add `--dry-run` to preview). It removes
 the five hook scripts, their exact entries in `.claude/settings.json`, okl's `.mcp.json`
-server, `.github/workflows/okl-verify.yml` with the `.github/okl-version` pin beside it, and
-its pre-push hook, and with `--owner` okl's CODEOWNERS block and its deny rules — and nothing
+server, `.github/workflows/okl-verify.yml` with the `.github/okl-version` pin beside it, its
+pre-push hook, okl's block in `.github/copilot-instructions.md` (the file too, if it held
+nothing else) and `.github/okl-mcp.sh`, and with `--owner` okl's CODEOWNERS block and its deny rules — and nothing
 else: another tool's hooks in the same events stay, a file
 you edited is kept and named, and `.okl/` (your store) is never touched; delete it yourself
 if you mean to. Nothing outside the repo was ever written.
 
-The five Claude Code hook scripts, the pre-push hook and the CI workflow each carry a
-`# okl-fingerprint:` line, the hash
-of the rest of the file (settings and `.mcp.json` are merged entry by entry instead). That
+The five Claude Code hook scripts, the MCP launchers, the pre-push hook and the CI workflow
+each carry a `# okl-fingerprint:` line, the hash
+of the rest of the file (okl's Copilot block carries one as an HTML comment inside the block;
+settings and `.mcp.json` are merged entry by entry instead). That
 is how `init` and `--uninstall` tell an untouched okl file (of any fingerprinted version:
 upgraded or removed freely) from one you edited. Files installed before 0.7 carry no
 fingerprint, so unless one is byte-identical to the current version, `init` keeps it and
