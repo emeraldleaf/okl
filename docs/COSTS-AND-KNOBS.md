@@ -3,7 +3,7 @@
 Part of okl's documentation; the [README](../README.md) is the short version. The headline numbers and the receipt are in the README's "What it costs"; this page has what `okl init` writes, every knob, how to turn parts off, and the opt-in architecture review.
 
 **In your repo:** `okl init` writes `.okl/` (config, the local database, a `.gitignore`
-covering both) and, when it wires Claude Code, three hook scripts plus their registration. In a
+covering both) and, when it wires Claude Code, five hook scripts plus their registration. In a
 git repository it also installs a pre-push hook that runs the drift gate (`--no-git-hook`
 skips it). `--ci` installs `.github/workflows/okl-verify.yml`, which runs the gate on every
 PR, instead of the hook, and `--no-ci` leaves it out; `init` records both choices in
@@ -106,7 +106,8 @@ never the task: a briefing's task is usually your prompt.
 `OKL_QUIET=1` keeps the briefing but hides the one-line *okl · briefed …* notice. Switch a
 hook off by name with `OKL_DISABLED_HOOKS=briefing` (the pre-task read),
 `OKL_DISABLED_HOOKS=encode` (the end-of-session question), `OKL_DISABLED_HOOKS=read` (the
-lessons briefed when the agent reads a file), `OKL_DISABLED_HOOKS=edit` (the lesson checks
+lessons briefed when the agent reads a file, and the hook that lets them be briefed again after a
+compaction), `OKL_DISABLED_HOOKS=edit` (the lesson checks
 after an edit), or several, comma-separated. The edit hook costs one read of `.okl/config.json`
 an edit until you approve a check with `okl on-edit add`, which keeps each approval there under
 `"on_edit"`: the lesson's id and a hash of its command and expected output. After that, it costs
@@ -139,14 +140,14 @@ Nothing is load-bearing on the hooks: `okl check` and `okl record` work from the
 from CI, and through the MCP server whether or not any hook is installed.
 
 To remove okl from a repo: `okl init --uninstall` (add `--dry-run` to preview). It removes
-the three hook scripts, their exact entries in `.claude/settings.json`, okl's `.mcp.json`
+the five hook scripts, their exact entries in `.claude/settings.json`, okl's `.mcp.json`
 server, `.github/workflows/okl-verify.yml` with the `.github/okl-version` pin beside it, and
 its pre-push hook, and with `--owner` okl's CODEOWNERS block and its deny rules — and nothing
 else: another tool's hooks in the same events stay, a file
 you edited is kept and named, and `.okl/` (your store) is never touched; delete it yourself
 if you mean to. Nothing outside the repo was ever written.
 
-The three Claude Code hook scripts, the pre-push hook and the CI workflow each carry a
+The five Claude Code hook scripts, the pre-push hook and the CI workflow each carry a
 `# okl-fingerprint:` line, the hash
 of the rest of the file (settings and `.mcp.json` are merged entry by entry instead). That
 is how `init` and `--uninstall` tell an untouched okl file (of any fingerprinted version:

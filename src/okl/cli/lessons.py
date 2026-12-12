@@ -126,6 +126,8 @@ def cmd_check(args: argparse.Namespace) -> int:
     config, an unreachable store, or a rejected request), so a hook never reads a
     failure as a clean check.
     """
+    if getattr(args, "forget", False):
+        return _forget(args)
     client = Client()
     if not client.configured:
         # FAIL CLOSED. Without a config there is no store to read; proceeding would
@@ -436,6 +438,51 @@ _BRIEFED_BUCKETS = ("armed_gates", "relevant_defects", "live_retractions", "in_s
                     "threat_prior_art", "rules", "vocabulary", "decisions", "context")
 
 
+def _digest(text: str) -> str:
+    """Sixteen hex characters of text's sha256; a path's undecodable bytes kept, not refused."""
+    return hashlib.sha256(text.encode(errors="surrogatepass")).hexdigest()[:16]
+
+
+def _briefed_record(session: str, where: str) -> Path:
+    """The file that remembers which lessons `session` was briefed by file in `where` (_once_per_session):
+    in the temp directory, as the Stop hook's marker is, and named by the session first, so that
+    forget_briefed finds every record of a session whatever directory and repo made it."""
+    place = f"{where}\0{session}"
+    return Path(tempfile.gettempdir()) / f"okl-read-briefed-{_digest(session)}-{_digest(place)}"
+
+
+def forget_briefed(session: str) -> int:
+    """Forget every lesson `session` was briefed by file, in any directory, and give how many records
+    went; raises OSError when one cannot be removed. A compaction replaces the lessons' text in the
+    agent's context with a summary while the record still counted them read, so from then on a read
+    of the file a lesson governs briefed nothing about it, for the rest of the session (#577)."""
+    gone = 0
+    for record in Path(tempfile.gettempdir()).glob(f"okl-read-briefed-{_digest(session)}-*"):
+        record.unlink(missing_ok=True)
+        gone += 1
+    return gone
+
+
+def _forget(args: argparse.Namespace) -> int:
+    """`okl check --forget --session <id>`: forget which lessons the session was briefed by file, so
+    the next read of a file a lesson governs briefs it in full again. The SessionStart hook runs it
+    after a compaction or /clear. It reads no store, so it needs no config. Exit 0, or 2 when it
+    cannot (no session given, or a record that cannot be removed), with the reason on stderr."""
+    if not args.session:
+        print("okl check --forget needs --session <id>: the session whose file briefings to forget",
+              file=sys.stderr)
+        return 2
+    try:
+        gone = forget_briefed(args.session)
+    except OSError as e:
+        print(f"okl check --forget: the file briefings of session {args.session} could not be "
+              f"forgotten: {e}", file=sys.stderr)
+        return 2
+    print(f"okl: forgot {gone} record(s) of what session {args.session} was briefed by file; the next "
+          "read of a file a lesson governs briefs that lesson in full")
+    return 0
+
+
 def _once_per_session(result: dict[str, Any], session: str, where: str) -> Callable[[list[str] | None], None]:
     """Drop from a file briefing the lessons this session was already briefed by file, unless
     drift marks one (stale, or never verified), and give back what remembers the rest (#94) once
@@ -447,8 +494,7 @@ def _once_per_session(result: dict[str, Any], session: str, where: str) -> Calla
     project, but another caller may pass one session id from several checkouts, and another
     store can hold the same seed id saying something else; moving within a repo costs a repeat,
     never a dropped lesson."""
-    marker = f"{where}\0{session}".encode(errors="surrogatepass")   # a path's undecodable bytes
-    seen_file = Path(tempfile.gettempdir()) / f"okl-read-briefed-{hashlib.sha256(marker).hexdigest()[:16]}"
+    seen_file = _briefed_record(session, where)
     try:
         seen = set(seen_file.read_text().split())
     except OSError:

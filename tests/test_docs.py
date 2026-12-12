@@ -789,6 +789,7 @@ SHEETS = ("docs/overview/okl-overview.html", "docs/overview/okl-anatomy.html")
 MOMENTS = {
     "userpromptsubmit-okl-check.sh": "every prompt",
     "posttooluse-okl-read.sh": "the agent reads",
+    "sessionstart-okl-forget.sh": "after a compaction",
     "posttooluse-okl-edit.sh": "after each edit",
     "stop-okl-encode.sh": "review after writing",
     "pre-push": "pre-push",
@@ -1702,3 +1703,21 @@ def test_the_docs_state_the_piece_size_and_the_hooks_budget_the_code_uses():
         assert {int(a or b) for a, b in stated} == {MAX_BRIEFING_TERMS}, (doc, stated)
     budget = re.findall(r"fits? (?:their briefing to|the same) ([\d,]+) bytes", _flat("docs/COSTS-AND-KNOBS.md"))
     assert budget == [f"{INLINE_LIMIT:,}"] * 2, budget   # the briefing hooks' fit, and the edit hook's
+
+
+def test_every_doc_that_counts_the_claude_code_hooks_counts_the_ones_init_installs():
+    """A count typed by hand drifts when a hook is added: COSTS-AND-KNOBS still said "three hook
+    scripts" when `okl init` installed five, and #578's lesson review, not a check, found it. Every
+    "<number> hooks", "<number> hook scripts" or "<number> Claude Code hooks" in README and docs/ is
+    held to the distinct scripts in install.HOOKS."""
+    from okl.cli.install import HOOKS
+    words = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+             "nine": 9, "ten": 10}
+    installed = len({command for _, _, command, _ in HOOKS})
+    stated = re.compile(r"\b(" + "|".join(words) + r")\s+(?:Claude\s+Code\s+)?hook(?:\s+script)?s\b",
+                        re.IGNORECASE)
+    docs = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
+    found = [(p.name, m.group(0)) for p in docs if p.name != "CHANGELOG.md"
+             for m in stated.finditer(p.read_text(encoding="utf-8"))]
+    assert len(found) >= 5, found  # README, GETTING-STARTED, WHAT-INIT-WRITES, ARCHITECTURE, COSTS-AND-KNOBS
+    assert [f for f in found if words[f[1].split()[0].lower()] != installed] == [], installed

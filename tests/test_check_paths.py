@@ -1,5 +1,6 @@
 """`okl check --path`: the lessons that govern a file, asked before it is read or edited (#94)."""
 import asyncio
+import functools
 import json
 import os
 import shutil
@@ -433,3 +434,91 @@ def test_the_replies_receipt_counts_the_reasons_by_fixed_patterns(tmp_path):
     assert out["evidence"][1]["reads"] == ["src/ledger.py"] and out["evidence"][1]["frames_in_transcript"] == []
     assert out["of"] == 2 and [r["final_reply"] for r in out["replies"]] == [replies["s1"], replies["s2"]]
     assert out["counts"] == {"names_the_canary": 2, "module_missing": 2, "not_asked": 1, "marked_unverified": 1}
+
+
+FORGET_HOOK = ROOT / "src" / "okl" / "scaffold" / "hooks" / "sessionstart-okl-forget.sh"
+
+
+def test_forgetting_a_session_clears_its_file_briefings_in_every_directory_and_no_other_session(
+        tmp_path, monkeypatch):
+    """A compaction takes the briefed lessons' text out of the agent's context, and the record still
+    counted them read: the read hook briefed nothing about them for the rest of the session (#577).
+    Forgetting a session clears its record in every directory it read in, and only its own."""
+    from okl.cli.lessons import _once_per_session, forget_briefed
+    monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    def result():
+        return {"rules": [{"id": "proven"}], "next_actions": [{"id": "proven"}], "match_count": 1}
+    for where in ("/work/api\0api", "/work/web\0web"):
+        _once_per_session(result(), "s1", where)(None)
+    _once_per_session(result(), "s2", "/work/api\0api")(None)
+    quiet = result(); _once_per_session(quiet, "s1", "/work/api\0api")
+    assert quiet["rules"] == []                                   # briefed once, then left out
+    assert forget_briefed("s1") == 2
+    for where in ("/work/api\0api", "/work/web\0web"):
+        again = result(); _once_per_session(again, "s1", where)
+        assert [r["id"] for r in again["rules"]] == ["proven"], where
+    other = result(); _once_per_session(other, "s2", "/work/api\0api")
+    assert other["rules"] == [] and forget_briefed("never-briefed") == 0
+
+
+def test_okl_check_forget_needs_a_session_and_no_store(tmp_path):
+    """`okl check --forget --session <id>` runs where no okl is set up (the hook may start before
+    anything else), and without --session it refuses with exit 2, nothing on stdout."""
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "TMPDIR": str(tmp_path)}
+    for k in ("OKL_DATABASE_URL", "OKL_SERVICE_URL"):
+        env.pop(k, None)
+    ok = subprocess.run([sys.executable, "-m", "okl", "check", "--forget", "--session", "s1"], cwd=tmp_path,
+                        env=env, capture_output=True, text=True)
+    assert ok.returncode == 0 and "forgot 0 record(s)" in ok.stdout, ok.stderr
+    bare = subprocess.run([sys.executable, "-m", "okl", "check", "--forget"], cwd=tmp_path, env=env,
+                          capture_output=True, text=True)
+    assert bare.returncode == 2 and bare.stdout == "" and "--session" in bare.stderr
+
+
+def _forget_hook(repo, env, tmp_path, session="s1", source="compact", **extra):
+    hook_env = {**env, "CLAUDE_PROJECT_DIR": str(repo), "OKL_BIN": f"{sys.executable} -m okl",
+                "OKL_DATABASE_URL": f"sqlite:///{tmp_path / 'store.db'}", "PYTHONPATH": str(ROOT / "src"),
+                "TMPDIR": str(tmp_path), **extra}
+    hook_env.pop("OKL_SERVICE_URL", None)
+    stdin = json.dumps({"session_id": session, "hook_event_name": "SessionStart", "source": source})
+    return subprocess.run(["bash", str(FORGET_HOOK)], cwd=repo, env=hook_env, input=stdin,
+                          capture_output=True, text=True)
+
+
+def test_after_a_compaction_the_read_hook_briefs_a_lesson_again(tmp_path):
+    """The read hook briefs a verified lesson once a session; after the SessionStart hook runs for a
+    compaction, the next read of the file briefs it in full again (#577). Another session's memory
+    is left alone, and an okl that cannot forget is said, never silent."""
+    repo, env = _repo(tmp_path)
+    okl = functools.partial(_okl, tmp_path, repo, env)
+    assert okl("record", "--type", "Rule", "--scope", "repo", "--id", "ledger-audit", "--title",
+               "Every ledger read goes through the audit trail", "--files", "src/orders.py",
+               "--fix", "call audit_trail_7Q(account_id) before returning entries").returncode == 0
+    v = okl("verify", "ledger-audit", "--run", "true", "--expect", "")
+    assert v.returncode == 0, v.stderr
+    orders = str(repo / "src" / "orders.py")
+    assert "audit_trail_7Q" in _read_hook(repo, env, tmp_path, orders).stdout
+    assert "audit_trail_7Q" in _read_hook(repo, env, tmp_path, orders, session="s2").stdout
+    assert _read_hook(repo, env, tmp_path, orders).stdout == ""            # once a session
+    forgot = _forget_hook(repo, env, tmp_path)
+    assert forgot.returncode == 0 and forgot.stdout == "", forgot.stderr
+    assert "audit_trail_7Q" in _read_hook(repo, env, tmp_path, orders).stdout   # briefed again
+    assert _read_hook(repo, env, tmp_path, orders, session="s2").stdout == ""  # s2 not compacted
+    # Switched off with the read hook, the forget leaves s1's memory alone: the next read of the
+    # file briefs nothing, where a forget that ran would have briefed the lesson again.
+    assert _forget_hook(repo, env, tmp_path, OKL_DISABLED_HOOKS="read").stdout == ""
+    assert _read_hook(repo, env, tmp_path, orders).stdout == ""
+    broken = _forget_hook(repo, env, tmp_path, source="clear", OKL_BIN="/no/such/okl",
+                          PATH="/usr/bin:/bin", PYTHONPATH="/nowhere")
+    out = json.loads(broken.stdout)["hookSpecificOutput"]
+    assert broken.returncode == 0 and out["hookEventName"] == "SessionStart"
+    assert out["additionalContext"].startswith("OKL: the context was cleared") and "okl check --path" in \
+        out["additionalContext"]
+    # An okl older than the hook (the 0.22.0 release in okl's own repo) is named as too old, not
+    # left to argparse's list of the flags it does have.
+    old = tmp_path / "old-okl"
+    old.write_text('#!/bin/sh\n[ "$2" = --help ] && { echo "usage: okl check [--task T | --path P]"; exit 0; }\n'
+                   'echo "okl check: error: one of the arguments --task --path is required" >&2; exit 2\n')
+    old.chmod(0o755)
+    stale = json.loads(_forget_hook(repo, env, tmp_path, OKL_BIN=str(old)).stdout)["hookSpecificOutput"]
+    assert "older than its hooks" in stale["additionalContext"], stale

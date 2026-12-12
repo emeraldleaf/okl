@@ -165,6 +165,11 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                            "model. A step under measurement (REPORT §4at). With --format hook, only the "
                            "Stop hook's note, unless `review_after_writing` is off in .okl/config.json "
                            "(OKL_REVIEW_AFTER_WRITING=1 or 0 for one session)")
+    what.add_argument("--forget", action="store_true",
+                      help="with --session: forget which lessons that session was briefed by file, so the "
+                           "next read of a file a lesson governs briefs it in full again. The SessionStart "
+                           "hook runs it after a compaction or /clear, when the agent's context no longer "
+                           "holds the lessons' text (#577). Reads no store")
     what.add_argument("--plan", action="store_true",
                       help="before writing (#546): the mechanisms listed in this branch's contract "
                            "(a file in .okl/contracts/, the main checkout's, never committed) and every lesson "
@@ -186,7 +191,8 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                          "UserPromptSubmit for --task, PostToolUse for --path; --change answers the Stop "
                          "hook and takes none)")
     pk.add_argument("--session", help="with --path: brief each lesson once in this session id, again only "
-                                      "while drift marks it (#94); the file-read hook passes Claude Code's")
+                                      "while drift marks it (#94) or after --forget; the file-read hook "
+                                      "passes Claude Code's")
     pk.add_argument("--format", choices=["agent", "actions", "json", "hook"], default="agent",
                     help="agent: the full briefing. actions: the routed action list only, "
                          "for callers on a small context budget. json: the raw result. hook: what a "
