@@ -269,12 +269,12 @@ class _History:
             self._last.update(dict.fromkeys(todo))
             return None
         except OSError as e:
+            _end(procs)       # the first git, started before the second failed, ends either way (CodeRabbit)
             if e.errno != errno.E2BIG:
                 raise
             # Every rule's entries together passed the host's limit on a command's arguments, and the
             # walk raised before any rule was dated (the sweep before 0.23.0, #584): each is asked
             # alone, within the same deadline.
-            _end(procs)
             for key in sorted(todo):
                 self._per_rule(key)
             return None

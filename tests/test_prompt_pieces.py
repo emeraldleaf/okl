@@ -295,6 +295,22 @@ def test_a_briefing_too_small_to_name_one_lesson_never_says_none_matched():
     assert 0 < named < 401 and f"The {named} lesson(s) named above, and the {401 - named} not named here," in text
 
 
+def test_lessons_that_did_not_match_are_never_counted_as_matched():
+    """The index names every lesson in scope that did not match. Past the limit its entries were counted
+    as matched lessons left unnamed, so a briefing with no match said "N matched lesson(s) are too many to
+    name" (CodeRabbit on #584). Only matches are counted as matched; the rest are said as their lists'."""
+    for extra, says in (({}, "clean slate"), ({"paths": ["a.py"]}, "No lesson governs these files")):
+        index = [{"id": f"i{i}", "type": "Rule", "title": f"indexed lesson {i}"} for i in range(2000)]
+        r = {**_big_result(0, 0), **extra, "index": index}
+        text = core.fit_briefing(r)
+        assert core._size(text) <= core.INLINE_LIMIT and "[i0]" in text and "[i1999]" not in text
+        assert says in text and "matched lesson(s)" not in text, text[-1200:]
+        assert "of the standing, near-miss and index lists are not named here" in text, text[-1200:]
+    r = {**_big_result(1, 2), "index": [{"id": f"i{i}", "type": "Rule", "title": "x"} for i in range(50)]}
+    text = core.fit_briefing(r, budget=core._size(core.fit_briefing(r, budget=1)) + 2)
+    assert "3 more matched lesson(s), the least relevant, and 50 lesson(s) of the standing" in text, text
+
+
 def test_a_compact_hook_briefing_past_the_limit_is_fitted_too(capsys):
     """--compact lists every lesson governing a file, whatever --limit, and its list alone could pass
     the inline limit; past it the hook gives the fitted briefing, every lesson still named."""

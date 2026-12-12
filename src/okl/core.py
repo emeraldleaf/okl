@@ -2644,6 +2644,9 @@ def fitted_briefing(result: dict[str, Any], budget: int = INLINE_LIMIT) -> tuple
     rank = [*(_one_line_entry(records[i]) for i in shown), *(e for k in _NAMED_LISTS for e in lines[k])]
     order = {id(e): n for n, e in enumerate(rank)}
     total = len(rank)
+    # The matched lessons, those shown in full and the second tier, open the rank: standing lessons, near
+    # misses and the index follow, and none of them matched (CodeRabbit on #584).
+    matched = len(shown) + len(lines["also_matched"])
 
     def render(full: int, fixes: int, titles: int, named: int = total) -> str:
         """The briefing with the first `full` shown records kept in full, the rest at the head of
@@ -2657,7 +2660,7 @@ def fitted_briefing(result: dict[str, Any], budget: int = INLINE_LIMIT) -> tuple
                                               rec.get("id") not in records] for k in _FULL_LISTS}}
         r["next_actions"] = [a for a in result.get("next_actions") or [] if a.get("id") in keep or a.get("id") not in records]
         r["match_count"] = full
-        r["unnamed"] = total - named
+        r["unnamed"] = max(0, matched - named)     # matched lessons left unnamed: _nothing_matched says so
         r["also_matched"] = cut(rank[full:len(shown)]) + cut(lines["also_matched"])   # rank opens with `shown`
         for k in _NAMED_LISTS[1:]:
             r[k] = cut(lines[k])
@@ -2666,8 +2669,11 @@ def fitted_briefing(result: dict[str, Any], budget: int = INLINE_LIMIT) -> tuple
         said += [f"{named - titles} lesson(s) are named by id alone"] if titles < named else []
         said += ["some one-line lessons are named without the start of their fix"] if fixes < named else []
         again = "`okl check --path` on these files" if result.get("paths") is not None else "`okl check` on the task"
-        said += [f"{total - named} more matched lesson(s), the least relevant, are not named here: "
-                 f"{again} in a terminal, or with --format json, lists every one"] if named < total else []
+        lost = [f"{r['unnamed']} more matched lesson(s), the least relevant,"] if r["unnamed"] else []
+        lost += [f"{others} lesson(s) of the standing, near-miss and index lists"] if (
+            others := total - max(named, matched)) > 0 else []
+        said += [" and ".join(lost) + f" are not named here: {again} in a terminal, or with --format json, "
+                 "lists every one"] if lost else []
         r["fitted"] = (f"To fit the {budget:,} bytes a hook's text is shown inline, " + "; ".join(said)
                        + ": read one with `okl show <id>` before you rely on it.")
         return render_check_for_agent(r)

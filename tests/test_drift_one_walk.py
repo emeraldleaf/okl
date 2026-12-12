@@ -148,6 +148,27 @@ def test_rules_past_the_argument_limit_together_are_asked_one_by_one(history, mo
     assert changed == want and True in changed.values() and False in changed.values(), changed
 
 
+def test_a_walk_whose_second_git_cannot_start_ends_the_first(history, monkeypatch):
+    """When diff-tree could not start for a reason other than the argument limit, the error was raised
+    with `git log`, started first, still running and never waited for (CodeRabbit on #584): it is ended
+    either way, and the error still raised."""
+    import errno
+    real, started = subprocess.Popen, []
+
+    def popen(cmd, *a, **k):
+        if "diff-tree" in cmd:
+            raise OSError(errno.EAGAIN, "Resource temporarily unavailable")
+        started.append(real(cmd, *a, **k))
+        return started[-1]
+    monkeypatch.setattr(drift.subprocess, "Popen", popen)
+    hist = drift._History(str(history))
+    with pytest.raises(OSError) as raised:
+        hist.walk([drift._key(["a.py"])])
+    monkeypatch.setattr(drift.subprocess, "Popen", real)
+    assert raised.value.errno == errno.EAGAIN
+    assert any("log" in p.args for p in started) and all(p.returncode is not None for p in started), started
+
+
 def test_the_walk_reads_entries_from_the_folder_okl_runs_in(history):
     """In a folder below the top, git reads an entry from that folder and `:(top)` from the top;
     the walk's paths come from the top, so it reads them the same way."""
