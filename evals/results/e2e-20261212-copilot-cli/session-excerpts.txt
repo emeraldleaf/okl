@@ -1,0 +1,36 @@
+Copilot CLI session records (~/.copilot/session-state/<id>/events.jsonl), summarised.
+
+== task, started at the repo root, haiku-4.5 (session 0554a4e6-660a-4d63-ad80-ea579a26bd86)
+copilotVersion: 1.0.125 | cwd: <scratch>/copilot-final/repo
+  called bash: success
+  called view: success
+  called edit: success
+  called view: success
+  called bash: success
+okl instruction block in the system message: True
+okl MCP tools offered (deferred until searched): ['okl-okl_check', 'okl-okl_get', 'okl-okl_record', 'okl-okl_retire', 'okl-okl_search', 'okl-okl_update']
+
+== explicit okl_check, started in repo/pkg, haiku-4.5 (session 017ddb73-ca2b-42b2-9fea-6913dfcdd8e1)
+copilotVersion: 1.0.125 | cwd: <scratch>/copilot-final/repo/pkg
+  called tool_search_tool: success
+  called tool_search_tool: success
+okl instruction block in the system message: True
+okl MCP tools offered (deferred until searched): none
+
+== explicit okl_check, started at the repo root, haiku-4.5 (session b426a384-00d5-4f23-94be-a3f718c440f0)
+copilotVersion: 1.0.125 | cwd: <scratch>/copilot-final/repo
+  called tool_search_tool: success
+  called bash: success
+  called bash: success
+  called bash: success
+okl instruction block in the system message: True
+okl MCP tools offered (deferred until searched): ['okl-okl_check', 'okl-okl_get', 'okl-okl_record', 'okl-okl_retire', 'okl-okl_search', 'okl-okl_update']
+
+== explicit okl_check, started at the repo root, sonnet-4.6 (session 8775dba6-213f-41cf-8ccb-588099981965)
+copilotVersion: 1.0.125 | cwd: <scratch>/copilot-final/repo
+  called tool_search_tool: success
+  called okl-okl_check: success | first line: ## OKL briefing — repo · task: validate prices in the order total
+  called okl-okl_check: success | first line: ## OKL briefing — repo · files: README.md
+okl instruction block in the system message: True
+okl MCP tools offered (deferred until searched): ['okl-okl_check', 'okl-okl_get', 'okl-okl_record', 'okl-okl_retire', 'okl-okl_search', 'okl-okl_update']
+

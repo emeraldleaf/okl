@@ -1,0 +1,74 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/hooklog.sh CLAUDE-SessionStart"
+          },
+          {
+            "type": "command",
+            "command": "<scratch>/copilot-spike/hooklog.sh CLAUDE-abs-SessionStart"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/hooklog.sh CLAUDE-UserPromptSubmit"
+          },
+          {
+            "type": "command",
+            "command": "<scratch>/copilot-spike/hooklog.sh CLAUDE-abs-UserPromptSubmit"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/hooklog.sh CLAUDE-PostToolUse"
+          },
+          {
+            "type": "command",
+            "command": "<scratch>/copilot-spike/hooklog.sh CLAUDE-abs-PostToolUse"
+          }
+        ],
+        "matcher": "Read"
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/hooklog.sh CLAUDE-PostToolUse"
+          },
+          {
+            "type": "command",
+            "command": "<scratch>/copilot-spike/hooklog.sh CLAUDE-abs-PostToolUse"
+          }
+        ],
+        "matcher": "Edit|Write"
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/hooklog.sh CLAUDE-Stop"
+          },
+          {
+            "type": "command",
+            "command": "<scratch>/copilot-spike/hooklog.sh CLAUDE-abs-Stop"
+          }
+        ]
+      }
+    ]
+  }
+}

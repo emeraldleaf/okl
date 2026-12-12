@@ -1,0 +1,20 @@
+I'll start by checking for any OKL briefing in my context.
+
+**OKL Check:** I don't see an explicit OKL briefing or reminder text with quotable lines in my current context. There are references to "okl-plan" and "okl-review" skills and OKL tools available, but no actual briefing text. So: none.
+
+Now I'll find and modify calc.py to reject negative prices in total().
+
+ ● List directory . 7 files found
+
+ / Search "**/calc.py" 1 file found
+
+Now let me view calc.py:
+
+ PY Read calc.py 2 lines read
+
+Now I'll modify calc.py to reject negative prices:
+
+ PY Edit calc.py +3
+
+Done. The `total()` function in calc.py now rejects negative prices by raising ValueError.
+

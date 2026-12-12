@@ -1,0 +1,10 @@
+ ! OKL CHECK DID NOT RUN - blocking this prompt (spike).
+
+PELICAN
+
+
+
+Changes    +0 -0
+AI Credits 0 (4s)
+Tokens     ↑ 18.1k (11.4k cached, 6.7k written) • ↓ 164 (155 reasoning)
+Resume     copilot --resume=96fe3a84-ad54-4ec0-9252-4eea657c9d41
