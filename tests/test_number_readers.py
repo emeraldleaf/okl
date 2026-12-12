@@ -12,14 +12,16 @@ import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-CALL = re.compile(r"\.is" + r"digit\(")   # split, so this file does not name the call it looks for
+CALL = re.compile(r"\.isdigit\(")
+SELF = Path(__file__).resolve().relative_to(REPO).as_posix()   # names the call, to show why
 
 
 def tracked() -> dict[str, str]:
-    """Every Python and shell file the repository tracks, the scaffold's extensionless git hooks too."""
+    """Every Python and shell file the repository tracks, the scaffold's extensionless git hooks too, but
+    this one. Untracked, it was skipped when first run, and failed once committed (the CI of #596)."""
     names = subprocess.run(["git", "-C", str(REPO), "ls-files", "--", "*.py", "*.sh", "src/okl/scaffold/git-hooks/*"],
                            capture_output=True, text=True, check=True).stdout.split()
-    return {n: (REPO / n).read_text(encoding="utf-8") for n in names if (REPO / n).exists()}
+    return {n: (REPO / n).read_text(encoding="utf-8") for n in names if (REPO / n).exists() and n != SELF}
 
 
 def calls(sources: dict[str, str]) -> list[str]:
@@ -35,5 +37,5 @@ def test_no_tracked_file_reads_a_number_through_isdigit():
 
 def test_the_two_checks_differ_where_int_does():
     """The reason, held: the check finds the call, and int() reads what isdecimal() accepts."""
-    assert calls({"a.py": "x = s.is" + "digit()\n", "b.sh": "ok = s.isdecimal()\n"}) == ["a.py:1"]
+    assert calls({"a.py": "x = s.isdigit()\n", "b.sh": "ok = s.isdecimal()\n"}) == ["a.py:1"]
     assert "²".isdigit() and not "²".isdecimal() and int("٣") == 3 and "٣".isdecimal()
