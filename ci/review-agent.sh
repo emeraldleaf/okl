@@ -62,6 +62,11 @@ if ! command -v "${review_cmd[0]}" >/dev/null 2>&1; then
   echo "review-agent: '${review_cmd[0]}' from REVIEW_CMD is not on PATH — skipping (soft pass)." >&2
   exit 0
 fi
+# A relative path is found from the repository root here, but the reviewer runs from a clean room
+# below: taken as it was, it passed this lookup and then could not start (the CodeRabbit review of #579).
+if [[ "${review_cmd[0]}" == */* && "${review_cmd[0]}" != /* ]]; then
+  review_cmd[0]="$PWD/${review_cmd[0]}"
+fi
 
 # Data files are left out of the reviewed diff, each still listed for a reviewer that can open it:
 # a receipt or a lockfile is thousands of lines nobody reviews line by line, and with them in, the

@@ -1013,6 +1013,13 @@ def test_review_agent_runs_a_reviewer_whose_interpreter_path_has_a_space(tmp_pat
                        text=True, cwd=str(tmp_path), env=env)
     assert r.returncode == 0 and "0 must-fix, 1 to consider" in r.stdout, r.stdout + r.stderr
     assert json.loads((tmp_path / "argv.json").read_text()) == ["--model", "two words"]
+    # A relative path is the repository's, though the reviewer runs from a clean room elsewhere.
+    (tmp_path / "argv.json").unlink()
+    env["REVIEW_CMD"] = f"'./{folder.name}/python3' {shlex.quote(str(fake))} relative"
+    r = subprocess.run(["bash", str(tmp_path / "ci" / "review-agent.sh")], capture_output=True,
+                       text=True, cwd=str(tmp_path), env=env)
+    assert r.returncode == 0 and "0 must-fix, 1 to consider" in r.stdout, r.stdout + r.stderr
+    assert json.loads((tmp_path / "argv.json").read_text()) == ["relative"]
     # A command line that cannot be read is said, and passes softly as one not installed does.
     env["REVIEW_CMD"] = "python3 'unbalanced"
     r = subprocess.run(["bash", str(tmp_path / "ci" / "review-agent.sh")], capture_output=True,
