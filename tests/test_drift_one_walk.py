@@ -121,6 +121,54 @@ def test_the_walk_dates_as_git_log_does_on_a_git_whose_m_follows_every_parent(hi
     assert got == {s: _one_by_one(history, s) for s in SPECS}
 
 
+def test_rules_past_the_argument_limit_together_are_asked_one_by_one(history, monkeypatch):
+    """Every rule's entries in one git call can pass the host's limit on a command's arguments, and the
+    walk raised E2BIG before any rule was dated (the sweep before 0.23.0, #584). Past that limit, here
+    any call naming more than three entries, each rule is asked alone and dated as one `git log -1` per
+    rule dates it; the diff of every rule's entries at a commit falls back the same way."""
+    import errno
+    real = subprocess.Popen
+
+    def popen(cmd, *a, **k):
+        if "--" in cmd and len(cmd) - cmd.index("--") > 4:
+            raise OSError(errno.E2BIG, "Argument list too long")
+        return real(cmd, *a, **k)
+    keys = [drift._key(s.split(",")) for s in SPECS]
+    root = _git(history, "rev-list", "--max-parents=0", "HEAD")
+    whole = drift._History(str(history))
+    whole.walk(keys)
+    want = {s: whole.changed_since(root, k) for s, k in zip(SPECS, keys, strict=True)}
+    monkeypatch.setattr(drift.subprocess, "Popen", popen)
+    hist = drift._History(str(history))
+    hist.walk(keys)
+    got = {s: hist.last(k) for s, k in zip(SPECS, keys, strict=True)}
+    changed = {s: hist.changed_since(root, k) for s, k in zip(SPECS, keys, strict=True)}
+    monkeypatch.setattr(drift.subprocess, "Popen", real)
+    assert got == {s: _one_by_one(history, s) for s in SPECS}
+    assert changed == want and True in changed.values() and False in changed.values(), changed
+
+
+def test_a_walk_whose_second_git_cannot_start_ends_the_first(history, monkeypatch):
+    """When diff-tree could not start for a reason other than the argument limit, the error was raised
+    with `git log`, started first, still running and never waited for (CodeRabbit on #584): it is ended
+    either way, and the error still raised."""
+    import errno
+    real, started = subprocess.Popen, []
+
+    def popen(cmd, *a, **k):
+        if "diff-tree" in cmd:
+            raise OSError(errno.EAGAIN, "Resource temporarily unavailable")
+        started.append(real(cmd, *a, **k))
+        return started[-1]
+    monkeypatch.setattr(drift.subprocess, "Popen", popen)
+    hist = drift._History(str(history))
+    with pytest.raises(OSError) as raised:
+        hist.walk([drift._key(["a.py"])])
+    monkeypatch.setattr(drift.subprocess, "Popen", real)
+    assert raised.value.errno == errno.EAGAIN
+    assert any("log" in p.args for p in started) and all(p.returncode is not None for p in started), started
+
+
 def test_the_walk_reads_entries_from_the_folder_okl_runs_in(history):
     """In a folder below the top, git reads an entry from that folder and `:(top)` from the top;
     the walk's paths come from the top, so it reads them the same way."""

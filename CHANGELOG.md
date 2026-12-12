@@ -109,6 +109,27 @@
   checked a median of 19 lessons, so a review costs about twice ten's checks. `review_pick` in
   `.okl/config.json` (or `OKL_REVIEW_PICK` for a session, `LESSON_REVIEW_PICK` for the script) sets a
   number instead, or `all` to check every lesson in scope with no pick; any other value is refused.
+- **Six fixes from the review of this release before it shipped (#584).**
+  - A briefing fitted to a budget too small to name one lesson said "No lesson governs these files"
+    (or, for a task, "a clean slate") beside the line counting the lessons it left out. It now says how
+    many matched and where to read them.
+  - A mistyped `review_pick` stopped every command, the prompt's briefing and `okl init` included. Only
+    a review reads it now. A digit `int()` cannot read, such as `²`, gets the setting's own refusal in
+    `okl` and in `ci/lesson-review.sh`, which ended in a traceback. The briefing's `OKL_PROMPT_CHARS`,
+    set by hand, had the same fault. A test now fails on any number read through `isdigit()` in any
+    tracked Python or shell file.
+  - Drift's walk named every rule's files in one git call. Past the host's limit on a command's
+    arguments it raised before any rule was dated. It now asks each rule alone, within the same
+    deadline, and the diff at a verified commit falls back the same way.
+  - A check queued for the background, then run by one edit and deferred by another during that run,
+    left the queue when the run finished, so nothing re-ran it for the later edit. The later edit's
+    deferral now moves the queued check to that edit.
+  - When the prompt hook could not write the prompt's private file, it briefed the last commit's subject
+    instead of the prompt. It now briefs the prompt (its first 2,000 characters) and hands okl the file
+    only when the whole prompt was written to it.
+  - GETTING-STARTED's commit step, `git add .claude .mcp.json`, staged nothing in a repo without one of
+    them (Copilot alone, or no `mcp` extra), and its command never staged Copilot's files. It now gives
+    the command for each setup.
 
 ## 0.22.0
 

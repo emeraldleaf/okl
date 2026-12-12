@@ -19,6 +19,7 @@ when the governed code moves, not on a fixed schedule.
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import os
 import re
@@ -205,7 +206,7 @@ class _History:
             self._no_answer({key}, out)
             return
         ts = out.stdout.decode("ascii", "replace").strip()
-        self._last[key] = int(ts) * 1000 if ts.isdigit() else None   # git %ct is epoch seconds
+        self._last[key] = int(ts) * 1000 if ts.isdecimal() else None   # git %ct is epoch seconds
 
     def _walk(self, todo: set[Key]) -> None:
         """The walk itself: every commit that touched any entry in `todo`, newest first, read as
@@ -214,29 +215,9 @@ class _History:
         if left == 0:
             self._unanswered |= todo
             return
-        # `git log -- <entries>` walks, and follows a merge into only the parent whose files it kept, as
-        # `git log -1 -- <files>` does for one rule; diff-tree, which walks nothing, prints each commit's
-        # files. `-m` on the log itself turns that simplification off on a newer git (2.56 reads it as
-        # --diff-merges=separate): the walk went down the side a `-s ours` merge discarded (CI on #576).
-        specs = sorted({s for k in todo for s in k})
-        base = ["git", "-C", self.repo_dir, *_GIT_PLAIN]
-        procs: list[subprocess.Popen[bytes]] = []
-        try:
-            # Each in a session of its own, so the deadline ends git and all it started: a process git
-            # (or a wrapper around it) started still holds the pipe, and the read waits for it.
-            procs.append(subprocess.Popen([*base, "log", "--no-color", "--no-renames", "--format=%H", "--", *specs],
-                                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True))
-            procs.append(subprocess.Popen([*base, "diff-tree", "--stdin", "--root", "-m", "-r", "--no-renames",
-                                           "--name-only", "-z", "--format=%x00%H %ct %P", "--", *specs],
-                                          stdin=procs[0].stdout, stdout=subprocess.PIPE,
-                                          stderr=subprocess.DEVNULL, start_new_session=True))
-        except FileNotFoundError:
-            _end(procs)
-            self._last.update(dict.fromkeys(todo))
+        procs = self._spawn(todo)
+        if procs is None:
             return
-        finally:
-            if procs and procs[0].stdout is not None:   # diff-tree holds it now: the walk ends if diff-tree does
-                procs[0].stdout.close()
         log, proc = procs
         stopped = threading.Event()             # set when the deadline, not git, ended the stream
 
@@ -263,6 +244,44 @@ class _History:
                 timer.cancel()
         if pending:
             self._settle(pending, tail, None if stopped.is_set() else rc)
+
+    def _spawn(self, todo: set[Key]) -> list[subprocess.Popen[bytes]] | None:
+        """The walk's two gits, `git log` piped into `diff-tree`, started over every entry in `todo`;
+        None when they cannot start, each rule then answered without them."""
+        # `git log -- <entries>` walks, and follows a merge into only the parent whose files it kept, as
+        # `git log -1 -- <files>` does for one rule; diff-tree, which walks nothing, prints each commit's
+        # files. `-m` on the log itself turns that simplification off on a newer git (2.56 reads it as
+        # --diff-merges=separate): the walk went down the side a `-s ours` merge discarded (CI on #576).
+        specs = sorted({s for k in todo for s in k})
+        base = ["git", "-C", self.repo_dir, *_GIT_PLAIN]
+        procs: list[subprocess.Popen[bytes]] = []
+        try:
+            # Each in a session of its own, so the deadline ends git and all it started: a process git
+            # (or a wrapper around it) started still holds the pipe, and the read waits for it.
+            procs.append(subprocess.Popen([*base, "log", "--no-color", "--no-renames", "--format=%H", "--", *specs],
+                                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True))
+            procs.append(subprocess.Popen([*base, "diff-tree", "--stdin", "--root", "-m", "-r", "--no-renames",
+                                           "--name-only", "-z", "--format=%x00%H %ct %P", "--", *specs],
+                                          stdin=procs[0].stdout, stdout=subprocess.PIPE,
+                                          stderr=subprocess.DEVNULL, start_new_session=True))
+        except FileNotFoundError:
+            _end(procs)
+            self._last.update(dict.fromkeys(todo))
+            return None
+        except OSError as e:
+            _end(procs)       # the first git, started before the second failed, ends either way (CodeRabbit)
+            if e.errno != errno.E2BIG:
+                raise
+            # Every rule's entries together passed the host's limit on a command's arguments, and the
+            # walk raised before any rule was dated (the sweep before 0.23.0, #584): each is asked
+            # alone, within the same deadline.
+            for key in sorted(todo):
+                self._per_rule(key)
+            return None
+        finally:
+            if procs and procs[0].stdout is not None:   # diff-tree holds it now: the walk ends if diff-tree does
+                procs[0].stdout.close()
+        return procs
 
     def _settle(self, pending: set[Key], tail: tuple[int, list[list[str]]] | None, rc: int | None) -> None:
         """The rules the stream ended without dating, by how it ended: `rc` is git's exit status,
@@ -331,7 +350,7 @@ class _History:
             if out is None and self._left() == 0:
                 raise GitTimeoutError(NOT_CHECKED)
             ts = out.stdout.decode("ascii", "replace").strip() if out is not None and out.returncode == 0 else ""
-            self._alone[key] = int(ts) * 1000 if ts.isdigit() else None   # git %ct is epoch seconds
+            self._alone[key] = int(ts) * 1000 if ts.isdecimal() else None   # git %ct is epoch seconds
         return self._alone[key]
 
     def last(self, key: Key) -> int | None:
@@ -356,12 +375,20 @@ class _History:
         if not all(reads_like_git(s) for s in key) or not set(key) <= self._specs:
             return self._diff_alone(commit, key)
         if commit not in self._diffs:
-            out = self._run(["diff", "--name-only", "-z", "--no-renames", commit, "HEAD",
-                             "--", *sorted(self._specs)])
-            self._in_time(out)
-            self._diffs[commit] = (None if out is None or out.returncode != 0   # 128: commit unknown here
-                                   else frozenset(p for p in out.stdout.decode("utf-8", "surrogateescape")
-                                                  .split("\0") if p))
+            try:
+                out = self._run(["diff", "--name-only", "-z", "--no-renames", commit, "HEAD",
+                                 "--", *sorted(self._specs)])
+            except OSError as e:
+                if e.errno != errno.E2BIG:
+                    raise
+                # Past the host's limit on a command's arguments, as the walk can be (#584): no answer
+                # for every rule at once, so each is asked alone, below.
+                self._diffs[commit] = None
+            else:
+                self._in_time(out)
+                self._diffs[commit] = (None if out is None or out.returncode != 0   # 128: commit unknown here
+                                       else frozenset(p for p in out.stdout.decode("utf-8", "surrogateescape")
+                                                      .split("\0") if p))
         paths = self._diffs[commit]
         if paths is None:
             # git refused the diff of every rule's entries (one it rejects, which the walk asks alone too) or
@@ -416,7 +443,7 @@ def _blocks(stream: IO[bytes]) -> Iterator[tuple[str, int, int, list[str]]]:
                 if head is not None:
                     yield head[0], head[1], head[2], files
                 sha, ct, *parents = tok.split(" ")
-                head, files, header_next = (sha, int(ct) * 1000 if ct.isdigit() else 0, len(parents)), [], False
+                head, files, header_next = (sha, int(ct) * 1000 if ct.isdecimal() else 0, len(parents)), [], False
             elif tok == "":
                 header_next = True
             elif head is not None:

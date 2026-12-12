@@ -157,7 +157,8 @@ VERDICTS = ("breaks", "holds", "no bearing")
 
 def number(name, default):
     value = ENV.get(name, "")
-    return int(value) if value.isdigit() and int(value) > 0 else default
+    # isdecimal, not isdigit: "²" is a digit int() refuses, and the review ended in a traceback (#584).
+    return int(value) if value.isdecimal() and int(value) > 0 else default
 
 
 MAX_LINES = number("REVIEW_MAX_LINES", 4000)
@@ -634,7 +635,7 @@ def pick_setting(raw):
     anything else, which is refused rather than read as the default: a mistyped setting quietly read as
     another would hide the one that was meant (lesson no-arbitrary-cap-on-decision-data)."""
     word = str(raw).strip().lower()
-    if word.isdigit() and int(word) > 0:
+    if word.isdecimal() and int(word) > 0:   # not isdigit: int() refuses "²" (#584)
         return int(word)
     return word if word in ("relevant", "all") else None
 

@@ -858,6 +858,25 @@ def test_copilot_opt_in_default_is_in_code_and_docs(monkeypatch):
             assert f"`{path.as_posix()}`" in text(name), (name, path)
 
 
+def test_the_guides_commit_step_stages_only_what_init_writes():
+    """The guide's commit step, `git add .claude .mcp.json`, staged nothing where init wrote no `.claude`
+    (Copilot alone) and never staged Copilot's launcher, which the `.mcp.json` entry runs (the sweep
+    before 0.23.0, #584). Each path a `git add` there names is one init writes, as install.py names it,
+    so renaming either side fails here; and each Copilot file init writes is staged by some line."""
+    from okl.cli import install
+    guide = (ROOT / "docs/GETTING-STARTED.md").read_text()
+    block = guide.split("### Commit the wiring", 1)[1].split("```bash", 1)[1].split("```", 1)[0]
+    staged = {p for line in block.splitlines() if line.startswith("git add ")
+              for p in line.split("#", 1)[0].split()[2:]}
+    assert 'Path(".mcp.json")' in (ROOT / "src/okl/cli/install.py").read_text()   # init's own name for it
+    writes = {install.MCP_LAUNCHER.parts[0], ".mcp.json",
+              *(p.as_posix() for p in (install.COPILOT_INSTRUCTIONS, install.COPILOT_MCP_LAUNCHER))}
+    assert staged and staged <= writes, staged - writes
+    assert {install.COPILOT_INSTRUCTIONS.as_posix(), install.COPILOT_MCP_LAUNCHER.as_posix()} <= staged, staged
+    for path in (install.WORKFLOW, install.OKL_VERSION_FILE):                   # named for --ci, in words
+        assert path.as_posix() in block, path
+
+
 def _sheet_words(name: str) -> str:
     """What a sheet says: its body with drawings and tags removed and spaces evened out."""
     html = (ROOT / name).read_text()

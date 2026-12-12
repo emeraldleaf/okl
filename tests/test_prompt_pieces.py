@@ -278,6 +278,39 @@ def test_a_file_briefing_that_shows_no_lesson_in_full_does_not_say_none_governs(
     assert "No lesson governs" not in text and "govern these files" in text
 
 
+def test_a_briefing_too_small_to_name_one_lesson_never_says_none_matched():
+    """Fitted to a budget that holds not even one id, a file briefing said "No lesson governs these
+    files" and a task briefing "a clean slate", beside the line counting the lessons left unnamed (the
+    sweep before 0.23.0, #584). Each now says how many matched, and where to read them."""
+    for extra, says, never in (({"paths": ["a.py"]}, "3 lesson(s) govern these files", "No lesson governs"),
+                               ({}, "3 matched lesson(s) are too many to name", "clean slate")):
+        r = {**_big_result(1, 2), **extra}
+        budget = core._size(core.fit_briefing(r, budget=1)) + 2        # every line but a lesson's own
+        text = core.fit_briefing(r, budget=budget)
+        assert _ids(text) == set() and "3 more matched lesson(s)" in text, text
+        assert says in text and never not in text and "named first under Also matched" not in text, text
+    r = {**_big_result(1, 400), "paths": ["a.py"]}                      # some named, the rest counted
+    text = core.fit_briefing(r, budget=3000)
+    named = len(_ids(text))
+    assert 0 < named < 401 and f"The {named} lesson(s) named above, and the {401 - named} not named here," in text
+
+
+def test_lessons_that_did_not_match_are_never_counted_as_matched():
+    """The index names every lesson in scope that did not match. Past the limit its entries were counted
+    as matched lessons left unnamed, so a briefing with no match said "N matched lesson(s) are too many to
+    name" (CodeRabbit on #584). Only matches are counted as matched; the rest are said as their lists'."""
+    for extra, says in (({}, "clean slate"), ({"paths": ["a.py"]}, "No lesson governs these files")):
+        index = [{"id": f"i{i}", "type": "Rule", "title": f"indexed lesson {i}"} for i in range(2000)]
+        r = {**_big_result(0, 0), **extra, "index": index}
+        text = core.fit_briefing(r)
+        assert core._size(text) <= core.INLINE_LIMIT and "[i0]" in text and "[i1999]" not in text
+        assert says in text and "matched lesson(s)" not in text, text[-1200:]
+        assert "of the standing, near-miss and index lists are not named here" in text, text[-1200:]
+    r = {**_big_result(1, 2), "index": [{"id": f"i{i}", "type": "Rule", "title": "x"} for i in range(50)]}
+    text = core.fit_briefing(r, budget=core._size(core.fit_briefing(r, budget=1)) + 2)
+    assert "3 more matched lesson(s), the least relevant, and 50 lesson(s) of the standing" in text, text
+
+
 def test_a_compact_hook_briefing_past_the_limit_is_fitted_too(capsys):
     """--compact lists every lesson governing a file, whatever --limit, and its list alone could pass
     the inline limit; past it the hook gives the fitted briefing, every lesson still named."""
@@ -381,3 +414,14 @@ def test_okl_check_reads_the_task_from_a_file_and_refuses_one_it_cannot_read(tmp
     missing = argparse.Namespace(task=None, task_file=str(tmp_path / "gone.txt"))
     assert not lessons._read_task_file(missing)
     assert "could not read the task from" in capsys.readouterr().err
+
+
+def test_a_prompt_length_int_cannot_read_is_ignored_not_a_traceback(monkeypatch):
+    """OKL_PROMPT_CHARS set by hand to "²" passed isdigit() and int() refused it: the briefing ended in a
+    ValueError (the lesson review of #584). It is read as no length, as an empty one is."""
+    monkeypatch.setenv("OKL_PROMPT_CHARS", "²")
+    text, _ = lessons._briefing_shown(_big_result(2, 1), argparse.Namespace(compact=False, limit=None))
+    assert "full lesson 0" in text and "This briefing searched" not in text
+    monkeypatch.setenv("OKL_PROMPT_CHARS", "5000")
+    text, _ = lessons._briefing_shown(_big_result(2, 1), argparse.Namespace(compact=False, limit=None))
+    assert "the first 11 of the prompt's 5,000 characters" in text   # a length it can read is still said

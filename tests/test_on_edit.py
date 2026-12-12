@@ -1070,6 +1070,32 @@ def test_a_check_queued_while_an_edit_ran_it_stays_queued(tmp_path, monkeypatch,
     capsys.readouterr()
 
 
+def test_a_queued_check_a_later_edit_defers_again_outlives_a_run_begun_between_them(tmp_path, monkeypatch, capsys):
+    """L queued at t0; an edit's run of L began at t1; edit B deferred L at t2 and kept the t0 entry, so
+    the run, finishing, dropped it as queued before it began, and nothing re-ran L for B (the sweep
+    before 0.23.0, #584). B's deferral now moves the entry to B's time and B's edit."""
+    import argparse
+    import time
+
+    from okl.cli import on_edit
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    folder = repo / ".git" / "okl-on-edit"; folder.mkdir(parents=True)
+    pin = _config(repo)["on_edit"]["aa-whole"]
+    t0 = time.time() - 3600
+    first = {"id": "aa-whole", "approval": pin, "edit": ["x.py"], "queued": "earlier", "at": t0, "timeout": 30}
+    (folder / "state.json").write_text(json.dumps({"queue": [first], "running": None, "results": []}))
+    t1 = time.time() - 60                                               # the run that began between them
+    assert _edit(repo, "check.py", budget=20) == 0                      # edit B defers it
+    [entry] = _later_state(repo)["queue"]
+    assert entry["at"] > t1 and entry["edit"] == ["check.py"] and entry["queued"] != "earlier", entry
+    ns = argparse.Namespace(budget=20, timeout=30)
+    on_edit._queue_later(repo, [], [], approved={}, paths=["y.py"], args=ns, ran={"aa-whole": t1})   # it finishes
+    assert [e["id"] for e in _later_state(repo)["queue"]] == ["aa-whole"], "B's re-check was dropped"
+    capsys.readouterr()
+
+
 def test_the_runner_reads_the_approval_with_the_checks_lock_held(tmp_path, monkeypatch):
     """Read before the runner waited for an edit's run of the same check, an approval withdrawn during
     the wait was not seen, and the old command ran."""
