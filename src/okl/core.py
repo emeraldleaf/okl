@@ -2458,8 +2458,11 @@ def _replaced_lines(result: dict[str, Any]) -> list[str]:
 
 def _nothing_matched(result: dict[str, Any], also: list[dict]) -> list[str]:
     """The line a briefing ends on when it showed nothing in full: an empty store, a second tier,
-    near misses, weak matches, files no lesson governs, or a clean slate, each said as what it is."""
+    near misses, weak matches, files no lesson governs, or a clean slate, each said as what it is.
+    `unnamed` counts the matches fit_briefing could not name: with none named, the briefing said "No
+    lesson governs these files" beside the line counting them (the sweep before 0.23.0, #584)."""
     lines: list[str] = []
+    unnamed = result.get("unnamed") or 0
     if result.get("store_records") == 0:
         lines.append("> **The store is EMPTY (0 records).** This check proves nothing: there is "
                      "no encoded knowledge to match against yet. That is different from "
@@ -2467,9 +2470,15 @@ def _nothing_matched(result: dict[str, Any], also: list[dict]) -> list[str]:
                      "with `okl record`.")
     elif result.get("paths") is not None:
         # A file briefing fitted to the inline limit can name its lessons without showing one in full.
-        lines.append(f"_The {len(also)} lesson(s) named above govern these files: read each with `okl show <id>` "
-                     "before you change them._" if also else
-                     "_No lesson governs these files: none names them in its `files`._")
+        rest = f", and the {unnamed} not named here," if unnamed else ""
+        lines.append(f"_The {len(also)} lesson(s) named above{rest} govern these files: read each with "
+                     "`okl show <id>` before you change them._" if also else
+                     f"_{unnamed} lesson(s) govern these files, too many to name within the inline limit: run "
+                     "`okl check --path` on them in a terminal and read each before you change them._" if unnamed
+                     else "_No lesson governs these files: none names them in its `files`._")
+    elif unnamed and not also:
+        lines.append(f"_{unnamed} matched lesson(s) are too many to name within the inline limit: run `okl check` "
+                     "on the task in a terminal, and read any that fits before you proceed._")
     elif also:
         # The second tier named lessons; "clean slate" would contradict it (REPORT §4y).
         lines.append(f"_Nothing matched this task closely enough to show in full; the {len(also)} above "
@@ -2648,10 +2657,12 @@ def fitted_briefing(result: dict[str, Any], budget: int = INLINE_LIMIT) -> tuple
                                               rec.get("id") not in records] for k in _FULL_LISTS}}
         r["next_actions"] = [a for a in result.get("next_actions") or [] if a.get("id") in keep or a.get("id") not in records]
         r["match_count"] = full
+        r["unnamed"] = total - named
         r["also_matched"] = cut(rank[full:len(shown)]) + cut(lines["also_matched"])   # rank opens with `shown`
         for k in _NAMED_LISTS[1:]:
             r[k] = cut(lines[k])
-        said = [f"{len(gone)} matched lesson(s) are named first under Also matched, not shown in full"] if gone else []
+        moved = max(0, min(len(gone), named - full))     # of `gone`, those still named (rank opens with them)
+        said = [f"{moved} matched lesson(s) are named first under Also matched, not shown in full"] if moved else []
         said += [f"{named - titles} lesson(s) are named by id alone"] if titles < named else []
         said += ["some one-line lessons are named without the start of their fix"] if fixes < named else []
         again = "`okl check --path` on these files" if result.get("paths") is not None else "`okl check` on the task"

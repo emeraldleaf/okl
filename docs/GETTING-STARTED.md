@@ -113,13 +113,23 @@ okl your hooks run cannot load it.
 
 ### Commit the wiring
 
+Stage only what `init` wrote: it names each file as it writes it, and `git status --short`
+lists them. A path it did not write stops `git add` with a pathspec error, and nothing is staged.
+
 ```bash
-git add .claude .mcp.json      # .claude if init wired Claude Code; with --copilot also
-                               # .github/copilot-instructions.md and .github/okl-mcp.sh (the
-                               # .mcp.json entry runs that launcher, so a clone needs it);
-                               # and .github/ (the workflow and okl-version) if you ran init --ci,
-                               # and the CODEOWNERS init named if you ran init --owner
-                               # (.github/CODEOWNERS, unless one already existed elsewhere)
+# Claude Code (init wired it):
+git add .claude
+git add .mcp.json                         # when init registered the MCP server (the [mcp] extra)
+# GitHub Copilot alone (okl init --no-claude --copilot):
+git add .github/copilot-instructions.md
+git add .mcp.json .github/okl-mcp.sh      # when init registered Copilot's MCP server: the .mcp.json
+                                          # entry runs that launcher, so a clone needs it
+# Claude Code and Copilot: the Claude Code lines, then
+git add .github/copilot-instructions.md   # Copilot shares Claude Code's .mcp.json entry
+# Under okl's Claude Code plugin, init writes no hooks and no .mcp.json: with --copilot, stage
+# .github/copilot-instructions.md alone.
+# Any setup: with --ci, .github/workflows/okl-verify.yml and .github/okl-version; with --owner,
+# the CODEOWNERS init named (.github/CODEOWNERS, unless one already existed elsewhere).
 git commit -m "Wire okl"
 ```
 

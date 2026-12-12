@@ -332,7 +332,8 @@ def pick_setting(env: str | None, configured: Any) -> int | str:
     if raw in (None, ""):
         return core.REVIEW_PICK_DEFAULT
     word = str(raw).strip().lower()
-    if not isinstance(raw, bool) and word.isdigit() and int(word) > 0:
+    # isdecimal, not isdigit: "²" is a digit int() refuses, and its error hid this setting's own (#584).
+    if not isinstance(raw, bool) and word.isdecimal() and int(word) > 0:
         return int(word)
     if word in core.REVIEW_PICK_WORDS:
         return word
@@ -446,8 +447,6 @@ class Client:
         # overrides the config for one session.
         self.review_after_writing = review_setting(os.environ.get("OKL_REVIEW_AFTER_WRITING"),
                                                    self.config.get("review_after_writing"), set_up)
-        # How many lessons that review checks: `review_pick`, or OKL_REVIEW_PICK for one session.
-        self.review_pick = pick_setting(os.environ.get("OKL_REVIEW_PICK"), self.config.get("review_pick"))
         self._store: Store | None = None
         self._named_target = False   # see for_service
 
@@ -460,6 +459,13 @@ class Client:
         client.service_url = url
         client._named_target = True
         return client
+
+    @property
+    def review_pick(self) -> int | str:
+        """How many lessons the review after writing checks (`pick_setting`): `review_pick`, or
+        OKL_REVIEW_PICK for one session. Read when a review asks, not when the client is built: a
+        mistyped one stopped every command, `okl check --task` and `okl init` too (#584)."""
+        return pick_setting(os.environ.get("OKL_REVIEW_PICK"), self.config.get("review_pick"))
 
     @property
     def review_log(self) -> bool:

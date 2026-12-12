@@ -243,7 +243,7 @@ def test_the_pick_is_a_setting_relevant_by_default_with_a_number_or_all(repo, ca
     assert core.review_steps({}) == core.REVIEW_STEPS and core.review_steps({"pick": "relevant"}) == core.REVIEW_STEPS
     assert pick_setting(None, None) == "relevant" and pick_setting("", 25) == 25 and pick_setting(None, "30") == 30
     assert pick_setting("relevant", 10) == "relevant" and pick_setting(None, "ALL") == "all"
-    for bad in ("ten", "0", "-1", True, 2.5, "every"):
+    for bad in ("ten", "0", "-1", True, 2.5, "every", "²"):   # "²": isdigit, yet int() refuses it (#584)
         with pytest.raises(ValueError, match="review_pick must be a whole number above zero, relevant or all"):
             pick_setting(None, bad)
     _store(repo, _n("b-org"), _n("c-org"))
@@ -263,6 +263,9 @@ def test_the_pick_is_a_setting_relevant_by_default_with_a_number_or_all(repo, ca
     assert main(["check", "--change"]) == 2
     got = capsys.readouterr()
     assert got.out == "" and "review_pick must be a whole number above zero, relevant or all" in got.err
+    # Only a review reads it: a mistyped pick stopped every command, the prompt's briefing too (#584).
+    assert main(["check", "--task", "add a refund endpoint"]) == 0 and main(["check", "--path", "a.py"]) == 0
+    assert "review_pick" not in capsys.readouterr().err
     base = {"lessons": [{"id": "a", "title": "t"}], "governing": []}
     assert core.review_fingerprint(base) == core.review_fingerprint({**base, "pick": "relevant"})
     assert len({core.review_fingerprint({**base, "pick": p}) for p in ("relevant", 10, "all")}) == 3

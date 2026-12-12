@@ -271,6 +271,12 @@ def test_the_repos_review_pick_reaches_the_review_before_a_push(setup):
     over = setup["run"](PICKED=json.dumps(["l-alpha"]), VERDICTS=holds, LESSON_REVIEW_PICK="1")
     assert over.returncode == 0 and "1 of the 1 lessons picked from 3 in scope were checked" in over.stdout, (
         over.stdout + over.stderr)
+    # "²" is a digit to isdigit and not to int(): the script ended in a traceback, not its own refusal (#584).
+    odd = setup["run"](PICKED=json.dumps(["l-alpha"]), VERDICTS=holds, LESSON_REVIEW_PICK="1", REVIEW_MAX_LINES="²")
+    assert odd.returncode == 0 and "Traceback" not in odd.stderr, odd.stderr     # read as the default
+    odd = setup["run"](PICKED=json.dumps(["l-alpha"]), VERDICTS=holds, LESSON_REVIEW_PICK="²")
+    assert "Traceback" not in odd.stderr and "no lesson review" in odd.stderr and "relevant or all" in odd.stderr, (
+        odd.stderr)
 
 
 def test_a_long_change_is_cut_after_its_code_not_in_gits_path_order(setup):

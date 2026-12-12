@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:388e5ec3c820a42c4bbbaa63c7e893946c531d1e93b1f0a822c393109ce31d24
+# okl-fingerprint: sha256:ff5649e2f133fe4ed59833f1ae2684666bad7cb91800bbd81c0d416d42e138dd
 # UserPromptSubmit hook — inject the org's relevant lessons into the model's context
 # BEFORE it starts the task. This event is the only correct one for delivery: its stdout
 # (exit 0) is added to Claude's context, and its stdin carries the actual prompt text, so
@@ -200,10 +200,18 @@ except Exception:
     d = None
 event = isinstance(d, dict) and ("prompt" in d or d.get("hook_event_name") == "UserPromptSubmit")
 text = str(d.get("prompt") or "").strip() if event else ""
+# The file is written apart from the prompt read: a write that failed ended this script before it
+# printed the prompt, and the hook briefed the last commit subject instead (the sweep before 0.23.0,
+# #584). "written" is said only for a file that holds the whole prompt.
+written = False
 if event and len(sys.argv) > 1 and sys.argv[1]:
-    with open(sys.argv[1], "w", encoding="utf-8", errors="replace") as f:
-        f.write(text)
-print(("event\t%d" % len(text)) if event else "none")
+    try:
+        with open(sys.argv[1], "w", encoding="utf-8", errors="replace") as f:
+            f.write(text)
+        written = True
+    except (OSError, ValueError):
+        pass
+print(("event\t%d\t%s" % (len(text), "written" if written else "unwritten")) if event else "none")
 print(text[:2000])
 ' "$taskf" 2>/dev/null || true)
 prompt=$(printf '%s\n' "$parsed" | sed -n '2,$p')
@@ -211,7 +219,10 @@ prompt=$(printf '%s\n' "$parsed" | sed -n '2,$p')
 # first 2,000 characters: the cut was silent, and a lesson named later was missed with nothing to show it.
 first_line=$(printf '%s\n' "$parsed" | sed -n 1p)
 prompt_chars=""
-[[ -z "${OKL_TASK:-}" && "$first_line" == event$'\t'* ]] && prompt_chars="${first_line#event$'\t'}"
+if [[ -z "${OKL_TASK:-}" && "$first_line" == event$'\t'* ]]; then
+  prompt_chars="${first_line#event$'\t'}"
+  prompt_chars="${prompt_chars%%$'\t'*}"
+fi
 [[ "$prompt_chars" =~ ^[0-9]+$ ]] || prompt_chars=""
 # A prompt with no text (an image or a file alone) names no task. It was briefed on the last
 # commit's subject instead, twelve lessons about unrelated work. okl is not asked: an okl
@@ -222,7 +233,7 @@ if [[ -z "${OKL_TASK:-}" ]] && [[ -z "$prompt" ]] && [[ "$first_line" == event* 
 fi
 TASK="${OKL_TASK:-${prompt:-$(git log -1 --pretty=%s 2>/dev/null || echo 'general work')}}"
 task_args=(--task "$TASK")
-[[ -n "$prompt" && -n "$taskf" && -s "$taskf" ]] && task_args=(--task-file "$taskf")
+[[ -n "$prompt" && -n "$taskf" && "$first_line" == *$'\t'written ]] && task_args=(--task-file "$taskf")
 
 # "${OKL[@]}": a spaced path stays whole and "python3 -m okl" stays three words (#140).
 # okl's stderr is kept: it says WHY a check did not run (unreachable, refused, not

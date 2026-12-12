@@ -703,6 +703,12 @@ def _queue_later(root: Path, skipped: list[Node], cut: list[Node], *, approved: 
             state["queue"] = [e for e in state["queue"] if (str(e.get("id")) not in ran or _number(e.get("at"))
                                                             >= ran[str(e.get("id"))]) and not (
                 e.get("id") in now and e.get("approval") != approved.get(str(e.get("id"))))]
+            # One queued already is queued again by this edit: its time and edit become this edit's. Kept at
+            # the earlier time, a run that began after it and before this edit dropped it on finishing, and
+            # nothing re-ran for this edit (the sweep before 0.23.0, #584).
+            for e in state["queue"]:
+                if e.get("id") in now:
+                    e.update(edit=paths, queued=_utc(), at=time.time(), timeout=args.timeout)
             taken = {e.get("id") for e in state["queue"]}
             state["queue"] += [{"id": n.id, "approval": approved[n.id], "edit": paths, "queued": _utc(),
                                 "at": time.time(), "timeout": args.timeout}

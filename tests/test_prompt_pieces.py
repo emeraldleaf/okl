@@ -278,6 +278,23 @@ def test_a_file_briefing_that_shows_no_lesson_in_full_does_not_say_none_governs(
     assert "No lesson governs" not in text and "govern these files" in text
 
 
+def test_a_briefing_too_small_to_name_one_lesson_never_says_none_matched():
+    """Fitted to a budget that holds not even one id, a file briefing said "No lesson governs these
+    files" and a task briefing "a clean slate", beside the line counting the lessons left unnamed (the
+    sweep before 0.23.0, #584). Each now says how many matched, and where to read them."""
+    for extra, says, never in (({"paths": ["a.py"]}, "3 lesson(s) govern these files", "No lesson governs"),
+                               ({}, "3 matched lesson(s) are too many to name", "clean slate")):
+        r = {**_big_result(1, 2), **extra}
+        budget = core._size(core.fit_briefing(r, budget=1)) + 2        # every line but a lesson's own
+        text = core.fit_briefing(r, budget=budget)
+        assert _ids(text) == set() and "3 more matched lesson(s)" in text, text
+        assert says in text and never not in text and "named first under Also matched" not in text, text
+    r = {**_big_result(1, 400), "paths": ["a.py"]}                      # some named, the rest counted
+    text = core.fit_briefing(r, budget=3000)
+    named = len(_ids(text))
+    assert 0 < named < 401 and f"The {named} lesson(s) named above, and the {401 - named} not named here," in text
+
+
 def test_a_compact_hook_briefing_past_the_limit_is_fitted_too(capsys):
     """--compact lists every lesson governing a file, whatever --limit, and its list alone could pass
     the inline limit; past it the hook gives the fitted briefing, every lesson still named."""
