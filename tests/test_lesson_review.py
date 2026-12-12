@@ -101,7 +101,7 @@ def setup(tmp_path):
     env = {"PATH": f"{bin_dir}:{Path(sys.executable).parent}:/usr/bin:/bin", "HOME": str(tmp_path),
            "PYTHONPATH": str(ROOT / "src"), "OKL_DATABASE_URL": f"sqlite:///{tmp_path / 'store.db'}",
            "OKL_BRIEFING_LOG": "0", "CALLS_DIR": str(calls), "REVIEW_BASE_REF": base,
-           "REVIEW_CMD": f"{sys.executable} {fake}", "LESSON_REVIEW_PARALLEL": "1"}
+           "REVIEW_CMD": f"{shlex.quote(sys.executable)} {shlex.quote(str(fake))}", "LESSON_REVIEW_PARALLEL": "1"}
     def record(lid: str, title: str) -> None:
         subprocess.run([sys.executable, "-m", "okl", "record", "--type", "Rule", "--scope", "org", "--tags", "method",
                         "--id", lid, "--title", title, "--fix", f"the fix for {lid}", "--body", "cause: c"],
@@ -1684,7 +1684,9 @@ def _gh(setup) -> tuple[dict[str, str], Path]:
     """A stand-in gh on PATH that records each call it gets, and the settings that ask the review for
     a commit status on a repository on GitHub."""
     gh = setup["tmp"] / "bin" / "gh"
-    gh.write_text(f"#!{sys.executable}\n" + GH)
+    # Run through sh, not a #! line: a #! line cannot hold an interpreter path with a space in it (#579).
+    script = setup["tmp"] / "gh.py"; script.write_text(GH)
+    gh.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(str(script))} "$@"\n')
     gh.chmod(0o755)
     log = setup["tmp"] / "gh.log"
     return {"GH_LOG": str(log), "LESSON_REVIEW_STATUS": "1", "LESSON_REVIEW_REMOTE": "git@github.com:o/r.git"}, log

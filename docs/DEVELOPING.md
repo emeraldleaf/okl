@@ -154,7 +154,8 @@ That is expected; see CONTRIBUTING.
   `coderabbit review --committed --base origin/main`), and fix what it finds in one
   push. The review is optional: where the CodeRabbit CLI is not installed, the check below
   passes and says so, and nothing is held. A review command you name in `PR_REVIEW_CMD` is one
-  you chose, so one that cannot run holds the pull request until the setting is fixed. The PR bot no longer reviews automatically (`.coderabbit.yaml`): every push spent a
+  you chose, so one that cannot run holds the pull request until the setting is fixed; it is read
+  as a command line, so quote a path with a space in it. The PR bot no longer reviews automatically (`.coderabbit.yaml`): every push spent a
   review, and the allowance fell to one an hour. Ask for a PR review with
   `@coderabbitai review` when a second look on the PR itself is worth the wait.
   - The script records the commit it reviewed, in the repository's git directory, and only
