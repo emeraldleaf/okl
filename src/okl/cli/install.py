@@ -807,6 +807,10 @@ def _dry_run_copilot(args: argparse.Namespace, wire_claude: bool) -> None:
         print(f"  (no GitHub Copilot instructions: {why})")
     else:
         print("  (GitHub Copilot is opt-in; `--copilot` installs its instructions and MCP tools)")
+    if why == _COPILOT_OPTED_OUT and _copilot_block(
+            COPILOT_INSTRUCTIONS.read_text(errors="replace")
+            if COPILOT_INSTRUCTIONS.exists() else "") is not None:
+        print(f"  {COPILOT_INSTRUCTIONS!s:<40}remove OKL's owned instruction block")
     if wire_claude or copilot:
         print("  .claude/hooks/okl-mcp.sh                executable for Claude Code when it is wired")
         if copilot and not wire_claude:

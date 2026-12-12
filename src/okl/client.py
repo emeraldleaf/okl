@@ -1022,10 +1022,14 @@ def _repo_relative(paths: list[str], root: Path) -> tuple[list[str], list[str]]:
         relative = Path(p)
         if relative.is_absolute():
             full = relative
-        elif not p.startswith("..") and (base / relative).exists():
-            full = base / relative
         else:
-            full = Path.cwd() / relative
+            cwd_candidate = Path.cwd() / relative
+            root_candidate = base / relative
+            try:
+                full = cwd_candidate if cwd_candidate.exists() or p.startswith("..") \
+                    or not root_candidate.exists() else root_candidate
+            except OSError:
+                full = cwd_candidate
         full = Path(os.path.normpath(full))
         try:
             inside.append((full.parent.resolve() / full.name).relative_to(base).as_posix())

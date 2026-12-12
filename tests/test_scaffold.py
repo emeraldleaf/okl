@@ -2379,6 +2379,27 @@ def test_no_copilot_reports_the_refused_instruction_block(tmp_path, monkeypatch,
     assert "edited or ambiguous" in out
 
 
+def test_no_copilot_dry_run_names_instruction_removal(tmp_path, monkeypatch, capsys):
+    """Opt-out dry-run lists the owned block it will remove without touching the file."""
+    import argparse
+
+    from okl.cli.install import _merge_copilot_instructions, cmd_init
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".github").mkdir()
+    assert _merge_copilot_instructions()
+    path = tmp_path / ".github" / "copilot-instructions.md"
+    before = path.read_bytes()
+    capsys.readouterr()
+    args = argparse.Namespace(repo="demo", service=None, interests=None, copilot=False,
+                              claude=False, dry_run=True)
+
+    assert cmd_init(args) == 0
+    out = capsys.readouterr().out
+    assert "remove OKL's owned instruction block" in out
+    assert path.read_bytes() == before
+
+
 def test_init_copilot_dry_run_names_instruction_and_shared_mcp(tmp_path, monkeypatch, capsys):
     """The dry-run contract discloses Copilot's instruction and MCP writes."""
     import argparse
