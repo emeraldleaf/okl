@@ -14,6 +14,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -978,7 +979,7 @@ def _run_review(tmp_path, base, replies: list[str], **env_extra):
                     "r = json.loads((d / 'replies.json').read_text())\n"
                     "print(r[min(n, len(r) - 1)])\n")
     env = {"PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin", "HOME": str(tmp_path),
-           "REVIEW_CMD": f"{sys.executable} {fake}", "REVIEW_BASE_REF": base, "GITHUB_ACTIONS": "true",
+           "REVIEW_CMD": f"{shlex.quote(sys.executable)} {shlex.quote(str(fake))}", "REVIEW_BASE_REF": base, "GITHUB_ACTIONS": "true",
            **env_extra}
     r = subprocess.run(["bash", str(tmp_path / "ci" / "review-agent.sh")], capture_output=True,
                        text=True, cwd=str(tmp_path), env=env)
@@ -991,6 +992,32 @@ def _verdict(severity="consider", file="a.py", checked="c", not_checked=None):
     return json.dumps({"findings": [{"severity": severity, "file": file, "line": 1, "rule": "r",
                                      "finding": f"in {file}"}] if severity else [],
                        "checked": [checked], "not_checked": not_checked or []})
+
+
+def test_review_agent_runs_a_reviewer_whose_interpreter_path_has_a_space(tmp_path):
+    """REVIEW_CMD is read as a command line: a quoted interpreter path with a space in it stays one
+    word, and so does each quoted argument. Cut at its first space and run unquoted, a reviewer in a
+    folder with a space in its name (a Python under "Program Files", a clone in "My Course") was "not
+    on PATH" and the review never ran, and quoting the path did not help (#579)."""
+    base = _review_repo(tmp_path, {"a.py": "x = 1\n"})
+    folder = tmp_path / "a folder with a space"; folder.mkdir()
+    python = folder / "python3"; python.symlink_to(sys.executable)
+    fake = folder / "fake reviewer.py"
+    fake.write_text("import json, sys\n"
+                    f"open({str(tmp_path / 'argv.json')!r}, 'w').write(json.dumps(sys.argv[1:]))\n"
+                    "sys.stdin.read()\n"
+                    f"print({_verdict()!r})\n")
+    env = {"PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin", "HOME": str(tmp_path), "REVIEW_BASE_REF": base,
+           "REVIEW_CMD": f"{shlex.quote(str(python))} {shlex.quote(str(fake))} --model 'two words'"}
+    r = subprocess.run(["bash", str(tmp_path / "ci" / "review-agent.sh")], capture_output=True,
+                       text=True, cwd=str(tmp_path), env=env)
+    assert r.returncode == 0 and "0 must-fix, 1 to consider" in r.stdout, r.stdout + r.stderr
+    assert json.loads((tmp_path / "argv.json").read_text()) == ["--model", "two words"]
+    # A command line that cannot be read is said, and passes softly as one not installed does.
+    env["REVIEW_CMD"] = "python3 'unbalanced"
+    r = subprocess.run(["bash", str(tmp_path / "ci" / "review-agent.sh")], capture_output=True,
+                       text=True, cwd=str(tmp_path), env=env)
+    assert r.returncode == 0 and "cannot be read as a command line" in r.stderr, r.stdout + r.stderr
 
 
 def test_review_agent_reviews_a_long_diff_in_parts_and_merges_them(tmp_path):
@@ -1051,7 +1078,7 @@ def test_review_agent_keeps_a_failed_calls_exit_status_and_error_output(tmp_path
                     f"print({_verdict(None, checked='c1')!r}) if n == 0 else None\n"
                     "if n: print('Error: credit balance too low', file=sys.stderr); sys.exit(3)\n")
     env = {"PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin", "HOME": str(tmp_path),
-           "REVIEW_CMD": f"{sys.executable} {fail}", "REVIEW_BASE_REF": base, "GITHUB_ACTIONS": "true",
+           "REVIEW_CMD": f"{shlex.quote(sys.executable)} {shlex.quote(str(fail))}", "REVIEW_BASE_REF": base, "GITHUB_ACTIONS": "true",
            "REVIEW_MAX_LINES": "20"}
     run = lambda: subprocess.run(["bash", str(tmp_path / "ci" / "review-agent.sh")], capture_output=True,  # noqa: E731
                                  text=True, cwd=str(tmp_path), env=env)

@@ -12,6 +12,9 @@
 #   REVIEW_CMD="llm -m gpt-4o"
 #   REVIEW_CMD="ollama run qwen2.5-coder"        # local, no API cost at all
 #
+# It is read as a shell reads a command line, so quote a path with a space in it:
+#   REVIEW_CMD="'/opt/my tools/reviewer' --flag".
+#
 # Unset, the step soft-passes and says how to switch it on. okl is harness-agnostic —
 # hard-coding one vendor's CLI here would contradict that, and would hand every consumer
 # an API bill they never asked for. This mirrors GENERATOR_CMD/JUDGE_CMD in evals/.
@@ -42,9 +45,21 @@ if [[ ! -f "$AGENT" ]]; then
   echo "review-agent: no $AGENT — skipping (the reviewer ships with \`okl scaffold\`)."
   exit 0
 fi
-# shellcheck disable=SC2086 # REVIEW_CMD is a command line, so word splitting is intended
-if ! command -v ${REVIEW_CMD%% *} >/dev/null 2>&1; then
-  echo "review-agent: '${REVIEW_CMD%% *}' from REVIEW_CMD is not on PATH — skipping (soft pass)." >&2
+# REVIEW_CMD is a command line, read as one (Python's shlex, as ci/lesson-review.sh reads it) and run
+# as its words, never through a shell. Cut at its first space and run unquoted, a reviewer in a folder
+# with a space in its name (a Python under "Program Files") was "not on PATH" and the review never
+# ran, and quoting the path did not help: the quotes went through as characters (#579).
+review_cmd=()
+while IFS= read -r -d '' word; do
+  review_cmd+=("$word")
+done < <(python3 -c 'import shlex, sys; sys.stdout.write("".join(w + "\0" for w in shlex.split(sys.argv[1])))' \
+           "$REVIEW_CMD" 2>/dev/null)
+if [[ ${#review_cmd[@]} -eq 0 ]]; then
+  echo "review-agent: REVIEW_CMD cannot be read as a command line (an unbalanced quote, or no python3 on PATH) — skipping (soft pass)." >&2
+  exit 0
+fi
+if ! command -v "${review_cmd[0]}" >/dev/null 2>&1; then
+  echo "review-agent: '${review_cmd[0]}' from REVIEW_CMD is not on PATH — skipping (soft pass)." >&2
   exit 0
 fi
 
@@ -251,7 +266,7 @@ for part in "$parts_dir"/part-*.diff; do
   n="$(basename "$part" .diff)"; n="${n#part-}"
   build_prompt "$((10#$n))" "$part" > "$parts_dir/prompt-$n.txt"
   clean="$(mktemp -d)"
-  (cd "$clean" && $REVIEW_CMD < "$parts_dir/prompt-$n.txt" 2> "$replies_dir/err-$n.txt") > "$replies_dir/reply-$n.txt"
+  (cd "$clean" && "${review_cmd[@]}" < "$parts_dir/prompt-$n.txt" 2> "$replies_dir/err-$n.txt") > "$replies_dir/reply-$n.txt"
   echo "$?" > "$replies_dir/status-$n.txt"
   rmdir "$clean" 2>/dev/null || true
 done

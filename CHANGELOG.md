@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **A reviewer whose path has a space in it runs.** `ci/review-agent.sh`, and the copy `okl scaffold`
+  writes, took the program in `REVIEW_CMD` up to its first space and ran the rest unquoted, so a
+  reviewer, or the Python running it, in a folder with a space in its name (`Program Files` on Windows)
+  was "not on PATH" and the architecture review passed softly without running; quoting the path did
+  not help, since the quotes went through as characters. `ci/review-before-pr.sh` read `PR_REVIEW_CMD`
+  as plain words with the same cut. Both now read the command as a shell reads a command line (Python's
+  `shlex`, as `ci/lesson-review.sh` already read `REVIEW_CMD`) and run it as an argument list, never
+  through a shell: quote a path with a space in it. A plain `REVIEW_CMD="claude -p --model sonnet"` is
+  read as before, and one that cannot be read (an unbalanced quote) is said: a soft pass for the
+  architecture review, as a reviewer not installed is, and held for the review before a pull request.
+  The tests quoted nothing they built from the interpreter's path, so run with a Python in such a
+  folder 138 of them failed; they quote it now (#579).
 - **A compaction no longer hides the lessons the read hook briefed.** The read hook briefs each lesson
   once a session and remembers the ones it showed in full. A compaction, automatic or `/compact`,
   replaces their text in the agent's context with a summary, but the memory still counted them read,

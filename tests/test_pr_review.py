@@ -4,6 +4,7 @@ record that it ran. Twelve pull requests in a row were opened without it, since 
 `gh pr create` until it has run. The proof of lesson cli-review-before-the-pr."""
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -57,7 +58,7 @@ def branch(tmp_path):
 
     def run(*args: str, mode: str = "completes", **extra: str) -> subprocess.CompletedProcess:
         env = {"PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin", "HOME": str(tmp_path),
-               "PR_REVIEW_CMD": f"{sys.executable} {fake} {mode}", **extra}
+               "PR_REVIEW_CMD": f"{shlex.quote(sys.executable)} {shlex.quote(str(fake))} {mode}", **extra}
         return subprocess.run(["bash", "ci/review-before-pr.sh", *args], cwd=repo, env=env, capture_output=True, text=True)
 
     return repo, run
@@ -232,7 +233,7 @@ def _asked(repo: Path, command: str, cwd: Path | None = None, payload: str | Non
         "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(cwd or repo), "tool_input": {"command": command}})
     # A review CLI that is installed: with none, the review is optional and nothing is stopped.
     env = {"PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin", "HOME": str(repo.parent),
-           "PR_REVIEW_CMD": f"{sys.executable} -c pass", **(extra or {})}
+           "PR_REVIEW_CMD": f"{shlex.quote(sys.executable)} -c pass", **(extra or {})}
     return subprocess.run([sys.executable, str(hook)], input=sent, env=env, capture_output=True, text=True)
 
 
@@ -255,7 +256,7 @@ def test_with_no_review_cli_installed_the_review_is_optional_and_nothing_is_held
     `--check` passes and says why, and the agent hook lets `gh pr create` through, for a branch with
     no recorded review. The maintainer asked on 2026-12-08 that CodeRabbit and other tools stay
     optional; until then a clone without the CLI was held. A command PR_REVIEW_CMD names is one
-    someone chose, so one that cannot run (a path with a space is cut at it, read as words) holds
+    someone chose, so one that cannot run (an unquoted path with a space is cut at it) holds
     the pull request: passed as optional, it went through unreviewed (the push lesson review of
     release 0.22.0)."""
     repo, run = branch
@@ -276,6 +277,29 @@ def test_with_no_review_cli_installed_the_review_is_optional_and_nothing_is_held
         assert _asked(repo, "gh pr create --fill", extra={"PR_REVIEW_CMD": named}).returncode == 2
     # Installed, it is still asked for.
     assert run("--check").returncode == 1 and _asked(repo, "gh pr create --fill").returncode == 2
+
+
+def test_a_review_command_whose_interpreter_path_has_a_space_runs_when_quoted(branch, tmp_path):
+    """PR_REVIEW_CMD is read as a command line: a quoted interpreter path with a space in it stays one
+    word, and the review runs and is recorded. Read as plain words, it was cut at the space and the
+    review never ran, quoted or not: a Python under "Program Files", or a clone in a folder with a
+    space in its name (#579). One that cannot be read as a command line says so."""
+    repo, run = branch
+    folder = tmp_path / "a folder with a space"; folder.mkdir()
+    python = folder / "python3"; python.symlink_to(sys.executable)
+    fake = folder / "fake review.py"; fake.write_text(FAKE)
+    spaced = {"PR_REVIEW_CMD": f"{shlex.quote(str(python))} {shlex.quote(str(fake))} completes"}
+    ran = run(**spaced)
+    assert ran.returncode == 0 and "recorded a finished review of 'feature'" in ran.stderr, ran.stderr
+    assert run("--check", **spaced).returncode == 0
+    broken = {"PR_REVIEW_CMD": "python3 'unbalanced"}
+    assert run(**broken).returncode == 2 and "cannot be read as a command line" in run(**broken).stderr
+    _git(repo, "commit", "-q", "--allow-empty", "-m", "after the review")
+    held = run("--check", **broken)
+    assert held.returncode == 0, "the recorded review still counts; the setting is read only when it is needed"
+    _git(repo, "checkout", "-q", "-b", "other", "origin/main"); _git(repo, "commit", "-q", "--allow-empty", "-m", "new")
+    held = run("--check", **broken)
+    assert held.returncode == 1 and "cannot be read as a command line" in held.stderr, held.stderr
 
 
 def test_coderabbit_installed_outside_the_hooks_path_is_still_found(branch):
