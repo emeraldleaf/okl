@@ -81,6 +81,20 @@ def test_a_linked_claude_dir_is_not_wired(repo):
     assert list(elsewhere.iterdir()) == []
 
 
+def test_linked_claude_dir_with_only_a_legacy_launcher_is_still_refused(repo):
+    """A linked .claude never becomes trusted merely because its visible contents look like
+    the old MCP-only layout; mutating the symlink guard would otherwise skip Claude wiring."""
+    root, okl, outside, link = repo
+    elsewhere = outside("ignored", "x").parent / "legacy-claude"
+    (elsewhere / "hooks").mkdir(parents=True)
+    (elsewhere / "hooks" / "okl-mcp.sh").write_text("#!/bin/sh\n")
+    link(".claude", elsewhere)
+
+    code, out = okl("init", "--repo", "r", "--no-seed")
+
+    assert "! refused .claude" in out, out
+
+
 def test_mcp_json_is_not_written_through_a_link(repo):
     """_install_claude_wiring refuses .mcp.json as a link (only reached with the [mcp] extra)."""
     pytest.importorskip("mcp")
