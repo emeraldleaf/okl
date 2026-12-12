@@ -182,14 +182,17 @@ def test_copilot_does_not_trust_a_linked_existing_launcher(repo):
     before = target.read_bytes()
     link(".github/okl-mcp.sh", target)
     from okl.cli.install import COPILOT_MCP_ENTRY
-    (root / ".mcp.json").write_text(json.dumps({
+    mcp = root / ".mcp.json"
+    mcp.write_text(json.dumps({
         "mcpServers": {"okl": COPILOT_MCP_ENTRY}
     }))
+    mcp_before = mcp.read_bytes()
 
     code, out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
 
     assert code == 0 and "! refused .github/okl-mcp.sh" in out, out
     assert target.read_bytes() == before
+    assert mcp.read_bytes() == mcp_before
 
 
 def test_the_ci_pin_is_not_written_through_a_link(repo, monkeypatch):

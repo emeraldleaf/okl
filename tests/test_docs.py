@@ -826,6 +826,7 @@ def test_copilot_opt_in_default_is_in_code_and_docs(monkeypatch):
     from okl.cli.install import _should_wire_copilot
     from okl.cli.parser import COPILOT_DEFAULT_HELP, build_parser
 
+    monkeypatch.setattr("okl.cli.install.load_config", lambda: {})
     monkeypatch.delenv("OKL_DATABASE_URL", raising=False)
     monkeypatch.delenv("OKL_SERVICE_URL", raising=False)
     args = argparse.Namespace(copilot=None)

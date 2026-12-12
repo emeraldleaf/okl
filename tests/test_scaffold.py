@@ -2223,7 +2223,6 @@ def test_init_wires_copilot_without_clobbering_existing_instructions(tmp_path, m
     from okl.cli.install import (
         COPILOT_BLOCK_START,
         COPILOT_INSTRUCTIONS,
-        COPILOT_MCP_ENTRY,
         _copilot_block,
         _copilot_block_owned,
         cmd_init,
@@ -2251,9 +2250,28 @@ def test_init_wires_copilot_without_clobbering_existing_instructions(tmp_path, m
     assert not (repo / ".claude" / "settings.json").exists()
     assert not (repo / ".claude" / "hooks" / "userpromptsubmit-okl-check.sh").exists()
     assert json.loads((repo / ".okl" / "config.json").read_text())["copilot"] is True
-    assert (repo / ".github" / "okl-mcp.sh").is_file()
     assert not (repo / ".claude").exists()
-    assert json.loads((repo / ".mcp.json").read_text())["mcpServers"]["okl"] == COPILOT_MCP_ENTRY
+
+
+def test_copilot_installs_mcp_when_the_extra_exists(tmp_path, monkeypatch):
+    """The separate MCP assertion is conditional on the optional package; the no-Claude
+    contract above always runs."""
+    import argparse
+
+    pytest.importorskip("mcp")
+    from okl.cli.install import COPILOT_MCP_ENTRY, cmd_init
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".git").mkdir()
+    args = argparse.Namespace(repo="copilot-mcp", service=None, interests=None,
+                              copilot=True, claude=False, no_seed=True,
+                              dry_run=False, force=False)
+    assert cmd_init(args) == 0
+
+    assert (tmp_path / ".github" / "okl-mcp.sh").is_file()
+    assert not (tmp_path / ".claude").exists()
+    assert json.loads((tmp_path / ".mcp.json").read_text())["mcpServers"]["okl"] == \
+        COPILOT_MCP_ENTRY
 
 
 def test_copilot_instruction_block_is_upgraded_but_an_edit_is_kept(tmp_path, monkeypatch):
@@ -2456,6 +2474,38 @@ def test_copilot_reuses_existing_claude_mcp_entry(tmp_path, monkeypatch):
 
     assert json.loads(mcp.read_text())["mcpServers"]["okl"] == MCP_ENTRY
     assert launcher.read_bytes() == before_launcher and mcp.read_bytes() == before_mcp
+    assert not (tmp_path / ".github" / "okl-mcp.sh").exists()
+
+
+def test_copilot_preserves_custom_mcp_entry(tmp_path, monkeypatch, capsys):
+    """Opting into Copilot never replaces a customized `okl` server entry and its environment."""
+    import argparse
+
+    pytest.importorskip("mcp")
+    from okl.cli.install import cmd_init
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".git").mkdir()
+    custom = {
+        "mcpServers": {
+            "okl": {
+                "command": "okl",
+                "args": ["mcp"],
+                "env": {"OKL_SERVICE_URL": "https://okl.example.test"},
+            }
+        }
+    }
+    mcp = tmp_path / ".mcp.json"
+    mcp.write_text(json.dumps(custom, indent=2) + "\n")
+    before = mcp.read_bytes()
+    args = argparse.Namespace(repo="custom", service=None, interests=None, copilot=True,
+                              claude=False, no_seed=True, dry_run=False, force=False)
+
+    assert cmd_init(args) == 0
+    out = capsys.readouterr().out
+
+    assert mcp.read_bytes() == before
+    assert "existing okl server entry is customized" in out
     assert not (tmp_path / ".github" / "okl-mcp.sh").exists()
 
 

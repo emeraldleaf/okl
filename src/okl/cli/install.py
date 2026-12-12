@@ -180,7 +180,7 @@ def _refuse_symlink(path: Path) -> bool:
     return link is not None
 
 
-def _place_owned(dst: Path, shipped: str, label: str, force: bool) -> None:
+def _place_owned(dst: Path, shipped: str, label: str, force: bool) -> bool:
     """Install or upgrade one okl-owned file without clobbering an edit (#49).
 
     `okl init` used to overwrite the hooks on every run, silently discarding a local edit.
@@ -189,13 +189,13 @@ def _place_owned(dst: Path, shipped: str, label: str, force: bool) -> None:
     """
     from .. import ownership
     if _refuse_symlink(dst):
-        return
+        return False
     state = ownership.status(dst, shipped)
     if state == ownership.MISSING or (state == ownership.OKL and dst.read_text() != shipped):
         verb = "installed" if state == ownership.MISSING else "upgraded"
     elif state == ownership.OKL:
         print(f"• {label} already current → {dst}")
-        return
+        return True
     elif force:
         verb = "replaced (--force)"
     else:
@@ -203,7 +203,7 @@ def _place_owned(dst: Path, shipped: str, label: str, force: bool) -> None:
                else "not recognisably okl's (no fingerprint, and not this version)")
         print(f"! kept {dst}: {why}. Your version stays; `okl init --force` replaces it "
               f"with okl's.")
-        return
+        return False
     dst.parent.mkdir(parents=True, exist_ok=True)
     # Exact bytes: text mode would turn \n into \r\n on Windows, and bash cannot run a
     # script whose shebang line ends in \r.
@@ -211,6 +211,7 @@ def _place_owned(dst: Path, shipped: str, label: str, force: bool) -> None:
     if shipped.startswith("#!"):   # git runs its hooks by name: pre-push has no .sh
         dst.chmod(0o755)
     print(f"✓ {verb} {label} → {dst}")
+    return True
 
 
 def _uninstall(dry_run: bool) -> int:
@@ -723,9 +724,14 @@ def _install_copilot_mcp(force: bool = False) -> None:
     if launcher is not None and launcher.is_file() and _symlinked(launcher) is None:
         print("• okl MCP server already registered in .mcp.json")
         return
-    _place_owned(COPILOT_MCP_LAUNCHER,
-                 (scaffold_hooks / COPILOT_MCP_LAUNCHER.name).read_text(),
-                 "Copilot MCP server launcher", force)
+    recognized = current is None or current in (MCP_ENTRY, COPILOT_MCP_ENTRY, *LEGACY_MCP_ENTRIES)
+    if not recognized:
+        print("! kept .mcp.json: its existing okl server entry is customized; OKL did not "
+              "replace it with the Copilot launcher.")
+        return
+    shipped = (scaffold_hooks / COPILOT_MCP_LAUNCHER.name).read_text()
+    if not _place_owned(COPILOT_MCP_LAUNCHER, shipped, "Copilot MCP server launcher", force):
+        return
     servers["okl"] = dict(COPILOT_MCP_ENTRY)
     mcp_path.write_text(json.dumps(mcp_cfg, indent=2) + "\n")
     print("✓ registered Copilot okl MCP server → .mcp.json (okl_check, okl_search, okl_get, "
