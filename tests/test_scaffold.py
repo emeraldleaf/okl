@@ -2560,6 +2560,52 @@ def test_copilot_keeps_malformed_mcp_json_and_finishes_init(tmp_path, monkeypatc
     assert not (tmp_path / ".github" / "okl-mcp.sh").exists()
 
 
+@pytest.mark.parametrize("shape", [[], {"mcpServers": None}, {"mcpServers": []}])
+def test_copilot_keeps_non_object_mcp_shapes_and_finishes_init(
+        shape, tmp_path, monkeypatch, capsys):
+    """Valid JSON of the wrong shape is a conflict, never an AttributeError that aborts init."""
+    import argparse
+
+    pytest.importorskip("mcp")
+    from okl.cli.install import cmd_init
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".git").mkdir()
+    mcp = tmp_path / ".mcp.json"
+    original = (json.dumps(shape) + "\n").encode()
+    mcp.write_bytes(original)
+    args = argparse.Namespace(repo="shape", service=None, interests=None, copilot=True,
+                              claude=False, no_seed=True, dry_run=False, force=False)
+
+    assert cmd_init(args) == 0
+    out = capsys.readouterr().out
+    assert mcp.read_bytes() == original
+    assert "! kept .mcp.json:" in out
+
+
+@pytest.mark.parametrize("shape", [[], {"mcpServers": None}, {"mcpServers": []}])
+def test_claude_mcp_registration_keeps_non_object_shapes(
+        shape, tmp_path, monkeypatch, capsys):
+    """Claude's original MCP installer shares the same shape refusal and lets init finish."""
+    import argparse
+
+    pytest.importorskip("mcp")
+    from okl.cli.install import cmd_init
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".git").mkdir()
+    mcp = tmp_path / ".mcp.json"
+    original = (json.dumps(shape) + "\n").encode()
+    mcp.write_bytes(original)
+    args = argparse.Namespace(repo="shape", service=None, interests=None, copilot=None,
+                              claude=True, no_seed=True, dry_run=False, force=False)
+
+    assert cmd_init(args) == 0
+    out = capsys.readouterr().out
+    assert mcp.read_bytes() == original
+    assert "! kept .mcp.json:" in out
+
+
 def test_copilot_upgrades_an_owned_launcher_on_rerun(tmp_path, monkeypatch):
     """A live Copilot entry re-enters `_place_owned`, so an older owned launcher upgrades
     and a later --force can replace an edit."""

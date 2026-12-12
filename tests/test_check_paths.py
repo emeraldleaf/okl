@@ -90,7 +90,7 @@ def test_the_compact_format_names_the_paths_outside_the_repo():
 
 
 def test_okl_check_path_from_the_cli(tmp_path):
-    """A path relative to the working directory, absolute, or from a subdirectory names the same
+    """A repo-relative path, an absolute path, or a cwd-relative path from a subdirectory names the same
     file; the lesson comes with its drift mark (governed files, never verified); a path outside
     the repo is named as such; --task and --path are one or the other."""
     repo, env = _repo(tmp_path)
@@ -99,7 +99,8 @@ def test_okl_check_path_from_the_cli(tmp_path):
              "--fix", "filter by the customer id from the session")
     assert r.returncode == 0, r.stderr
 
-    for cwd, path in ((repo, "src/orders.py"), (repo, str(repo / "src" / "orders.py")), (repo / "src", "orders.py")):
+    for cwd, path in ((repo, "src/orders.py"), (repo, str(repo / "src" / "orders.py")),
+                      (repo / "src", "orders.py"), (repo / "src", "src/orders.py")):
         r = _okl(tmp_path, cwd, env, "check", "--path", path)
         assert r.returncode == 0, r.stderr
         assert "files: src/orders.py" in r.stdout and "[scoped-orders]" in r.stdout, (path, r.stdout)

@@ -1010,13 +1010,23 @@ class Client:
 # For a 404 from a route a service older than R1 lacks: say so, rather than leave the
 # person reading "404 Not Found" as a missing lesson or an outage.
 def _repo_relative(paths: list[str], root: Path) -> tuple[list[str], list[str]]:
-    """Each path as the repo names it from its root (`src/a.py`), and the ones outside it. A
-    relative path is taken from the working directory, as git takes it."""
+    """Each path as the repo names it from its root (`src/a.py`), and the ones outside it.
+
+    A path that names an existing top-level repo child is repo-relative even when the caller
+    runs in a subdirectory. Other relative paths retain git/CLI semantics from the working
+    directory, so `orders.py` from `src/` still means `src/orders.py`."""
     base, inside, outside = root.resolve(), [], []
     for p in paths:
         # `..` and `.` are folded and the directory resolved, but the file is not followed: a
         # tracked symlink is governed by its own name, as git tracks it.
-        full = Path(os.path.normpath(Path(p) if Path(p).is_absolute() else Path.cwd() / p))
+        relative = Path(p)
+        if relative.is_absolute():
+            full = relative
+        elif not p.startswith("..") and (base / relative).exists():
+            full = base / relative
+        else:
+            full = Path.cwd() / relative
+        full = Path(os.path.normpath(full))
         try:
             inside.append((full.parent.resolve() / full.name).relative_to(base).as_posix())
         except ValueError:

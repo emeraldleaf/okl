@@ -724,6 +724,15 @@ def _copilot_mcp_config() -> tuple[Path, dict] | None:
     except json.JSONDecodeError:
         print(f"! kept {mcp_path}: it is not valid JSON; the Copilot MCP server was not registered.")
         return None
+    if not isinstance(mcp_cfg, dict):
+        print(f"! kept {mcp_path}: its root is not a JSON object; the Copilot MCP server was "
+              "not registered.")
+        return None
+    servers = mcp_cfg.get("mcpServers")
+    if "mcpServers" in mcp_cfg and not isinstance(servers, dict):
+        print(f"! kept {mcp_path}: mcpServers is not a JSON object; the Copilot MCP server "
+              "was not registered.")
+        return None
     return mcp_path, mcp_cfg
 
 
@@ -1283,7 +1292,16 @@ def _install_claude_wiring(claude: Path, force: bool = False) -> None:
     mcp_path = Path(".mcp.json")
     if _refuse_symlink(mcp_path):
         return
-    mcp_cfg = json.loads(mcp_path.read_text()) if mcp_path.exists() else {}
+    try:
+        mcp_cfg = json.loads(mcp_path.read_text()) if mcp_path.exists() else {}
+    except json.JSONDecodeError:
+        print(f"! kept {mcp_path}: it is not valid JSON; the okl MCP server was not registered.")
+        return
+    if not isinstance(mcp_cfg, dict) or (
+            "mcpServers" in mcp_cfg and not isinstance(mcp_cfg.get("mcpServers"), dict)):
+        print(f"! kept {mcp_path}: its root and mcpServers must be JSON objects; the okl MCP "
+              "server was not registered.")
+        return
     servers = mcp_cfg.setdefault("mcpServers", {})
     _place_owned(MCP_LAUNCHER, (scaffold_hooks / MCP_LAUNCHER.name).read_text(),
                  "MCP server launcher", force)
