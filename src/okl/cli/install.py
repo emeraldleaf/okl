@@ -119,8 +119,11 @@ MCP_ENTRY = {"command": "/bin/sh",
 LEGACY_MCP_ENTRIES = ({"command": "okl", "args": ["mcp"]},)
 MCP_LAUNCHER = Path(".claude/hooks/okl-mcp.sh")
 COPILOT_MCP_ENTRY = {"command": "/bin/sh",
-                     "args": ["-c", 'd=$CLAUDE_PROJECT_DIR; [ -n "$d" ] || d=.; '
-                                    'exec "$d/.github/okl-mcp.sh"']}
+                     "args": ["-c",
+                              'd=${CLAUDE_PROJECT_DIR:-$PWD}; '
+                              'while [ "$d" != / ] && [ ! -f "$d/.github/okl-mcp.sh" ]; '
+                              'do d=$(dirname "$d"); done; '
+                              'exec "$d/.github/okl-mcp.sh"']}
 COPILOT_MCP_LAUNCHER = Path(".github/okl-mcp.sh")
 # The review after writing as a skill: the Stop hook names it, so init installs it beside the hooks.
 REVIEW_SKILL = Path(".claude/skills/okl-review/SKILL.md")
@@ -704,25 +707,46 @@ def _mcp_launcher(entry: object) -> Path | None:
     return None
 
 
-def _install_copilot_mcp(force: bool = False) -> None:
-    """Register Copilot MCP only when no existing okl entry has a live launcher."""
+def _copilot_mcp_config() -> tuple[Path, dict] | None:
+    """Read Copilot's project MCP config, reporting every refusal without returning a partial one."""
     try:
         import mcp  # noqa: F401
     except ImportError:
         print("• MCP extra not installed — `pip install 'observed-knowledge-ledger[mcp]'` then "
               "re-run init to register the agent tools. "
               "(The distribution is not named `okl`; PyPI refuses that.)")
-        return
+        return None
     mcp_path = Path(".mcp.json")
     if _refuse_symlink(mcp_path):
+        return None
+    try:
+        mcp_cfg = json.loads(mcp_path.read_text()) if mcp_path.exists() else {}
+    except json.JSONDecodeError:
+        print(f"! kept {mcp_path}: it is not valid JSON; the Copilot MCP server was not registered.")
+        return None
+    return mcp_path, mcp_cfg
+
+
+def _install_copilot_mcp(force: bool = False) -> None:
+    """Register Copilot MCP only when no existing okl entry has a live launcher."""
+    loaded = _copilot_mcp_config()
+    if loaded is None:
         return
-    mcp_cfg = json.loads(mcp_path.read_text()) if mcp_path.exists() else {}
+    mcp_path, mcp_cfg = loaded
     servers = mcp_cfg.setdefault("mcpServers", {})
     scaffold_hooks = Path(__file__).parent.parent / "scaffold" / "hooks"
     current = servers.get("okl")
     launcher = _mcp_launcher(current)
-    if launcher is not None and launcher.is_file() and _symlinked(launcher) is None:
-        print("• okl MCP server already registered in .mcp.json")
+    if launcher == MCP_LAUNCHER and launcher.is_file() and _symlinked(launcher) is None:
+        print("• Claude Code's okl MCP server already registered in .mcp.json")
+        return
+    if launcher == COPILOT_MCP_LAUNCHER and launcher.is_file() \
+            and _symlinked(launcher) is None:
+        shipped = (scaffold_hooks / COPILOT_MCP_LAUNCHER.name).read_text()
+        if not _place_owned(COPILOT_MCP_LAUNCHER, shipped,
+                            "Copilot MCP server launcher", force):
+            return
+        print("• Copilot okl MCP server already registered in .mcp.json")
         return
     recognized = current is None or current in (MCP_ENTRY, COPILOT_MCP_ENTRY, *LEGACY_MCP_ENTRIES)
     if not recognized:

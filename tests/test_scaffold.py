@@ -1614,6 +1614,33 @@ def test_the_mcp_server_starts_without_the_shells_path(tmp_path):
     assert '"serverInfo"' in r.stdout, (r.stdout[-400:], r.stderr[-400:])
 
 
+def test_copilot_mcp_entry_finds_the_launcher_from_a_subdirectory(tmp_path):
+    """Copilot workspace config may start its server below the repository root."""
+    import shutil
+
+    from okl.cli.install import COPILOT_MCP_ENTRY
+
+    root = Path(__file__).resolve().parents[1]
+    proj = tmp_path / "project"
+    (proj / ".okl").mkdir(parents=True)
+    (proj / ".github").mkdir()
+    (proj / "src").mkdir()
+    shutil.copy2(root / "src" / "okl" / "scaffold" / "hooks" / "okl-mcp.sh",
+                 proj / ".github")
+    fake = tmp_path / "bin" / "okl"
+    fake.parent.mkdir()
+    fake.write_text('#!/bin/sh\n[ "$1" = --version ] && exit 0\necho "args=$* cwd=$PWD"\n')
+    fake.chmod(0o755)
+    (proj / ".okl" / "config.json").write_text(json.dumps({"repo": "p", "okl_bin": str(fake)}))
+
+    r = subprocess.run([COPILOT_MCP_ENTRY["command"], *COPILOT_MCP_ENTRY["args"]],
+                       cwd=proj / "src",
+                       env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"},
+                       capture_output=True, text=True, timeout=30)
+
+    assert r.returncode == 0 and r.stdout.strip() == f"args=mcp cwd={proj / 'src'}", r.stderr
+
+
 def test_hooks_anchor_to_the_project_not_the_sessions_cwd(tmp_path):
     """A hook runs in the session's CURRENT directory, and any `cd` in a command moves it.
 
@@ -2507,6 +2534,60 @@ def test_copilot_preserves_custom_mcp_entry(tmp_path, monkeypatch, capsys):
     assert mcp.read_bytes() == before
     assert "existing okl server entry is customized" in out
     assert not (tmp_path / ".github" / "okl-mcp.sh").exists()
+
+
+def test_copilot_keeps_malformed_mcp_json_and_finishes_init(tmp_path, monkeypatch, capsys):
+    """Malformed workspace MCP config is reported, never rewritten, and does not abort the
+    rest of init."""
+    import argparse
+
+    pytest.importorskip("mcp")
+    from okl.cli.install import cmd_init
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".git").mkdir()
+    mcp = tmp_path / ".mcp.json"
+    original = b'{"mcpServers": \n'
+    mcp.write_bytes(original)
+    args = argparse.Namespace(repo="malformed", service=None, interests=None, copilot=True,
+                              claude=False, no_seed=True, dry_run=False, force=False)
+
+    assert cmd_init(args) == 0
+    out = capsys.readouterr().out
+
+    assert mcp.read_bytes() == original
+    assert "! kept .mcp.json: it is not valid JSON" in out
+    assert not (tmp_path / ".github" / "okl-mcp.sh").exists()
+
+
+def test_copilot_upgrades_an_owned_launcher_on_rerun(tmp_path, monkeypatch):
+    """A live Copilot entry re-enters `_place_owned`, so an older owned launcher upgrades
+    and a later --force can replace an edit."""
+    import argparse
+
+    pytest.importorskip("mcp")
+    from okl import ownership
+    from okl.cli.install import COPILOT_MCP_ENTRY, COPILOT_MCP_LAUNCHER, cmd_init
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".github").mkdir()
+    shipped = (Path(__file__).resolve().parents[1] / "src/okl/scaffold/hooks/okl-mcp.sh").read_text()
+    COPILOT_MCP_LAUNCHER.write_text(ownership.stamp(ownership.body(shipped) + "# older\n"))
+    (tmp_path / ".mcp.json").write_text(json.dumps({
+        "mcpServers": {"okl": COPILOT_MCP_ENTRY}
+    }))
+    args = argparse.Namespace(repo="upgrade", service=None, interests=None, copilot=True,
+                              claude=False, no_seed=True, dry_run=False, force=False)
+
+    assert cmd_init(args) == 0
+    assert COPILOT_MCP_LAUNCHER.read_text() == shipped
+    COPILOT_MCP_LAUNCHER.write_text(shipped + "# local edit\n")
+    assert cmd_init(args) == 0
+    assert COPILOT_MCP_LAUNCHER.read_text().endswith("# local edit\n")
+    args.force = True
+    assert cmd_init(args) == 0
+    assert COPILOT_MCP_LAUNCHER.read_text() == shipped
 
 
 def shutil_which(name):
