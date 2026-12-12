@@ -87,12 +87,36 @@ def test_linked_claude_dir_with_only_a_legacy_launcher_is_still_refused(repo):
     root, okl, outside, link = repo
     elsewhere = outside("ignored", "x").parent / "legacy-claude"
     (elsewhere / "hooks").mkdir(parents=True)
-    (elsewhere / "hooks" / "okl-mcp.sh").write_text("#!/bin/sh\n")
+    launcher = elsewhere / "hooks" / "okl-mcp.sh"
+    launcher.write_bytes(b"#!/bin/sh\n# outside sentinel\n")
+    before = {p.relative_to(elsewhere): p.read_bytes() for p in elsewhere.rglob("*") if p.is_file()}
     link(".claude", elsewhere)
 
     code, out = okl("init", "--repo", "r", "--no-seed")
+    _, removed = okl("init", "--uninstall")
+    after = {p.relative_to(elsewhere): p.read_bytes() for p in elsewhere.rglob("*") if p.is_file()}
 
-    assert "! refused .claude" in out, out
+    assert code == 0 and "! refused .claude" in out, out
+    assert "a symlink, or under one" in removed, removed
+    assert after == before, "init or uninstall changed files outside the repo"
+
+
+def test_dangling_claude_link_is_not_created_or_unlinked(repo):
+    """A dangling `.claude` link is refused by init and kept by uninstall, and its target
+    remains absent."""
+    root, okl, outside, link = repo
+    target = outside("missing-target", "placeholder")
+    target.unlink()
+    link(".claude", target)
+
+    init_code, init_out = okl("init", "--repo", "r", "--no-seed")
+    uninstall_code, uninstall_out = okl("init", "--uninstall")
+
+    assert init_code == uninstall_code == 0
+    assert "! refused .claude" in init_out, init_out
+    assert "a symlink, or under one" in uninstall_out, uninstall_out
+    assert (root / ".claude").is_symlink()
+    assert not target.exists()
 
 
 def test_mcp_json_is_not_written_through_a_link(repo):
@@ -142,14 +166,17 @@ def test_legacy_claude_mcp_launcher_is_not_removed_through_a_linked_parent(repo)
     elsewhere = outside("ignored", "x").parent / "claude-dir"
     (elsewhere / "hooks").mkdir(parents=True)
     target = elsewhere / "hooks" / "okl-mcp.sh"
-    target.write_text(install.MCP_LAUNCHER.read_text() if install.MCP_LAUNCHER.exists()
-                      else (Path(__file__).resolve().parents[1]
-                            / "src/okl/scaffold/hooks/okl-mcp.sh").read_text())
+    target.write_bytes(install.MCP_LAUNCHER.read_bytes() if install.MCP_LAUNCHER.exists()
+                       else (Path(__file__).resolve().parents[1]
+                             / "src/okl/scaffold/hooks/okl-mcp.sh").read_bytes())
+    before = {p.relative_to(elsewhere): p.read_bytes() for p in elsewhere.rglob("*") if p.is_file()}
     link(".claude", elsewhere)
 
     code, out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
+    _, removed = okl("init", "--uninstall")
+    after = {p.relative_to(elsewhere): p.read_bytes() for p in elsewhere.rglob("*") if p.is_file()}
 
-    assert target.exists() and target.read_text()
+    assert target.exists() and after == before
 
 
 def test_the_ci_pin_is_not_written_through_a_link(repo, monkeypatch):
