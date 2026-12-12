@@ -3,6 +3,7 @@ and the figures the pre-registration quotes from what was seen while drafting it
 import importlib.util
 import json
 import math
+import shlex
 import sys
 from pathlib import Path
 
@@ -32,7 +33,7 @@ def test_a_check_that_did_not_run_is_not_its_own_failure(tmp_path):
     """Exit 1 and a missing signal are the check failing; a pytest collection, usage or empty
     selection error, a command not found, or a missing file are the check not running."""
     (tmp_path / "src").mkdir()
-    py = sys.executable
+    py = shlex.quote(sys.executable)     # the check is a command line: a space in the path is quoted
     assert cr.run_check(tmp_path, f"{py} -c 'print(\"OK\")'", "OK")["passed"]
     failed = cr.run_check(tmp_path, f"{py} -c 'import sys; sys.exit(1)'", None)
     assert (failed["passed"], failed["own_failure"]) == (False, True)

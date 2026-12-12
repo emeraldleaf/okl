@@ -9,6 +9,7 @@ import dataclasses
 import importlib.util
 import json
 import os
+import shlex
 import sys
 from datetime import UTC
 from pathlib import Path
@@ -4852,7 +4853,7 @@ def test_record_refuses_a_self_awarded_verified_stamp(tmp_path, monkeypatch):
     r = okl("record", "--type", "Rule", "--scope", "repo", "--title", "checked rule")
     assert r.returncode == 0, r.stderr
     nid = r.stdout.strip().splitlines()[-1]
-    v = okl("verify", nid, "--run", f"{sys.executable} -c \"print('CHECK OK')\"", "--expect", "CHECK OK")
+    v = okl("verify", nid, "--run", f"{shlex.quote(sys.executable)} -c \"print('CHECK OK')\"", "--expect", "CHECK OK")
     assert v.returncode == 0 and "evidence:" in v.stdout, (v.stdout, v.stderr)
 
 
