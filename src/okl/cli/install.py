@@ -723,8 +723,6 @@ def _install_copilot_mcp(force: bool = False) -> None:
     if launcher is not None and launcher.is_file() and _symlinked(launcher) is None:
         print("• okl MCP server already registered in .mcp.json")
         return
-    if _refuse_symlink(COPILOT_MCP_LAUNCHER):
-        return
     _place_owned(COPILOT_MCP_LAUNCHER,
                  (scaffold_hooks / COPILOT_MCP_LAUNCHER.name).read_text(),
                  "Copilot MCP server launcher", force)

@@ -160,6 +160,38 @@ def test_copilot_mcp_launcher_is_not_written_through_a_link(repo):
     assert target.read_text() == "#!/bin/sh\necho mine\n"
 
 
+def test_copilot_mcp_json_is_not_written_through_a_link(repo):
+    """The Copilot-only MCP path refuses a linked `.mcp.json`, not only Claude's main path."""
+    pytest.importorskip("mcp")
+    root, okl, outside, link = repo
+    target = outside("copilot-mcp.json", b'{"mcpServers": {}}\n'.decode())
+    before = target.read_bytes()
+    link(".mcp.json", target)
+
+    code, out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
+
+    assert code == 0 and "! refused .mcp.json" in out, out
+    assert target.read_bytes() == before
+
+
+def test_copilot_does_not_trust_a_linked_existing_launcher(repo):
+    """A project entry pointing at a linked launcher is not treated as a live OKL launcher."""
+    pytest.importorskip("mcp")
+    root, okl, outside, link = repo
+    target = outside("linked-copilot-launcher.sh", "#!/bin/sh\n# outside\n")
+    before = target.read_bytes()
+    link(".github/okl-mcp.sh", target)
+    from okl.cli.install import COPILOT_MCP_ENTRY
+    (root / ".mcp.json").write_text(json.dumps({
+        "mcpServers": {"okl": COPILOT_MCP_ENTRY}
+    }))
+
+    code, out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
+
+    assert code == 0 and "! refused .github/okl-mcp.sh" in out, out
+    assert target.read_bytes() == before
+
+
 def test_the_ci_pin_is_not_written_through_a_link(repo, monkeypatch):
     """_pin_okl_version refuses .github/okl-version as a link."""
     root, okl, outside, link = repo
