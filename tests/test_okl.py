@@ -939,7 +939,7 @@ def test_init_wires_everything_mechanically(tmp_path, monkeypatch, capsys):
     assert any("userpromptsubmit-okl-check.sh" in h["command"] for e in ups for h in e["hooks"])
     assert any("stop-okl-encode.sh" in h["command"] for e in settings["hooks"]["Stop"] for h in e["hooks"])
     assert (tmp_path / ".claude" / "hooks" / "userpromptsubmit-okl-check.sh").exists()
-    assert not (tmp_path / ".github").exists(), "the GitHub workflow is opt-in (--ci)"
+    assert not (tmp_path / ".github" / "workflows").exists(), "the GitHub workflow is opt-in (--ci)"
     cfg = json.loads((tmp_path / ".okl" / "config.json").read_text())
     assert cfg["ci"] is False and cfg["git_hook"] is True, cfg
     if importlib.util.find_spec("mcp"):
@@ -965,7 +965,7 @@ def test_init_warns_without_git(tmp_path, monkeypatch, capsys):
     assert cmd_init(args) == 0
     out = capsys.readouterr().out
     assert "not a git repository" in out and "DISABLED" in out
-    assert not (tmp_path / ".github").exists()
+    assert not (tmp_path / ".github" / "workflows").exists()
 
 
 def test_verify_stamps_only_from_evidence(store):
@@ -1102,7 +1102,7 @@ def test_init_dry_run_names_the_interests_init_would_keep(tmp_path, monkeypatch,
     out = capsys.readouterr().out
     assert "(interests kept: python-rag, eval-integrity; --interests replaces them)" in out, out
     assert "would be set from it" not in out
-    assert ".claude/hooks/okl-mcp.sh" in out
+    assert ".github/okl-mcp.sh" in out
 
 
 def test_actions_format_fits_a_small_context_budget(store):

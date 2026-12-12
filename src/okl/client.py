@@ -30,7 +30,8 @@ CONFIG_FILE = "config.json"
 # longer reads; it then fails on any key here that no living doc names. So a new key joins
 # this set, and the docs, before it ships.
 CONFIG_KEYS = frozenset({
-    "repo", "interests", "okl_bin", "ci", "git_hook", "review_after_writing", "owner", "owned",  # okl init
+    "repo", "interests", "okl_bin", "ci", "git_hook", "copilot", "review_after_writing",
+    "owner", "owned",  # okl init
     "service_url", "token",                                    # okl connect
     "push_url", "push_token",                                  # okl push
     "standing", "on_edit",                                     # okl standing, okl on-edit

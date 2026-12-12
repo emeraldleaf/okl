@@ -1554,15 +1554,15 @@ def test_the_mcp_server_starts_without_the_shells_path(tmp_path):
     """#206: .mcp.json named a bare `okl`, so a session launched from an IDE, with
     PATH=/usr/bin:/bin, failed with ENOENT and had no okl tools, while its hooks worked. The
     entry now starts the launcher, which finds okl in the hooks' layers from the project
-    Claude Code names, wherever the server was started."""
+    the agent harness names, wherever the server was started."""
     import shutil
 
     from okl.cli.install import MCP_ENTRY
     root = Path(__file__).resolve().parents[1]
     proj, elsewhere = tmp_path / "proj", tmp_path / "elsewhere"
     (proj / ".okl").mkdir(parents=True); elsewhere.mkdir()
-    (proj / ".claude" / "hooks").mkdir(parents=True)
-    shutil.copy2(root / "src" / "okl" / "scaffold" / "hooks" / "okl-mcp.sh", proj / ".claude" / "hooks")
+    (proj / ".github").mkdir(parents=True)
+    shutil.copy2(root / "src" / "okl" / "scaffold" / "hooks" / "okl-mcp.sh", proj / ".github")
     # An okl that is on no PATH: it starts (--version), and says what it was asked and from where.
     fake = tmp_path / "bin" / "okl"; fake.parent.mkdir()
     fake.write_text('#!/bin/sh\n[ "$1" = --version ] && exit 0\necho "args=$* cwd=$PWD"\n'); fake.chmod(0o755)
@@ -1665,6 +1665,7 @@ def test_okl_owned_files_carry_a_current_fingerprint():
     rest>`, which is how init and uninstall tell an untouched okl file from an edited one
     (#49). Editing one without re-stamping would make okl treat its own file as yours."""
     from okl import ownership
+    from okl.cli.install import _copilot_block_owned
     root = Path(__file__).resolve().parents[1] / "src" / "okl" / "scaffold"
     for rel in ("hooks/userpromptsubmit-okl-check.sh", "hooks/stop-okl-encode.sh", "hooks/okl-mcp.sh",
                 "ci/okl-verify.yml", "git-hooks/pre-push", "claude/skills/okl-review/SKILL.md",
@@ -1673,6 +1674,10 @@ def test_okl_owned_files_carry_a_current_fingerprint():
         assert ownership.embedded(text) == ownership.digest(text), (
             f"{rel}: stale fingerprint; run `python -m okl.ownership --stamp "
             f"src/okl/scaffold/{rel}` (should be {ownership.digest(text)}) and copy the mirrors")
+    copilot = (root / "copilot" / "copilot-instructions.md").read_text()
+    assert _copilot_block_owned(copilot), "recalculate the Copilot block fingerprint"
+    assert (Path(__file__).resolve().parents[1] / ".github" / "okl-mcp.sh").read_bytes() == \
+        (root / "hooks" / "okl-mcp.sh").read_bytes()
 
 
 def test_init_never_clobbers_and_uninstall_removes_only_okls(tmp_path):
@@ -1716,7 +1721,7 @@ def test_init_never_clobbers_and_uninstall_removes_only_okls(tmp_path):
                                       / "skills" / "okl-plan" / "SKILL.md").read_text()
     # The bare "okl" entry an older init wrote is upgraded to start through the launcher (#206).
     from okl.cli.install import MCP_ENTRY
-    launcher = repo / ".claude" / "hooks" / "okl-mcp.sh"
+    launcher = repo / ".github" / "okl-mcp.sh"
     if importlib.util.find_spec("mcp"):
         assert json.loads((repo / ".mcp.json").read_text())["mcpServers"]["okl"] == MCP_ENTRY
         assert launcher.is_file() and os.access(launcher, os.X_OK)
@@ -2198,6 +2203,7 @@ def test_init_wires_claude_code_without_an_existing_claude_dir(tmp_path):
     assert "userpromptsubmit" not in r.stdout and "plugin" in r.stdout, r.stdout
     r = okl(p, "init", "--repo", "x", "--claude")
     assert not (p / ".claude").exists(), "the plugin wins over --claude: never wired twice"
+    assert not (p / ".mcp.json").exists(), "the plugin already owns MCP; init must not register it again"
     (home / ".claude" / "settings.json").unlink()
     # A dangling symlink at .claude is refused, never written through.
     p = repo("link")
@@ -2206,6 +2212,151 @@ def test_init_wires_claude_code_without_an_existing_claude_dir(tmp_path):
     assert "symlink" in r.stdout and "userpromptsubmit" not in r.stdout, r.stdout
     r = okl(p, "init", "--repo", "x", "--claude")
     assert "refused" in r.stdout and not (tmp_path / "elsewhere").exists(), r.stdout
+
+
+def test_init_wires_copilot_without_clobbering_existing_instructions(tmp_path, monkeypatch, capsys):
+    """Copilot receives an always-on pre-task and path briefing through its own instruction
+    file, while the MCP tools are available without installing any Claude Code hooks."""
+    import argparse
+    import importlib.util
+
+    from okl.cli.install import (
+        COPILOT_BLOCK_START,
+        COPILOT_INSTRUCTIONS,
+        _copilot_block,
+        _copilot_block_owned,
+        cmd_init,
+    )
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".git").mkdir()
+    (repo / ".github").mkdir()
+    (repo / COPILOT_INSTRUCTIONS).write_text("# Team instructions\n\nKeep existing guidance.\n")
+    monkeypatch.chdir(repo)
+    args = argparse.Namespace(repo="copilot-repo", service=None, interests=None,
+                              copilot=True, claude=False, no_seed=True,
+                              dry_run=False, force=False)
+    assert cmd_init(args) == 0
+    out = capsys.readouterr().out
+    assert "review after writing is not automated for Copilot" in out
+    assert "the Stop hook asks it" not in out
+
+    instructions = (repo / COPILOT_INSTRUCTIONS).read_text()
+    block = _copilot_block(instructions)
+    assert instructions.startswith("# Team instructions")
+    assert block and COPILOT_BLOCK_START in block
+    assert _copilot_block_owned(block)
+    assert "`okl_check` MCP tool" in block and "repository-relative paths" in block
+    assert not (repo / ".claude" / "settings.json").exists()
+    assert not (repo / ".claude" / "hooks" / "userpromptsubmit-okl-check.sh").exists()
+    assert json.loads((repo / ".okl" / "config.json").read_text())["copilot"] is True
+    if importlib.util.find_spec("mcp"):
+        assert (repo / ".github" / "okl-mcp.sh").is_file()
+        assert not (repo / ".claude").exists()
+        assert "okl" in json.loads((repo / ".mcp.json").read_text())["mcpServers"]
+
+
+def test_copilot_instruction_block_is_upgraded_but_an_edit_is_kept(tmp_path, monkeypatch):
+    """An OKL-owned Copilot block is upgradeable and removable without claiming the
+    team's surrounding instructions."""
+    from okl.cli.install import (
+        _copilot_block,
+        _merge_copilot_instructions,
+        _uninstall_copilot,
+    )
+
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / ".github" / "copilot-instructions.md"
+    path.parent.mkdir()
+    path.write_text("# Mine\n\nKeep this.\n")
+    assert _merge_copilot_instructions()
+    first = path.read_text()
+    assert _merge_copilot_instructions()
+    assert path.read_text() == first
+
+    block = _copilot_block(first)
+    assert block is not None
+    path.write_text(first.replace("Before starting a task", "Before starting every task"))
+    assert not _merge_copilot_instructions()
+    assert "Before starting every task" in path.read_text()
+    assert _merge_copilot_instructions(force=True)
+    assert "Before starting every task" not in path.read_text()
+
+    before = "# Mine\n\nKeep this.\n"
+    path.write_text(first.replace(before, before + "\n"))
+    assert _uninstall_copilot("removed", False) == []
+    assert path.read_text() == before + "\n"
+
+
+def test_copilot_instructions_preserve_encoding_and_line_endings(tmp_path, monkeypatch):
+    """A team file stays byte-for-byte theirs around OKL's managed block."""
+    from okl.cli.install import _merge_copilot_instructions, _uninstall_copilot
+
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / ".github" / "copilot-instructions.md"
+    path.parent.mkdir()
+    original = b"# Team\r\n\r\nKeep CRLF and a trailing blank line.\r\n\r\n"
+    path.write_bytes(original)
+
+    assert _merge_copilot_instructions()
+    with_block = path.read_bytes()
+    assert b"\r\n<!-- okl:copilot:start -->" in with_block
+    assert b"<![CDATA[" not in with_block
+    assert b"\n" not in with_block.replace(b"\r\n", b"")
+    assert _uninstall_copilot("removed", False) == []
+    assert path.read_bytes() == original
+
+    path.write_bytes(b"# Team\xff\n")
+    assert not _merge_copilot_instructions()
+    assert path.read_bytes() == b"# Team\xff\n"
+
+
+def test_init_copilot_dry_run_names_instruction_and_shared_mcp(tmp_path, monkeypatch, capsys):
+    """The dry-run contract discloses Copilot's instruction and MCP writes."""
+    import argparse
+
+    from okl.cli.install import cmd_init
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+    args = argparse.Namespace(repo="demo", service=None, interests=None, dry_run=True,
+                              copilot=True, claude=False)
+    assert cmd_init(args) == 0
+    out = capsys.readouterr().out
+    assert ".github/copilot-instructions.md" in out
+    assert ".github/okl-mcp.sh" in out
+    assert ".mcp.json" in out
+    assert not (tmp_path / ".github").exists()
+
+
+def test_copilot_is_opt_in_and_remembers_the_choice(tmp_path, monkeypatch):
+    """Copilot never follows VS Code signals by default; explicit choices survive a plain init."""
+    import argparse
+
+    from okl.cli.install import cmd_init
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".vscode").mkdir()
+    base = argparse.Namespace(repo="demo", service=None, interests=None, claude=False,
+                              no_seed=True, dry_run=False, force=False)
+    assert cmd_init(argparse.Namespace(**vars(base), copilot=None)) == 0
+    cfg = json.loads((tmp_path / ".okl" / "config.json").read_text())
+    assert cfg["copilot"] is False
+    assert not (tmp_path / ".github" / "copilot-instructions.md").exists()
+
+    assert cmd_init(argparse.Namespace(**vars(base), copilot=True)) == 0
+    assert json.loads((tmp_path / ".okl" / "config.json").read_text())["copilot"] is True
+    assert (tmp_path / ".github" / "copilot-instructions.md").is_file()
+    (tmp_path / ".github" / "copilot-instructions.md").unlink()
+    assert cmd_init(argparse.Namespace(**vars(base), copilot=None)) == 0
+    assert (tmp_path / ".github" / "copilot-instructions.md").is_file(), "plain init remembered on"
+
+    assert cmd_init(argparse.Namespace(**vars(base), copilot=False)) == 0
+    assert json.loads((tmp_path / ".okl" / "config.json").read_text())["copilot"] is False
+    assert not (tmp_path / ".github" / "copilot-instructions.md").exists()
+    assert cmd_init(argparse.Namespace(**vars(base), copilot=None)) == 0
+    assert not (tmp_path / ".github" / "copilot-instructions.md").exists(), "plain init remembered off"
 
 
 def shutil_which(name):

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
 import json
 import os
 import re
@@ -98,7 +99,8 @@ HOOKS: tuple[tuple[str, str | None, str, int | None], ...] = (
     ("PostToolUse", "Read", '"$CLAUDE_PROJECT_DIR"/.claude/hooks/posttooluse-okl-read.sh', None),
     ("PostToolUse", "Edit|Write|MultiEdit|NotebookEdit",
      '"$CLAUDE_PROJECT_DIR"/.claude/hooks/posttooluse-okl-edit.sh', HOOK_TIMEOUT),
-    ("SessionStart", "compact|clear", '"$CLAUDE_PROJECT_DIR"/.claude/hooks/sessionstart-okl-forget.sh', None),
+    ("SessionStart", "compact|clear",
+     '"$CLAUDE_PROJECT_DIR"/.claude/hooks/sessionstart-okl-forget.sh', None),
 )
 # Every timeout okl has written for a hook. Init replaces one of these, or a missing one, with
 # the current value; any other is the person's and is kept. Changing HOOK_TIMEOUT? Add the old
@@ -106,21 +108,36 @@ HOOKS: tuple[tuple[str, str | None, str, int | None], ...] = (
 OKL_WROTE_TIMEOUTS = frozenset({60})
 
 
-# The MCP server starts through .claude/hooks/okl-mcp.sh, which finds okl in the hooks'
+# The MCP server starts through .github/okl-mcp.sh, which finds okl in the hooks'
 # layers (#206): a bare "okl" failed with ENOENT in a session launched without the shell's
 # PATH. Claude Code sets CLAUDE_PROJECT_DIR in the server's environment, not its own, so the
 # shell reads it at start; `$VAR` without braces, because .mcp.json expands `${VAR}` itself,
 # when loading, where it is unset.
 MCP_ENTRY = {"command": "/bin/sh",
-             "args": ["-c", 'd=$CLAUDE_PROJECT_DIR; [ -n "$d" ] || d=.; exec "$d/.claude/hooks/okl-mcp.sh"']}
+             "args": ["-c", 'd=$CLAUDE_PROJECT_DIR; [ -n "$d" ] || d=.; '
+                            'exec "$d/.github/okl-mcp.sh"']}
 # What okl wrote before: init upgrades it, uninstall still recognises it.
-LEGACY_MCP_ENTRIES = ({"command": "okl", "args": ["mcp"]},)
-MCP_LAUNCHER = Path(".claude/hooks/okl-mcp.sh")
+LEGACY_MCP_ENTRIES = (
+    {"command": "okl", "args": ["mcp"]},
+    {"command": "/bin/sh", "args": [
+        "-c", 'd=$CLAUDE_PROJECT_DIR; [ -n "$d" ] || d=.; exec "$d/.claude/hooks/okl-mcp.sh"']},
+)
+MCP_LAUNCHER = Path(".github/okl-mcp.sh")
+LEGACY_MCP_LAUNCHER = Path(".claude/hooks/okl-mcp.sh")
 # The review after writing as a skill: the Stop hook names it, so init installs it beside the hooks.
 REVIEW_SKILL = Path(".claude/skills/okl-review/SKILL.md")
 REVIEW_SKILL_SRC = Path(__file__).parent.parent / "scaffold" / "claude" / "skills" / "okl-review" / "SKILL.md"
 PLAN_SKILL = Path(".claude/skills/okl-plan/SKILL.md")
 PLAN_SKILL_SRC = Path(__file__).parent.parent / "scaffold" / "claude" / "skills" / "okl-plan" / "SKILL.md"
+COPILOT_INSTRUCTIONS = Path(".github") / "copilot-instructions.md"
+COPILOT_BLOCK_SRC = (
+    Path(__file__).parent.parent / "scaffold" / "copilot" / "copilot-instructions.md"
+)
+COPILOT_BLOCK_START = "<!-- okl:copilot:start -->"
+COPILOT_BLOCK_END = "<!-- okl:copilot:end -->"
+COPILOT_FINGERPRINT = re.compile(
+    r"<!-- okl-fingerprint: sha256:([0-9a-f]+) -->(?:\r\n|\n)?"
+)
 
 # The GitHub Actions drift workflow: where init installs it, and the copy okl ships.
 WORKFLOW = Path(".github") / "workflows" / "okl-verify.yml"
@@ -203,7 +220,8 @@ def _uninstall(dry_run: bool) -> int:
     never touched; an edited okl file is kept and named, never deleted."""
     act = "would remove" if dry_run else "removed"
     kept = (_uninstall_files(act, dry_run) + _uninstall_hook_registrations(act, dry_run)
-            + _uninstall_mcp(act, dry_run) + _uninstall_owner_paths(act, dry_run)
+            + _uninstall_copilot(act, dry_run) + _uninstall_mcp(act, dry_run)
+            + _uninstall_owner_paths(act, dry_run)
             + _uninstall_owner_denies(act, dry_run))
     for k in kept:
         print(f"! kept {k}")
@@ -224,6 +242,7 @@ def _uninstall_files(act: str, dry_run: bool) -> list[str]:
              (Path(".claude/hooks/posttooluse-okl-edit.sh"), scaffold / "hooks" / "posttooluse-okl-edit.sh"),
              (Path(".claude/hooks/sessionstart-okl-forget.sh"), scaffold / "hooks" / "sessionstart-okl-forget.sh"),
              (MCP_LAUNCHER, scaffold / "hooks" / "okl-mcp.sh"),
+             (LEGACY_MCP_LAUNCHER, scaffold / "hooks" / "okl-mcp.sh"),
              (REVIEW_SKILL, REVIEW_SKILL_SRC),
              (PLAN_SKILL, PLAN_SKILL_SRC),
              (WORKFLOW, WORKFLOW_SRC)]
@@ -387,10 +406,40 @@ def _uninstall_mcp(act: str, dry_run: bool) -> list[str]:
     return []
 
 
+def _uninstall_copilot(act: str, dry_run: bool) -> list[str]:
+    """Remove only OKL's unedited managed block from Copilot instructions."""
+    if not COPILOT_INSTRUCTIONS.exists():
+        return []
+    if _symlinked(COPILOT_INSTRUCTIONS) is not None:
+        return [f"{COPILOT_INSTRUCTIONS} (a symlink — OKL instructions not removed)"]
+    try:
+        original = COPILOT_INSTRUCTIONS.read_bytes()
+        current = original.decode("utf-8")
+    except UnicodeDecodeError:
+        return [f"{COPILOT_INSTRUCTIONS} (not UTF-8 — OKL instructions not removed)"]
+    newline = "\r\n" if "\r\n" in current else "\n"
+    block = _copilot_block(current)
+    if block is None:
+        return []
+    if not block or not _copilot_block_owned(block):
+        return [f"{COPILOT_INSTRUCTIONS} (edited or ambiguous OKL instruction block)"]
+    marked = newline * 2 + block
+    rest = current.replace(marked, "", 1) if marked in current else current.replace(block, "", 1)
+    if not dry_run:
+        if rest:
+            COPILOT_INSTRUCTIONS.write_bytes(rest.encode("utf-8"))
+        else:
+            COPILOT_INSTRUCTIONS.unlink()
+    print(f"✓ {act} OKL's instruction block from {COPILOT_INSTRUCTIONS}"
+          + ("" if rest else " (the file held nothing else)"))
+    return []
+
+
 _BY_PLUGIN = "okl's Claude Code plugin is enabled and provides the hooks"
 
 
 _OPTED_OUT = "--no-claude"
+_COPILOT_OPTED_OUT = "--no-copilot"
 
 
 # What a repo is built with, read from files every stack keeps at a known place. Nothing is
@@ -492,18 +541,27 @@ def _should_wire_claude(args: argparse.Namespace) -> tuple[bool, str]:
     import shutil
 
     from .. import coexist
+    wire, why = False, ""
     if coexist.okl_plugin_enabled(Path.cwd(), Path.home()):
-        return False, _BY_PLUGIN
-    choice = getattr(args, "claude", None)
-    if choice is False:
-        return False, _OPTED_OUT
-    if choice:
-        return True, "--claude"
-    if Path(".claude").exists():
-        return True, ".claude/ exists"
-    if shutil.which("claude"):
-        return True, "Claude Code is installed (`claude` is on PATH)"
-    return False, ""
+        why = _BY_PLUGIN
+    else:
+        choice = getattr(args, "claude", None)
+        if choice is False:
+            why = _OPTED_OUT
+        elif choice:
+            wire, why = True, "--claude"
+        else:
+            claude = Path(".claude")
+            if claude.exists():
+                contents = list(claude.rglob("*")) if not _symlinked(claude) else []
+                if contents and all(path == LEGACY_MCP_LAUNCHER or path == LEGACY_MCP_LAUNCHER.parent
+                                    for path in contents):
+                    why = "the .claude/ directory holds only the legacy MCP launcher"
+                else:
+                    wire, why = True, ".claude/ exists"
+            elif shutil.which("claude"):
+                wire, why = True, "Claude Code is installed (`claude` is on PATH)"
+    return wire, why
 
 
 def _wire_claude_code(args: argparse.Namespace) -> None:
@@ -533,6 +591,185 @@ def _wire_claude_code(args: argparse.Namespace) -> None:
         print("    - the enforced pre-task read needs a hook, and okl auto-wires Claude Code only.")
         print("      The scripts in src/okl/scaffold/hooks/ are plain bash on stdin/stdout; if your")
         print("      agent has a pre-prompt hook, point it at them. Registration formats differ.")
+
+
+def _should_wire_copilot(args: argparse.Namespace) -> tuple[bool, str]:
+    """Whether init was explicitly asked to wire Copilot, or that choice was remembered."""
+    choice = getattr(args, "copilot", None)
+    if choice is False:
+        return False, _COPILOT_OPTED_OUT
+    if choice:
+        return True, "--copilot"
+    if load_config().get("copilot") is True:
+        return True, "remembered `copilot: true`"
+    return False, ""
+
+
+def _copilot_block(text: str) -> str | None:
+    """Return the one OKL-managed instruction block in `text`, if its markers are paired."""
+    starts = text.count(COPILOT_BLOCK_START)
+    ends = text.count(COPILOT_BLOCK_END)
+    if starts == 0 and ends == 0:
+        return None
+    if starts != 1 or ends != 1:
+        return ""
+    start = text.index(COPILOT_BLOCK_START)
+    end_at = text.find(COPILOT_BLOCK_END, start)
+    if end_at < 0:
+        return ""
+    end = end_at + len(COPILOT_BLOCK_END)
+    return text[start:end]
+
+
+def _copilot_digest(block: str) -> str:
+    """Hash an OKL Copilot block with its fingerprint line removed."""
+    body = COPILOT_FINGERPRINT.sub("", block, count=1).replace("\r\n", "\n").rstrip()
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
+
+
+def _copilot_block_owned(block: str) -> bool:
+    """Whether an installed Copilot block still matches its embedded fingerprint."""
+    mark = COPILOT_FINGERPRINT.search(block)
+    return bool(mark and mark.group(1) == _copilot_digest(block))
+
+
+def _stamp_copilot_block(block: str) -> str:
+    """Return a Copilot instruction block carrying an ownership fingerprint."""
+    body = COPILOT_FINGERPRINT.sub("", block, count=1).replace("\r\n", "\n").rstrip()
+    digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
+    mark = f"<!-- okl-fingerprint: sha256:{digest} -->"
+    return body.replace(COPILOT_BLOCK_START, f"{COPILOT_BLOCK_START}\n{mark}", 1)
+
+
+def _merge_copilot_instructions(force: bool = False) -> bool:
+    """Merge or upgrade OKL's owned block in Copilot's repository-wide instructions."""
+    if _refuse_symlink(COPILOT_INSTRUCTIONS):
+        return False
+    try:
+        current = COPILOT_INSTRUCTIONS.read_bytes().decode("utf-8") \
+            if COPILOT_INSTRUCTIONS.exists() else ""
+    except UnicodeDecodeError:
+        print(f"! kept {COPILOT_INSTRUCTIONS}: it is not UTF-8; OKL will not rewrite it.")
+        return False
+    newline = "\r\n" if "\r\n" in current else "\n"
+    shipped = _stamp_copilot_block(COPILOT_BLOCK_SRC.read_text()).replace("\n", newline)
+    old = _copilot_block(current)
+    if old == "":
+        print(f"! kept {COPILOT_INSTRUCTIONS}: OKL's instruction markers are ambiguous; "
+              "repair them, then re-run `okl init --copilot`.")
+        return False
+    if old is not None:
+        if not _copilot_block_owned(old) and not force:
+            print(f"! kept {COPILOT_INSTRUCTIONS}: the OKL Copilot instructions were edited. "
+                  "Your version stays; `okl init --copilot --force` replaces that block.")
+            return False
+        if old == shipped:
+            print(f"• Copilot instructions already current → {COPILOT_INSTRUCTIONS}")
+            return True
+        updated = current.replace(old, shipped, 1)
+        verb = "replaced (--force)" if not _copilot_block_owned(old) else "upgraded"
+    else:
+        if current:
+            updated = f"{current}{newline}{newline}{shipped}"
+            verb = "appended its block to"
+        else:
+            updated = shipped
+            verb = "installed"
+    COPILOT_INSTRUCTIONS.parent.mkdir(parents=True, exist_ok=True)
+    COPILOT_INSTRUCTIONS.write_bytes(updated.encode("utf-8"))
+    print(f"✓ {verb} GitHub Copilot OKL briefing instructions → {COPILOT_INSTRUCTIONS}")
+    return True
+
+
+def _wire_copilot(args: argparse.Namespace) -> bool:
+    """Install GitHub Copilot's always-on OKL instructions, or explain why not."""
+    wire = _should_wire_copilot(args)
+    if wire[1] == _COPILOT_OPTED_OUT:
+        _uninstall_copilot("removed", False)
+        print("• --no-copilot: GitHub Copilot instructions removed or left alone if edited.")
+        return False
+    if wire[0]:
+        return _merge_copilot_instructions(force=getattr(args, "force", False))
+    print("• Copilot wiring is opt-in: `okl init --copilot` installs its instructions and MCP tools.")
+    return False
+
+
+def _install_mcp(force: bool = False) -> None:
+    """Register OKL's MCP server independently of which agent uses it."""
+    try:
+        import mcp  # noqa: F401
+    except ImportError:
+        print("• MCP extra not installed — `pip install 'observed-knowledge-ledger[mcp]'` then "
+              "re-run init to register the agent tools. "
+              "(The distribution is not named `okl`; PyPI refuses that.)")
+        return
+    mcp_path = Path(".mcp.json")
+    if _refuse_symlink(mcp_path):
+        return
+    mcp_cfg = json.loads(mcp_path.read_text()) if mcp_path.exists() else {}
+    servers = mcp_cfg.setdefault("mcpServers", {})
+    scaffold_hooks = Path(__file__).parent.parent / "scaffold" / "hooks"
+    _place_owned(MCP_LAUNCHER, (scaffold_hooks / MCP_LAUNCHER.name).read_text(),
+                 "MCP server launcher", force)
+    if _symlinked(LEGACY_MCP_LAUNCHER) is None and LEGACY_MCP_LAUNCHER.exists():
+        from .. import ownership
+        shipped = (scaffold_hooks / LEGACY_MCP_LAUNCHER.name).read_text()
+        if ownership.status(LEGACY_MCP_LAUNCHER, shipped) == ownership.OKL:
+            LEGACY_MCP_LAUNCHER.unlink()
+            print(f"✓ removed legacy MCP launcher → {LEGACY_MCP_LAUNCHER}")
+    if "okl" not in servers:
+        servers["okl"] = dict(MCP_ENTRY)
+        mcp_path.write_text(json.dumps(mcp_cfg, indent=2) + "\n")
+        print("✓ registered okl MCP server → .mcp.json (okl_check, okl_search, okl_get, "
+              "okl_record, okl_update, okl_retire)")
+    elif servers["okl"] in LEGACY_MCP_ENTRIES:
+        servers["okl"] = dict(MCP_ENTRY)
+        mcp_path.write_text(json.dumps(mcp_cfg, indent=2) + "\n")
+        print("✓ upgraded the okl MCP server in .mcp.json: it starts okl the way the hooks do, "
+              "so a session without your shell's PATH still has the okl tools")
+    else:
+        print("• okl MCP server already registered in .mcp.json")
+
+
+def _wire_agents(args: argparse.Namespace) -> None:
+    """Wire every selected agent and the MCP server their tools share."""
+    claude = _should_wire_claude(args)
+    _wire_claude_code(args)
+    copilot_installed = _wire_copilot(args)
+    if claude[0] or copilot_installed:
+        _install_mcp(force=getattr(args, "force", False))
+
+
+def _say_agent_review(cfg: dict, args: argparse.Namespace) -> None:
+    """Name who, if anyone, asks for the review after writing in this agent setup."""
+    try:
+        on = review_setting(None, cfg.get("review_after_writing"))
+    except ValueError:
+        return
+    if not on:
+        return
+    wire, why = _should_wire_claude(args)
+    copilot = _should_wire_copilot(args)[0]
+    if copilot and not (wire or why == _BY_PLUGIN):
+        print("• review after writing is not automated for Copilot by a prompt hook. Run "
+              "`okl check --change` before finishing.")
+    else:
+        _say_review_after_writing(cfg)
+
+
+def _dry_run_copilot(args: argparse.Namespace, wire_claude: bool) -> None:
+    """Print the Copilot and shared-MCP portion of `okl init --dry-run`."""
+    copilot, why = _should_wire_copilot(args)
+    if copilot:
+        print(f"  (wiring GitHub Copilot: {why})")
+        print(f"  {COPILOT_INSTRUCTIONS!s:<40}adds the always-on OKL task and path checks")
+    elif why:
+        print(f"  (no GitHub Copilot instructions: {why})")
+    else:
+        print("  (GitHub Copilot is opt-in; `--copilot` installs its instructions and MCP tools)")
+    if wire_claude or copilot:
+        print("  .github/okl-mcp.sh                      executable; shared MCP server launcher")
+        print("  .mcp.json                               registers the shared OKL MCP tools")
 
 
 def _own_repo_name() -> str | None:
@@ -576,16 +813,15 @@ def _init_dry_run(args: argparse.Namespace) -> int:
         print("  .claude/hooks/stop-okl-encode.sh             executable; runs when a session ends")
         print("  .claude/hooks/posttooluse-okl-read.sh        executable; runs after the agent reads a file")
         print("  .claude/hooks/posttooluse-okl-edit.sh        executable; runs approved lesson checks after an edit")
-        print("  .claude/hooks/sessionstart-okl-forget.sh     executable; after a compaction, lets the read hook brief again")
+        print("  .claude/hooks/sessionstart-okl-forget.sh     executable; re-arms file briefings after compaction")
         print("  .claude/skills/okl-review/SKILL.md      the review after writing as a skill; the Stop hook names it")
         print("  .claude/skills/okl-plan/SKILL.md        the planning contract as a skill (okl check --plan)")
         print("  .claude/settings.json                   registers those five hooks (merged, existing keys kept)")
-        print("  .claude/hooks/okl-mcp.sh                     executable; starts the okl MCP server the way the hooks do")
-        print("  .mcp.json                               registers the okl MCP server (both only if the [mcp] extra is installed)")
     elif why:
         print(f"  (no Claude Code hooks: {why})")
     else:
         print("  (no .claude/ here and Claude Code not found, so no hooks; `--claude` installs them anyway)")
+    _dry_run_copilot(args, wire)
     _dry_run_drift_gates(args)
     # Listed here and not with the hook: init writes the script wherever the review is asked for,
     # with --no-git-hook and outside a git repository too, and the dry run named it for neither.
@@ -756,6 +992,15 @@ def _init_interests(cfg: dict, args: argparse.Namespace) -> None:
                   + " — interests set; pass --interests to choose your own")
 
 
+def _init_copilot(cfg: dict, args: argparse.Namespace) -> None:
+    """Persist an explicit Copilot choice; first use stays off without a flag."""
+    choice = getattr(args, "copilot", None)
+    if choice is not None:
+        cfg["copilot"] = choice
+    else:
+        cfg.setdefault("copilot", False)
+
+
 def _worktree_of_a_set_up_checkout() -> Path | None:
     """The main checkout whose config and store okl already uses here, when this is a linked git
     worktree with no config of its own between here and its top, and that checkout was set up;
@@ -827,6 +1072,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     # Recorded, defaults included, so a later run does not change its answer because the
     # workflow file came or went in between.
     cfg["ci"] = _ci_wanted(args, cfg)
+    _init_copilot(cfg, args)
     _record_review_before_push(cfg, args)
     cfg["git_hook"] = _git_hook_wanted(args, cfg)
     if getattr(args, "review_after_writing", None) is not None:
@@ -844,8 +1090,8 @@ def cmd_init(args: argparse.Namespace) -> int:
         warm_line, _ = warm_gap(cfg, os.environ.get("OKL_WARM"))
         if warm_line:
             print(warm_line)
-    _wire_claude_code(args)
-    _say_review_after_writing(cfg)
+    _wire_agents(args)
+    _say_agent_review(cfg, args)
     _say_stop_hook_sees_worktrees()
     _wire_drift_gates(cfg, force=getattr(args, "force", False))
     _wire_review_before_push(cfg)       # after the hook is in place: it reads the hook that is there
@@ -984,8 +1230,7 @@ def _install_claude_wiring(claude: Path, force: bool = False) -> None:
                         ("posttooluse-okl-read.sh", "read briefing (PostToolUse on Read)"),
                         ("posttooluse-okl-edit.sh", "edit checks (PostToolUse on edits; runs only checks "
                                                     "approved with okl on-edit add)"),
-                        ("sessionstart-okl-forget.sh", "read-briefing reset (SessionStart after a compaction "
-                                                       "or /clear)")]:
+                        ("sessionstart-okl-forget.sh", "read-briefing reset after compaction or /clear")]:
         _place_owned(hooks / name, (scaffold_hooks / name).read_text(), label, force)
     _place_owned(claude / REVIEW_SKILL.relative_to(".claude"), REVIEW_SKILL_SRC.read_text(),
                  "review-after-writing skill (okl-review; the Stop hook names it)", force)
@@ -996,30 +1241,6 @@ def _install_claude_wiring(claude: Path, force: bool = False) -> None:
               "and on edits, SessionStart after a compaction)")
     else:
         print("• hooks already registered in .claude/settings.json")
-    # MCP: register the okl server only if the extra is importable (a registration whose
-    # dependency is missing would be a broken tool, worse than none).
-    try:
-        import mcp  # noqa: F401
-    except ImportError:
-        print("• MCP extra not installed — `pip install 'observed-knowledge-ledger[mcp]'` then re-run init")
-        print("  to register the agent tools. (The distribution is not named `okl`; PyPI refuses that.)")
-        return
-    mcp_path = Path(".mcp.json")
-    if _refuse_symlink(mcp_path):
-        return
-    mcp_cfg = json.loads(mcp_path.read_text()) if mcp_path.exists() else {}
-    servers = mcp_cfg.setdefault("mcpServers", {})
-    _place_owned(claude / "hooks" / MCP_LAUNCHER.name, (scaffold_hooks / MCP_LAUNCHER.name).read_text(),
-                 "MCP server launcher", force)
-    if "okl" not in servers:
-        servers["okl"] = dict(MCP_ENTRY)
-        mcp_path.write_text(json.dumps(mcp_cfg, indent=2) + "\n")
-        print("✓ registered okl MCP server → .mcp.json (okl_check, okl_search, okl_get, okl_record, okl_update, okl_retire)")
-    elif servers["okl"] in LEGACY_MCP_ENTRIES:
-        servers["okl"] = dict(MCP_ENTRY)
-        mcp_path.write_text(json.dumps(mcp_cfg, indent=2) + "\n")
-        print("✓ upgraded the okl MCP server in .mcp.json: it starts okl the way the hooks do, so a "
-              "session without your shell's PATH still has the okl tools")
 
 
 def _wire_drift_gates(cfg: dict, force: bool) -> None:

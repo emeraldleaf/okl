@@ -74,7 +74,7 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     p.add_argument("--version", action="version", version=f"okl {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    pi = sub.add_parser("init", help="wire the current repo (config, Claude Code hooks, MCP, pre-push drift gate; --ci for the GitHub workflow)")
+    pi = sub.add_parser("init", help="wire the current repo (config, agent instructions/hooks, MCP, pre-push drift gate; --ci for the GitHub workflow)")
     pi.add_argument("--repo"); pi.add_argument("--service")
     pi.add_argument("--interests", help="comma-sep subject tags this repo cares about "
                     "(filters org-scope lessons in `check`; see store.KNOWN_TAGS)")
@@ -82,6 +82,10 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                     help="--claude wires Claude Code (hooks, settings, MCP) even with no .claude/ "
                          "and no `claude` on PATH; --no-claude skips it. Default: wire when "
                          ".claude/ exists or `claude` is on PATH")
+    pi.add_argument("--copilot", action=argparse.BooleanOptionalAction, default=None,
+                    help="--copilot wires GitHub Copilot in VS Code (repository instructions and MCP); "
+                         "--no-copilot skips it. It is opt-in: a later plain init remembers either "
+                         "choice in .okl/config.json")
     pi.add_argument("--ci", action=argparse.BooleanOptionalAction, default=None,
                     help="--ci installs the GitHub Actions drift workflow (opt-in: a private repo pays "
                          "for its minutes, and another CI can run `okl drift --gate`); --no-ci skips "

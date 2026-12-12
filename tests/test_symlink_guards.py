@@ -94,6 +94,50 @@ def test_mcp_json_is_not_written_through_a_link(repo):
     assert target.read_text() == "{}\n"
 
 
+def test_copilot_instructions_are_not_written_through_a_link(repo):
+    """The Copilot merge and uninstall refuse a linked repository instruction file."""
+    root, okl, outside, link = repo
+    target = outside("copilot-instructions.md", "# Mine\n")
+    link(".github/copilot-instructions.md", target)
+
+    code, out = okl("init", "--repo", "r", "--no-seed", "--claude", "--copilot")
+    kept, removed = okl("init", "--uninstall")
+
+    assert "! refused .github/copilot-instructions.md" in out, out
+    assert "a symlink — OKL instructions not removed" in removed, removed
+    assert target.read_text() == "# Mine\n"
+
+
+def test_copilot_mcp_launcher_is_not_written_through_a_link(repo):
+    """Copilot's agent-neutral launcher is never written through a linked path."""
+    pytest.importorskip("mcp")
+    root, okl, outside, link = repo
+    target = outside("okl-mcp.sh", "#!/bin/sh\necho mine\n")
+    link(".github/okl-mcp.sh", target)
+
+    code, out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
+
+    assert "! refused .github/okl-mcp.sh" in out, out
+    assert target.read_text() == "#!/bin/sh\necho mine\n"
+
+
+def test_legacy_claude_mcp_launcher_is_not_removed_through_a_linked_parent(repo):
+    """Migrating Copilot off .claude does not unlink an outside file through a linked parent."""
+    pytest.importorskip("mcp")
+    root, okl, outside, link = repo
+    elsewhere = outside("ignored", "x").parent / "claude-dir"
+    (elsewhere / "hooks").mkdir(parents=True)
+    target = elsewhere / "hooks" / "okl-mcp.sh"
+    target.write_text(install.MCP_LAUNCHER.read_text() if install.MCP_LAUNCHER.exists()
+                      else (Path(__file__).resolve().parents[1]
+                            / "src/okl/scaffold/hooks/okl-mcp.sh").read_text())
+    link(".claude", elsewhere)
+
+    code, out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
+
+    assert target.exists() and target.read_text()
+
+
 def test_the_ci_pin_is_not_written_through_a_link(repo, monkeypatch):
     """_pin_okl_version refuses .github/okl-version as a link."""
     root, okl, outside, link = repo

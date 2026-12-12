@@ -91,7 +91,7 @@ pipx install 'observed-knowledge-ledger[mcp]'
 
 ```bash
 okl init --repo my-repo --dry-run   # lists every file it would write; writes nothing
-okl init --repo my-repo             # config, Claude Code hooks, MCP server, pre-push drift gate, starter lessons
+okl init --repo my-repo             # config, agent wiring, MCP server, drift gate, starter lessons
 ```
 
 `init` detects your stack (`*.csproj`, `package.json`, `pyproject.toml` …, at the root or up
@@ -100,7 +100,9 @@ lessons that hold on almost any codebase plus the bundled packs for your stack, 
 prompt is already briefed
 (`--interests` chooses your own subjects; `--no-seed` leaves the store empty). It wires Claude
 Code when the repo has a `.claude/` directory or `claude` is on your PATH (`--claude` /
-`--no-claude`), installs a pre-push hook that holds a push when lessons have drifted
+`--no-claude`). GitHub Copilot is opt-in: `--copilot` writes repository instructions and
+registers MCP, while `--no-copilot` leaves it unwired; a plain later `init` remembers either
+choice. `init` installs a pre-push hook that holds a push when lessons have drifted
 (`--no-git-hook` skips it; `--ci` installs the GitHub workflow instead, `--ci --git-hook` both),
 and remembers both choices. Every path it writes, and what each is for:
 [What `okl init` writes](docs/WHAT-INIT-WRITES.md).
@@ -166,9 +168,13 @@ Setting up another agent: [Getting started](docs/GETTING-STARTED.md#using-anothe
   session that changed files, what was learned, and names the lessons the session was
   briefed on and those whose files it changed, so the agent can propose correcting or
   retiring one (you approve).
+- **Using GitHub Copilot in VS Code?** `okl init --copilot` adds an owned block to
+  `.github/copilot-instructions.md` and registers the MCP tools. This is
+  instruction-guided: a fresh session must visibly call `okl_check` before you rely on it.
+  Copilot cloud agent MCP is configured separately in the repository's GitHub settings.
 - **Using another agent?** The briefing and recording are MCP tools (`okl mcp`); register
-  them and add one line to your `AGENTS.md`: *before each task call `okl_check`*. The hooks
-  that do this automatically are Claude Code's; see
+  them and add one line to your agent's instruction file: *before each task call
+  `okl_check`*. The fail-closed pre-task hook is Claude Code's; see
   [Getting started](docs/GETTING-STARTED.md#using-another-agent).
 - **When a lesson needs correcting,** take its `[id]` from the briefing and change only
   what is wrong: `okl update <id> --fix "..."` (or the `okl_update` tool) keeps the rest,

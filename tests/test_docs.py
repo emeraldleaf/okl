@@ -800,6 +800,8 @@ NOT_A_MOMENT = {"okl-mcp.sh": "starts the MCP server when the agent asks for it;
 NOT_ON_THE_SHEETS = {
     "--claude": "which agent's files init writes; the sheets say what is Claude Code's",
     "--no-claude": "the off switch of --claude",
+    "--copilot": "opt-in instruction-guided wiring for Copilot; not a separately measured moment",
+    "--no-copilot": "the off switch of --copilot",
     "--no-ci": "the off switch of --ci, which the anatomy sheet names",
     "--no-git-hook": "the off switch of --git-hook, which the anatomy sheet names",
     "--review-after-writing": "the review is on by default, and both sheets name it; this switches it back on",
@@ -815,6 +817,20 @@ NOT_ON_THE_SHEETS = {
     "--owned": "the paths --owner covers",
     "--service": "points the repo at a shared service in place of its local store",
 }
+
+
+def test_copilot_opt_in_default_is_in_code_and_docs(monkeypatch):
+    """Copilot's team-visible files never appear because VS Code happens to be installed."""
+    import argparse
+
+    from okl.cli.install import _should_wire_copilot
+
+    monkeypatch.delenv("OKL_DATABASE_URL", raising=False)
+    monkeypatch.delenv("OKL_SERVICE_URL", raising=False)
+    args = argparse.Namespace(copilot=None)
+    assert _should_wire_copilot(args) == (False, "")
+    docs = (ROOT / "README.md").read_text() + "\n" + (ROOT / "docs/GETTING-STARTED.md").read_text()
+    assert "Copilot is opt-in" in docs or "Copilot only when explicitly requested" in docs
 
 
 def _sheet_words(name: str) -> str:

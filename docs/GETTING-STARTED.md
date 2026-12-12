@@ -2,7 +2,7 @@
 
 okl keeps what your codebase has learned — its conventions, the decisions made on purpose,
 the mistakes already made once, and the claims its docs make — and puts the relevant ones
-in front of Claude Code before every task. An entry you prove carries a check you choose, and
+in front of supported coding agents before every task. An entry you prove carries a check you choose, and
 the drift gate (before each push, or in CI) flags it when the files it governs change.
 
 This guide gets you from nothing to that loop working, then shows the two habits that make
@@ -59,6 +59,13 @@ okl init --repo shop
   `.claude/settings.json`, `.mcp.json`, and a git pre-push hook that gates drift
   (`--ci` installs a GitHub Actions workflow instead, unless an earlier `init` already
   installed the hook, which stays; `--ci --git-hook` gives both).
+- `init` wires GitHub Copilot only when explicitly requested (`--copilot`). `--no-copilot`
+  records the opt-out, and a later plain `init` remembers either choice. It adds an owned block to
+  `.github/copilot-instructions.md` that calls `okl_check` for the task and relevant paths,
+  and registers the MCP server in `.mcp.json`. This is instruction-guided, not a fail-closed
+  Claude Code prompt hook: a fresh Copilot chat must visibly run `okl_check` before you rely on it.
+  This local wiring is for Copilot in VS Code. Copilot cloud agent and code review need the
+  equivalent MCP server configured by a repository administrator in GitHub settings.
 
 **Prefer the Claude Code plugin?** Install it *before* `init` — `/plugin marketplace add
 emeraldleaf/okl`, then `/plugin install okl@okl` — and `init` leaves the hooks to the
@@ -118,13 +125,26 @@ that folder.
 
 Not `.okl/`: it holds the local store and machine-specific paths, and `init` gitignores it.
 
-From now on you prompt Claude Code as usual. The briefing arrives on its own.
+From now on you prompt the wired agent as usual. In Claude Code the hook injects the
+briefing; in Copilot the repository instruction tells the agent to call `okl_check`, and
+the tool result appears in the conversation.
 
 ### Using another agent
 
-The store, the CLI, the MCP tools and the CI drift gate do not depend on Claude Code. The
-automatic parts do: the per-prompt briefing and the end-of-session question are Claude Code
-hooks. With any other agent that supports MCP (Cursor, Codex, Copilot, Gemini CLI…):
+The store, the CLI, the MCP tools and the CI drift gate do not depend on Claude Code.
+Claude Code gets fail-closed per-prompt hooks and an end-of-session question. GitHub
+Copilot gets an owned repository instruction plus workspace MCP registration:
+
+```bash
+okl init --copilot
+```
+
+Start a new Copilot chat in VS Code and ask for a small task. Confirm that `.github/copilot-instructions.md`
+is discovered and that `okl_check` runs before the work. If the tool call is absent, fix
+discovery or invocation before treating the session as briefed. Instructions guide Copilot;
+they do not guarantee compliance or replace tests.
+
+With another MCP-capable agent (Cursor, Codex, Gemini CLI…):
 
 1. Register okl's MCP server in that agent's config — the command is `okl mcp` (stdio).
    It exposes `okl_check`, `okl_record`, `okl_update`, `okl_retire`, `okl_get` and
