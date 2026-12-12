@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.23.0
 
 - **GitHub Copilot wiring is opt-in without changing repos that skip it.** `okl init
   --copilot` adds an owned, fingerprinted block to `.github/copilot-instructions.md` that tells
