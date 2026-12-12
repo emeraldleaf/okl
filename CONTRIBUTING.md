@@ -92,8 +92,9 @@ it is the actual contract. The parts that will fail your build if you miss them:
 - **Portability fixes.** Hooks, path resolution, and CI have been exercised on macOS and
   GitHub Actions and nowhere else.
 - **Hook wiring for another agent.** `okl init` auto-registers fail-closed hooks for
-  Claude Code and instruction-guided MCP use for GitHub Copilot. Other agents still need
-  their own wiring, so their pre-task read may remain discretionary. The
+  Claude Code only. GitHub Copilot is opt-in: `okl init --copilot` adds instructions and
+  the MCP tools, which guide the pre-task read but do not enforce it. Other agents still
+  need their own wiring, so their pre-task read may remain discretionary. The
   scripts in `src/okl/scaffold/hooks/` are plain bash reading JSON on stdin and writing
   the briefing to stdout; nothing in them is Claude-specific. What is missing is the
   per-agent registration, plus confirming the agent fires an event before the model reads
