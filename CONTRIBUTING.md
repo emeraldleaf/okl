@@ -32,8 +32,9 @@ it is the actual contract. The parts that will fail your build if you miss them:
 
 - **Mirror files are byte-identical.** `ci/okl-verify.yml`, `.github/workflows/okl-verify.yml`
   and `src/okl/scaffold/ci/okl-verify.yml` must match, as must `hooks/*.sh` and
-  `hooks/hooks.json` and their `src/okl/scaffold/hooks/` twins, `gates/*.sh` and their
-  `src/okl/scaffold/gates/` twins, and `CLAUDE.md` and `AGENTS.md`. Edit one, copy to the
+  `hooks/hooks.json` and their `src/okl/scaffold/hooks/` twins, `.github/okl-mcp.sh` and
+  `src/okl/scaffold/hooks/okl-mcp.sh`, `gates/*.sh` and their `src/okl/scaffold/gates/`
+  twins, and `CLAUDE.md` and `AGENTS.md`. Edit one, copy to the
   others in the same change. `tests/test_scaffold.py::test_mirror_files_identical`
   enforces it.
 - **CI runs more than the tests.** `ruff check .`, `mypy src/okl`, `lint-imports` (the
