@@ -206,7 +206,7 @@ class _History:
             self._no_answer({key}, out)
             return
         ts = out.stdout.decode("ascii", "replace").strip()
-        self._last[key] = int(ts) * 1000 if ts.isdigit() else None   # git %ct is epoch seconds
+        self._last[key] = int(ts) * 1000 if ts.isdecimal() else None   # git %ct is epoch seconds
 
     def _walk(self, todo: set[Key]) -> None:
         """The walk itself: every commit that touched any entry in `todo`, newest first, read as
@@ -350,7 +350,7 @@ class _History:
             if out is None and self._left() == 0:
                 raise GitTimeoutError(NOT_CHECKED)
             ts = out.stdout.decode("ascii", "replace").strip() if out is not None and out.returncode == 0 else ""
-            self._alone[key] = int(ts) * 1000 if ts.isdigit() else None   # git %ct is epoch seconds
+            self._alone[key] = int(ts) * 1000 if ts.isdecimal() else None   # git %ct is epoch seconds
         return self._alone[key]
 
     def last(self, key: Key) -> int | None:
@@ -443,7 +443,7 @@ def _blocks(stream: IO[bytes]) -> Iterator[tuple[str, int, int, list[str]]]:
                 if head is not None:
                     yield head[0], head[1], head[2], files
                 sha, ct, *parents = tok.split(" ")
-                head, files, header_next = (sha, int(ct) * 1000 if ct.isdigit() else 0, len(parents)), [], False
+                head, files, header_next = (sha, int(ct) * 1000 if ct.isdecimal() else 0, len(parents)), [], False
             elif tok == "":
                 header_next = True
             elif head is not None:

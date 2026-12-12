@@ -115,7 +115,9 @@
     many matched and where to read them.
   - A mistyped `review_pick` stopped every command, the prompt's briefing and `okl init` included. Only
     a review reads it now. A digit `int()` cannot read, such as `²`, gets the setting's own refusal in
-    `okl` and in `ci/lesson-review.sh`, which ended in a traceback.
+    `okl` and in `ci/lesson-review.sh`, which ended in a traceback. The briefing's `OKL_PROMPT_CHARS`,
+    set by hand, had the same fault. A test now fails on any number read through `isdigit()` in any
+    tracked Python or shell file.
   - Drift's walk named every rule's files in one git call. Past the host's limit on a command's
     arguments it raised before any rule was dated. It now asks each rule alone, within the same
     deadline, and the diff at a verified commit falls back the same way.

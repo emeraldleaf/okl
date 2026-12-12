@@ -191,7 +191,7 @@ def prep_one(half: str, task: dict) -> dict | None:
         body = "\n\n".join(f"[{i + 1}] {part['file']}\n{part['text']}" for i, part in enumerate(parts))
         raw = ask(HAIKU, DESC_PROMPT.format(parts=body), "haiku") if parts else "{}"
         obj = last_object(raw or "") or {}
-        desc = {int(k): v for k, v in obj.items() if str(k).isdigit()}
+        desc = {int(k): v for k, v in obj.items() if str(k).isdecimal()}
         if parts and not desc:
             return None
         desc_lists = [search(db, s, lessons) for _, s in sorted(desc.items())]

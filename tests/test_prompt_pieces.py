@@ -414,3 +414,14 @@ def test_okl_check_reads_the_task_from_a_file_and_refuses_one_it_cannot_read(tmp
     missing = argparse.Namespace(task=None, task_file=str(tmp_path / "gone.txt"))
     assert not lessons._read_task_file(missing)
     assert "could not read the task from" in capsys.readouterr().err
+
+
+def test_a_prompt_length_int_cannot_read_is_ignored_not_a_traceback(monkeypatch):
+    """OKL_PROMPT_CHARS set by hand to "²" passed isdigit() and int() refused it: the briefing ended in a
+    ValueError (the lesson review of #584). It is read as no length, as an empty one is."""
+    monkeypatch.setenv("OKL_PROMPT_CHARS", "²")
+    text, _ = lessons._briefing_shown(_big_result(2, 1), argparse.Namespace(compact=False, limit=None))
+    assert "full lesson 0" in text and "This briefing searched" not in text
+    monkeypatch.setenv("OKL_PROMPT_CHARS", "5000")
+    text, _ = lessons._briefing_shown(_big_result(2, 1), argparse.Namespace(compact=False, limit=None))
+    assert "the first 11 of the prompt's 5,000 characters" in text   # a length it can read is still said

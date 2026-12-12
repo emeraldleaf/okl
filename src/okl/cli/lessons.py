@@ -51,8 +51,10 @@ def _briefing_shown(result: dict[str, Any], args: argparse.Namespace,
     (None: every record the result briefs, as the text was not cut)."""
     # A prompt hook before --task-file passes on the first 2,000 characters of a prompt and says how long
     # it was, so the briefing can say what its search did not read (core.search_cut_note).
+    # isdecimal, not isdigit: a hand-set "²" is a digit int() refuses, and the briefing ended in a
+    # traceback (the lesson review of #584, fix-the-class-not-the-instance).
     chars = os.environ.get("OKL_PROMPT_CHARS", "")
-    if chars.isdigit():
+    if chars.isdecimal():
         result = {**result, "prompt_chars": int(chars)}
     # getattr, as for interests in cmd_check: a library caller's Namespace may not have it.
     if getattr(args, "compact", False):
