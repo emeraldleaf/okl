@@ -32,8 +32,9 @@ it is the actual contract. The parts that will fail your build if you miss them:
 
 - **Mirror files are byte-identical.** `ci/okl-verify.yml`, `.github/workflows/okl-verify.yml`
   and `src/okl/scaffold/ci/okl-verify.yml` must match, as must `hooks/*.sh` and
-  `hooks/hooks.json` and their `src/okl/scaffold/hooks/` twins, `gates/*.sh` and their
-  `src/okl/scaffold/gates/` twins, and `CLAUDE.md` and `AGENTS.md`. Edit one, copy to the
+  `hooks/hooks.json` and their `src/okl/scaffold/hooks/` twins, `.github/okl-mcp.sh` and
+  `src/okl/scaffold/hooks/okl-mcp.sh`, `gates/*.sh` and their `src/okl/scaffold/gates/`
+  twins, and `CLAUDE.md` and `AGENTS.md`. Edit one, copy to the
   others in the same change. `tests/test_scaffold.py::test_mirror_files_identical`
   enforces it.
 - **CI runs more than the tests.** `ruff check .`, `mypy src/okl`, `lint-imports` (the
@@ -91,8 +92,10 @@ it is the actual contract. The parts that will fail your build if you miss them:
   not in the repo (`.okl/` is gitignored), so a clone has no recorded defects to query.
 - **Portability fixes.** Hooks, path resolution, and CI have been exercised on macOS and
   GitHub Actions and nowhere else.
-- **Hook wiring for another agent.** `okl init` auto-registers hooks for Claude Code
-  only, so everywhere else the pre-task read is discretionary rather than enforced. The
+- **Hook wiring for another agent.** `okl init` auto-registers fail-closed hooks for
+  Claude Code only. GitHub Copilot is opt-in: `okl init --copilot` adds instructions and,
+  where it can, the MCP tools, which guide the pre-task read but do not enforce it. Other agents still
+  need their own wiring, so their pre-task read may remain discretionary. The
   scripts in `src/okl/scaffold/hooks/` are plain bash reading JSON on stdin and writing
   the briefing to stdout; nothing in them is Claude-specific. What is missing is the
   per-agent registration, plus confirming the agent fires an event before the model reads

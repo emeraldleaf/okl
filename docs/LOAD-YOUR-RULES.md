@@ -214,7 +214,14 @@ Each rule should live in one place. In a trial run, `CLAUDE.md` still said "inte
 - **Remove** the lines that are now lessons. On a team, wait until every clone loads the lessons file (step 10). Until then, the always-on file is the only copy your teammates' agents see.
 - **If you keep a line in both places**, add the rules file to that lesson's `files`, so an edit to the line re-opens the lesson.
 
-**Other agents:** the briefing is not automatic. Add this line to `AGENTS.md` or `.cursor/rules/`: *"Before each task, call `okl_check` with the task description and follow what it returns. When we learn something worth keeping, record it with `okl_record`."* The `AGENTS.md` that `okl scaffold` writes does not contain this line.
+**GitHub Copilot:** `okl init --copilot` installs this guidance in
+`.github/copilot-instructions.md`. Start a new session and confirm that `okl_check` is
+actually called; instructions guide tool use but do not fail closed.
+
+**Other agents:** add this line to `AGENTS.md` or the agent's repository instruction
+file: *"Before each task, call `okl_check` with the task description and follow what it
+returns. When we learn something worth keeping, record it with `okl_record`."* The
+`AGENTS.md` that `okl scaffold` writes does not contain this line.
 
 ## 8. Prove the lessons that govern code or docs
 

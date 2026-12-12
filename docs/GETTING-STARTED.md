@@ -2,7 +2,7 @@
 
 okl keeps what your codebase has learned — its conventions, the decisions made on purpose,
 the mistakes already made once, and the claims its docs make — and puts the relevant ones
-in front of Claude Code before every task. An entry you prove carries a check you choose, and
+in front of supported coding agents before every task. An entry you prove carries a check you choose, and
 the drift gate (before each push, or in CI) flags it when the files it governs change.
 
 This guide gets you from nothing to that loop working, then shows the two habits that make
@@ -59,6 +59,15 @@ okl init --repo shop
   `.claude/settings.json`, `.mcp.json`, and a git pre-push hook that gates drift
   (`--ci` installs a GitHub Actions workflow instead, unless an earlier `init` already
   installed the hook, which stays; `--ci --git-hook` gives both).
+- GitHub Copilot wiring is opt-in: only --copilot, or a later plain init after --copilot was saved, enables it. `--no-copilot` records the opt-out and removes OKL's
+  instruction block. It adds an owned block to
+  `.github/copilot-instructions.md` that calls `okl_check` for the task and relevant paths,
+  and, only when no existing `okl` entry points at a live launcher, registers the MCP server
+  in `.mcp.json` (with the `mcp` extra; not under okl's Claude Code plugin, whose server is
+  Claude Code's alone: init says so). This is instruction-guided, not a fail-closed
+  Claude Code prompt hook: a fresh Copilot chat must visibly run `okl_check` before you rely on it.
+  This local wiring is for Copilot in VS Code. Copilot cloud agent and code review need the
+  equivalent MCP server configured by a repository administrator in GitHub settings.
 
 **Prefer the Claude Code plugin?** Install it *before* `init` — `/plugin marketplace add
 emeraldleaf/okl`, then `/plugin install okl@okl` — and `init` leaves the hooks to the
@@ -105,7 +114,10 @@ okl your hooks run cannot load it.
 ### Commit the wiring
 
 ```bash
-git add .claude .mcp.json      # and .github/ (the workflow and okl-version) if you ran init --ci,
+git add .claude .mcp.json      # .claude if init wired Claude Code; with --copilot also
+                               # .github/copilot-instructions.md and .github/okl-mcp.sh (the
+                               # .mcp.json entry runs that launcher, so a clone needs it);
+                               # and .github/ (the workflow and okl-version) if you ran init --ci,
                                # and the CODEOWNERS init named if you ran init --owner
                                # (.github/CODEOWNERS, unless one already existed elsewhere)
 git commit -m "Wire okl"
@@ -118,13 +130,37 @@ that folder.
 
 Not `.okl/`: it holds the local store and machine-specific paths, and `init` gitignores it.
 
-From now on you prompt Claude Code as usual. The briefing arrives on its own.
+From now on you prompt the wired agent as usual. In Claude Code the hook injects the
+briefing; in Copilot the repository instruction tells the agent to call `okl_check`, and
+the tool result appears in the conversation.
 
 ### Using another agent
 
-The store, the CLI, the MCP tools and the CI drift gate do not depend on Claude Code. The
-automatic parts do: the per-prompt briefing and the end-of-session question are Claude Code
-hooks. With any other agent that supports MCP (Cursor, Codex, Copilot, Gemini CLI…):
+The store, the CLI, the MCP tools and the CI drift gate do not depend on Claude Code.
+Claude Code gets fail-closed per-prompt hooks and an end-of-session question. GitHub
+Copilot gets an owned repository instruction plus, where it can, workspace MCP registration:
+
+```bash
+okl init --copilot
+```
+
+Start a new Copilot chat in VS Code and ask for a small task. Confirm that `.github/copilot-instructions.md`
+is discovered and that `okl_check` runs before the work. If the tool call is absent, fix
+discovery or invocation before treating the session as briefed. Instructions guide Copilot;
+they do not guarantee compliance or replace tests.
+
+In VS Code, select the **Copilot** Session Target. VS Code's
+[MCP server setup guide](https://code.visualstudio.com/docs/agent-customization/mcp-servers#_choose-a-configuration-destination)
+and [MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration#_configuration-file)
+document workspace-root `.mcp.json` as the native shared workspace destination. In the
+reference dated December 9, 2026, the experimental
+`chat.mcp.workspaceRootConfig.enabled` setting is needed only to offer that destination in
+the guided **Add Server** flow; an existing workspace-root `.mcp.json` remains available
+when the setting is off. `okl init` does not write `.vscode/mcp.json`, which VS Code treats
+as the deprecated Local harness format. The `.mcp.json` entry runs the launcher through `/bin/sh`, so
+this Copilot launcher is not supported on Windows yet.
+
+With another MCP-capable agent (Cursor, Codex, Gemini CLI…):
 
 1. Register okl's MCP server in that agent's config — the command is `okl mcp` (stdio).
    It exposes `okl_check`, `okl_record`, `okl_update`, `okl_retire`, `okl_get` and

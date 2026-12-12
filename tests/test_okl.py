@@ -1104,6 +1104,7 @@ def test_init_dry_run_names_the_interests_init_would_keep(tmp_path, monkeypatch,
     assert "(interests kept: python-rag, eval-integrity; --interests replaces them)" in out, out
     assert "would be set from it" not in out
     assert ".claude/hooks/okl-mcp.sh" in out
+    assert "copilot-instructions.md" not in out, "Copilot is opt-in: a plain dry run lists none of it"
 
 
 def test_actions_format_fits_a_small_context_budget(store):

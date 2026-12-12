@@ -24,7 +24,8 @@ any language/stack. The parts you complete per repo are marked inline with `<<FI
 | `ci/dependabot.yml` | `.github/dependabot.yml` | portable — keeps the workflows' SHA-pinned actions current |
 | `ci/review-agent.sh` | `ci/review-agent.sh` | portable, opt-in (see below) |
 | `ci/lesson-review.sh` | `ci/lesson-review.sh` | portable, opt-in (see below) |
-| `hooks/*` | `.claude/hooks/` | UserPromptSubmit briefing (fail-closed in repos set up with okl) + Stop encode reminder; copied by scaffold, registered by `okl init` |
+| `hooks/*` | `.claude/hooks/` | UserPromptSubmit briefing (fail-closed in repos set up with okl) + Stop encode reminder; copied by scaffold, registered by `okl init`. `okl init --copilot` also places `okl-mcp.sh` at `.github/okl-mcp.sh` when it registers an MCP entry of Copilot's own (the `mcp` extra installed, no plugin, no Claude Code launcher to share) |
+| `copilot/copilot-instructions.md` | `.github/copilot-instructions.md` | not copied by scaffold — okl's owned, fingerprinted block, merged into the file by `okl init --copilot` (opt-in) |
 | `git-hooks/pre-push` | git's hooks directory (honours `core.hooksPath`) | portable; not copied by scaffold — installed by `okl init` (the default in a git repo without okl's CI workflow; `--git-hook` forces it, `--no-git-hook` skips it) |
 | `MANIFEST.md` (this file) | `docs/method-kit-manifest.md` | reference |
 | `plugin/plugin.json` | `.claude-plugin/plugin.json` (if `--plugin`) | portable — packages the skills, agent and commands as a Claude Code plugin (hooks stay with `okl init`) |

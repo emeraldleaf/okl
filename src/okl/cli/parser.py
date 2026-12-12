@@ -32,6 +32,11 @@ from .standing import cmd_standing
 from .verification import cmd_drift, cmd_export, cmd_reverify, cmd_verify
 from .warm import cmd_warm
 
+COPILOT_DEFAULT_HELP = (
+    "GitHub Copilot wiring is opt-in: only --copilot, or a later plain init after "
+    "--copilot was saved, enables it."
+)
+
 
 def _seconds(value: str) -> int:
     """`okl on-edit run --timeout` and `--budget`: a whole number of seconds, at least 1. A zero
@@ -74,7 +79,7 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     p.add_argument("--version", action="version", version=f"okl {__version__}")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    pi = sub.add_parser("init", help="wire the current repo (config, Claude Code hooks, MCP, pre-push drift gate; --ci for the GitHub workflow)")
+    pi = sub.add_parser("init", help="wire the current repo (config, agent instructions/hooks, MCP, pre-push drift gate; --ci for the GitHub workflow)")
     pi.add_argument("--repo"); pi.add_argument("--service")
     pi.add_argument("--interests", help="comma-sep subject tags this repo cares about "
                     "(filters org-scope lessons in `check`; see store.KNOWN_TAGS)")
@@ -82,6 +87,10 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                     help="--claude wires Claude Code (hooks, settings, MCP) even with no .claude/ "
                          "and no `claude` on PATH; --no-claude skips it. Default: wire when "
                          ".claude/ exists or `claude` is on PATH")
+    pi.add_argument("--copilot", action=argparse.BooleanOptionalAction, default=None,
+                    help="--copilot wires GitHub Copilot in VS Code (repository instructions and, where it can, MCP); "
+                         f"--no-copilot removes OKL's block and saves the opt-out. "
+                         f"{COPILOT_DEFAULT_HELP}")
     pi.add_argument("--ci", action=argparse.BooleanOptionalAction, default=None,
                     help="--ci installs the GitHub Actions drift workflow (opt-in: a private repo pays "
                          "for its minutes, and another CI can run `okl drift --gate`); --no-ci skips "
@@ -129,7 +138,7 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     pi.add_argument("--force", action="store_true",
                     help="replace okl files you have edited with okl's version")
     pi.add_argument("--uninstall", action="store_true",
-                    help="remove okl's hooks, registrations and CI workflow (never .okl/); "
+                    help="remove okl's hooks, registrations, CI workflow and Copilot block (never .okl/); "
                          "edited files are kept. Combine with --dry-run to preview")
     pi.set_defaults(func=cmd_init)
 

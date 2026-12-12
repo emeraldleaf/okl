@@ -94,6 +94,129 @@ def test_mcp_json_is_not_written_through_a_link(repo):
     assert target.read_text() == "{}\n"
 
 
+def test_copilot_instructions_are_not_written_through_a_link(repo):
+    """The Copilot merge and uninstall refuse a linked repository instruction file."""
+    root, okl, outside, link = repo
+    target = outside("copilot-instructions.md", "# Mine\n")
+    before = target.read_bytes()
+    link(".github/copilot-instructions.md", target)
+
+    code, out = okl("init", "--repo", "r", "--no-seed", "--claude", "--copilot")
+    kept, removed = okl("init", "--uninstall")
+
+    assert "! refused .github/copilot-instructions.md" in out, out
+    assert "a symlink — OKL instructions not removed" in removed, removed
+    assert target.read_bytes() == before
+
+
+def test_dangling_copilot_instructions_are_not_created(repo):
+    """Init and uninstall keep a dangling Copilot instruction link and never create its target."""
+    root, okl, outside, link = repo
+    target = outside("missing-copilot-instructions.md", "placeholder")
+    target.unlink()
+    link(".github/copilot-instructions.md", target)
+
+    init_code, init_out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
+    uninstall_code, uninstall_out = okl("init", "--uninstall")
+
+    assert init_code == uninstall_code == 0
+    assert "! refused .github/copilot-instructions.md" in init_out, init_out
+    assert "a symlink — OKL instructions not removed" in uninstall_out, uninstall_out
+    assert (root / ".github" / "copilot-instructions.md").is_symlink()
+    assert not target.exists()
+
+
+def test_copilot_files_are_not_written_through_a_linked_github_dir(repo):
+    """A linked `.github/` is read as outside the repository; both init and uninstall leave its
+    existing bytes unchanged."""
+    root, okl, outside, link = repo
+    elsewhere = outside("ignored", "x").parent / "github-dir"
+    elsewhere.mkdir()
+    (elsewhere / "copilot-instructions.md").write_bytes(b"# Existing\r\n")
+    (elsewhere / "okl-mcp.sh").write_bytes(b"#!/bin/sh\r\n# existing\r\n")
+    before = {p.name: p.read_bytes() for p in elsewhere.iterdir() if p.is_file()}
+    link(".github", elsewhere)
+
+    init_code, init_out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
+    uninstall_code, uninstall_out = okl("init", "--uninstall")
+    after = {p.name: p.read_bytes() for p in elsewhere.iterdir() if p.is_file()}
+
+    assert init_code == uninstall_code == 0
+    assert "! refused .github/copilot-instructions.md" in init_out, init_out
+    assert "a symlink — OKL instructions not removed" in uninstall_out, uninstall_out
+    assert after == before
+
+
+def test_copilot_mcp_launcher_is_not_written_through_a_link(repo):
+    """Copilot's agent-neutral launcher is never written through a linked path."""
+    pytest.importorskip("mcp")
+    root, okl, outside, link = repo
+    target = outside("okl-mcp.sh", "#!/bin/sh\necho mine\n")
+    link(".github/okl-mcp.sh", target)
+
+    code, out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
+
+    assert "! refused .github/okl-mcp.sh" in out, out
+    assert target.read_text() == "#!/bin/sh\necho mine\n"
+
+
+def test_copilot_mcp_json_is_not_written_through_a_link(repo):
+    """The Copilot-only MCP path refuses a linked `.mcp.json`, not only Claude's main path."""
+    pytest.importorskip("mcp")
+    root, okl, outside, link = repo
+    target = outside("copilot-mcp.json", b'{"mcpServers": {}}\n'.decode())
+    before = target.read_bytes()
+    link(".mcp.json", target)
+
+    code, out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
+
+    assert code == 0 and "! refused .mcp.json" in out, out
+    assert target.read_bytes() == before
+
+
+def test_copilot_does_not_trust_a_linked_existing_launcher(repo):
+    """A project entry pointing at a linked launcher is not treated as a live OKL launcher."""
+    pytest.importorskip("mcp")
+    root, okl, outside, link = repo
+    target = outside("linked-copilot-launcher.sh", "#!/bin/sh\n# outside\n")
+    before = target.read_bytes()
+    link(".github/okl-mcp.sh", target)
+    from okl.cli.install import COPILOT_MCP_ENTRY
+    mcp = root / ".mcp.json"
+    mcp.write_text(json.dumps({
+        "mcpServers": {"okl": COPILOT_MCP_ENTRY}
+    }))
+    mcp_before = mcp.read_bytes()
+
+    code, out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
+
+    assert code == 0 and "! refused .github/okl-mcp.sh" in out, out
+    assert "already registered" not in out, "a linked launcher is not a live one"
+    assert "no okl MCP server was registered for Copilot" in out, out
+    assert target.read_bytes() == before
+    assert mcp.read_bytes() == mcp_before
+
+
+def test_copilot_does_not_share_a_linked_claude_launcher(repo):
+    """Claude Code's entry is shared only when its launcher is a real file in the repo: one that
+    links elsewhere runs what the link points at, so Copilot gets its own launcher and entry."""
+    pytest.importorskip("mcp")
+    root, okl, outside, link = repo
+    target = outside("linked-claude-launcher.sh", "#!/bin/sh\n# outside\n")
+    before = target.read_bytes()
+    link(".claude/hooks/okl-mcp.sh", target)
+    from okl.cli.install import COPILOT_MCP_ENTRY, MCP_ENTRY
+    mcp = root / ".mcp.json"
+    mcp.write_text(json.dumps({"mcpServers": {"okl": MCP_ENTRY}}))
+
+    code, out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
+
+    assert code == 0 and "Claude Code's okl MCP server already registered" not in out, out
+    assert (root / ".github" / "okl-mcp.sh").is_file() and not (root / ".github" / "okl-mcp.sh").is_symlink()
+    assert json.loads(mcp.read_text())["mcpServers"]["okl"] == COPILOT_MCP_ENTRY
+    assert target.read_bytes() == before
+
+
 def test_the_ci_pin_is_not_written_through_a_link(repo, monkeypatch):
     """_pin_okl_version refuses .github/okl-version as a link."""
     root, okl, outside, link = repo

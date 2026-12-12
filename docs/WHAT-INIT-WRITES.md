@@ -5,7 +5,8 @@ Part of okl's documentation; the [README](../README.md) is the short version. Ru
 
 ```bash
 cd my-repo
-okl init --repo my-repo        # writes .okl/config.json; wires Claude Code if .claude/ exists or `claude` is on PATH (--claude / --no-claude)
+okl init --repo my-repo        # writes .okl/config.json; wires the selected agents
+                               # --claude / --no-claude and --copilot / --no-copilot choose
 okl connect https://okl.myorg.dev   # optional: point at the shared service (else local file)
 ```
 
@@ -27,7 +28,10 @@ touches only the current directory, and only these:
 | `.claude/skills/okl-review/SKILL.md` | the review after writing as a skill: run `okl check --change` where the work is, read every page, follow its steps. The Stop hook names it. Kept, like the hooks, once you edit it (`--force` replaces it) |
 | `.claude/skills/okl-plan/SKILL.md` | the planning contract as a skill: before a feature is written, list its mechanisms in the branch's contract, run `okl check --plan`, pick the lessons it could break and write how, and agree them with the person. Nothing runs it by itself: you or your agent start it. The contract it writes lives in `.okl/contracts/`, never committed. Kept once you edit it (`--force` replaces it) |
 | `.claude/settings.json` | registers those five hooks (merged in place; your existing keys are preserved) |
-| `.mcp.json` | registers the okl MCP server — only when the `mcp` extra is installed |
+| `.claude/hooks/okl-mcp.sh` | **executable**; starts the okl MCP server for Claude Code's `.mcp.json` entry, the way the hooks start okl — only when the `mcp` extra is installed |
+| `.github/copilot-instructions.md` | only with `--copilot` (or a saved opt-in): an OKL-owned, fingerprinted block instructing GitHub Copilot to call `okl_check` before a task and for relevant paths |
+| `.github/okl-mcp.sh` | **executable**, only with `--copilot`, only when the `mcp` extra is installed, and only when `.mcp.json` has no `okl` entry pointing at a live launcher (Claude Code's is shared). Its `.mcp.json` entry starts it through `/bin/sh` from the repository root, so the repo-relative paths Copilot passes resolve from there. Not under okl's Claude Code plugin: its server is Claude Code's, and an entry here would register it twice, so init says Copilot has none |
+| `.mcp.json` | registers the okl MCP server — only when the `mcp` extra is installed. Without `--copilot` the entry is Claude Code's, exactly as before Copilot wiring existed; `--copilot` reuses a live one, otherwise writes Copilot's. A file that is not JSON, or not objects where okl merges, is never rewritten: init stops with exit 2 and says why. The file is the workspace-root VS Code MCP config; `.vscode/mcp.json` is not written. VS Code's December 9, 2026 reference says `chat.mcp.workspaceRootConfig.enabled` enables this destination in guided setup, while existing workspace-root `.mcp.json` files remain available with the setting off |
 | `.github/workflows/okl-verify.yml` | **a CI workflow** running the drift gate on pull requests — only with `--ci`, or where an earlier okl installed it |
 | `.github/okl-version` | **one line, the okl release CI installs**, written beside the workflow so CI runs what your hooks run. `okl init` writes it for an okl installed from PyPI, and moves it when re-run after an upgrade, never backwards; a dev or editable okl leaves it alone. Written only where okl's workflow reads it: an edited workflow from before 0.11.0 is kept and does not, so init says so instead (`--force` replaces the workflow). Without it, CI installs the newest release. Commit it |
 | `.github/CODEOWNERS` (or the CODEOWNERS file GitHub already reads) | **okl's block of owner-approved paths** — only with `--owner @you`: names you code owner of `docs/THESIS.md`, of every place GitHub reads CODEOWNERS from and of any `--owned` path, so a branch rule requiring code-owner review, which you set up, needs your approval for each change. Spliced into an existing file in its own line endings, changing no line of yours; `okl doctor` says whether GitHub enforces it ([docs/AGENT-IDENTITY.md](AGENT-IDENTITY.md)). Commit it |
@@ -43,6 +47,8 @@ touches only the current directory, and only these:
 - `"okl_bin"`: how the hooks run okl on this machine (the end of this page says how).
 - `"ci"` and `"git_hook"`: whether `init` installs the CI workflow and the pre-push hook. Both
   are written even when they are the defaults, so a later run does not change its answer.
+- `"copilot"`: present only after explicit `--copilot` or `--no-copilot`; a missing key means
+  not opted in. A later plain `init` remembers a saved true or false choice.
 - `"review_after_writing"`: written only when you pass `--review-after-writing` or
   `--no-review-after-writing`. Without it, the review after writing is on.
 - `"owner"` and `"owned"`: with `--owner` and `--owned`, who approves changes to okl's
@@ -111,15 +117,23 @@ the agent's context with a summary, while the read hook still counted them read,
 again. It never blocks; when okl cannot forget, it says so in one line, and
 `OKL_DISABLED_HOOKS=read` turns it off with the read hook.
 
+**GitHub Copilot:** `okl init --copilot` merges an owned block into
+`.github/copilot-instructions.md` and, where it can, registers the MCP server (see the table above). The repository
+instructions guide the model to call `okl_check`; unlike Claude Code's hook, they are not a
+fail-closed gate. A fresh-session check must show that the tool was actually called. This
+wires local Copilot/VS Code; Copilot cloud agent and code review use repository-level MCP
+settings configured separately by a GitHub administrator. The workspace launcher's `.mcp.json`
+entry runs `/bin/sh`, so the current Copilot wiring is not supported on Windows.
+
 **Other agents (AGENTS.md):** `okl scaffold` (not `init`) writes the repo canon to both
 `CLAUDE.md` and `AGENTS.md` — one content, two filenames, so Codex/Cursor/anything
 reading the AGENTS.md convention gets the same rules Claude Code does (byte-identity is
 test-enforced). The hooks themselves are Claude Code-specific; other agents get the
 canon via AGENTS.md and the store via the MCP server (`okl mcp`).
 
-That split matters: on Claude Code the pre-task read is *enforced* (fail-closed hook);
-everywhere else it is *available* (a tool call or a shell command), which is
-discretionary — the thing enforcement exists to avoid. The hook scripts themselves are
+That split matters: on Claude Code the pre-task read is *enforced* (fail-closed hook).
+Copilot is instructed to perform it and exposes the MCP tool, but the session must prove
+the call happened. Other agents only have the tool or shell command available. The hook scripts themselves are
 plain bash reading JSON on stdin, so nothing in them is Claude-specific; what is missing
 for other agents is the config that registers them, and whether the agent fires an event
 early enough to matter. Codex CLI documents a `userpromptsubmit` hook, which is the right

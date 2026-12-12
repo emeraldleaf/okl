@@ -407,7 +407,7 @@ okl mcp              # serve okl's MCP tools over stdio, for any agent that spea
                      #   `mcp` extra): okl_check, okl_search, okl_get, okl_record, okl_update and
                      #   okl_retire, on the same store as the CLI. The agent's MCP config starts
                      #   it; for Claude Code, `okl init` registers it in .mcp.json when the extra
-                     #   is installed. Exit 2 when the MCP SDK is missing or has no server class
+                     #   is installed, and for GitHub Copilot `okl init --copilot` does. Exit 2 when the MCP SDK is missing or has no server class
                      #   okl knows.
 okl scaffold .       # stamp the method kit into a folder (default: the current one): what
                      #   docs/SCAFFOLD.md lists, including skills and commands under .claude/

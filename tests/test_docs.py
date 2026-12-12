@@ -800,6 +800,7 @@ NOT_A_MOMENT = {"okl-mcp.sh": "starts the MCP server when the agent asks for it;
 NOT_ON_THE_SHEETS = {
     "--claude": "which agent's files init writes; the sheets say what is Claude Code's",
     "--no-claude": "the off switch of --claude",
+    "--no-copilot": "the off switch of --copilot, which the anatomy sheet names",
     "--no-ci": "the off switch of --ci, which the anatomy sheet names",
     "--no-git-hook": "the off switch of --git-hook, which the anatomy sheet names",
     "--review-after-writing": "the review is on by default, and both sheets name it; this switches it back on",
@@ -815,6 +816,46 @@ NOT_ON_THE_SHEETS = {
     "--owned": "the paths --owner covers",
     "--service": "points the repo at a shared service in place of its local store",
 }
+
+
+def test_copilot_opt_in_default_is_in_code_and_docs(monkeypatch):
+    """The parser's exact opt-in sentence is the docs' contract, and the docs that name the
+    Copilot wiring name what the code writes: its files, and the shell its MCP entry runs."""
+    import argparse
+
+    from okl.cli.install import _should_wire_copilot
+    from okl.cli.parser import COPILOT_DEFAULT_HELP, build_parser
+
+    monkeypatch.setattr("okl.cli.install.load_config", lambda: {})
+    monkeypatch.delenv("OKL_DATABASE_URL", raising=False)
+    monkeypatch.delenv("OKL_SERVICE_URL", raising=False)
+    args = argparse.Namespace(copilot=None)
+    assert _should_wire_copilot(args) == (False, "")
+    for saved in (True, False):     # "a later plain init remembers a saved true or false choice"
+        monkeypatch.setattr("okl.cli.install.load_config", lambda saved=saved: {"copilot": saved})
+        assert _should_wire_copilot(args)[0] is saved
+
+    def text(name):
+        return " ".join((ROOT / name).read_text().split())     # a claim may wrap anywhere
+    for name in ("README.md", "docs/GETTING-STARTED.md"):
+        assert COPILOT_DEFAULT_HELP in text(name), name
+    assert "a missing key means not opted in" in text("docs/WHAT-INIT-WRITES.md")
+    for name in ("CONTRIBUTING.md", "docs/COMMANDS.md", "docs/WHAT-INIT-WRITES.md"):
+        assert "okl init --copilot" in text(name), name
+    sub = next(a for a in build_parser()._actions if isinstance(a, argparse._SubParsersAction))
+    copilot = next(a for a in sub.choices["init"]._actions if a.dest == "copilot")
+    assert COPILOT_DEFAULT_HELP in copilot.help
+    assert "--no-copilot removes OKL's block" in copilot.help
+    getting_started = (ROOT / "docs/GETTING-STARTED.md").read_text()
+    assert "chat.mcp.workspaceRootConfig.enabled" in getting_started
+    assert "December 9, 2026" in getting_started
+    assert "existing workspace-root `.mcp.json` remains available" in getting_started
+    from okl.cli.install import COPILOT_INSTRUCTIONS, COPILOT_MCP_ENTRY, COPILOT_MCP_LAUNCHER
+    for name in ("docs/GETTING-STARTED.md", "docs/WHAT-INIT-WRITES.md"):
+        assert f"`{COPILOT_MCP_ENTRY['command']}`" in text(name), name     # the Windows caveat's reason
+    for path in (COPILOT_INSTRUCTIONS, COPILOT_MCP_LAUNCHER):
+        for name in ("docs/WHAT-INIT-WRITES.md", "docs/COSTS-AND-KNOBS.md", "src/okl/scaffold/MANIFEST.md"):
+            assert f"`{path.as_posix()}`" in text(name), (name, path)
 
 
 def _sheet_words(name: str) -> str:
