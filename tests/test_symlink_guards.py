@@ -191,8 +191,30 @@ def test_copilot_does_not_trust_a_linked_existing_launcher(repo):
     code, out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
 
     assert code == 0 and "! refused .github/okl-mcp.sh" in out, out
+    assert "already registered" not in out, "a linked launcher is not a live one"
+    assert "no okl MCP server was registered for Copilot" in out, out
     assert target.read_bytes() == before
     assert mcp.read_bytes() == mcp_before
+
+
+def test_copilot_does_not_share_a_linked_claude_launcher(repo):
+    """Claude Code's entry is shared only when its launcher is a real file in the repo: one that
+    links elsewhere runs what the link points at, so Copilot gets its own launcher and entry."""
+    pytest.importorskip("mcp")
+    root, okl, outside, link = repo
+    target = outside("linked-claude-launcher.sh", "#!/bin/sh\n# outside\n")
+    before = target.read_bytes()
+    link(".claude/hooks/okl-mcp.sh", target)
+    from okl.cli.install import COPILOT_MCP_ENTRY, MCP_ENTRY
+    mcp = root / ".mcp.json"
+    mcp.write_text(json.dumps({"mcpServers": {"okl": MCP_ENTRY}}))
+
+    code, out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
+
+    assert code == 0 and "Claude Code's okl MCP server already registered" not in out, out
+    assert (root / ".github" / "okl-mcp.sh").is_file() and not (root / ".github" / "okl-mcp.sh").is_symlink()
+    assert json.loads(mcp.read_text())["mcpServers"]["okl"] == COPILOT_MCP_ENTRY
+    assert target.read_bytes() == before
 
 
 def test_the_ci_pin_is_not_written_through_a_link(repo, monkeypatch):

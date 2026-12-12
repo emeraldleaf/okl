@@ -781,7 +781,7 @@ def _install_copilot_mcp(force: bool = False) -> None:
         return
     shipped = (scaffold_hooks / COPILOT_MCP_LAUNCHER.name).read_text()
     if not _place_owned(COPILOT_MCP_LAUNCHER, shipped, "Copilot MCP server launcher", force):
-        print("  so .mcp.json was left as it was: Copilot has no okl MCP server here.")
+        print("  so .mcp.json was left as it was: no okl MCP server was registered for Copilot.")
         return
     servers["okl"] = dict(COPILOT_MCP_ENTRY)
     mcp_path.write_text(json.dumps(mcp_cfg, indent=2) + "\n")
