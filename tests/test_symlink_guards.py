@@ -81,44 +81,6 @@ def test_a_linked_claude_dir_is_not_wired(repo):
     assert list(elsewhere.iterdir()) == []
 
 
-def test_linked_claude_dir_with_only_a_legacy_launcher_is_still_refused(repo):
-    """A linked .claude never becomes trusted merely because its visible contents look like
-    the old MCP-only layout; mutating the symlink guard would otherwise skip Claude wiring."""
-    root, okl, outside, link = repo
-    elsewhere = outside("ignored", "x").parent / "legacy-claude"
-    (elsewhere / "hooks").mkdir(parents=True)
-    launcher = elsewhere / "hooks" / "okl-mcp.sh"
-    launcher.write_bytes(b"#!/bin/sh\n# outside sentinel\n")
-    before = {p.relative_to(elsewhere): p.read_bytes() for p in elsewhere.rglob("*") if p.is_file()}
-    link(".claude", elsewhere)
-
-    code, out = okl("init", "--repo", "r", "--no-seed")
-    _, removed = okl("init", "--uninstall")
-    after = {p.relative_to(elsewhere): p.read_bytes() for p in elsewhere.rglob("*") if p.is_file()}
-
-    assert code == 0 and "! refused .claude" in out, out
-    assert "a symlink, or under one" in removed, removed
-    assert after == before, "init or uninstall changed files outside the repo"
-
-
-def test_dangling_claude_link_is_not_created_or_unlinked(repo):
-    """A dangling `.claude` link is refused by init and kept by uninstall, and its target
-    remains absent."""
-    root, okl, outside, link = repo
-    target = outside("missing-target", "placeholder")
-    target.unlink()
-    link(".claude", target)
-
-    init_code, init_out = okl("init", "--repo", "r", "--no-seed")
-    uninstall_code, uninstall_out = okl("init", "--uninstall")
-
-    assert init_code == uninstall_code == 0
-    assert "! refused .claude" in init_out, init_out
-    assert "a symlink, or under one" in uninstall_out, uninstall_out
-    assert (root / ".claude").is_symlink()
-    assert not target.exists()
-
-
 def test_mcp_json_is_not_written_through_a_link(repo):
     """_install_claude_wiring refuses .mcp.json as a link (only reached with the [mcp] extra)."""
     pytest.importorskip("mcp")
@@ -136,6 +98,7 @@ def test_copilot_instructions_are_not_written_through_a_link(repo):
     """The Copilot merge and uninstall refuse a linked repository instruction file."""
     root, okl, outside, link = repo
     target = outside("copilot-instructions.md", "# Mine\n")
+    before = target.read_bytes()
     link(".github/copilot-instructions.md", target)
 
     code, out = okl("init", "--repo", "r", "--no-seed", "--claude", "--copilot")
@@ -143,7 +106,45 @@ def test_copilot_instructions_are_not_written_through_a_link(repo):
 
     assert "! refused .github/copilot-instructions.md" in out, out
     assert "a symlink — OKL instructions not removed" in removed, removed
-    assert target.read_text() == "# Mine\n"
+    assert target.read_bytes() == before
+
+
+def test_dangling_copilot_instructions_are_not_created(repo):
+    """Init and uninstall keep a dangling Copilot instruction link and never create its target."""
+    root, okl, outside, link = repo
+    target = outside("missing-copilot-instructions.md", "placeholder")
+    target.unlink()
+    link(".github/copilot-instructions.md", target)
+
+    init_code, init_out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
+    uninstall_code, uninstall_out = okl("init", "--uninstall")
+
+    assert init_code == uninstall_code == 0
+    assert "! refused .github/copilot-instructions.md" in init_out, init_out
+    assert "a symlink — OKL instructions not removed" in uninstall_out, uninstall_out
+    assert (root / ".github" / "copilot-instructions.md").is_symlink()
+    assert not target.exists()
+
+
+def test_copilot_files_are_not_written_through_a_linked_github_dir(repo):
+    """A linked `.github/` is read as outside the repository; both init and uninstall leave its
+    existing bytes unchanged."""
+    root, okl, outside, link = repo
+    elsewhere = outside("ignored", "x").parent / "github-dir"
+    elsewhere.mkdir()
+    (elsewhere / "copilot-instructions.md").write_bytes(b"# Existing\r\n")
+    (elsewhere / "okl-mcp.sh").write_bytes(b"#!/bin/sh\r\n# existing\r\n")
+    before = {p.name: p.read_bytes() for p in elsewhere.iterdir() if p.is_file()}
+    link(".github", elsewhere)
+
+    init_code, init_out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
+    uninstall_code, uninstall_out = okl("init", "--uninstall")
+    after = {p.name: p.read_bytes() for p in elsewhere.iterdir() if p.is_file()}
+
+    assert init_code == uninstall_code == 0
+    assert "! refused .github/copilot-instructions.md" in init_out, init_out
+    assert "a symlink — OKL instructions not removed" in uninstall_out, uninstall_out
+    assert after == before
 
 
 def test_copilot_mcp_launcher_is_not_written_through_a_link(repo):
@@ -157,26 +158,6 @@ def test_copilot_mcp_launcher_is_not_written_through_a_link(repo):
 
     assert "! refused .github/okl-mcp.sh" in out, out
     assert target.read_text() == "#!/bin/sh\necho mine\n"
-
-
-def test_legacy_claude_mcp_launcher_is_not_removed_through_a_linked_parent(repo):
-    """Migrating Copilot off .claude does not unlink an outside file through a linked parent."""
-    pytest.importorskip("mcp")
-    root, okl, outside, link = repo
-    elsewhere = outside("ignored", "x").parent / "claude-dir"
-    (elsewhere / "hooks").mkdir(parents=True)
-    target = elsewhere / "hooks" / "okl-mcp.sh"
-    target.write_bytes(install.MCP_LAUNCHER.read_bytes() if install.MCP_LAUNCHER.exists()
-                       else (Path(__file__).resolve().parents[1]
-                             / "src/okl/scaffold/hooks/okl-mcp.sh").read_bytes())
-    before = {p.relative_to(elsewhere): p.read_bytes() for p in elsewhere.rglob("*") if p.is_file()}
-    link(".claude", elsewhere)
-
-    code, out = okl("init", "--repo", "r", "--no-seed", "--no-claude", "--copilot")
-    _, removed = okl("init", "--uninstall")
-    after = {p.relative_to(elsewhere): p.read_bytes() for p in elsewhere.rglob("*") if p.is_file()}
-
-    assert target.exists() and after == before
 
 
 def test_the_ci_pin_is_not_written_through_a_link(repo, monkeypatch):

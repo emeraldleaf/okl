@@ -1561,8 +1561,9 @@ def test_the_mcp_server_starts_without_the_shells_path(tmp_path):
     root = Path(__file__).resolve().parents[1]
     proj, elsewhere = tmp_path / "proj", tmp_path / "elsewhere"
     (proj / ".okl").mkdir(parents=True); elsewhere.mkdir()
-    (proj / ".github").mkdir(parents=True)
-    shutil.copy2(root / "src" / "okl" / "scaffold" / "hooks" / "okl-mcp.sh", proj / ".github")
+    (proj / ".claude" / "hooks").mkdir(parents=True)
+    shutil.copy2(root / "src" / "okl" / "scaffold" / "hooks" / "okl-mcp.sh",
+                 proj / ".claude" / "hooks")
     # An okl that is on no PATH: it starts (--version), and says what it was asked and from where.
     fake = tmp_path / "bin" / "okl"; fake.parent.mkdir()
     fake.write_text('#!/bin/sh\n[ "$1" = --version ] && exit 0\necho "args=$* cwd=$PWD"\n'); fake.chmod(0o755)
@@ -1721,7 +1722,7 @@ def test_init_never_clobbers_and_uninstall_removes_only_okls(tmp_path):
                                       / "skills" / "okl-plan" / "SKILL.md").read_text()
     # The bare "okl" entry an older init wrote is upgraded to start through the launcher (#206).
     from okl.cli.install import MCP_ENTRY
-    launcher = repo / ".github" / "okl-mcp.sh"
+    launcher = repo / ".claude" / "hooks" / "okl-mcp.sh"
     if importlib.util.find_spec("mcp"):
         assert json.loads((repo / ".mcp.json").read_text())["mcpServers"]["okl"] == MCP_ENTRY
         assert launcher.is_file() and os.access(launcher, os.X_OK)
@@ -2218,11 +2219,11 @@ def test_init_wires_copilot_without_clobbering_existing_instructions(tmp_path, m
     """Copilot receives an always-on pre-task and path briefing through its own instruction
     file, while the MCP tools are available without installing any Claude Code hooks."""
     import argparse
-    import importlib.util
 
     from okl.cli.install import (
         COPILOT_BLOCK_START,
         COPILOT_INSTRUCTIONS,
+        COPILOT_MCP_ENTRY,
         _copilot_block,
         _copilot_block_owned,
         cmd_init,
@@ -2250,10 +2251,9 @@ def test_init_wires_copilot_without_clobbering_existing_instructions(tmp_path, m
     assert not (repo / ".claude" / "settings.json").exists()
     assert not (repo / ".claude" / "hooks" / "userpromptsubmit-okl-check.sh").exists()
     assert json.loads((repo / ".okl" / "config.json").read_text())["copilot"] is True
-    if importlib.util.find_spec("mcp"):
-        assert (repo / ".github" / "okl-mcp.sh").is_file()
-        assert not (repo / ".claude").exists()
-        assert "okl" in json.loads((repo / ".mcp.json").read_text())["mcpServers"]
+    assert (repo / ".github" / "okl-mcp.sh").is_file()
+    assert not (repo / ".claude").exists()
+    assert json.loads((repo / ".mcp.json").read_text())["mcpServers"]["okl"] == COPILOT_MCP_ENTRY
 
 
 def test_copilot_instruction_block_is_upgraded_but_an_edit_is_kept(tmp_path, monkeypatch):
@@ -2311,6 +2311,29 @@ def test_copilot_instructions_preserve_encoding_and_line_endings(tmp_path, monke
     assert path.read_bytes() == b"# Team\xff\n"
 
 
+def test_no_copilot_reports_the_refused_instruction_block(tmp_path, monkeypatch, capsys):
+    """--no-copilot does not swallow the reason an edited or unowned block was kept."""
+    import argparse
+
+    from okl.cli.install import _merge_copilot_instructions, cmd_init
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".git").mkdir()
+    (tmp_path / ".github").mkdir()
+    path = tmp_path / ".github" / "copilot-instructions.md"
+    assert _merge_copilot_instructions()
+    path.write_text(path.read_text().replace("Before starting a task", "Before every task"))
+    capsys.readouterr()
+
+    args = argparse.Namespace(repo="demo", service=None, interests=None, copilot=False,
+                              claude=False, no_seed=True, dry_run=False, force=False)
+    assert cmd_init(args) == 0
+    out = capsys.readouterr().out
+
+    assert "! kept .github/copilot-instructions.md" in out
+    assert "edited or ambiguous" in out
+
+
 def test_init_copilot_dry_run_names_instruction_and_shared_mcp(tmp_path, monkeypatch, capsys):
     """The dry-run contract discloses Copilot's instruction and MCP writes."""
     import argparse
@@ -2342,7 +2365,7 @@ def test_copilot_is_opt_in_and_remembers_the_choice(tmp_path, monkeypatch):
                               no_seed=True, dry_run=False, force=False)
     assert cmd_init(argparse.Namespace(**vars(base), copilot=None)) == 0
     cfg = json.loads((tmp_path / ".okl" / "config.json").read_text())
-    assert cfg["copilot"] is False
+    assert "copilot" not in cfg
     assert not (tmp_path / ".github" / "copilot-instructions.md").exists()
 
     assert cmd_init(argparse.Namespace(**vars(base), copilot=True)) == 0
@@ -2357,6 +2380,83 @@ def test_copilot_is_opt_in_and_remembers_the_choice(tmp_path, monkeypatch):
     assert not (tmp_path / ".github" / "copilot-instructions.md").exists()
     assert cmd_init(argparse.Namespace(**vars(base), copilot=None)) == 0
     assert not (tmp_path / ".github" / "copilot-instructions.md").exists(), "plain init remembered off"
+
+
+def test_plain_init_keeps_main_wiring_byte_for_byte(tmp_path, monkeypatch):
+    """A repo set up without Copilot keeps every main-owned byte, including config, on a
+    later plain init."""
+    import argparse
+
+    pytest.importorskip("mcp")
+    from okl.cli.install import cmd_init
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".claude").mkdir()
+    (tmp_path / ".git").mkdir()
+    args = argparse.Namespace(repo="main-shape", service=None, interests=None, copilot=None,
+                              no_seed=True, dry_run=False, force=False)
+    assert cmd_init(args) == 0
+    assert not (tmp_path / ".github").exists()
+    assert "copilot" not in json.loads((tmp_path / ".okl" / "config.json").read_text())
+    assert (tmp_path / ".claude" / "hooks" / "okl-mcp.sh").is_file()
+    before = {p.relative_to(tmp_path): p.read_bytes()
+              for p in tmp_path.rglob("*") if p.is_file()}
+
+    assert cmd_init(args) == 0
+    after = {p.relative_to(tmp_path): p.read_bytes()
+             for p in tmp_path.rglob("*") if p.is_file()}
+    assert after == before
+
+
+def test_copilot_reuses_plugin_mcp_without_project_entry(tmp_path, monkeypatch):
+    """The Claude plugin plus --copilot gets instructions, but never a second project MCP server."""
+    import argparse
+
+    from okl.cli.install import cmd_init
+
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / ".claude").mkdir()
+    (home / ".claude" / "settings.json").write_text(
+        json.dumps({"enabledPlugins": {"okl@okl": True}})
+    )
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".git").mkdir()
+    args = argparse.Namespace(repo="plugin-copilot", service=None, interests=None,
+                              copilot=True, claude=None, no_seed=True,
+                              dry_run=False, force=False)
+    assert cmd_init(args) == 0
+
+    assert (tmp_path / ".github" / "copilot-instructions.md").is_file()
+    assert not (tmp_path / ".mcp.json").exists()
+    assert not (tmp_path / ".github" / "okl-mcp.sh").exists()
+    assert not (tmp_path / ".claude").exists()
+
+
+def test_copilot_reuses_existing_claude_mcp_entry(tmp_path, monkeypatch):
+    """With Claude wired, --copilot writes only instructions; the main MCP entry and
+    `.claude/hooks/okl-mcp.sh` stay byte-for-byte in place."""
+    import argparse
+
+    pytest.importorskip("mcp")
+    from okl.cli.install import MCP_ENTRY, cmd_init
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".git").mkdir()
+    base = argparse.Namespace(repo="both", service=None, interests=None, no_seed=True,
+                              dry_run=False, force=False)
+    assert cmd_init(argparse.Namespace(**vars(base), copilot=None, claude=True)) == 0
+    launcher = tmp_path / ".claude" / "hooks" / "okl-mcp.sh"
+    mcp = tmp_path / ".mcp.json"
+    before_launcher, before_mcp = launcher.read_bytes(), mcp.read_bytes()
+
+    assert cmd_init(argparse.Namespace(**vars(base), copilot=True, claude=True)) == 0
+
+    assert json.loads(mcp.read_text())["mcpServers"]["okl"] == MCP_ENTRY
+    assert launcher.read_bytes() == before_launcher and mcp.read_bytes() == before_mcp
+    assert not (tmp_path / ".github" / "okl-mcp.sh").exists()
 
 
 def shutil_which(name):

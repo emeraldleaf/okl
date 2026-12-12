@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **GitHub Copilot wiring is opt-in without changing repos that skip it.** `okl init
+  --copilot` adds an owned block to `.github/copilot-instructions.md`, reuses an existing live
+  `okl` MCP launcher when one exists (including Claude Code's and the plugin's), and otherwise
+  installs `.github/okl-mcp.sh` plus a workspace `.mcp.json` entry. Plain `init`, or
+  `--no-copilot`, keeps main's Claude MCP files byte-for-byte when Copilot was not enabled;
+  `--no-copilot` removes only the unedited OKL instruction block and reports anything refused or
+  kept. The guidance is tested in a real Copilot VS Code session, but remains instruction-guided,
+  not a fail-closed prompt hook. The launcher needs `/bin/sh`, so Windows is not supported yet.
 - **A compaction no longer hides the lessons the read hook briefed.** The read hook briefs each lesson
   once a session and remembers the ones it showed in full. A compaction, automatic or `/compact`,
   replaces their text in the agent's context with a summary, but the memory still counted them read,

@@ -59,10 +59,11 @@ okl init --repo shop
   `.claude/settings.json`, `.mcp.json`, and a git pre-push hook that gates drift
   (`--ci` installs a GitHub Actions workflow instead, unless an earlier `init` already
   installed the hook, which stays; `--ci --git-hook` gives both).
-- `init` wires GitHub Copilot only when explicitly requested (`--copilot`). `--no-copilot`
-  records the opt-out, and a later plain `init` remembers either choice. It adds an owned block to
+- GitHub Copilot wiring is opt-in: only --copilot, or a later plain init after --copilot was saved, enables it. `--no-copilot` records the opt-out and removes OKL's
+  instruction block. It adds an owned block to
   `.github/copilot-instructions.md` that calls `okl_check` for the task and relevant paths,
-  and registers the MCP server in `.mcp.json`. This is instruction-guided, not a fail-closed
+  and, only when no existing `okl` entry points at a live launcher, registers the MCP server
+  in `.mcp.json`. This is instruction-guided, not a fail-closed
   Claude Code prompt hook: a fresh Copilot chat must visibly run `okl_check` before you rely on it.
   This local wiring is for Copilot in VS Code. Copilot cloud agent and code review need the
   equivalent MCP server configured by a repository administrator in GitHub settings.
@@ -143,6 +144,12 @@ Start a new Copilot chat in VS Code and ask for a small task. Confirm that `.git
 is discovered and that `okl_check` runs before the work. If the tool call is absent, fix
 discovery or invocation before treating the session as briefed. Instructions guide Copilot;
 they do not guarantee compliance or replace tests.
+
+In VS Code, select the **Copilot** Session Target. VS Code's
+[MCP server setup guide](https://code.visualstudio.com/docs/agent-customization/mcp-servers#_choose-a-configuration-destination)
+documents workspace-root `.mcp.json` as the shared workspace destination. `okl init`
+does not write `.vscode/mcp.json`. The installed launcher runs through `/bin/sh`, so this
+Copilot launcher is not supported on Windows yet.
 
 With another MCP-capable agent (Cursor, Codex, Gemini CLI…):
 

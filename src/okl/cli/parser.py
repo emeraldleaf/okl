@@ -32,6 +32,11 @@ from .standing import cmd_standing
 from .verification import cmd_drift, cmd_export, cmd_reverify, cmd_verify
 from .warm import cmd_warm
 
+COPILOT_DEFAULT_HELP = (
+    "GitHub Copilot wiring is opt-in: only --copilot, or a later plain init after "
+    "--copilot was saved, enables it."
+)
+
 
 def _seconds(value: str) -> int:
     """`okl on-edit run --timeout` and `--budget`: a whole number of seconds, at least 1. A zero
@@ -84,8 +89,8 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                          ".claude/ exists or `claude` is on PATH")
     pi.add_argument("--copilot", action=argparse.BooleanOptionalAction, default=None,
                     help="--copilot wires GitHub Copilot in VS Code (repository instructions and MCP); "
-                         "--no-copilot skips it. It is opt-in: a later plain init remembers either "
-                         "choice in .okl/config.json")
+                         f"--no-copilot removes OKL's block and saves the opt-out. "
+                         f"{COPILOT_DEFAULT_HELP}")
     pi.add_argument("--ci", action=argparse.BooleanOptionalAction, default=None,
                     help="--ci installs the GitHub Actions drift workflow (opt-in: a private repo pays "
                          "for its minutes, and another CI can run `okl drift --gate`); --no-ci skips "

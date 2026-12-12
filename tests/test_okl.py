@@ -1102,7 +1102,8 @@ def test_init_dry_run_names_the_interests_init_would_keep(tmp_path, monkeypatch,
     out = capsys.readouterr().out
     assert "(interests kept: python-rag, eval-integrity; --interests replaces them)" in out, out
     assert "would be set from it" not in out
-    assert ".github/okl-mcp.sh" in out
+    assert ".claude/hooks/okl-mcp.sh" in out
+    assert ".github/okl-mcp.sh" not in out
 
 
 def test_actions_format_fits_a_small_context_budget(store):

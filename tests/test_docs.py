@@ -820,17 +820,22 @@ NOT_ON_THE_SHEETS = {
 
 
 def test_copilot_opt_in_default_is_in_code_and_docs(monkeypatch):
-    """Copilot's team-visible files never appear because VS Code happens to be installed."""
+    """The parser's exact opt-in sentence is the docs' contract."""
     import argparse
 
     from okl.cli.install import _should_wire_copilot
+    from okl.cli.parser import COPILOT_DEFAULT_HELP, build_parser
 
     monkeypatch.delenv("OKL_DATABASE_URL", raising=False)
     monkeypatch.delenv("OKL_SERVICE_URL", raising=False)
     args = argparse.Namespace(copilot=None)
     assert _should_wire_copilot(args) == (False, "")
     docs = (ROOT / "README.md").read_text() + "\n" + (ROOT / "docs/GETTING-STARTED.md").read_text()
-    assert "Copilot is opt-in" in docs or "Copilot only when explicitly requested" in docs
+    assert COPILOT_DEFAULT_HELP in docs
+    sub = next(a for a in build_parser()._actions if isinstance(a, argparse._SubParsersAction))
+    copilot = next(a for a in sub.choices["init"]._actions if a.dest == "copilot")
+    assert COPILOT_DEFAULT_HELP in copilot.help
+    assert "--no-copilot removes OKL's block" in copilot.help
 
 
 def _sheet_words(name: str) -> str:

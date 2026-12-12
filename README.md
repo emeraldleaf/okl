@@ -100,9 +100,8 @@ lessons that hold on almost any codebase plus the bundled packs for your stack, 
 prompt is already briefed
 (`--interests` chooses your own subjects; `--no-seed` leaves the store empty). It wires Claude
 Code when the repo has a `.claude/` directory or `claude` is on your PATH (`--claude` /
-`--no-claude`). GitHub Copilot is opt-in: `--copilot` writes repository instructions and
-registers MCP, while `--no-copilot` leaves it unwired; a plain later `init` remembers either
-choice. `init` installs a pre-push hook that holds a push when lessons have drifted
+`--no-claude`). GitHub Copilot wiring is opt-in: only --copilot, or a later plain init after --copilot was saved, enables it. `--no-copilot` removes OKL's block and saves the opt-out.
+`init` installs a pre-push hook that holds a push when lessons have drifted
 (`--no-git-hook` skips it; `--ci` installs the GitHub workflow instead, `--ci --git-hook` both),
 and remembers both choices. Every path it writes, and what each is for:
 [What `okl init` writes](docs/WHAT-INIT-WRITES.md).
