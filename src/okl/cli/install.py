@@ -123,7 +123,9 @@ MCP_LAUNCHER = Path(".claude/hooks/okl-mcp.sh")
 # never reaches "/" by dirname), and climbs to the launcher, never past the repository's own
 # root (the first folder holding .git): an ancestor's launcher is not this repo's. It runs the
 # launcher FROM the root, because the instruction block has Copilot pass repo-relative paths,
-# and okl reads a relative path from the working directory. `$VAR` without braces, as above.
+# and okl reads a relative path from the working directory; it hands the launcher that root as
+# CLAUDE_PROJECT_DIR, whose cd would otherwise read a relative value again from the root.
+# `$VAR` without braces, as above.
 COPILOT_MCP_ENTRY = {"command": "/bin/sh",
                      "args": ["-c",
                               's=$CLAUDE_PROJECT_DIR; [ -n "$s" ] || s=$PWD; '
@@ -132,7 +134,8 @@ COPILOT_MCP_ENTRY = {"command": "/bin/sh",
                               '[ ! -e "$d/.git" ] && p=$(dirname "$d") && [ "$p" != "$d" ] || '
                               '{ echo "okl MCP server: no .github/okl-mcp.sh in the repository at '
                               'or above $s; run okl init --copilot there" >&2; exit 1; }; '
-                              'd=$p; done; cd "$d" && exec "$d/.github/okl-mcp.sh"']}
+                              'd=$p; done; CLAUDE_PROJECT_DIR=$d; export CLAUDE_PROJECT_DIR; '
+                              'cd "$d" && exec "$d/.github/okl-mcp.sh"']}
 COPILOT_MCP_LAUNCHER = Path(".github/okl-mcp.sh")
 # The review after writing as a skill: the Stop hook names it, so init installs it beside the hooks.
 REVIEW_SKILL = Path(".claude/skills/okl-review/SKILL.md")
@@ -826,6 +829,16 @@ def _say_agent_review(cfg: dict, args: argparse.Namespace) -> None:
         _say_review_after_writing(cfg)
 
 
+def _existing_okl_entry() -> object:
+    """The okl server entry .mcp.json holds now, for the dry run; None when there is none or
+    the file cannot be read (the real run then says why)."""
+    try:
+        servers = json.loads(Path(".mcp.json").read_text()).get("mcpServers")
+        return servers.get("okl") if isinstance(servers, dict) else None
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def _dry_run_copilot(args: argparse.Namespace, claude_mcp: bool, by_plugin: bool) -> None:
     """The Copilot lines of `okl init --dry-run`, decided as the real run decides them: the
     opt-out runs the removal itself with nothing written, and the MCP lines follow _wire_agents
@@ -846,7 +859,7 @@ def _dry_run_copilot(args: argparse.Namespace, claude_mcp: bool, by_plugin: bool
     if by_plugin:
         print("  (no Copilot MCP server: okl's Claude Code plugin provides Claude Code's, and an "
               ".mcp.json entry would register it twice)")
-    elif claude_mcp:
+    elif claude_mcp and _existing_okl_entry() in (None, MCP_ENTRY, *LEGACY_MCP_ENTRIES):
         print("  (Copilot shares Claude Code's okl MCP server entry in .mcp.json)")
     else:
         print("  .github/okl-mcp.sh                      executable; starts the okl MCP server for Copilot")

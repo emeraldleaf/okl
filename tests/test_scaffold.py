@@ -1665,7 +1665,7 @@ def test_copilot_mcp_entry_runs_the_repos_launcher_from_the_repo_root(tmp_path):
     (tmp_path / ".github").mkdir()                      # an enclosing folder's launcher
     shutil.copy2(root / "src" / "okl" / "scaffold" / "hooks" / "okl-mcp.sh", tmp_path / ".github")
     proj = tmp_path / "project"
-    for d in (".okl", ".github", ".git", "src/deep", "nested/.git"):
+    for d in (".okl", ".github", ".git", "src/deep", "deep", "nested/.git"):
         (proj / d).mkdir(parents=True)
     shutil.copy2(root / "src" / "okl" / "scaffold" / "hooks" / "okl-mcp.sh", proj / ".github")
     fake = tmp_path / "bin" / "okl"
@@ -1680,8 +1680,8 @@ def test_copilot_mcp_entry_runs_the_repos_launcher_from_the_repo_root(tmp_path):
                               cwd=cwd, env={**env, **extra}, capture_output=True, text=True,
                               timeout=30)
 
-    # A relative CLAUDE_PROJECT_DIR (`deep` from src/: no such folder under the root, so the
-    # launcher's own cd to it does not move it) climbs like the working directory does.
+    # A relative CLAUDE_PROJECT_DIR (`deep` from src/) climbs like the working directory does,
+    # and the launcher is handed the root, so its own cd does not read `deep` again from there.
     for cwd, extra in ((proj / "src" / "deep", {}), (proj / "src", {"CLAUDE_PROJECT_DIR": "deep"}),
                        (proj, {"CLAUDE_PROJECT_DIR": "."}),
                        (tmp_path, {"CLAUDE_PROJECT_DIR": str(proj)})):
@@ -2579,6 +2579,23 @@ def test_copilot_reuses_plugin_mcp_without_project_entry(tmp_path, monkeypatch, 
     assert not (tmp_path / ".mcp.json").exists()
     assert not (tmp_path / ".github" / "okl-mcp.sh").exists()
     assert not (tmp_path / ".claude").exists()
+
+
+def test_copilot_dry_run_does_not_call_copilots_own_entry_claudes(tmp_path, monkeypatch, capsys):
+    """With Claude Code wired and Copilot's entry already in .mcp.json, the real run keeps that
+    entry and places Copilot's launcher, so the dry run lists the launcher, not a shared entry."""
+    import argparse
+
+    from okl.cli.install import COPILOT_MCP_ENTRY, cmd_init
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    (tmp_path / ".mcp.json").write_text(json.dumps({"mcpServers": {"okl": COPILOT_MCP_ENTRY}}))
+    args = argparse.Namespace(repo="d", service=None, interests=None, dry_run=True,
+                              copilot=True, claude=True)
+    assert cmd_init(args) == 0
+    out = capsys.readouterr().out
+    assert "shares Claude Code's" not in out and ".github/okl-mcp.sh" in out, out
 
 
 def test_copilot_reuses_existing_claude_mcp_entry(tmp_path, monkeypatch):
