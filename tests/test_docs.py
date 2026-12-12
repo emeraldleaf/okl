@@ -837,6 +837,10 @@ def test_copilot_opt_in_default_is_in_code_and_docs(monkeypatch):
     copilot = next(a for a in sub.choices["init"]._actions if a.dest == "copilot")
     assert COPILOT_DEFAULT_HELP in copilot.help
     assert "--no-copilot removes OKL's block" in copilot.help
+    getting_started = (ROOT / "docs/GETTING-STARTED.md").read_text()
+    assert "chat.mcp.workspaceRootConfig.enabled" in getting_started
+    assert "December 9, 2026" in getting_started
+    assert "existing workspace-root `.mcp.json` remains available" in getting_started
 
 
 def _sheet_words(name: str) -> str:

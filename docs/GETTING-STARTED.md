@@ -147,9 +147,14 @@ they do not guarantee compliance or replace tests.
 
 In VS Code, select the **Copilot** Session Target. VS Code's
 [MCP server setup guide](https://code.visualstudio.com/docs/agent-customization/mcp-servers#_choose-a-configuration-destination)
-documents workspace-root `.mcp.json` as the shared workspace destination. `okl init`
-does not write `.vscode/mcp.json`. The installed launcher runs through `/bin/sh`, so this
-Copilot launcher is not supported on Windows yet.
+and [MCP configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration#_configuration-file)
+document workspace-root `.mcp.json` as the native shared workspace destination. In the
+reference dated December 9, 2026, the experimental
+`chat.mcp.workspaceRootConfig.enabled` setting is needed only to offer that destination in
+the guided **Add Server** flow; an existing workspace-root `.mcp.json` remains available
+when the setting is off. `okl init` does not write `.vscode/mcp.json`, which VS Code treats
+as the deprecated Local harness format. The installed launcher runs through `/bin/sh`, so
+this Copilot launcher is not supported on Windows yet.
 
 With another MCP-capable agent (Cursor, Codex, Gemini CLI…):
 
