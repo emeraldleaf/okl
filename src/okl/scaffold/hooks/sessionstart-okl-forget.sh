@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:51e4555d97a8f249398a7f83f279dd042806880c714f5d533832d0f5d23c45bb
+# okl-fingerprint: sha256:234d53ee914d98716fb5ffc9a46d6005d885ba9a78c0f450dc004823730e2be4
 # SessionStart hook, after a compaction or /clear: forget which lessons the read hook briefed (#577).
 #
 # The read hook briefs each lesson once a session (#94) and remembers the ones it showed in full,
@@ -63,6 +63,10 @@ print(d.get("source", ""))
 session_id=$(printf '%s\n' "$parsed" | sed -n 1p)
 source_=$(printf '%s\n' "$parsed" | sed -n 2p)
 [[ -n "$session_id" ]] || exit 0
+# Only after a compaction or /clear. Claude Code runs this hook only then (its matcher), but GitHub
+# Copilot CLI runs it at every session start, source "new", whatever the matcher says: when okl could
+# not run there, the agent was told its context had been compacted (#583).
+[[ "$source_" =~ compact|clear ]] || exit 0
 
 # Same resolver as the other hooks (env → pinned config → PATH → python3 -m okl). OKL is an
 # array, so a path with spaces stays one word; a pinned value is a path, or a python followed

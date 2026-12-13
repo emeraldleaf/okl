@@ -142,6 +142,27 @@ def test_what_a_hook_says_when_okl_cannot_answer_reaches_both_agents(tmp_path):
     assert offline.returncode == 0 and both_keys(offline.stdout).startswith("OKL NOT BRIEFED"), offline.stderr
 
 
+def test_the_forget_hook_runs_only_after_a_compaction_whatever_the_host_runs_it_for(tmp_path):
+    """Copilot CLI runs okl's SessionStart hook at every session start (source "new"), though okl
+    registers it only for `compact|clear`. With okl unable to run, it told the agent its context had
+    been compacted (seen live, #583's receipt). It now steps aside, without starting okl, unless
+    the session restarted after a compaction or /clear."""
+    repo, env = _repo(tmp_path)
+    stub, log = _stub(tmp_path)
+    gone = {"OKL_BIN": str(tmp_path / "gone" / "okl"), "PATH": "/usr/bin:/bin", "PYTHONPATH": "",
+            "TMPDIR": str(tmp_path)}
+    copilot = {"hook_event_name": "SessionStart", "session_id": "c1", "timestamp": "2026-12-13T15:20:01.000Z",
+               "cwd": str(repo), "source": "new", "initial_prompt": "Add a docstring to total() in calc.py."}
+    for source in ("new", "startup", "resume", ""):
+        r = _hook("sessionstart-okl-forget.sh", repo, env, {**copilot, "source": source}, **gone)
+        assert r.returncode == 0 and r.stdout == "" and r.stderr == "", (source, r.stdout, r.stderr)
+        _hook("sessionstart-okl-forget.sh", repo, env, {**copilot, "source": source}, OKL_BIN=str(stub))
+    assert not log.exists(), "okl was started for a session that was not compacted"
+    for source in ("compact", "clear"):
+        assert "could not forget" in both_keys(
+            _hook("sessionstart-okl-forget.sh", repo, env, {**copilot, "source": source}, **gone).stdout)
+
+
 def _without_python3(tmp_path: Path) -> str:
     """A PATH with the tools the hooks use and no python3, so each takes its shell-built JSON."""
     bare = tmp_path / "no-python3"; bare.mkdir()
