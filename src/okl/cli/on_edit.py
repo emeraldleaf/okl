@@ -70,6 +70,7 @@ from ..client import (
     save_config,
 )
 from ..store import RETIRED_STATUSES
+from .common import hook_context
 from .verification import CheckResult, _run_check, _stored_check, shown
 
 if TYPE_CHECKING:
@@ -496,14 +497,13 @@ def _summary(rel: list[str], passed: int, *, ran_any: bool) -> str:
 
 
 def _say(fmt: str, code: int, said: str) -> None:
-    """What `run` prints: in hook format the JSON Claude Code hands the agent (nothing when there is
+    """What `run` prints: in hook format the JSON the agent's host hands it (nothing when there is
     nothing to say), else the text, on stderr when a check could not be judged. The checks queued for
     the background go to the agent too: printed only outside a hook, the agent was never told and the
     edit read as every check passing (the 2026-12-09 sweep of silent drops)."""
     if fmt == "hook":
         if said:
-            print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse",
-                                                     "additionalContext": _fit_inline(said)}}))
+            print(json.dumps(hook_context("PostToolUse", _fit_inline(said))))
     elif code == 2:
         print(said, file=sys.stderr)
     else:

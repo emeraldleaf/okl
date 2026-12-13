@@ -1,15 +1,23 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:92c26543ccfdbafbbec0fcfbbe61f508230cb884cb7f7908377ec772fef6f113
+# okl-fingerprint: sha256:f61073f2415f7b8551e89079820a2c573b22972306f0b3a6ae8ebf1563848876
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
 # side, so a session could end without recording what it learned ("a merged fix without the
 # rule is a half-finished job"). This hook asks the question at the ship moment, once:
-# if the session changed the working tree, block the first stop (exit 2) with a prompt to
-# either `okl record` the lesson or state that there is none. It never fires twice in one
-# session (marker file) and never loops (stop_hook_active guard). At every later stop it also
-# logs what the session's review after writing did (`okl recap --log-review`, #464), silently.
+# if the session changed the working tree, block the first stop with a prompt to either
+# `okl record` the lesson or state that there is none. It never fires twice in one session
+# (marker file) and never loops (stop_hook_active guard). At every later stop it also logs
+# what the session's review after writing did (`okl recap --log-review`, #464), silently.
+#
+# It blocks with `{"decision": "block", "reason": ...}` on exit 0, which Claude Code and GitHub
+# Copilot CLI both obey. Copilot CLI runs this hook from .claude/settings.json too, and took the
+# exit 2 it used to block with as a warning: the agent stopped and the question went unasked
+# (#583, evals/results/e2e-20261212-copilot-cli/).
 set -uo pipefail
+
+json_str() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
+one_line() { tr '\n' ' ' | tr -d '\000-\037\177'; }
 
 # Anchor to the project. A hook runs in the session's CURRENT directory, and a `cd` in any
 # command moves it; from outside the project, okl finds no config and the hook blocked
@@ -213,12 +221,15 @@ fi
 
 touch "$marker" 2>/dev/null || true
 
+# The question, whole, as one text: the reason the block gives. A function, called once below, so
+# that its heredocs are not read inside a command substitution, where bash 3.2 can misparse a quote.
+ask() {
 # The review after writing (REPORT §4at), first, unless the repo turns it off (on by default
 # since 0.17.0; `review_after_writing` in .okl/config.json): okl prints a one-line note pointing at
 # `okl check --change` and the okl-review skill, with any worktree that had work in the last hour
 # named, or nothing. Advisory, as the recap below: an okl too old to know
 # --change, or one that cannot read git, adds nothing and the question stands as it was.
-"${OKL[@]}" check --change --format hook >&2 2>/dev/null || true
+"${OKL[@]}" check --change --format hook 2>/dev/null || true
 
 # Where `okl` is not a command in this shell, name the one this hook resolved. Every command the
 # note, the question below and the okl-review skill give starts with a bare `okl`, and a repo whose
@@ -226,10 +237,10 @@ touch "$marker" 2>/dev/null || true
 # start. Each word quoted for a shell, since the agent pastes it and a pinned path is the user's text.
 if ! command -v okl >/dev/null 2>&1; then
   resolved=$(printf '%q ' "${OKL[@]}")
-  printf '%s\n' "\`okl\` is not a command in this shell. Wherever okl's output, this message or the okl-review skill says \`okl\`, run this in its place: ${resolved% }" >&2
+  printf '%s\n' "\`okl\` is not a command in this shell. Wherever okl's output, this message or the okl-review skill says \`okl\`, run this in its place: ${resolved% }"
 fi
 
-cat >&2 <<'MSG'
+cat <<'MSG'
 ENCODING LOOP — before this session ends: did it surface a lesson worth keeping?
 A non-obvious failure mode, a rule discovered the hard way, a decision that shouldn't be
 silently reversed? If yes, record it now. Three independent axes, each chosen deliberately:
@@ -281,7 +292,7 @@ MSG
 # usually hide; the agent decides which, if any, is worth a record. Harness validation
 # errors and permission denials are about the tooling, not the code, and are left out.
 if [[ -n "$transcript" ]] && [[ -r "$transcript" ]]; then
-  python3 - "$transcript" <<'PY' >&2 2>/dev/null || true
+  python3 - "$transcript" <<'PY' 2>/dev/null || true
 import json, sys
 calls, failed = {}, []
 with open(sys.argv[1], encoding="utf-8", errors="replace") as f:
@@ -329,5 +340,28 @@ fi
 # lessons were added and never corrected or retired (okl review R4). Advisory: an okl too
 # old to know `recap`, or one that cannot read its store, adds nothing and the question
 # stands as it was; its own errors are not the agent's business.
-"${OKL[@]}" recap --transcript "$transcript" >&2 2>/dev/null || true
-exit 2
+"${OKL[@]}" recap --transcript "$transcript" 2>/dev/null || true
+}
+question=$(ask)
+printf '%s\n' "$question" >&2   # for a run by hand
+
+# The block, and a marker for the prompt hook. Copilot CLI hands the reason to the agent as its next
+# prompt, so the prompt hook would brief on okl's own question: an empty file named by the session
+# and the question's sha256 tells it this prompt is that question (userpromptsubmit-okl-check.sh).
+# Created new and never followed through a link; a session id that is not a plain name gets none.
+out=$(OKL_REASON="$question" python3 -c '
+import hashlib, json, os, re, sys
+reason = os.environ["OKL_REASON"]
+if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sys.argv[2]):
+    try:
+        digest = hashlib.sha256(reason.strip().encode("utf-8")).hexdigest()[:32]
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        os.close(os.open(os.path.join(sys.argv[1], "okl-encode-reminder-%s-%s" % (sys.argv[2], digest)), flags, 0o600))
+    except (OSError, UnicodeError):
+        pass
+print(json.dumps({"decision": "block", "reason": reason}))
+' "${TMPDIR:-/tmp}" "$session_id" 2>/dev/null) || out=""
+# Without python3 the shell builds it, on one line. One object only, or no agent can read it.
+[[ -n "$out" ]] || out="{\"decision\": \"block\", \"reason\": \"$(json_str "$(printf '%s' "$question" | one_line)")\"}"
+printf '%s\n' "$out"
+exit 0

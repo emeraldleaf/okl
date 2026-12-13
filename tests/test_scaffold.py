@@ -22,6 +22,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
+from hook_output import blocked
 
 from okl.scaffold_cmd import scaffold
 
@@ -209,14 +210,15 @@ def _single_bracket_tests(text):
 def test_every_bash_script_tests_with_double_brackets():
     """#356: in bash, [[ ]] neither word-splits nor globs its operands, and SonarCloud flagged every
     [ ] a PR touched (S7688), 279 on main. Every tracked bash script uses [[ ]], so CI catches a new
-    [ ] first. The examples' demo scripts are left as measured: the README's results ran on them."""
+    [ ] first. The examples' demo scripts are left as measured: the README's results ran on them. So are
+    the scripts a receipt in evals/results/ keeps: they are what the run it records ran (#583's spike)."""
     root = Path(__file__).resolve().parents[1]
     tracked = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, text=True,
                              check=True).stdout.split("\0")   # NUL-separated: a path may hold a space
     found, checked = [], 0
     for rel in tracked:
         path = root / rel
-        if rel.startswith("examples/") or not path.is_file():
+        if rel.startswith(("examples/", "evals/results/")) or not path.is_file():
             continue
         try:
             text = path.read_text()
@@ -280,7 +282,8 @@ def test_encode_hook_loop_guard_and_fires_once(tmp_path, monkeypatch):
       3. a NEW session gets its own reminder — the marker must be per session, not global,
          or the hook goes quiet forever after its first use.
 
-    Exit 2 is the convention for "block"; exit 0 means "let the session end".
+    It blocks with `{"decision": "block"}` on exit 0, which Claude Code and Copilot CLI both obey
+    (`blocked`); exit 0 with nothing on stdout lets the session end.
     """
     import json
     import shutil
@@ -300,10 +303,10 @@ def test_encode_hook_loop_guard_and_fires_once(tmp_path, monkeypatch):
 
     assert stop({"session_id": "s1", "stop_hook_active": True}).returncode == 0
     first = stop({"session_id": "s1", "stop_hook_active": False})
-    assert first.returncode == 2 and "ENCODING LOOP" in first.stderr
+    assert "ENCODING LOOP" in blocked(first)
     assert stop({"session_id": "s1", "stop_hook_active": False}).returncode == 0, \
         "second stop in the same session must not re-fire"
-    assert stop({"session_id": "s2", "stop_hook_active": False}).returncode == 2, \
+    assert blocked(stop({"session_id": "s2", "stop_hook_active": False})), \
         "a new session gets its own reminder"
 
 
@@ -347,18 +350,18 @@ def test_encode_hook_resolver_layers(tmp_path):
     (repo / ".okl").mkdir()
     (repo / ".okl" / "config.json").write_text(json.dumps({"repo": "wt", "okl_bin": str(stub)}))
     r = stop({"session_id": "rB", "stop_hook_active": False})
-    assert r.returncode == 2 and "ENCODING LOOP" in r.stderr
+    assert "ENCODING LOOP" in blocked(r)
     # A stale pin (the venv it pointed into was rebuilt) is skipped, not run: with a real
     # okl further down the chain the hook still fires; with none it stays quiet, and in
     # neither case does the shell's "No such file or directory" reach stderr.
     (repo / ".okl" / "config.json").write_text(json.dumps({"repo": "wt", "okl_bin": str(tmp_path / "gone" / "okl")}))
     r = stop({"session_id": "rD", "stop_hook_active": False}, PATH=f"{stub.parent}:{bare_path}")
-    assert r.returncode == 2 and "ENCODING LOOP" in r.stderr, r.stderr
+    assert "ENCODING LOOP" in blocked(r), r.stderr
     r = stop({"session_id": "rE", "stop_hook_active": False})
     assert r.returncode == 0 and "No such file" not in r.stderr, r.stderr
     # layer 1: OKL_BIN env override resolves even with no config
     shutil.rmtree(repo / ".okl")
-    assert stop({"session_id": "rC", "stop_hook_active": False}, OKL_BIN=str(stub)).returncode == 2
+    assert blocked(stop({"session_id": "rC", "stop_hook_active": False}, OKL_BIN=str(stub)))
 
 
 def test_mirror_files_identical():
@@ -1505,7 +1508,7 @@ def test_hooks_step_aside_in_a_repo_okl_was_never_set_up_in(tmp_path):
     (other / ".okl").mkdir(); (other / ".okl" / "config.json").write_text('{"repo": "o"}')
     r = hook("userpromptsubmit-okl-check.sh", {"prompt": "fix the login page"},
              OKL_BIN=str(tmp_path / "gone" / "okl"), PATH="/usr/bin:/bin", PYTHONPATH="")
-    assert r.returncode == 2, (r.returncode, r.stderr)
+    assert blocked(r), (r.returncode, r.stderr)
 
 
 @pytest.mark.parametrize("older_git", [False, True], ids=["this-git", "a-git-older-than-2.31"])
@@ -1744,12 +1747,12 @@ def test_hooks_anchor_to_the_project_not_the_sessions_cwd(tmp_path):
     assert r.returncode == 0, r.stderr
     # With nothing to anchor to, it still blocks -- but says why, not "unreachable".
     r = hook("userpromptsubmit-okl-check.sh", {"prompt": "add an endpoint"})
-    assert r.returncode == 2 and "NOT CONFIGURED" in r.stderr, r.stderr
+    assert "NOT CONFIGURED" in blocked(r), r.stderr
     assert "UNREACHABLE" not in r.stderr, "a refusal must not be reported as an outage"
     # The Stop hook checks the PROJECT's working tree, wherever the session wandered.
     r = hook("stop-okl-encode.sh", {"session_id": "s1", "stop_hook_active": False},
              CLAUDE_PROJECT_DIR=str(proj))
-    assert r.returncode == 2 and "ENCODING LOOP" in r.stderr, r.stderr
+    assert "ENCODING LOOP" in blocked(r), r.stderr
 
 
 def test_okl_owned_files_carry_a_current_fingerprint():
@@ -1873,12 +1876,12 @@ def test_hooks_can_be_switched_off_by_name(tmp_path):
                               input=json.dumps(payload), capture_output=True, env={**base, **env})
 
     # Not disabled: with no okl reachable the briefing fails closed.
-    assert run("userpromptsubmit-okl-check.sh", {"prompt": "x"}).returncode == 2
+    assert blocked(run("userpromptsubmit-okl-check.sh", {"prompt": "x"}))
     assert run("userpromptsubmit-okl-check.sh", {"prompt": "x"},
                OKL_DISABLED_HOOKS="encode,briefing").returncode == 0
     # A different name does not disable it.
-    assert run("userpromptsubmit-okl-check.sh", {"prompt": "x"},
-               OKL_DISABLED_HOOKS="encode").returncode == 2
+    assert blocked(run("userpromptsubmit-okl-check.sh", {"prompt": "x"},
+                       OKL_DISABLED_HOOKS="encode"))
     assert run("stop-okl-encode.sh", {"session_id": "s", "stop_hook_active": False},
                OKL_DISABLED_HOOKS="encode", OKL_BIN="/opt/x/okl").returncode == 0
 
@@ -1903,7 +1906,7 @@ def test_hooks_neither_run_in_the_wrong_place_nor_use_a_guessable_temp_file(tmp_
             return subprocess.run(["bash", str(scaffold / name)], cwd=elsewhere, text=True,
                                   input=json.dumps(payload), capture_output=True, env=base)
         r = run("userpromptsubmit-okl-check.sh", {"prompt": "x"})
-        assert r.returncode == 2 and "cannot enter the project" in r.stderr, r.stderr
+        assert "cannot enter the project" in blocked(r), r.stderr
         r = run("stop-okl-encode.sh", {"session_id": "s", "stop_hook_active": False})
         assert r.returncode == 0 and "cannot enter the project" in r.stderr, \
             "the Stop reminder must say it was skipped, not skip silently or block the stop"
@@ -1951,7 +1954,7 @@ def test_stop_hook_suggests_candidates_from_the_sessions_own_transcript(tmp_path
                                    "OKL_BIN": "/opt/x/okl"})
 
     r = stop("s1", str(transcript))
-    assert r.returncode == 2 and "ENCODING LOOP" in r.stderr
+    assert "ENCODING LOOP" in blocked(r)
     assert "Bash `pytest -q` -> E  ModuleNotFoundError: No module named 'yaml'" in r.stderr, r.stderr
     assert "InputValidationError" not in r.stderr and "Permission" not in r.stderr
     # #51 review: two long commands that differ only late stay two candidates, and an
@@ -1969,7 +1972,7 @@ def test_stop_hook_suggests_candidates_from_the_sessions_own_transcript(tmp_path
     assert r.stderr.count("- Bash `" + "x" * 90) == 2, r.stderr
     assert "-> real error here" in r.stderr, r.stderr
     r = stop("s2", str(tmp_path / "missing.jsonl"))
-    assert r.returncode == 2 and "ENCODING LOOP" in r.stderr and "Candidates" not in r.stderr
+    assert "ENCODING LOOP" in blocked(r) and "Candidates" not in blocked(r)
 
 
 def test_init_never_writes_through_a_symlink_out_of_the_repo(tmp_path):
@@ -2027,7 +2030,7 @@ def test_a_blocked_prompt_says_how_okl_failed(tmp_path):
                                    "TMPDIR": str(tmp_path), "OKL_BIN": str(stub), **env})
 
     r = run("exit 137")
-    assert r.returncode == 2 and "exit 137" in r.stderr and "killed" in r.stderr, r.stderr
+    assert "exit 137" in blocked(r) and "killed" in blocked(r), r.stderr
     assert "printed nothing" in r.stderr, r.stderr
     r = run("echo 'boom: store locked' >&2; exit 1")
     assert "exit 1" in r.stderr and "boom: store locked" in r.stderr, r.stderr
@@ -2066,7 +2069,7 @@ def test_a_missing_okl_blocks_without_the_shells_enoent_text(tmp_path):
 
     # A dead OKL_BIN: blocked, the dead path named, and no ENOENT phrasing anywhere.
     r = run(OKL_BIN=str(tmp_path / "gone" / "okl"))
-    assert r.returncode == 2 and r.stdout == "", (r.returncode, r.stdout)
+    assert blocked(r), (r.returncode, r.stdout)
     assert "could not be resolved" in r.stderr and "OKL_BIN=" in r.stderr and "cannot be run" in r.stderr, r.stderr
     assert not any(b in r.stderr for b in banned), r.stderr
     # A dead pin in .okl/config.json falls through to a live okl on PATH: briefing delivered.
@@ -2078,7 +2081,7 @@ def test_a_missing_okl_blocks_without_the_shells_enoent_text(tmp_path):
     assert r.returncode == 0 and "BRIEFING" in r.stdout, (r.returncode, r.stderr)
     # A dead pin and nothing live: blocked, the pin named with the re-pin instruction.
     r = run()
-    assert r.returncode == 2 and "okl_bin pinned" in r.stderr and "okl init" in r.stderr, r.stderr
+    assert "okl_bin pinned" in blocked(r) and "okl init" in blocked(r), r.stderr
     assert not any(b in r.stderr for b in banned), r.stderr
     # #64 review: a dead pin's note survives into a later failure of the live fallback, and
     # the note quotes a path — which can carry the phrase itself.
@@ -2086,15 +2089,15 @@ def test_a_missing_okl_blocks_without_the_shells_enoent_text(tmp_path):
     (tmp_path / ".okl" / "config.json").write_text(json.dumps({"repo": "t", "okl_bin": str(odd)}))
     (live / "okl").write_text("#!/bin/sh\nexit 1\n")
     r = run(PATH=f"{live}:{bare}")
-    assert r.returncode == 2 and "resolver:" in r.stderr, r.stderr
+    assert "resolver:" in blocked(r), r.stderr
     assert not any(b in r.stderr for b in banned), r.stderr
     r = run(OKL_BIN=str(odd))
-    assert r.returncode == 2 and not any(b in r.stderr for b in banned), r.stderr
+    assert blocked(r) and not any(b in blocked(r) for b in banned), r.stderr
     # okl resolved but its own output carries the phrase (a wrapper whose interpreter is
     # gone): still blocked, the reason relayed, the phrase not.
     (live / "okl").write_text("#!/bin/sh\necho '/venv/bin/python3: No such file or directory' >&2\nexit 127\n")
     r = run(PATH=f"{live}:{bare}")
-    assert r.returncode == 2 and "exit 127" in r.stderr and "/venv/bin/python3" in r.stderr, r.stderr
+    assert "exit 127" in blocked(r) and "/venv/bin/python3" in blocked(r), r.stderr
     assert not any(b in r.stderr for b in banned), r.stderr
 
 
@@ -2170,7 +2173,7 @@ def test_both_claude_hooks_run_an_okl_whose_path_contains_spaces(tmp_path):
     # fall back on, the block names the pin instead of relaying okl's import error as a reason.
     pin(f"{gone_py} -m okl")
     r = prompt()
-    assert r.returncode == 2 and "okl_bin pinned" in r.stderr, r.stderr
+    assert "okl_bin pinned" in blocked(r), r.stderr
     # The last layer, "python3 -m okl", must reach okl as three words: run as one word it
     # would exit 127 for anyone whose only okl is a python3 that can import it.
     layer4 = stub(tmp_path / "py4" / "python3",
@@ -2183,10 +2186,10 @@ def test_both_claude_hooks_run_an_okl_whose_path_contains_spaces(tmp_path):
     # 4 — the Stop hook asks its question with the same spaced okl, from either layer.
     pin(str(spaced))
     r = stop("s1")
-    assert r.returncode == 2 and "ENCODING LOOP" in r.stderr, r.stderr
+    assert "ENCODING LOOP" in blocked(r), r.stderr
     pin("")
     r = stop("s2", OKL_BIN=f"{spaced_py} -m okl")
-    assert r.returncode == 2 and "ENCODING LOOP" in r.stderr, r.stderr
+    assert "ENCODING LOOP" in blocked(r), r.stderr
     # ...and stays quiet when the only okl is a python that can no longer import it: asking
     # what was learned is pointless where okl record cannot run.
     pin(f"{gone_py} -m okl")
@@ -2971,12 +2974,12 @@ def test_prompt_hook_retries_a_briefly_unavailable_store_but_not_a_missing_binar
     # ASSERT (2) — a store that stays gone still fails closed, after three tries, and the
     # block relays okl's own reason from the last one.
     r, n = run("echo 'OKL UNREACHABLE: store gone' >&2; exit 2")
-    assert r.returncode == 2 and n == 3 and "store gone" in r.stderr, (r.returncode, n, r.stderr)
+    assert n == 3 and "store gone" in blocked(r), (r.returncode, n, r.stderr)
 
     # ASSERT (3) — a binary that cannot start is not retried: a second will not fix it. The
     # hook moves on to the next layer instead (#152); with no other okl to run, it blocks.
     r, n = run("exit 127", PATH="/usr/bin:/bin")
-    assert r.returncode == 2 and n == 1, (r.returncode, n, r.stderr)
+    assert blocked(r) and n == 1, (r.returncode, n, r.stderr)
 
 
 def test_init_and_doctor_know_okls_own_plugin(tmp_path):

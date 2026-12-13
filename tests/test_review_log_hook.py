@@ -15,6 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from hook_output import blocked
 
 HOOK = Path(__file__).resolve().parents[1] / "src" / "okl" / "scaffold" / "hooks" / "stop-okl-encode.sh"
 
@@ -82,7 +83,7 @@ def test_the_hook_logs_at_a_later_stop_and_never_at_the_first(tmp_path):
     stop, calls, transcript = env.stop, env.calls, env.transcript
 
     first = stop(False)
-    assert first.returncode == 2 and "ENCODING LOOP" in first.stderr
+    assert "ENCODING LOOP" in blocked(first)
     assert not any("--log-review" in c for c in calls())
 
     after_block = stop(True)

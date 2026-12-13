@@ -1,0 +1,24 @@
+"""What okl's hooks print, read the way an agent reads it. Shared by the tests that run the hooks."""
+from __future__ import annotations
+
+import json
+import subprocess
+
+
+def blocked(r: subprocess.CompletedProcess) -> str:
+    """The reason a hook run blocked the prompt or the stop with, or "" when it let it through.
+
+    okl's hooks block with `{"decision": "block", "reason": ...}` on exit 0, which Claude Code and
+    GitHub Copilot CLI both obey: Copilot CLI only logged the exit 2 they used to block with, and let
+    the prompt or the stop go on (#583). The reason is on stderr too, for a run by hand."""
+    if r.returncode != 0:
+        return ""
+    try:
+        out = json.loads(r.stdout)
+    except ValueError:
+        return ""
+    if not isinstance(out, dict) or out.get("decision") != "block" or not isinstance(out.get("reason"), str):
+        return ""
+    # Whitespace aside: without python3 the shell folds the reason onto one line.
+    assert " ".join(out["reason"].split()) in " ".join(r.stderr.split()), "the reason goes to stderr as well"
+    return out["reason"]

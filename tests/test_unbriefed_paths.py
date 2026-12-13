@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from hook_output import blocked
 
 HOOK = Path(__file__).resolve().parents[1] / "src" / "okl" / "scaffold" / "hooks" / "userpromptsubmit-okl-check.sh"
 BARE = "/usr/bin:/bin"   # a system python3 to parse JSON, and no okl
@@ -84,7 +85,7 @@ def test_a_pin_that_cannot_start_with_nothing_to_fall_back_on_blocks_and_names_i
 
     r = _prompt(repo)
 
-    assert r.returncode == 2, r.stdout
+    assert blocked(r), r.stdout
     assert str(broken) in r.stderr and "okl init" in r.stderr, r.stderr
     # Claude Code reads the shell's ENOENT phrase as "the hook script is missing" and turns
     # a blocking exit 2 into a warning (see the hook's resolve_okl comment).
@@ -101,7 +102,7 @@ def test_a_launcher_that_ran_slowly_and_exited_127_is_not_run_again(repo, tmp_pa
 
     r = _prompt(repo, path=f"{slow.parent}:{BARE}", OKL_BIN=str(slow))
 
-    assert r.returncode == 2, r.stdout
+    assert blocked(r), r.stdout
     assert calls.read_text().split() == ["run"]
 
 
@@ -113,7 +114,7 @@ def test_the_same_failing_command_at_several_layers_runs_once_and_is_named_once(
 
     r = _prompt(repo, path=f"{gone.parent}:{BARE}", OKL_BIN=str(gone))
 
-    assert r.returncode == 2, r.stdout
+    assert blocked(r), r.stdout
     assert calls.read_text().split() == ["run"]
     assert r.stderr.count("could not start") == 1, r.stderr
 
@@ -238,7 +239,7 @@ def test_without_offline_an_unreachable_check_still_blocks(repo, tmp_path):
 
     r = _prompt(repo)
 
-    assert r.returncode == 2 and "OKL CHECK DID NOT RUN" in r.stderr, (r.returncode, r.stderr)
+    assert "OKL CHECK DID NOT RUN" in blocked(r), (r.returncode, r.stderr)
 
 
 # --- a prompt with no text (an image or a file alone) ------------------------------------

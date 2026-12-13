@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:ff5649e2f133fe4ed59833f1ae2684666bad7cb91800bbd81c0d416d42e138dd
+# okl-fingerprint: sha256:4ca91379f722eb6ddf01868af49008a6a55b379daac3a13aa98973089bb550e6
 # UserPromptSubmit hook — inject the org's relevant lessons into the model's context
 # BEFORE it starts the task. This event is the only correct one for delivery: its stdout
 # (exit 0) is added to Claude's context, and its stdin carries the actual prompt text, so
@@ -9,21 +9,48 @@
 # the model never sees — PreToolUse exit-0 stdout goes to the transcript only. Discovered by
 # an end-to-end test: hook fired, briefing correct, defect reproduced anyway.)
 #
-# FAILS CLOSED via exit 2: if the knowledge layer is unreachable, the prompt is blocked
-# rather than letting the agent proceed blind. A check that reports "clean" while broken is
-# worse than no check.
+# FAILS CLOSED: if the knowledge layer is unreachable, the prompt is blocked rather than
+# letting the agent proceed blind. A check that reports "clean" while broken is worse than
+# no check.
+#
+# GitHub Copilot CLI runs this hook too, from .claude/settings.json, and reads only part of
+# what Claude Code does (#583, evals/results/e2e-20261212-copilot-cli/): so the briefing comes
+# in both agents' shapes, a block is JSON rather than exit 2, and the end-of-session question
+# Copilot sends back as a prompt is not briefed.
 set -uo pipefail
+
+json_str() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
+# okl's reason goes into a JSON string and a one-line message: drop control characters
+# (a colour code, a carriage return) and fold newlines into spaces.
+one_line() { tr '\n' ' ' | tr -d '\000-\037\177'; }
+
+# Block this prompt and say why: `{"decision": "block", "reason": ...}` on exit 0, which Claude
+# Code and Copilot CLI both obey. Copilot CLI took the exit 2 this hook used to block with as a
+# warning, and sent the prompt on unbriefed. The reason is shown to the person, never put in the
+# model's context, and goes to stderr too, for a run by hand. python3 builds the JSON with its
+# lines kept; without it the shell does, on one line. Only one object is printed, or neither agent
+# could read it, and an output Claude Code cannot read lets the prompt through.
+block_with() {
+  local reason="$1" out
+  printf '%s\n' "$reason" >&2
+  out=$(OKL_REASON="$reason" python3 -c '
+import json, os
+print(json.dumps({"decision": "block", "reason": os.environ["OKL_REASON"]}))' 2>/dev/null) || out=""
+  [[ -n "$out" ]] || out="{\"decision\": \"block\", \"reason\": \"$(json_str "$(printf '%s' "$reason" | one_line)")\"}"
+  printf '%s\n' "$out"
+  exit 0
+}
 
 # Anchor to the project. A hook runs in the session's CURRENT directory, and a `cd` in any
 # command moves it; from outside the project, okl finds no config and the hook blocked
 # every prompt as "unreachable" until the session was restarted. Claude Code sets
-# CLAUDE_PROJECT_DIR for every hook; without it, stay where we are.
+# CLAUDE_PROJECT_DIR for every hook, and Copilot CLI sets it to the repository's root; without
+# it, stay where we are.
 if [[ -n "${CLAUDE_PROJECT_DIR:-}" ]] && [[ -d "$CLAUDE_PROJECT_DIR" ]]; then
   if ! cd "$CLAUDE_PROJECT_DIR" 2>/dev/null; then
     # Continuing from the drifted directory is the failure this block exists to prevent.
-    echo "OKL CHECK DID NOT RUN — cannot enter the project directory $CLAUDE_PROJECT_DIR, so" >&2
-    echo "a briefing from here would read the wrong configuration. Blocking this prompt." >&2
-    exit 2
+    block_with "OKL CHECK DID NOT RUN — cannot enter the project directory $CLAUDE_PROJECT_DIR, so
+a briefing from here would read the wrong configuration. Blocking this prompt."
   fi
 fi
 
@@ -61,6 +88,30 @@ okl_config() {
 if [[ -n "${CLAUDE_PROJECT_DIR:-}" ]] && [[ -z "${OKL_SERVICE_URL:-}${OKL_DATABASE_URL:-}" ]]; then
   okl_config >/dev/null || exit 0
 fi
+
+# The event (stdin JSON), read once, here.
+payload=$(cat 2>/dev/null || true)
+
+# okl's own end-of-session question, come back as a prompt. Copilot CLI hands a Stop hook's block
+# reason to the agent as the next prompt, and this hook then briefed the agent on okl's own words
+# (#583). The Stop hook leaves an empty marker named by the session and the question's sha256; a
+# prompt in that session whose text hashes the same takes the marker and goes through unbriefed,
+# once. Anything else, a prompt that quotes the question included, is briefed as before.
+own_question() {
+  printf '%s' "$payload" | python3 -c '
+import hashlib, json, os, re, sys
+try:
+    d = json.load(sys.stdin)
+    sid, text = str(d.get("session_id") or ""), str(d.get("prompt") or "").strip()
+    if not text or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sid):
+        sys.exit(1)
+    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+    os.unlink(os.path.join(sys.argv[1], "okl-encode-reminder-%s-%s" % (sid, digest)))
+except Exception:
+    sys.exit(1)
+' "${TMPDIR:-/tmp}" 2>/dev/null
+}
+own_question && exit 0
 
 # Resolve how to invoke okl (env → pinned config → PATH → python3 -m okl); hooks run in
 # whatever environment the harness spawns, which often lacks the venv/pipx bin dir.
@@ -136,8 +187,8 @@ layer_fix() {
 # The prompt went through without a briefing because the operator set OKL_OFFLINE=1. Say
 # so where it counts: the agent's context, and one line the person can see. stderr on an
 # exit 0 reaches neither, so the agent started the task as if a check had found nothing
-# (okl review R21). The JSON is the shape `okl check --format hook` prints; if python3
-# cannot build it, plain stdout still enters the agent's context.
+# (okl review R21). The JSON is the shape `okl check --format hook` prints, the context in both
+# agents' keys; if python3 cannot build it, the shell does.
 offline_pass() {
   local why="$1"
   pass_with "OKL NOT BRIEFED — okl's check did not run for this prompt, and OKL_OFFLINE=1 let it through ($why). Lessons, gates and past defects for this task may exist that you cannot see: no briefing is not a clean check. Say so before relying on the absence of a rule, and run \`okl check --task \"...\"\` once okl works." \
@@ -153,33 +204,29 @@ import json, os
 line = os.environ["OKL_LINE"]
 print(json.dumps({
     "systemMessage": line if len(line) <= 300 else line[:297] + "...",
+    "additionalContext": os.environ["OKL_CONTEXT"],
     "hookSpecificOutput": {"hookEventName": "UserPromptSubmit",
                            "additionalContext": os.environ["OKL_CONTEXT"]}}))
 ' 2>/dev/null; then
     # No python3: escape in the shell. Both texts are control-free here (see one_line).
-    printf '{"systemMessage": "%s", "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "%s"}}\n' \
-      "$(json_str "$(printf '%s' "$line" | cut -c1-300)")" "$(json_str "$context")"
+    printf '{"systemMessage": "%s", "additionalContext": "%s", "hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": "%s"}}\n' \
+      "$(json_str "$(printf '%s' "$line" | cut -c1-300)")" "$(json_str "$context")" "$(json_str "$context")"
   fi
   exit 0
 }
-json_str() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
-# okl's reason goes into a JSON string and a one-line message: drop control characters
-# (a colour code, a carriage return) and fold newlines into spaces.
-one_line() { tr '\n' ' ' | tr -d '\000-\037\177'; }
-
 # Everything this hook relays passes through here: a path or okl's own words can carry the
 # phrases Claude Code reads as "hook script missing" (see resolve_okl).
 scrub() { sed -e 's/No such file or directory/a file is missing/g' -e 's/command not found/command is absent/g'; }
 
 if ! resolve_okl; then
   [[ "${OKL_OFFLINE:-0}" = "1" ]] && offline_pass "okl could not be found: $(printf '%s' "${resolve_note:-not as OKL_BIN, a pin in .okl/config.json, on PATH, or as python3 -m okl}" | scrub | one_line)"
-  echo "okl could not be resolved — blocking (a check that can't run must not pass as clean)." >&2
-  [[ -n "$resolve_note" ]] && printf '  %s\n' "$resolve_note" | scrub >&2
-  echo "Install it: pip install observed-knowledge-ledger. Do not 'pip install okl' — PyPI refuses that" >&2
-  echo "name as confusable, so it fails and looks like the tool does not exist." >&2
-  echo "Or set OKL_BIN, or re-run 'okl init' from a shell where okl works (that pins okl_bin" >&2
-  echo "into .okl/config.json). OKL_OFFLINE=1 proceeds without the layer." >&2
-  exit 2
+  reason="okl could not be resolved — blocking (a check that can't run must not pass as clean)."
+  [[ -n "$resolve_note" ]] && reason+=$'\n'"  $(printf '%s' "$resolve_note" | scrub)"
+  block_with "$reason
+Install it: pip install observed-knowledge-ledger. Do not 'pip install okl' — PyPI refuses that
+name as confusable, so it fails and looks like the tool does not exist.
+Or set OKL_BIN, or re-run 'okl init' from a shell where okl works (that pins okl_bin
+into .okl/config.json). OKL_OFFLINE=1 proceeds without the layer."
 fi
 
 # The task is the prompt itself (stdin JSON: {"prompt": "..."}); OKL_TASK overrides;
@@ -188,7 +235,6 @@ fi
 # The whole prompt goes to okl in a private file (`okl check --task-file`): one argument cannot
 # carry a long one, and the first 2,000 characters were all the search read (the 2026-12-09
 # sweep of silent drops). Those 2,000 are kept for an okl older than --task-file.
-payload=$(cat 2>/dev/null || true)
 taskf=""
 [[ -z "${OKL_TASK:-}" ]] && { taskf=$(mktemp 2>/dev/null) || taskf=""; }
 [[ -n "$taskf" ]] && trap 'rm -f "$taskf"' EXIT
@@ -375,9 +421,9 @@ fi
 if [[ "${OKL_OFFLINE:-0}" = "1" ]]; then
   offline_pass "exit $rc: $meaning. $(printf '%s' "$resolve_note" | scrub | one_line)okl said: $(printf '%s' "$why" | one_line)"
 fi
-echo "OKL CHECK DID NOT RUN — blocking this prompt. A check that reports 'clean' while broken is worse than no check." >&2
-echo "exit $rc: $meaning." >&2
-[[ -n "$resolve_note" ]] && printf 'resolver: %s\n' "$resolve_note" | scrub >&2
-echo "okl said: $why" >&2
-echo "Ran from: $PWD. Fix the cause above, or start the session with OKL_OFFLINE=1 to proceed without the layer." >&2
-exit 2
+reason="OKL CHECK DID NOT RUN — blocking this prompt. A check that reports 'clean' while broken is worse than no check.
+exit $rc: $meaning."
+[[ -n "$resolve_note" ]] && reason+=$'\n'"$(printf 'resolver: %s' "$resolve_note" | scrub)"
+block_with "$reason
+okl said: $why
+Ran from: $PWD. Fix the cause above, or start the session with OKL_OFFLINE=1 to proceed without the layer."

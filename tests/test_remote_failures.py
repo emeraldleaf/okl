@@ -32,6 +32,7 @@ from threading import Thread
 from urllib.error import URLError
 
 import pytest
+from hook_output import blocked
 
 ROOT = Path(__file__).resolve().parents[1]
 PROMPT_HOOK = ROOT / "src" / "okl" / "scaffold" / "hooks" / "userpromptsubmit-okl-check.sh"
@@ -309,7 +310,7 @@ def test_the_prompt_hook_does_not_retry_a_try_that_failed_slowly(tmp_path):
                        input=json.dumps({"prompt": "x"}), capture_output=True, timeout=60)
 
     # ASSERT (1) — the prompt is blocked, with okl's reason relayed
-    assert r.returncode == 2, (r.returncode, r.stderr)
+    assert blocked(r), (r.returncode, r.stderr)
     assert "no full reply came within 5 s" in r.stderr, r.stderr
     # (2) after one try: a slow failure is an outage, and retrying it is what overran the
     # limit (a quick failure is still retried; test_scaffold covers that)

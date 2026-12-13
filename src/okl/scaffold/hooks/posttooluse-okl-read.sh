@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:ef34a0bb5f0c0eb2213dd5231a2340514a909784bc807afb65a8d6152396f38e
+# okl-fingerprint: sha256:4e2c027d35483c261264caa4a2b0b44ff82397ad5358b0c0e5cfe32f2218ee49
 # PostToolUse hook on Read — brief the lessons that govern a file when the agent reads it (#94).
 #
 # The prompt hook briefs once, when a prompt is sent; within a long turn the edit a lesson
 # governs can come many tool calls later. This hook runs after a Read, asks
 # `okl check --path <file>` which lessons govern the file, and returns them as
 # `hookSpecificOutput.additionalContext`, which Claude Code puts next to the read's result,
-# before any edit. Each lesson once per session, again only while drift marks it. REPORT §4aj
+# before any edit, and as a top-level `additionalContext`, the one key GitHub Copilot CLI reads
+# when it runs this hook from .claude/settings.json (#583). Each lesson once per session, again only while drift marks it. REPORT §4aj
 # measured whether it arrives. It never blocks: a read has already happened, so when okl cannot
 # answer it says so in one line instead of staying silent, and a file no lesson governs gets
 # nothing at all.
@@ -50,11 +51,13 @@ fi
 # exiting silent reads to the agent as "no lessons here": say so instead, in JSON built
 # without python (a fixed text, so nothing needs escaping).
 if ! command -v python3 >/dev/null 2>&1; then
-  printf '%s\n' '{"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "OKL NOT BRIEFED: python3 is not on PATH, so the read hook could not tell which file was read. Lessons may govern it that you cannot see; check before relying on what you read."}}'
+  said="OKL NOT BRIEFED: python3 is not on PATH, so the read hook could not tell which file was read. Lessons may govern it that you cannot see; check before relying on what you read."
+  printf '{"additionalContext": "%s", "hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "%s"}}\n' "$said" "$said"
   exit 0
 fi
 
 # The read: which file, in which session. Anything unreadable is no file, and no briefing.
+# Claude Code names the file `file_path`; Copilot CLI, sending its view tool as Read, `path` (#583).
 payload=$(cat 2>/dev/null || true)
 parsed=$(printf '%s' "$payload" | python3 -c '
 import json, sys
@@ -62,7 +65,8 @@ try:
     d = json.load(sys.stdin)
 except Exception:
     d = {}
-print((d.get("tool_input") or {}).get("file_path", ""))
+t = d.get("tool_input") or {}
+print(t.get("file_path") or t.get("path") or "")
 print(d.get("session_id", ""))
 ' 2>/dev/null) || parsed=""
 file=$(printf '%s\n' "$parsed" | sed -n 1p)
@@ -116,9 +120,10 @@ next_layer() {
 not_briefed() {
   python3 -c '
 import json, sys
-print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext":
-    f"OKL NOT BRIEFED for {sys.argv[1]}: {sys.argv[2]}. Lessons may govern this file that you "
-    "cannot see; check before relying on what you read."}}))' "$file" "$1"
+said = (f"OKL NOT BRIEFED for {sys.argv[1]}: {sys.argv[2]}. Lessons may govern this file that you "
+        "cannot see; check before relying on what you read.")
+print(json.dumps({"additionalContext": said,
+                  "hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": said}}))' "$file" "$1"
 }
 
 if ! resolve_okl; then

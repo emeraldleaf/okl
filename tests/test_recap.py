@@ -14,6 +14,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from hook_output import blocked
 
 from okl import recap
 from okl.cli import main
@@ -203,7 +204,7 @@ def test_the_stop_hook_adds_the_recap(repo, tmp_path):
     """The hook appends what okl recap prints to its question."""
     r = _stop(repo, '[ "$1" = recap ] && echo "RECAP for $3"', tmp_path)
 
-    assert r.returncode == 2, r.stderr
+    assert blocked(r), r.stderr
     assert "ENCODING LOOP" in r.stderr and "RECAP for " in r.stderr, r.stderr
 
 
@@ -211,7 +212,7 @@ def test_the_stop_hook_asks_as_before_with_an_okl_that_has_no_recap(repo, tmp_pa
     """The plugin updates from main and the CLI only when upgraded (hook-cli-version-skew)."""
     r = _stop(repo, 'echo "okl: error: argument cmd: invalid choice: \'recap\'" >&2; exit 2', tmp_path)
 
-    assert r.returncode == 2 and "ENCODING LOOP" in r.stderr
+    assert "ENCODING LOOP" in blocked(r)
     assert "invalid choice" not in r.stderr, r.stderr
 
 

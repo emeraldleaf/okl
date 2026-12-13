@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:6aaee66ae4c3aa613d230c3437456c8506cd9051e366986d67cbc37c4c48fd63
+# okl-fingerprint: sha256:51e4555d97a8f249398a7f83f279dd042806880c714f5d533832d0f5d23c45bb
 # SessionStart hook, after a compaction or /clear: forget which lessons the read hook briefed (#577).
 #
 # The read hook briefs each lesson once a session (#94) and remembers the ones it showed in full,
@@ -113,10 +113,12 @@ not_forgotten() {
   python3 -c '
 import json, sys
 what = "cleared" if sys.argv[1] == "clear" else "compacted"
-print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext":
-    f"OKL: the context was {what}, and okl could not forget which lessons the read hook briefed "
-    f"before it ({sys.argv[2]}). Reading a file will not brief those lessons again this session: "
-    "run `okl check --path <file>` before you edit a file, to see the lessons that govern it."}}))' "$source_" "$1"
+said = (f"OKL: the context was {what}, and okl could not forget which lessons the read hook briefed "
+        f"before it ({sys.argv[2]}). Reading a file will not brief those lessons again this session: "
+        "run `okl check --path <file>` before you edit a file, to see the lessons that govern it.")
+# In both keys: Claude Code reads the nested one, GitHub Copilot CLI only the top-level one (#583).
+print(json.dumps({"additionalContext": said,
+                  "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": said}}))' "$source_" "$1"
 }
 
 if ! resolve_okl; then

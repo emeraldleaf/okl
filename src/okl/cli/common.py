@@ -3,6 +3,18 @@ from __future__ import annotations
 
 import json
 import sys
+from typing import Any
+
+
+def hook_context(event: str, text: str) -> dict[str, Any]:
+    """The JSON a hook prints to put `text` into the agent's context, in both agents' shapes.
+
+    Claude Code reads `hookSpecificOutput.additionalContext`. GitHub Copilot CLI runs the same hooks
+    from `.claude/settings.json` but reads only a top-level `additionalContext`, and dropped every
+    briefing okl gave it (#583; evals/results/e2e-20261212-copilot-cli/). Each agent ignores the
+    other's key (Claude Code 2.1.302 checked in a session of its own), so the text arrives once."""
+    return {"additionalContext": text,
+            "hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}
 
 
 def _print_json(obj: object) -> None:
