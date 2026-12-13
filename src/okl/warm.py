@@ -195,6 +195,14 @@ def prime(texts: list[str]) -> None:
         _PRIMED.update(dict.fromkeys(todo, e))
 
 
+def unprime(texts: list[str]) -> None:
+    """Drop what prime() kept for `texts` and cosines() did not take: kept, a vector or an error stayed
+    for the life of the process and answered the same text in a later prompt, an error even after the
+    model came back (the sweep before 0.23.0, #594)."""
+    for t in texts:
+        _PRIMED.pop(t, None)
+
+
 def ping(timeout: float = TIMEOUT_S) -> dict[str, Any] | None:
     """The server's model and process id, or None when nothing answers."""
     try:

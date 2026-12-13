@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+Ten fixes from the sweep before 0.23.0 (#585 to #595); #592 was already fixed in 0.23.0.
+
+- **A lesson git could not date in time is not counted as drift.** The briefing marks it NOT CHECKED as
+  before, but counts it apart (`drift_not_checked`, "not checked for drift" on the person's line), and
+  it no longer goes into the exposure log's drifted ids. A never-verified lesson whose files are not
+  committed yet is marked UNVERIFIED, not NOT CHECKED (#591).
+- **A long prompt's piece with no word of three or more characters is said, not claimed searched.** It
+  names no subject, so it is not searched, and the briefing names its words as left out instead of
+  saying the whole prompt was searched (#590).
+- **A retraction one piece of a long prompt lists beats another piece's fix.** The merge dropped a
+  withdrawal listed in the second tier when another piece had briefed the rule in full, so the agent
+  was still told to apply it (#589).
+- **The briefing stays within a hook's room when even its frame does not fit.** It returned its
+  heading, notes and footer over the budget; it now says how many lessons matched and how to list them.
+  The prompt hook still names a too-long push review rather than show it beside a bare count (#587).
+- **A saved review page from before the default pick changed is refused.** The page fingerprint now
+  covers the steps page 1 prints, so a page command saved under the old default no longer passes with
+  its breaks moved. Every fingerprint changes once (#588).
+- **Background check results stay until the edit hook has printed them.** They were cleared first, so
+  a print that failed lost a failing check's result; a result that finishes meanwhile stays (#586).
+- **`:(icase)` folds A to Z only, as git does.** Python's Unicode lowercasing matched a file named with
+  the Kelvin sign to `K*.py`, and drift dated the rule by it (#593).
+- **An explicit warm check on a store with no warm vectors makes no model call**, and vectors embedded
+  for a long prompt's pieces no longer outlive the check (#594).
+- **§4bt's harness counts lessons checked, not calls,** for its 40-lesson rule; the committed receipt
+  (median 19) proposes the same default (#585).
+- **A walk test no longer reads an ended process still waiting to be reaped as running** (#595).
+
 ## 0.23.0
 
 - **GitHub Copilot wiring is opt-in without changing repos that skip it.** `okl init

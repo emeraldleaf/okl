@@ -269,6 +269,12 @@ def test_the_pick_is_a_setting_relevant_by_default_with_a_number_or_all(repo, ca
     base = {"lessons": [{"id": "a", "title": "t"}], "governing": []}
     assert core.review_fingerprint(base) == core.review_fingerprint({**base, "pick": "relevant"})
     assert len({core.review_fingerprint({**base, "pick": p}) for p in ("relevant", 10, "all")}) == 3
+    # A page command saved when the default was ten, run after it became relevant: the same lessons, but
+    # page 1's step 2 is longer and its breaks moved. Keyed on the pick only when it was not the
+    # default, both hashed alike and the old page was served (the sweep before 0.23.0, #588).
+    now = core.review_fingerprint(base)
+    monkeypatch.setattr(core, "REVIEW_PICK_DEFAULT", 10)
+    assert core.review_fingerprint(base) != now == core.review_fingerprint({**base, "pick": "relevant"})
     contract = core.contract_step("relevant")
     assert contract.startswith("Check every lesson in the plan's contract") and "There is no set number" in contract
     assert "Then check every other lesson as well" in core.contract_step("all")

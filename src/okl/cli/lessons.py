@@ -39,14 +39,16 @@ from .packs import _bundled_seed_dir, _empty_store_guidance
 from .verification import _refresh_snapshot
 
 
-def _briefing_text(result: dict[str, Any], args: argparse.Namespace, budget: int | None = None) -> str:
+def _briefing_text(result: dict[str, Any], args: argparse.Namespace, budget: int | None = None, *,
+                   notice: bool = True) -> str:
     """The briefing for the agent: in full, or only its action list under --compact; within
-    `budget` bytes when given (core.fit_briefing), as a hook's text must be to be shown inline."""
-    return _briefing_shown(result, args, budget)[0]
+    `budget` bytes when given (core.fit_briefing), as a hook's text must be to be shown inline.
+    Empty, with `notice` False, where not even the briefing's frame fits (core.fitted_briefing)."""
+    return _briefing_shown(result, args, budget, notice=notice)[0]
 
 
 def _briefing_shown(result: dict[str, Any], args: argparse.Namespace,
-                    budget: int | None = None) -> tuple[str, list[str] | None]:
+                    budget: int | None = None, *, notice: bool = True) -> tuple[str, list[str] | None]:
     """_briefing_text, and the ids of the records it shows in full when it was fitted to `budget`
     (None: every record the result briefs, as the text was not cut)."""
     # A prompt hook before --task-file passes on the first 2,000 characters of a prompt and says how long
@@ -65,7 +67,7 @@ def _briefing_shown(result: dict[str, Any], args: argparse.Namespace,
         # the fitted briefing, which names every lesson within it, rather than a 2 KB preview (CodeRabbit).
     if budget is None:
         return core.render_check_for_agent(result), None
-    return core.fitted_briefing(result, budget)
+    return core.fitted_briefing(result, budget, notice=notice)
 
 
 def _apply_check_flags(client: Client, args: argparse.Namespace) -> None:
@@ -524,8 +526,10 @@ def _print_prompt_hook(result: dict[str, Any], args: argparse.Namespace) -> None
     # made the hook's output two things and no longer JSON, and a host that cannot parse the output
     # drops the briefing with it (found by CI's review of the change that added it).
     review = _review_of_the_last_push(args)
-    text = _briefing_text(result, args, core.INLINE_LIMIT - core._size(review))
-    whole = core._size(text) + core._size(review) <= core.INLINE_LIMIT
+    # Empty when the room the report leaves is too small for the briefing's frame: then the report is
+    # named, not shown, as it was when that frame came back over the budget (#587).
+    text = _briefing_text(result, args, core.INLINE_LIMIT - core._size(review), notice=not review)
+    whole = bool(text) and core._size(text) + core._size(review) <= core.INLINE_LIMIT
     if review and not whole:
         # A report too long to sit inline even beside the smallest briefing: printed, Claude Code would
         # show the agent a 2 KB preview of both, and the report would be marked read unread. Named

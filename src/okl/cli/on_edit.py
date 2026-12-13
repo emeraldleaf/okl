@@ -468,13 +468,23 @@ def _run(args: argparse.Namespace, root: Path, approved: dict[str, str], nodes: 
     later = _queue_later(root, skipped, cut, approved=approved, paths=rel, args=args, ran=ran, busy=busy)
     # What earlier edits queued and has finished: handed to the agent once (the hook), and shown to
     # anyone else without being marked as handed over.
-    earlier, bad, unjudged = _take_later(root, deliver=args.format == "hook")
+    earlier, bad, unjudged, taken = _take_later(root)
     # A governing lesson's check left to the background is not judged at this edit, as one cut short is not.
     code = 1 if failed or bad else 2 if notes or unjudged or any(n.id in first for n in busy) else 0
     if args.format == "text" and code != 2:
         text = text or _summary(rel, passed, ran_any=bool(governed or rest))
-    _say(args.format, code, "\n".join(x for x in (text, later, earlier) if x))
+    _say_and_hand_over(root, args.format, code, "\n".join(x for x in (text, later, earlier) if x), taken)
     return code
+
+
+def _say_and_hand_over(root: Path, fmt: str, code: int, said: str, taken: list[dict[str, Any]]) -> None:
+    """_say, then, in hook format, the background results `taken` removed as handed over: once the text is
+    written out, not left in a buffer a closed pipe refuses at exit, so a print that failed leaves them
+    for the next edit (#586). Anywhere else they were only shown, and stay."""
+    _say(fmt, code, said)
+    if fmt == "hook":
+        sys.stdout.flush()
+        _handed_over(root, taken)
 
 
 def _summary(rel: list[str], passed: int, *, ran_any: bool) -> str:
@@ -941,28 +951,41 @@ def _fit_inline(said: str) -> str:
     return "\n".join([*head, note])
 
 
-def _take_later(root: Path, *, deliver: bool) -> tuple[str, bool, bool]:
-    """The background results that have finished, as the agent is told them, and whether one failed
-    and whether one was not judged. With `deliver` they are handed over: marked so, and not told again."""
+def _take_later(root: Path) -> tuple[str, bool, bool, list[dict[str, Any]]]:
+    """The background results that have finished, as the agent is told them, whether one failed and
+    whether one was not judged, and the results told, for _handed_over once the text is out. Nothing is
+    removed here: cleared before the hook printed them, a result whose printing failed was never told,
+    nor told again (the sweep before 0.23.0, #586)."""
     if _no_locks():
-        return "", False, False
+        return "", False, False, []
     try:
         folder = _later_dir(root)
         if not (folder / STATE).exists():
-            return "", False, False
+            return "", False, False, []
         with _state(folder) as state:
             _recover(state, folder)
-            # Told before they are cleared: a result that cannot be told raises here, and the state is
-            # left as it was rather than written back without it (CodeRabbit).
-            told = _later_report(state["results"])
-            if deliver:
-                state["results"] = []
+            taken = list(state["results"])
+            told = _later_report(taken)
     except OSError as e:
-        return f"OKL: the results of checks run in the background could not be read ({e}).", False, True
+        return f"OKL: the results of checks run in the background could not be read ({e}).", False, True, []
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         return (f"OKL: the results of checks run in the background in {folder / STATE} could not be read "
-                f"({type(e).__name__}: {e}); they are left there.", False, True)
-    return told
+                f"({type(e).__name__}: {e}); they are left there.", False, True, [])
+    return (*told, taken)
+
+
+def _handed_over(root: Path, taken: list[dict[str, Any]]) -> None:
+    """Remove the background results `taken` once the agent has been told them; a result that finished
+    since stays, for the next edit. Not removed, they are told again at the next edit: told twice
+    rather than never."""
+    if not taken or _no_locks():
+        return
+    with contextlib.suppress(OSError), _state(_later_dir(root)) as state:
+        left = list(state["results"])
+        for r in taken:
+            with contextlib.suppress(ValueError):
+                left.remove(r)
+        state["results"] = left
 
 
 def _later_report(results: list[dict[str, Any]]) -> tuple[str, bool, bool]:
@@ -1023,7 +1046,7 @@ def _later(root: Path, *, drain_first: bool) -> int:
     except OSError as e:
         print(f"okl on-edit later: the background queue could not be read: {e}", file=sys.stderr)
         return 2
-    text, bad, unjudged = _take_later(root, deliver=False)
+    text, bad, unjudged, _taken = _take_later(root)
     said = "\n".join(x for x in (*status, text) if x)
     print(said or "okl on-edit later: nothing is queued, running or waiting to be handed to the agent here")
     if bad:

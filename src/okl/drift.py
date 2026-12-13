@@ -731,7 +731,10 @@ def annotate_briefing(result: dict[str, Any], repo: str, repo_dir: str = ".") ->
     Only the briefed records are checked, all of them in one walk over history within
     GIT_TIMEOUT (one `git log` each, 15 s apiece, could keep a prompt waiting minutes), and
     it runs on the client because a shared service has no checkout of this repo. Returns
-    how many were marked.
+    how many were marked as drifted.
+
+    A lesson git did not date within GIT_TIMEOUT is marked NOT CHECKED (its verdict carries
+    `checked: False`) and counted apart, under `drift_not_checked`: not knowing is not drift.
 
     Every other briefed lesson that no observed check backs is marked unchecked (#222), and
     counted apart: drift's count is still what the gate would say.
@@ -753,23 +756,29 @@ def annotate_briefing(result: dict[str, Any], repo: str, repo_dir: str = ".") ->
                 try:
                     verdicts[rec["id"]] = _record_drift(rec, repo_scope, repo_dir, hist)
                 except GitTimeoutError:
-                    verdicts[rec["id"]] = {"files": rec["files"], "reason": NOT_CHECKED}
+                    # Said on the lesson, and counted apart: git never said its files changed, so it is
+                    # not drift, and counted as drift it reached the person's line and the exposure log
+                    # as a change nobody had seen (the sweep before 0.23.0, #591).
+                    verdicts[rec["id"]] = {"files": rec["files"], "reason": NOT_CHECKED, "checked": False}
             if briefed and rec["id"] not in proofs:
                 proofs[rec["id"]] = _record_proof(rec, verdicts[rec["id"]])
             _mark(rec, verdicts[rec["id"]], proofs.get(rec["id"]) if briefed else None)
     # A routed action is the same record, shown once at the top; it carries the marks too.
     for action in result.get("next_actions") or []:
         _mark(action, verdicts.get(action.get("id")), proofs.get(action.get("id")))
-    marked = sum(1 for v in verdicts.values() if v)
-    if marked:
-        result["drifted"] = marked
-    unchecked = sum(1 for p in proofs.values() if p == "unchecked")
-    if unchecked:
-        result["unchecked"] = unchecked
-    held = sum(1 for p in proofs.values() if p == "new-code")
-    if held:
-        result["covers_new_code"] = held
-    return marked
+    return _count_marks(result, verdicts, proofs)
+
+
+def _count_marks(result: dict[str, Any], verdicts: dict[str, dict[str, Any] | None],
+                 proofs: dict[str, str | None]) -> int:
+    """The briefing's counts of its marked lessons, each set on `result` only when there is one; returns
+    the drifted count. A lesson git did not date in time is counted apart from drift (#591)."""
+    counts = {"drifted": sum(1 for v in verdicts.values() if v and v.get("checked") is not False),
+              "drift_not_checked": sum(1 for v in verdicts.values() if v and v.get("checked") is False),
+              "unchecked": sum(1 for p in proofs.values() if p == "unchecked"),
+              "covers_new_code": sum(1 for p in proofs.values() if p == "new-code")}
+    result.update({k: n for k, n in counts.items() if n})
+    return counts["drifted"]
 
 
 def _head_files(repo_dir: str) -> list[str] | None:

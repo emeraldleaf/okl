@@ -1122,8 +1122,8 @@ def test_results_that_cannot_be_told_are_left_in_the_queue(tmp_path, monkeypatch
     folder = repo / ".git" / "okl-on-edit"; folder.mkdir(parents=True)
     state = {"queue": [], "running": None, "results": [{"id": "ok", "outcome": "passed"}, {"outcome": "failed"}]}
     (folder / "state.json").write_text(json.dumps(state))
-    text, _bad, unjudged = on_edit._take_later(repo, deliver=True)
-    assert "could not be read" in text and "left there" in text and unjudged
+    text, _bad, unjudged, taken = on_edit._take_later(repo)
+    assert "could not be read" in text and "left there" in text and unjudged and taken == []
     assert json.loads((folder / "state.json").read_text())["results"] == state["results"]
 
 
@@ -1148,3 +1148,39 @@ def test_the_edit_hooks_text_fits_what_claude_code_shows_inline(tmp_path, monkey
     on_edit._say("hook", 1, long)
     told = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
     assert core._size(told) <= core.INLINE_LIMIT and "Read that file" in told
+
+
+def test_background_results_stay_until_the_hook_has_printed_them(tmp_path, monkeypatch, capsys):
+    """Finished background results were cleared before the hook printed them, so a print that failed
+    (a closed pipe) lost a failing check's result for good (the sweep before 0.23.0, #586). They are
+    removed once the text is out, and a result that finished meanwhile stays for the next edit."""
+    from okl.cli import on_edit
+    repo, env, _starts, _real = _background(tmp_path, monkeypatch)
+    _lesson(repo, env, "aa-whole", files="")
+    assert _okl(repo, env, "on-edit", "add", "aa-whole", "--yes").returncode == 0
+    (repo / "src" / "orders.py").write_text("BAD = 1\n")
+    _edit(repo, "check.py", budget=20)
+    assert on_edit.drain(repo) is True
+    capsys.readouterr()
+    failed = _later_state(repo)["results"]
+    assert [r["outcome"] for r in failed] == ["failed"]
+
+    def closed(fmt, code, said):
+        raise BrokenPipeError(32, "Broken pipe")
+    monkeypatch.setattr(on_edit, "_say", closed)
+    with pytest.raises(BrokenPipeError):
+        _edit(repo, "/etc/hosts", budget=50)
+    assert _later_state(repo)["results"] == failed, "a result the hook could not print was removed"
+
+    late = {"id": "zz-late", "outcome": "passed", "queued": "later"}
+
+    def said_while_one_finished(fmt, code, said):
+        folder = repo / ".git" / "okl-on-edit"
+        state = json.loads((folder / "state.json").read_text())
+        (folder / "state.json").write_text(json.dumps({**state, "results": [*state["results"], late]}))
+        on_edit.sys.stdout.write(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse",
+                                                                     "additionalContext": said}}) + "\n")
+    monkeypatch.setattr(on_edit, "_say", said_while_one_finished)
+    assert _edit(repo, "/etc/hosts", budget=50) == 1
+    assert "OKL CHECK FAILED in the background" in _said(capsys)
+    assert _later_state(repo)["results"] == [late], "the result told was kept, or one added meanwhile lost"

@@ -76,7 +76,8 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   prompt in a private temporary file (`okl check --task-file`), and a task over 40 subject words is
   searched in pieces of up to 40, cut only between words, each briefed as a task of its own and the
   results merged, so a lesson named only late in a long prompt is found. The briefing says how many
-  pieces it searched. An okl older than the hook gets the first 2,000 characters, and its briefing
+  pieces it searched. A piece with no word of three or more characters names no subject and is not
+  searched; the briefing names its words as left out. An okl older than the hook gets the first 2,000 characters, and its briefing
   says how much it searched (the hook passes the prompt's whole length as `OKL_PROMPT_CHARS`).
 - **What the hook's briefing shows in full**: Claude Code shows a hook's text to the agent only up
   to about 10,000 characters; past that the agent sees a 2 KB preview and a file path. So the prompt
@@ -177,8 +178,8 @@ for 300 lessons, read once per session that changed something, plus the lessons 
 then opens with `okl show`. Nothing is cut, because in id order a cut would drop lessons at
 random. A list longer than about 24,000 characters comes in pages, each short enough to
 arrive whole, and page 1 names the command for each further one (`okl check --change --page N
---of <fingerprint>`; a page of a review whose lessons, or which of them govern a changed file,
-changed since page 1 is refused).
+--of <fingerprint>`; a page of a review whose lessons, which of them govern a changed file, or the
+steps page 1 prints changed since page 1 is refused).
 Claude Code saves a command's output past about 30,000 characters by default to a file and shows
 the agent 2 KB of it. In 23 of 86 measured review sessions the list came back cut that way, and
 in 7 of the 49 that never handed the right lesson on, its line never reached the agent; all 7
