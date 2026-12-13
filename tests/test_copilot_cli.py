@@ -217,6 +217,7 @@ def test_okls_own_question_sent_back_as_a_prompt_is_not_briefed(tmp_path):
                                                    "stop_hook_active": False}, **extra)
     question = blocked(stop)
     assert "ENCODING LOOP" in question, (stop.stdout, stop.stderr)
+    assert "\n" in question, "built by python3, not by the shell's one-line fallback"
     assert len(list(markers.glob("okl-encode-reminder-c7ddd65f-c61c-*"))) == 1
 
     # The same text in the same session, but from another checkout: briefed, and the marker stays.

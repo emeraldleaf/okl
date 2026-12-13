@@ -1906,6 +1906,9 @@ def test_hooks_neither_run_in_the_wrong_place_nor_use_a_guessable_temp_file(tmp_
                                   input=json.dumps(payload), capture_output=True, env=base)
         r = run("userpromptsubmit-okl-check.sh", {"prompt": "x"})
         assert "cannot enter the project" in blocked(r), r.stderr
+        # Built by python3, which is on this PATH: the reason keeps its line break. The shell's
+        # fallback folds it onto one line, so a broken snippet would show here, not pass unseen.
+        assert "\n" in blocked(r), r.stdout
         r = run("stop-okl-encode.sh", {"session_id": "s", "stop_hook_active": False})
         assert let_through(r) and "cannot enter the project" in r.stderr, \
             "the Stop reminder must say it was skipped, not skip silently or block the stop"
