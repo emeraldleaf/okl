@@ -66,6 +66,11 @@ COMMAND_TIMEOUT_S = 5.0
 # limit on a prompt hook, past which the prompt goes through unbriefed.
 PRIME_TIMEOUT_S = 5.0
 IDLE_EXIT_S = 4 * 3600
+# How long a person's start waits for a server holding the lock to answer or let go, and a stop
+# for the server it stopped to let go: a server answers the stop before it leaves its loop, and an
+# `okl warm start` or `okl warm serve` right after the stop found its lock still held and started
+# nothing (#602). A prompt waits for neither.
+SETTLE_S = 5.0
 # How long after a start the default waits before starting the server again: loading takes about
 # a second, so a server that is not up by then failed, and starting another each prompt would
 # fail the same way (review on #300).
@@ -92,6 +97,13 @@ class WarmNotRunningError(WarmUnavailableError):
     The one reason the client starts the server for, told by its type, not its words (review on
     #300)."""
     reason = "not_running"
+
+
+class WarmBusyError(WarmUnavailableError):
+    """A server holds the lock and has neither answered nor let go while a person's start waited:
+    it is still loading, or slow to exit. Said, not read as a start: the start before #602 said it
+    was starting in the background when it had started nothing."""
+    reason = "busy"
 
 
 class WarmNotIndexedError(WarmUnavailableError):
@@ -532,17 +544,35 @@ def resume() -> None:
     _stopped_path().unlink(missing_ok=True)
 
 
-def start(*, wait_s: float = 0.0) -> dict[str, Any] | None:
+def start(*, wait_s: float = 0.0, settle_s: float = 0.0) -> dict[str, Any] | None:
     """Start the server in the background unless one answers; with `wait_s`, wait that long
-    for it to load. Returns its ping, or None while it is still loading."""
+    for it to load. Returns its ping, or None while it is still loading.
+
+    A held lock is a server loading, which will answer, or one exiting after a stop or its idle
+    time, which will let go: an `okl warm start` right after `okl warm stop` read the exiting one
+    as loading, waited for its answer and spawned nothing, and said it was starting (#602). So
+    while it waits, up to `wait_s` or `settle_s`, whichever is longer, it takes the lock again and
+    spawns once it is free; a holder that does neither by then raises WarmBusyError. A prompt's
+    start gives neither: on a held lock it returns None at once, and never waits."""
+    began = time.monotonic()
     running = ping()
     if running:
         return running
     if not installed():
         raise WarmUnavailableError(f"the warm model needs its extra: pip install '{EXTRA}'")
-    probe = _take_lock(socket_path())
-    if probe is None:
-        return _wait(wait_s)   # one is loading already: do not start another
+    deadline = began + max(wait_s, settle_s)
+    while (probe := _take_lock(socket_path())) is None:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            if deadline > began:
+                raise WarmBusyError(f"a server holds the lock and neither answered nor let go in "
+                                    f"{deadline - began:g} s: it is still loading, or slow to exit")
+            return None   # a prompt's start: one is loading, or exiting; do not start another
+        time.sleep(min(0.1, left))
+        # each ping within what is left, so the wait ends at its deadline, not a ping after it
+        running = ping(max(0.01, min(TIMEOUT_S, deadline - time.monotonic())))
+        if running:
+            return running
     with probe:   # released at once, for the server to take; the fallback has no close() (review on #300)
         pass
     log = log_path()
@@ -551,7 +581,7 @@ def start(*, wait_s: float = 0.0) -> dict[str, Any] | None:
     with log.open("ab") as out:
         subprocess.Popen([sys.executable, "-m", "okl", "warm", "serve", "--spawned"], stdin=subprocess.DEVNULL,
                          stdout=out, stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
-    return _wait(wait_s)
+    return _wait(wait_s - (time.monotonic() - began))
 
 
 def _wait(wait_s: float) -> dict[str, Any] | None:
@@ -590,9 +620,11 @@ def revive() -> str:
 
 def stop() -> bool:
     """Ask a running server to exit, and keep the default from starting it again until `okl warm
-    start` (review on #300). False when none answered. The record is left after the request: the
-    server reads it too, and left first it could end the server before the request was read,
-    which then said none had answered (#320)."""
+    start` (review on #300). False when none answered. It returns once the server has let go of its
+    lock, so a start or serve right after it takes the lock (#602); a server that answered but still
+    holds it after SETTLE_S raises WarmBusyError, not a True a serve would then trip on. The record
+    is left after the request: the server reads it too, and left first it could end the server
+    before the request was read, which then said none had answered (#320)."""
     try:
         _ask({"op": "stop"}, COMMAND_TIMEOUT_S)
     except WarmUnavailableError:
@@ -600,4 +632,23 @@ def stop() -> bool:
     finally:
         _stopped_path().parent.mkdir(parents=True, exist_ok=True)
         _stopped_path().touch()
+    if not _let_go(SETTLE_S):
+        raise WarmBusyError(f"the server answered the stop but still holds its lock after {SETTLE_S:g} s: "
+                            "it is slow to exit")
     return True
+
+
+def _let_go(wait_s: float) -> bool:
+    """Wait until no server holds the lock, up to `wait_s`: the server answers a stop before it
+    leaves its loop, and a start or serve right after the stop found the lock held and started
+    nothing (#602). False when one still holds it."""
+    deadline = time.monotonic() + wait_s
+    while True:
+        probe = _take_lock(socket_path())
+        if probe is not None:
+            with probe:   # released at once: the next start or serve takes it
+                pass
+            return True
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(0.05)

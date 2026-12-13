@@ -28,8 +28,15 @@ def _serve(args: argparse.Namespace) -> int:
 
 
 def _stop(_args: argparse.Namespace) -> int:
-    print(("stopped" if warm.stop() else "no server answered; one still loading or busy exits when it sees the stop")
-          + "; it stays off until `okl warm start` or `okl warm index` (`\"warm\": false` keeps it off for good)")
+    off = "; it stays off until `okl warm start` or `okl warm index` (`\"warm\": false` keeps it off for good)"
+    try:
+        answered = warm.stop()
+    except warm.WarmUnavailableError as e:   # still holding its lock, or the lock could not be read:
+        # it was asked and exits, but a serve run now could meet its lock (#602). Exit 2 as start's
+        # busy is, since 1 is this CLI's "findings"; and the lock's own error is said, not a traceback
+        print(f"NOT YET STOPPED — {e}{off}", file=sys.stderr)
+        return 2
+    print(("stopped" if answered else "no server answered; one still loading or busy exits when it sees the stop") + off)
     return 0
 
 
@@ -42,8 +49,8 @@ def _status(_args: argparse.Namespace) -> int:
 
 def _start(args: argparse.Namespace) -> int:
     warm.resume()
-    try:
-        up = warm.start(wait_s=args.wait)
+    try:   # a server loading or exiting holds the lock: give it SETTLE_S to answer or let go (#602)
+        up = warm.start(wait_s=args.wait, settle_s=warm.SETTLE_S)
     except warm.WarmUnavailableError as e:
         print(f"NOT STARTED — {e}", file=sys.stderr)
         return 2

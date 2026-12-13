@@ -57,7 +57,8 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   about 1.6 GB of memory from startup (it runs one inference before it serves), so by default it
   runs only for a local store whose lessons `okl warm index` has embedded, and a shared database
   uses it with `"warm": true`; `"warm": false` or `OKL_WARM=0` turns it off, and `okl warm stop`
-  keeps it off until `okl warm start`, `index` or `serve`.
+  keeps it off until `okl warm start`, `index` or `serve`. It runs apart from any editor or session
+  and exits after 4 hours with no request; the next prompt starts it again.
   It applies to a local store's calibrated and tiered checks,
   not to a shared service or `--decision floor`. When the model does not answer, the briefing is
   the usual one; `--format json` says why in `warm_unavailable`
