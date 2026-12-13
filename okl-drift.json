@@ -8,9 +8,9 @@
       "title": "The README's stated check defaults (limit 12; formats agent, actions, json, hook) match the code",
       "scope": "repo:okl",
       "files": "README.md,src/okl/core.py,src/okl/cli/,src/okl/client.py,src/okl/service.py,src/okl/mcp_server.py",
-      "verified_at": 1797177491040,
-      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit 9a0a2b505c8a @ 2026-12-13T15:58Z",
-      "verified_commit": "9a0a2b505c8a3093a7026d89ff63ccac47a6b9cf"
+      "verified_at": 1797177877038,
+      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit 6063f2745898 @ 2026-12-13T16:04Z",
+      "verified_commit": "6063f27458985e76ff6aa631f5ae56d8c5b09c83"
     },
     {
       "id": "doc-init-flags",
@@ -18,9 +18,9 @@
       "title": "Every okl init flag the README and guide document exists in the CLI",
       "scope": "repo:okl",
       "files": "README.md,docs/GETTING-STARTED.md,docs/FROM-SCRATCH.md,docs/AGENT-IDENTITY.md,ci/check-init-flags.py,src/okl/cli/",
-      "verified_at": 1797177491635,
-      "verified_by": "`PYTHONPATH=src python3 ci/check-init-flags.py` exit 0, matched 'INIT FLAGS EXIST' on commit 9a0a2b505c8a @ 2026-12-13T15:58Z",
-      "verified_commit": "9a0a2b505c8a3093a7026d89ff63ccac47a6b9cf"
+      "verified_at": 1797177877402,
+      "verified_by": "`PYTHONPATH=src python3 ci/check-init-flags.py` exit 0, matched 'INIT FLAGS EXIST' on commit 6063f2745898 @ 2026-12-13T16:04Z",
+      "verified_commit": "6063f27458985e76ff6aa631f5ae56d8c5b09c83"
     },
     {
       "id": "doc-verified-refused",
@@ -28,9 +28,9 @@
       "title": "The docs' claim that okl record --verified is refused is true",
       "scope": "repo:okl",
       "files": "README.md,docs/GETTING-STARTED.md,src/okl/cli/",
-      "verified_at": 1797177491503,
-      "verified_by": "`R=$PWD; d=$(mktemp -d) && cd $d && git init -q && env -u OKL_DATABASE_URL -u OKL_SERVICE_URL PYTHONPATH=$R/src python3 -m okl init --repo z --no-claude >/dev/null 2>&1; env -u OKL_DATABASE_URL -u OKL_SERVICE_URL PYTHONPATH=$R/src python3 -m okl record --type Rule --scope repo --title x --verified >/dev/null 2>&1; rc=$?; cd $R; rm -rf $d; [ $rc -eq 2 ] && python3 -c \"import sys; t=lambda f: \\\" \\\".join(open(f).read().split()); sys.exit(0 if \\\"exits 2\\\" in t(\\\"README.md\\\") and \\\"okl record --verified\\` is refused\\\" in t(\\\"docs/GETTING-STARTED.md\\\") else 1)\" && echo VERIFIED FLAG REFUSED` exit 0, matched 'VERIFIED FLAG REFUSED' on commit 9a0a2b505c8a @ 2026-12-13T15:58Z",
-      "verified_commit": "9a0a2b505c8a3093a7026d89ff63ccac47a6b9cf"
+      "verified_at": 1797177877261,
+      "verified_by": "`R=$PWD; d=$(mktemp -d) && cd $d && git init -q && env -u OKL_DATABASE_URL -u OKL_SERVICE_URL PYTHONPATH=$R/src python3 -m okl init --repo z --no-claude >/dev/null 2>&1; env -u OKL_DATABASE_URL -u OKL_SERVICE_URL PYTHONPATH=$R/src python3 -m okl record --type Rule --scope repo --title x --verified >/dev/null 2>&1; rc=$?; cd $R; rm -rf $d; [ $rc -eq 2 ] && python3 -c \"import sys; t=lambda f: \\\" \\\".join(open(f).read().split()); sys.exit(0 if \\\"exits 2\\\" in t(\\\"README.md\\\") and \\\"okl record --verified\\` is refused\\\" in t(\\\"docs/GETTING-STARTED.md\\\") else 1)\" && echo VERIFIED FLAG REFUSED` exit 0, matched 'VERIFIED FLAG REFUSED' on commit 6063f2745898 @ 2026-12-13T16:04Z",
+      "verified_commit": "6063f27458985e76ff6aa631f5ae56d8c5b09c83"
     },
     {
       "id": "docs-agent-neutral",
@@ -38,9 +38,9 @@
       "title": "okl's docs are agent-neutral; Claude Code-only parts are labelled as such",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1797177507728,
-      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit 89b9d57c9819 @ 2026-12-13T15:58Z",
-      "verified_commit": "89b9d57c9819516991536e4388f1bfac68870c84"
+      "verified_at": 1797177877519,
+      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit 6063f2745898 @ 2026-12-13T16:04Z",
+      "verified_commit": "6063f27458985e76ff6aa631f5ae56d8c5b09c83"
     },
     {
       "id": "n_07faa4565128",
@@ -88,9 +88,9 @@
       "title": "Entered a crowded category deliberately: differentiate on verification-of-memory, compose with memory infra, never compete on recall",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1797177507924,
-      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit 89b9d57c9819 @ 2026-12-13T15:58Z",
-      "verified_commit": "89b9d57c9819516991536e4388f1bfac68870c84"
+      "verified_at": 1797177877709,
+      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit 6063f2745898 @ 2026-12-13T16:04Z",
+      "verified_commit": "6063f27458985e76ff6aa631f5ae56d8c5b09c83"
     },
     {
       "id": "n_ead8e0a2b43d",
