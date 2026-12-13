@@ -1152,9 +1152,11 @@ def _env_reads(python: dict[str, str], shell: dict[str, str]) -> tuple[dict[str,
 # meaning that program gives it. A variable okl gives a meaning to is documented instead, so keep
 # this short.
 NOT_OKLS = {
-    "CLAUDE_PROJECT_DIR": "Claude Code sets it to the project's root for the hooks it runs, which start there",
+    "CLAUDE_PROJECT_DIR": "Claude Code sets it to the project's root for the hooks it runs, which start there; "
+                          "GitHub Copilot CLI sets it to the repository's root when it runs them",
     "GITHUB_ACTIONS": "GitHub sets it on its runners; the kit's review script then writes annotations",
-    "TMPDIR": "the system's temporary directory, where the Stop hook keeps its once-a-session marker",
+    "TMPDIR": "the system's temporary directory, where the Stop hook keeps its once-a-session marker and "
+              "the marker by which the prompt hook knows the Stop hook's question come back as a prompt",
     "HF_HUB_OFFLINE": "Hugging Face's offline switch: okl sets it while loading a cached model and reads "
                       "it to put it back",
     "TRANSFORMERS_OFFLINE": "Hugging Face's older name for HF_HUB_OFFLINE, read as huggingface_hub reads it",

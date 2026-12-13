@@ -67,7 +67,9 @@ okl init --repo shop
   Claude Code's alone: init says so). This is instruction-guided, not a fail-closed
   Claude Code prompt hook: a fresh Copilot chat must visibly run `okl_check` before you rely on it.
   This local wiring is for Copilot in VS Code. Copilot cloud agent and code review need the
-  equivalent MCP server configured by a repository administrator in GitHub settings.
+  equivalent MCP server configured by a repository administrator in GitHub settings. GitHub
+  Copilot CLI also runs the hooks okl registers for Claude Code in `.claude/settings.json`, where
+  init wired Claude Code too ([below](#using-another-agent)).
 
 **Prefer the Claude Code plugin?** Install it *before* `init` — `/plugin marketplace add
 emeraldleaf/okl`, then `/plugin install okl@okl` — and `init` leaves the hooks to the
@@ -169,6 +171,18 @@ the guided **Add Server** flow; an existing workspace-root `.mcp.json` remains a
 when the setting is off. `okl init` does not write `.vscode/mcp.json`, which VS Code treats
 as the deprecated Local harness format. The `.mcp.json` entry runs the launcher through `/bin/sh`, so
 this Copilot launcher is not supported on Windows yet.
+
+**GitHub Copilot CLI.** Start `copilot` at the repository's root. It reads `.mcp.json` only from the
+folder it starts in, so started in a subfolder it has no okl tools
+([receipt](../evals/results/e2e-20261212-copilot-cli/)). Where `okl init` also wired Claude Code,
+Copilot CLI runs the same hooks from `.claude/settings.json`, and its agent reads what they say: the
+prompt hook briefs each prompt and blocks it when okl cannot brief, the read hook briefs each file
+a lesson governs as the agent views it, and the Stop hook asks once what was learned
+([receipt](../evals/results/e2e-20261213-copilot-cli-583/)). Copilot sends that question back as the
+next prompt, and the prompt hook, which runs on every prompt, leaves it unbriefed. A `copilot -p`
+run in a folder it does not trust skips the repository's hooks and MCP servers: pass
+`--trust-folder`, or trust the folder in an interactive session first. The edit hook and the hook
+for a compaction have not been run under Copilot.
 
 With another MCP-capable agent (Cursor, Codex, Gemini CLI…):
 

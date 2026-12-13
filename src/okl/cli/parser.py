@@ -205,7 +205,8 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     pk.add_argument("--format", choices=["agent", "actions", "json", "hook"], default="agent",
                     help="agent: the full briefing. actions: the routed action list only, "
                          "for callers on a small context budget. json: the raw result. hook: what a "
-                         "Claude Code UserPromptSubmit hook prints (briefing + a line for the user).")
+                         "Claude Code UserPromptSubmit hook prints (briefing + a line for the user), the "
+                         "briefing also in the top-level additionalContext GitHub Copilot CLI reads.")
     pk.add_argument("--limit", type=int, default=None,
                     help="cap how many records the briefing draws on, per piece for a task over 40 "
                          "subject words (searched in pieces), and how many actions '--format actions' "

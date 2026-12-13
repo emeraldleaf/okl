@@ -117,13 +117,24 @@ the agent's context with a summary, while the read hook still counted them read,
 again. It never blocks; when okl cannot forget, it says so in one line, and
 `OKL_DISABLED_HOOKS=read` turns it off with the read hook.
 
+Each hook answers in JSON that Claude Code and GitHub Copilot CLI both read, since Copilot CLI runs
+the hooks in `.claude/settings.json` too: what it puts in the agent's context is in Claude Code's
+`hookSpecificOutput.additionalContext` and in the top-level `additionalContext` Copilot reads, and the
+prompt hook and the Stop hook block with `{"decision": "block", "reason": ...}` on exit 0, which both
+obey (Copilot CLI only logs an exit 2). Copilot sends the Stop hook's question back as the next prompt,
+so the Stop hook leaves an empty marker in the temp folder, named by the session and the question's
+hash, and the prompt hook lets that prompt through unbriefed, once. The compaction hook runs only for a
+compaction or `/clear`, since Copilot runs it at every session start
+([receipt](../evals/results/e2e-20261213-copilot-cli-583/)).
+
 **GitHub Copilot:** `okl init --copilot` merges an owned block into
 `.github/copilot-instructions.md` and, where it can, registers the MCP server (see the table above). The repository
 instructions guide the model to call `okl_check`; unlike Claude Code's hook, they are not a
 fail-closed gate. A fresh-session check must show that the tool was actually called. This
 wires local Copilot/VS Code; Copilot cloud agent and code review use repository-level MCP
 settings configured separately by a GitHub administrator. The workspace launcher's `.mcp.json`
-entry runs `/bin/sh`, so the current Copilot wiring is not supported on Windows.
+entry runs `/bin/sh`, so the current Copilot wiring is not supported on Windows. Copilot CLI reads
+`.mcp.json` only from the folder it starts in: start it at the repository's root.
 
 **Other agents (AGENTS.md):** `okl scaffold` (not `init`) writes the repo canon to both
 `CLAUDE.md` and `AGENTS.md` — one content, two filenames, so Codex/Cursor/anything
@@ -137,8 +148,8 @@ the call happened. Other agents only have the tool or shell command available. T
 plain bash reading JSON on stdin, so nothing in them is Claude-specific; what is missing
 for other agents is the config that registers them, and whether the agent fires an event
 early enough to matter. Codex CLI documents a `userpromptsubmit` hook, which is the right
-shape; Copilot, Gemini CLI and Cursor have hook systems worth checking against your
-version; OpenCode's plugin API captures tool events but, as of this writing, no
+shape; GitHub Copilot CLI runs the hooks okl registers in `.claude/settings.json` as they are
+(above); Gemini CLI and Cursor have hook systems worth checking against your version; OpenCode's plugin API captures tool events but, as of this writing, no
 pre-prompt event — so there the read stays a tool call rather than a gate. Verify against
 your agent's current docs before trusting any of that. Wiring one up is a well-shaped
 contribution — see [CONTRIBUTING.md](../CONTRIBUTING.md).

@@ -48,7 +48,7 @@ sample, one-shot code on bait tasks; [what it does and does not show](#measured-
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/emeraldleaf/okl/main/docs/overview/okl-overview-dark.png">
-  <img src="https://raw.githubusercontent.com/emeraldleaf/okl/main/docs/overview/okl-overview-light.png" alt="Load your rules. Hold your agent to them. Keep learning as you build. Five stages: your rules, ADRs, standards and specs plus starter lessons for your stack, loaded up front; the store, one local file; a briefing in front of the agent before every task; gated as code moves, on every push; and it keeps learning as you build, with new lessons from mistakes, drift and failing tests, updates that keep their proof and retirements that keep their reason. The briefings before every task and at each file the agent reads, the checks after each edit, and the session-end review and question are Claude Code hooks; other MCP agents can call okl_check, and the push gate works with any agent, as does the review before a push once it is turned on, which keeps what every run found on your machine and can also put what it found on the pull request as a commit status. Six cards: one shape for every lesson (when you see, do, why); scope decides reach; selected, not skimmed; a stamp is evidence: a pass speaks for the code as it stood, --covers new-code says a check reads new code too, and a stamp with no run behind it is unproven; stale blocks the push; corrected, not only added. It fails closed, keeps every check run, and starts in four commands: install, okl init, okl record with the files a rule governs, and okl verify with the check that proves it." width="100%">
+  <img src="https://raw.githubusercontent.com/emeraldleaf/okl/main/docs/overview/okl-overview-light.png" alt="Load your rules. Hold your agent to them. Keep learning as you build. Five stages: your rules, ADRs, standards and specs plus starter lessons for your stack, loaded up front; the store, one local file; a briefing in front of the agent before every task; gated as code moves, on every push; and it keeps learning as you build, with new lessons from mistakes, drift and failing tests, updates that keep their proof and retirements that keep their reason. The briefings before every task and at each file the agent reads, the checks after each edit, and the session-end review and question are Claude Code hooks, and GitHub Copilot CLI runs the prompt, read and Stop ones where okl installed them; other MCP agents can call okl_check, and the push gate works with any agent, as does the review before a push once it is turned on, which keeps what every run found on your machine and can also put what it found on the pull request as a commit status. Six cards: one shape for every lesson (when you see, do, why); scope decides reach; selected, not skimmed; a stamp is evidence: a pass speaks for the code as it stood, --covers new-code says a check reads new code too, and a stamp with no run behind it is unproven; stale blocks the push; corrected, not only added. It fails closed, keeps every check run, and starts in four commands: install, okl init, okl record with the files a rule governs, and okl verify with the check that proves it." width="100%">
 </picture>
 
 ## What goes wrong, and what catches it
@@ -67,7 +67,7 @@ One lesson all the way round, in okl's own output:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/emeraldleaf/okl/main/docs/overview/okl-anatomy-dark.png">
-  <img src="https://raw.githubusercontent.com/emeraldleaf/okl/main/docs/overview/okl-anatomy-light.png" alt="Anatomy of okl. Keeps your coding agent true to your rules, specs and docs. Keeps them true to the code. Keeps learning as you build. load your rules, hold your agent to them, keep learning as you build. A ring around the store runs through six steps: lessons come in, up front from your rules, ADRs, standards and specs plus starter lessons for your stack, and as you build from new rules, mistakes, drift the gate finds, failing tests and reviews; each is written down as a lesson; okl proves it with a check you choose, and you can say that the check reads code not yet written too; it is briefed before each task and at each file the agent reads, and checked again in the review after writing when the agent stops (by Claude Code hooks; other MCP agents can call okl_check); when a file it covers changes, the pre-push hook holds the push until the check passes again or the code is back to what passed, and with okl init --review-before-push a reviewer you name also checks each pushed change in the background, keeps every run's verdicts and findings on your machine, and can put what it found on the pull request as a commit status; then it is re-checked, fixed or retired. Below, real okl output follows the lesson 'order lookups are scoped to the signed-in customer' from okl record to a blocked push, where re-running its check caught a change that dropped the owner check. Then where a lesson lives (briefing only, watched for drift, build-breaking); what the briefing did (68 of 163 unbriefed attempts repeated a known defect against 11 of 164 briefed, over seven A/B runs on tasks built to invite one); and how it ranks, what it costs and where it breaks." width="100%">
+  <img src="https://raw.githubusercontent.com/emeraldleaf/okl/main/docs/overview/okl-anatomy-light.png" alt="Anatomy of okl. Keeps your coding agent true to your rules, specs and docs. Keeps them true to the code. Keeps learning as you build. load your rules, hold your agent to them, keep learning as you build. A ring around the store runs through six steps: lessons come in, up front from your rules, ADRs, standards and specs plus starter lessons for your stack, and as you build from new rules, mistakes, drift the gate finds, failing tests and reviews; each is written down as a lesson; okl proves it with a check you choose, and you can say that the check reads code not yet written too; it is briefed before each task and at each file the agent reads, and checked again in the review after writing when the agent stops (by Claude Code hooks, which GitHub Copilot CLI also runs; other MCP agents can call okl_check); when a file it covers changes, the pre-push hook holds the push until the check passes again or the code is back to what passed, and with okl init --review-before-push a reviewer you name also checks each pushed change in the background, keeps every run's verdicts and findings on your machine, and can put what it found on the pull request as a commit status; then it is re-checked, fixed or retired. Below, real okl output follows the lesson 'order lookups are scoped to the signed-in customer' from okl record to a blocked push, where re-running its check caught a change that dropped the owner check. Then where a lesson lives (briefing only, watched for drift, build-breaking); what the briefing did (68 of 163 unbriefed attempts repeated a known defect against 11 of 164 briefed, over seven A/B runs on tasks built to invite one); and how it ranks, what it costs and where it breaks." width="100%">
 </picture>
 
 ## Quickstart
@@ -148,7 +148,9 @@ okl doctor                  # flags other memory tools, double wiring, a warm mo
 | Proof and drift | `okl verify`, `okl reverify`, `okl drift` | the same commands | the same commands |
 | The gate | the pre-push hook | the pre-push hook | the pre-push hook, or the CI workflow (`okl init --ci`) |
 
-The hooks are Claude Code's; everything else is a command or an MCP tool and works anywhere.
+The hooks are Claude Code's, and GitHub Copilot CLI runs them too where okl installed them in
+`.claude/settings.json` ([receipt](evals/results/e2e-20261213-copilot-cli-583/)); everything else is a
+command or an MCP tool and works anywhere.
 Setting up another agent: [Getting started](docs/GETTING-STARTED.md#using-another-agent).
 
 ## What a normal day looks like
@@ -172,6 +174,11 @@ Setting up another agent: [Getting started](docs/GETTING-STARTED.md#using-anothe
   `mcp` extra, and init says when it does not). This is
   instruction-guided: a fresh session must visibly call `okl_check` before you rely on it.
   Copilot cloud agent MCP is configured separately in the repository's GitHub settings.
+- **Using GitHub Copilot CLI?** Start it at the repository's root, where it reads `.mcp.json`. In a
+  repo okl also wired for Claude Code, it runs the same hooks from `.claude/settings.json`: each prompt
+  and each file read is briefed, a prompt is blocked when okl cannot brief, and the first stop asks what
+  was learned. A `copilot -p` run needs `--trust-folder`
+  ([how](docs/GETTING-STARTED.md#using-another-agent)).
 - **Using another agent?** The briefing and recording are MCP tools (`okl mcp`); register
   them and add one line to your agent's instruction file: *before each task call
   `okl_check`*. The fail-closed pre-task hook is Claude Code's; see
@@ -648,7 +655,8 @@ limit that is not a whole number above zero is ignored, and an okl too old for
 compact briefing does not say how many records it trimmed.
 
 `okl check --format actions` is the imperatives only, about half the size; `--format json` is
-the raw result for scripts; `--format hook` is what the Claude Code hook prints; `--limit N`
+the raw result for scripts; `--format hook` is what the Claude Code hook prints, in Claude Code's key and
+the top-level one GitHub Copilot CLI reads; `--limit N`
 draws on fewer records (per piece, for a task searched in pieces) and says how many it trimmed.
 
 Every knob, what `okl init` writes, how to turn parts off, and the opt-in architecture review:
@@ -670,7 +678,8 @@ stored check; a pass re-stamps it. Putting the code back as it was clears it too
 
 **Does it work with Cursor, Codex or Copilot?** The store, the commands, the push gate and the
 six MCP tools do. The briefing on every prompt and the session-end question are Claude Code
-hooks; other agents call `okl_check` ([how](docs/GETTING-STARTED.md#using-another-agent)).
+hooks, which GitHub Copilot CLI runs too where okl installed them; other agents call `okl_check`
+([how](docs/GETTING-STARTED.md#using-another-agent)).
 
 **Does it capture my sessions automatically?** No lesson is: it is written on purpose, by you or
 by the agent when you say so, and in Claude Code the Stop hook asks once. No model is called in the

@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+- **okl's hooks reach the agent under GitHub Copilot CLI.** Copilot CLI runs the hooks okl installs in
+  `.claude/settings.json`, but read nothing they said: its agent got no briefing, and the fail-closed prompt
+  check and the Stop hook's question, which blocked with exit 2, were only logged as warnings. Each hook now
+  gives its context in a top-level `additionalContext` beside Claude Code's `hookSpecificOutput` (each agent
+  reads its own key, so neither gets it twice) and blocks with `{"decision": "block"}` on exit 0, which both
+  obey. The read and edit hooks take the file Copilot names `path`; the prompt hook does not brief okl's own
+  question, which Copilot sends back as the next prompt; and the compaction hook, which Copilot runs at every
+  session start, steps aside unless the session was compacted or cleared. A live run on the branch:
+  `evals/results/e2e-20261213-copilot-cli-583/` (#583).
+- **`okl_check`, `okl_search` and `okl_get` say they only read** (`readOnlyHint`): Copilot code review calls
+  only tools marked so. The three that write lessons carry no mark, and an MCP SDK older than tool
+  annotations serves all six unmarked (#583).
+- **Docs: start Copilot CLI at the repository's root**, since it reads `.mcp.json` only from the folder it
+  starts in, and give a `copilot -p` run `--trust-folder`, or it skips the repository's hooks and MCP
+  servers (#583).
+
 - **`okl warm start` or `okl warm serve` right after `okl warm stop` starts the model.** The stopped
   server lets go of its lock a moment after it answers the stop, and a start that found the lock still
   held read it as a server loading: it spawned nothing and said it was starting in the background.
