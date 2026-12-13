@@ -122,8 +122,8 @@ the hooks in `.claude/settings.json` too: what it puts in the agent's context is
 `hookSpecificOutput.additionalContext` and in the top-level `additionalContext` Copilot reads, and the
 prompt hook and the Stop hook block with `{"decision": "block", "reason": ...}` on exit 0, which both
 obey (Copilot CLI only logs an exit 2). Copilot sends the Stop hook's question back as the next prompt,
-so the Stop hook leaves an empty marker in the temp folder, named by the session and the question's
-hash, and the prompt hook lets that prompt through unbriefed, once. The compaction hook runs only for a
+so the Stop hook leaves an empty marker in the temp folder, named by the session and a hash of the
+folder and the question, and the prompt hook lets that prompt through unbriefed, once. The compaction hook runs only for a
 compaction or `/clear`, since Copilot runs it at every session start
 ([receipt](../evals/results/e2e-20261213-copilot-cli-583/)).
 
@@ -139,8 +139,8 @@ entry runs `/bin/sh`, so the current Copilot wiring is not supported on Windows.
 **Other agents (AGENTS.md):** `okl scaffold` (not `init`) writes the repo canon to both
 `CLAUDE.md` and `AGENTS.md` — one content, two filenames, so Codex/Cursor/anything
 reading the AGENTS.md convention gets the same rules Claude Code does (byte-identity is
-test-enforced). The hooks themselves are Claude Code-specific; other agents get the
-canon via AGENTS.md and the store via the MCP server (`okl mcp`).
+test-enforced). The hooks are registered for Claude Code (GitHub Copilot CLI runs them from the
+same file); other agents get the canon via AGENTS.md and the store via the MCP server (`okl mcp`).
 
 That split matters: on Claude Code the pre-task read is *enforced* (fail-closed hook).
 Copilot is instructed to perform it and exposes the MCP tool, but the session must prove

@@ -645,7 +645,7 @@ a CI gate as well.
 | Prompts are not briefed | this repo has no `.okl/config.json`; the hooks step aside | run `okl init` here |
 | A prompt is blocked with "OKL CHECK DID NOT RUN" | okl is set up here but could not brief the prompt; the message says why | fix the cause, or start the session with `OKL_OFFLINE=1`, which lets prompts through and tells the agent each one was not briefed |
 | "okl: not briefed (OKL_OFFLINE=1)" on each prompt | `OKL_OFFLINE=1` is set and okl could not brief the prompt; the agent was told it has no briefing | fix the cause the line names, then start a session without `OKL_OFFLINE` |
-| `claude -p` prints the answer to "what did we learn?" | the Stop hook replaced the printed answer | run headless sessions with `OKL_DISABLED_HOOKS=encode` |
+| `claude -p` or `copilot -p` prints the answer to "what did we learn?" | the Stop hook replaced the printed answer | run headless sessions with `OKL_DISABLED_HOOKS=encode` (not yet run under Copilot CLI) |
 | CI warns "Drift not checked" | no `okl-drift.json` committed yet | expected until a lesson with `--files` is verified; then commit the file `okl verify` creates |
 | CI fails with "NOTHING CHECKED" | a snapshot with zero rules is committed | remove it, or record a lesson with `--files` and re-export |
 | `okl drift` is red right after `okl record --files` | a new rule is unverified until its first `okl verify` | run its check with the `okl verify` command `okl record` printed; clearing the lesson's `--files` turns the gate green by dropping the watch the lesson exists for |
