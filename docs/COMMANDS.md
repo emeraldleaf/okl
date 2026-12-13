@@ -219,8 +219,8 @@ okl check --change [BASE] [--repo R] --page N --of FINGERPRINT
                      # --page (default 1): page N of that review, as page 1 names it (REPORT §4bk: a list past Claude
                      #   Code's ~30,000-character cap came back as a 2 KB preview). Exit 2 for a
                      #   page the review does not have, a page below 1, a FINGERPRINT other than
-                     #   the review's now (its lessons, or which govern a changed file, changed
-                     #   since page 1; a page saved into the repo is no change), and
+                     #   the review's now (its lessons, which govern a changed file, or its steps
+                     #   changed since page 1; a page saved into the repo is no change), and
                      #   --page other than 1 or --of with --task, --path, or --format json or hook.
 okl check --plan [--repo R] [--interests T] [--page N --of FINGERPRINT]
                      # the planning contract (#546), before writing a feature: the mechanisms in this

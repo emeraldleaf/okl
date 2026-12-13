@@ -195,6 +195,8 @@ Setting up another agent: [Getting started](docs/GETTING-STARTED.md#using-anothe
   with `--files` is also red until its first `okl verify`). The briefing says so too:
   such a lesson is marked *STALE* (or *UNVERIFIED*, or *UNPROVEN*) with the file
   that changed, so the agent confirms it against the code instead of trusting it blindly.
+  When git takes too long to answer for the prompt, its lessons are marked *NOT CHECKED*
+  instead, counted apart from drift as not known; `okl drift` waits for git and answers.
   A lesson that governs no files here, and was never verified or carries a stamp with no
   `okl verify` run behind it, is marked *UNCHECKED*; drift has no verdict on it, so nothing
   else would say so. The agent treats it as advice, and one line under the briefing says how
@@ -416,7 +418,9 @@ touches, what runs when, and a lesson's states) is drawn in [`docs/ARCHITECTURE.
 `okl check` is a retrieval pipeline: it searches the task's subject words, then narrows the
 whole corpus to the five or fewer records an agent reads in full, and names the rest of what
 matched in a line each. A task over 40 subject words is searched in pieces of up to 40, each
-narrowed so, and their briefings merged with nothing any piece found left out: the limits below are
+narrowed so, and their briefings merged with nothing any piece found left out (a piece with no word
+of three or more characters names no subject, so it is not searched, and the briefing names its
+words): the limits below are
 each piece's, so two pieces can show ten records in full. Two stages can drop a record on what
 it is about, and only one of them is entitled to: the distinction that this project got wrong
 once and measured its way out of ([REPORT §4d](evals/REPORT.md)).

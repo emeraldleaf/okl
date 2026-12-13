@@ -265,6 +265,19 @@ def test_the_gate_waits_for_git_and_the_briefing_says_what_it_could_not_wait_for
     assert result["rules"][0]["drift"]["reason"] == drift.NOT_CHECKED, result
     tag = core._drift_tag({"id": "slow-rule", "drift": result["rules"][0]["drift"]})
     assert "NOT CHECKED" in tag and "okl drift waits for git" in tag
+    # Not knowing is not drift: counted apart, and kept out of the exposure log's drifted ids (#591).
+    assert "drifted" not in result and result["drift_not_checked"] == 1 and core.drifted_ids(result) == []
+    assert "not checked for drift" in core._notice_marks(result) and "need re-checking" not in core._notice_marks(result)
+
+
+def test_a_never_verified_lesson_on_uncommitted_files_is_unverified_not_not_checked():
+    """Told apart from drift's NOT_CHECKED by the fields it lacks, a never-verified lesson whose files are
+    not committed yet (no date to give) was marked NOT CHECKED; it reads by its own `checked` field (#591)."""
+    d = {"files": "new.py", "reason": "never verified"}
+    assert "UNVERIFIED" in core._drift_tag({"id": "n", "drift": d}) and core._drift_word(d) == "UNVERIFIED"
+    assert core.drifted_ids({"rules": [{"id": "n", "drift": d}]}) == ["n"]
+    late = {"files": "a.py", "reason": drift.NOT_CHECKED, "checked": False}
+    assert core._drift_word(late) == "NOT CHECKED" and core.drifted_ids({"rules": [{"id": "s", "drift": late}]}) == []
 
 
 def test_the_briefing_reads_every_briefed_lesson_in_one_walk(history, monkeypatch):
@@ -440,6 +453,40 @@ def test_a_merge_printed_for_only_the_parent_it_differs_from_dates_nothing():
     assert hist._read(io.BytesIO(both), {key}) == ((T + 1800) * 1000, [["a.py"], ["a.py"]])
 
 
+def _runs(pid: int) -> bool:
+    """Whether `pid` is a running process. Signal 0 says only that the pid exists, and a killed process
+    the system that adopted it has not reaped yet still does, so the test could fail with nothing
+    running (CodeRabbit's reading, in the sweep before 0.23.0, #595): an ended one waiting to be reaped
+    (a zombie, state Z to `ps`) is not running. Where `ps` gives no state for a pid that exists, it is
+    read as running, so the test fails rather than pass on a process it could not see."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    try:
+        out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
+    except OSError:
+        return True
+    return not out.stdout.strip().startswith("Z") if out.stdout.strip() else True
+
+
+def test_runs_tells_a_zombie_from_a_running_process():
+    """A child killed and not yet waited for is a zombie: _runs reads it as ended, a live one as running."""
+    child = subprocess.Popen(["sleep", "30"])
+    try:
+        assert _runs(child.pid)
+        child.kill()                  # not waited for: a zombie until it is
+        for _ in range(50):
+            if not _runs(child.pid):
+                break
+            time.sleep(0.02)
+        os.kill(child.pid, 0)         # the pid is still there, so signal 0 alone read it as running
+        assert not _runs(child.pid)
+    finally:
+        child.kill()
+        child.wait()
+
+
 def test_a_walk_ends_what_an_exited_git_left_in_its_session(history, tmp_path, monkeypatch):
     """A git wrapper that starts a process and exits leaves it in the walk's session; the walk read
     to its end (a rule no commit dates) and killed only what was still running, so that process
@@ -457,9 +504,7 @@ def test_a_walk_ends_what_an_exited_git_left_in_its_session(history, tmp_path, m
     left = int(pid_file.read_text())
     try:
         for _ in range(50):           # the kill is sent before walk returns; the exit is the kernel's
-            try:
-                os.kill(left, 0)
-            except ProcessLookupError:
+            if not _runs(left):
                 break
             time.sleep(0.02)
         else:
@@ -467,3 +512,19 @@ def test_a_walk_ends_what_an_exited_git_left_in_its_session(history, tmp_path, m
     finally:
         with contextlib.suppress(OSError):
             os.kill(left, signal.SIGKILL)
+
+
+def test_icase_folds_ascii_only_as_git_does():
+    """`:(icase)K*.py` is ASCII, so the walk matched it in Python, where str.lower folds the Kelvin sign
+    (U+212A) to `k`; git does not, and a commit to a file named with it dated the rule (the sweep before
+    0.23.0, #593). Only A to Z fold, in the matcher and so in the walk's attribution."""
+    from okl.store import path_matches
+    kelvin = "\u212a.py"
+    assert not path_matches(":(icase)K*.py", kelvin) and path_matches(":(icase)K*.py", "kay.py")
+    assert path_matches(":(icase)k*.py", "KAY.PY") and path_matches(":(icase,glob)src/K*.py", "SRC/kay.py")
+    assert reads_like_git(":(icase)K*.py") and not reads_like_git(":(icase)\u212a*.py")
+    hist = drift._History(".")
+    key = drift._key([":(icase)K*.py"])
+    hist._specs |= {*key, "*.py"}
+    hist._prefix = ""
+    assert not hist._covers(key, kelvin) and hist._covers(key, "kay.py")

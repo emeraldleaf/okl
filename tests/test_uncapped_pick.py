@@ -56,3 +56,12 @@ def test_a_pick_counts_each_listed_lesson_once_in_any_form_it_is_written():
     assert u.on_list(["seed:python-canon:py_x", "1a2b", "n_3c4d"], menu) == (["seed:python-canon:py_x", "n_1a2b", "n_3c4d"], [])
     assert u.on_list(["n_1a2b", "1a2b", "n_9z", "py_x"], menu) == (["n_1a2b"], ["n_9z", "py_x"])
     assert u.on_list(None, menu) == (None, []) and u.on_list([], menu) == ([], [])
+
+
+def test_the_session_proposal_counts_lessons_checked_not_calls():
+    """§4bt proposes relevant for the review after writing when it checks at most 40 lessons at the median.
+    The pick's own call was counted as a lesson, so a median of exactly 40 proposed ten (the sweep before
+    0.23.0, #585). The committed receipt's median, 19, is far from that line either way."""
+    assert u.SESSION_MAX_MEDIAN_CHECKS == 40
+    assert u.session_default(True, 40) == "relevant" and u.session_default(True, 40.5) == "ten"
+    assert u.session_default(False, 10) == "ten" and u.session_default(True, None) == "ten"

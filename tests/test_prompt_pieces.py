@@ -121,6 +121,21 @@ def test_a_shared_service_searches_a_long_task_whole_too(remote):
     assert {"early", "late"} <= briefed, json.dumps(out)[:2000]
 
 
+def test_a_shared_service_says_the_words_it_did_not_search(remote):
+    """Through Client to a shared service: the service pieces the task and drops the piece that names no
+    subject; what it left out comes back to the client, and so does a count of 0 when nothing was
+    searched, and the briefing says so (#590)."""
+    from okl.client import Client
+    core.record(remote.store, id="mig", type="Rule", scope="org", title="migrations run in a transaction",
+                symptom="a migration", fix="wrap it", triggers="migration transaction")
+    short = " ".join(f"{c}{d}" for c in "qxzv" for d in "0123456789")
+    out = Client().check(short + " migration")
+    assert out["pieces"] == 1 and out["unsearched"]["count"] == 40, out
+    assert "40 word(s) were not searched" in core.render_check_for_agent(out)
+    none = Client().check(short + " " + " ".join(f"w{d}" for d in range(10)))
+    assert none["pieces"] == 0 and "nothing was searched" in core.render_check_for_agent(none)
+
+
 def test_a_short_task_has_no_piece_fields(tmp_path):
     """A short task's result is the one it was: no pieces count, no private merge data."""
     out = core.check(_store(tmp_path), "r", "add a refund endpoint for the ledger", warm=False)
@@ -222,6 +237,19 @@ def _big_result(full: int, also: int, standing: int = 0) -> dict:
     return r
 
 
+def _frame(r: dict) -> int:
+    """The smallest budget a briefing names within: its heading, notes and footer, with no lesson named.
+    Below it fit_briefing gives the matches counted (#587), so a budget of 1 no longer measures it."""
+    lo, hi = 1, core.INLINE_LIMIT
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if core.fitted_briefing(r, mid, notice=False)[0]:
+            hi = mid
+        else:
+            lo = mid + 1
+    return lo
+
+
 def _ids(text: str) -> set[str]:
     import re
     return set(re.findall(r"\[([a-z]\d+)\]", text))
@@ -285,7 +313,7 @@ def test_a_briefing_too_small_to_name_one_lesson_never_says_none_matched():
     for extra, says, never in (({"paths": ["a.py"]}, "3 lesson(s) govern these files", "No lesson governs"),
                                ({}, "3 matched lesson(s) are too many to name", "clean slate")):
         r = {**_big_result(1, 2), **extra}
-        budget = core._size(core.fit_briefing(r, budget=1)) + 2        # every line but a lesson's own
+        budget = _frame(r) + 2                                          # every line but a lesson's own
         text = core.fit_briefing(r, budget=budget)
         assert _ids(text) == set() and "3 more matched lesson(s)" in text, text
         assert says in text and never not in text and "named first under Also matched" not in text, text
@@ -307,7 +335,7 @@ def test_lessons_that_did_not_match_are_never_counted_as_matched():
         assert says in text and "matched lesson(s)" not in text, text[-1200:]
         assert "of the standing, near-miss and index lists are not named here" in text, text[-1200:]
     r = {**_big_result(1, 2), "index": [{"id": f"i{i}", "type": "Rule", "title": "x"} for i in range(50)]}
-    text = core.fit_briefing(r, budget=core._size(core.fit_briefing(r, budget=1)) + 2)
+    text = core.fit_briefing(r, budget=_frame(r) + 2)
     assert "3 more matched lesson(s), the least relevant, and 50 lesson(s) of the standing" in text, text
 
 
@@ -425,3 +453,102 @@ def test_a_prompt_length_int_cannot_read_is_ignored_not_a_traceback(monkeypatch)
     monkeypatch.setenv("OKL_PROMPT_CHARS", "5000")
     text, _ = lessons._briefing_shown(_big_result(2, 1), argparse.Namespace(compact=False, limit=None))
     assert "the first 11 of the prompt's 5,000 characters" in text   # a length it can read is still said
+
+
+def test_a_budget_smaller_than_the_frame_counts_the_matches_within_it():
+    """Below the briefing's frame (its heading, notes and footer, no lesson named) the fit returned that
+    frame over the budget (the sweep before 0.23.0, #587). It now says how many matched within the
+    budget, cut to it when even that is too long, and empty for a caller that asks to take the room back."""
+    r = _big_result(1, 2)
+    frame = _frame(r)
+    for budget in (frame - 1, 300, 40, 0):
+        text = core.fit_briefing(r, budget=budget)
+        assert core._size(text) <= budget, (budget, text)
+    said = core.fit_briefing(r, budget=frame - 1)
+    assert "3 lesson(s) matched" in said and "`okl check` on the task" in said, said
+    assert core.fitted_briefing(r, frame - 1, notice=False) == ("", [])
+    assert core.fitted_briefing(r, frame, notice=False)[0]           # at the frame, the frame itself
+
+
+def test_a_review_that_leaves_less_room_than_the_frame_is_named_not_shown(monkeypatch, capsys):
+    """A review that fits beside the count of matches but not beside the briefing's frame is named and left
+    unread, as when the frame came back over the budget: never shown whole beside a bare count (#587)."""
+    read = []
+    r = _big_result(12, 20, 5)
+    frame = _frame(r)
+    review = "\n" + "r" * (core.INLINE_LIMIT - frame + 40)          # leaves 41 bytes fewer than the frame
+    monkeypatch.setattr(lessons, "_review_of_the_last_push", lambda args: review)
+    monkeypatch.setattr(lessons, "unread_review_path", lambda: "/w/.okl/review-unread.md")
+    monkeypatch.setattr(lessons, "mark_review_read", lambda: read.append(1))
+    lessons._print_prompt_hook(r, argparse.Namespace(compact=False, limit=None))
+    ctx = json.loads(capsys.readouterr().out)["hookSpecificOutput"]["additionalContext"]
+    assert core._size(ctx) <= core.INLINE_LIMIT and "rrrr" not in ctx and read == []
+    assert "too long to show here" in ctx and "/w/.okl/review-unread.md" in ctx and "[f0]" in ctx
+
+
+def test_a_withdrawal_a_later_piece_lists_overrides_an_earlier_pieces_fix():
+    """The first piece briefed a rule in full; the second saw it retracted and listed it in the second tier
+    only. The merge dropped that line, since the id was briefed already, and the agent was told to apply
+    the rule (the sweep before 0.23.0, #589). The withdrawal is the newer word, in either order and in the
+    second tier too; a rule no piece withdrew is briefed as before."""
+    gone = {"id": "x", "type": "Rule", "title": "x", "avoid": "retracted"}
+    for first_full in (True, False):
+        a, b = _piece(["x", "k"], rules=["x", "k"]), _piece([])
+        b["also_matched"] = [gone]
+        out = core._merge_pieces("t", [a, b] if first_full else [b, a])
+        assert [r["id"] for r in out["rules"]] == ["k"], out
+        assert [a_["id"] for a_ in out["next_actions"]] == ["k"]
+        assert [(e["id"], e.get("avoid")) for e in out["also_matched"]] == [("x", "retracted")]
+        assert out["match_count"] == 1
+    a, b = _piece([]), _piece([])
+    a["also_matched"] = [{"id": "y", "type": "Rule", "title": "y", "fix": "do it"}]
+    b["also_matched"] = [{**gone, "id": "y"}]
+    assert core._merge_pieces("t", [a, b])["also_matched"] == [{**gone, "id": "y"}]
+
+
+def test_a_piece_of_short_words_alone_is_said_as_not_searched(tmp_path):
+    """Forty two-character words, then `migration`: the first piece names no subject, so it searched
+    nothing, while the briefing said the whole prompt was searched (the sweep before 0.23.0, #590). Only
+    the piece that names one is searched, and the words left out are named."""
+    short = " ".join(f"{c}{d}" for c in "qxzv" for d in "0123456789")
+    task = short + " migration"
+    assert [bool(core.briefing_terms(p)) for p in core.task_pieces(task)] == [False, True]
+    s = Store(f"sqlite:///{tmp_path / 'okl.db'}")
+    core.record(s, id="mig", type="Rule", scope="org", title="migrations run in a transaction",
+                symptom="a migration", fix="wrap it", triggers="migration transaction")
+    out = core.check(s, "r", task, decision="tiered", warm=False)
+    assert out["pieces"] == 1 and out["unsearched"]["count"] == 40
+    assert out["unsearched"]["words"] == short.split()[:core.UNSEARCHED_NAMED]
+    text = core.render_check_for_agent(out)
+    assert "searched whole" not in text and "40 word(s) were not searched" in text and "q0, q1" in text
+    assert "and 28 more" in text and [e["id"] for e in out["also_matched"]] == ["mig"]
+    compact = core.render_actions_only(out)                  # --compact says it too (CodeRabbit)
+    assert "40 word(s) were not searched" in compact and "q0, q1" in compact
+    none = core.check(s, "r", short + " " + " ".join(f"w{d}" for d in range(10)), decision="tiered", warm=False)
+    assert none["pieces"] == 0 and none["unsearched"]["count"] == 50 and core.search_cut_note(none) is None
+    assert "nothing was searched" in core.render_check_for_agent(none)
+    assert "unsearched" not in core.check(s, "r", "add a migration " + _words(60), decision="tiered", warm=False)
+
+
+def test_the_warm_model_is_not_asked_for_a_store_with_no_vectors_and_keeps_nothing(monkeypatch, tmp_path):
+    """With warm asked for explicitly, a long prompt's pieces were embedded for a store with no warm
+    vectors; cosines() then refused before taking them, the call was wasted, and every piece's vector or
+    error stayed for the life of the process (the sweep before 0.23.0, #594). A piece with no subject was
+    embedded and never taken either."""
+    calls = []
+
+    def embed(texts, kind, *, timeout=warm.TIMEOUT_S):
+        calls.append(list(texts))
+        return [[1.0] * warm.DIM for _ in texts]
+    monkeypatch.setattr(warm, "embed", embed)
+    monkeypatch.setattr(warm, "_PRIMED", {})
+    s = _store(tmp_path)
+    task = "add a refund endpoint for the ledger. " + _words(60, "filler") + " then verify the webhook signature."
+    out = core.check(s, "r", task, decision="tiered", warm=True)
+    assert out["pieces"] == 2 and calls == [] and warm._PRIMED == {}
+    monkeypatch.setattr(s, "has_embeddings", lambda model: True)
+    monkeypatch.setattr(s, "embeddings", lambda model: [("late", "h", b"\x00\x00\x80\x3f" * warm.DIM)])
+    short = " ".join(f"{c}{d}" for c in "qxzv" for d in "0123456789")
+    core.check(s, "r", short + " then verify the webhook signature.", decision="tiered", warm=True)
+    assert len(calls) == 1 and all(core.briefing_terms(t) for t in calls[0]), calls
+    assert warm._PRIMED == {}

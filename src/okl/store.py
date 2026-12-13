@@ -138,6 +138,16 @@ def _glob_regex(pattern: str) -> re.Pattern[str]:
     return re.compile("".join(out) + r"\Z")
 
 
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def _ascii_lower(text: str) -> str:
+    """`text` with A to Z folded, as git's `:(icase)` folds case, and nothing else: str.lower folds all
+    of Unicode, so `:(icase)K*.py` matched a file named with the Kelvin sign, which git does not, and
+    drift dated that rule by a commit to it (the sweep before 0.23.0, #593)."""
+    return text.translate(_ASCII_LOWER)
+
+
 def path_matches(glob: str, path: str) -> bool:
     """Whether a lesson's `files` entry covers a repo-relative path, as drift's `git log` reads
     the same entry: by default the path itself, a directory above it, or an fnmatch pattern whose
@@ -157,7 +167,7 @@ def path_matches(glob: str, path: str) -> bool:
     if not g:
         return False
     if "icase" in magic:
-        g, path = g.lower(), path.lower()
+        g, path = _ascii_lower(g), _ascii_lower(path)
     if path == g or path.startswith(g + "/"):
         return True
     if "literal" in magic:
@@ -199,7 +209,7 @@ def _read_otherwise(g: str, magic: set[str]) -> bool:
             or any(part in (".", "..", "") for part in g.split("/")):
         return True
     if "icase" in magic and not g.isascii():
-        return True      # git folds case in ASCII only; str.lower folds all of Unicode
+        return True      # git folds A to Z only, as path_matches does; whether the rest agree is git's to say
     if "literal" in magic:
         return False
     # git's `?` takes one byte, _glob_regex and fnmatch one character (é is two); in :(glob), git

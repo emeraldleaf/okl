@@ -301,6 +301,14 @@ def _rate(d: dict[str, float]) -> dict[str, Any]:
     return {"tasks": len(d), "rate": round(mean(d.values()), 3) if d else None}
 
 
+def session_default(holds: bool, med: float | None) -> str:
+    """REPORT §4bt's proposal for the review after writing: relevant when its catch and false alarms hold
+    and it checks at most SESSION_MAX_MEDIAN_CHECKS lessons at the median, else ten. Lessons checked, not
+    calls: counting the pick's own call as one of them proposed ten at a median of exactly 40, which the
+    rule allows (the sweep before 0.23.0, #585); calls_per_review still counts it."""
+    return "relevant" if holds and med is not None and med <= SESSION_MAX_MEDIAN_CHECKS else "ten"
+
+
 def score(write: bool) -> int:
     """The registered readings (REPORT §4bt): reach and set size per pick; catch per review (ten, relevant,
     all); "breaks" on drawn lessons and the false alarms per review they imply; calls per review."""
@@ -359,8 +367,7 @@ def score(write: bool) -> int:
     def holds(name: str, max_alarms: float, key: str) -> bool:
         c = contrasts[name]
         return bool(c and c["by_change"]["mean"] >= 0 and fa[key] is not None and fa[key] <= max_alarms)
-    session = "relevant" if (holds("catch: relevant minus ten", SESSION_MAX_ALARMS, "relevant")
-                             and med is not None and 1 + med <= SESSION_MAX_MEDIAN_CHECKS) else "ten"
+    session = session_default(holds("catch: relevant minus ten", SESSION_MAX_ALARMS, "relevant"), med)
     push = ("all" if holds("catch: all minus ten", PUSH_MAX_ALARMS, "all") else
             "relevant" if holds("catch: relevant minus ten", PUSH_MAX_ALARMS, "relevant") else "ten")
     out = {
