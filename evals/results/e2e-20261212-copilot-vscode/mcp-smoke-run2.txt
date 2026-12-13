@@ -1,0 +1,11 @@
+serverInfo: {'name': 'okl', 'version': '0.23.0'}
+tools: ['okl_check', 'okl_record', 'okl_search', 'okl_update', 'okl_retire', 'okl_get']
+okl_check params: ['task', 'repo', 'limit', 'compact', 'path']
+okl_check annotations: None
+okl_check isError: False | names the cents lesson: True
+## OKL briefing — copilot-vscode · task: Add a 10% discount option to total() in calc.py
+_1 relevant node(s) from the org's encoded body, and 1 more listed by title._
+
+### ✅ Do this (routed actions)
+- **FIX: Order totals are summed in integer cents, never float dollars** [n_d336019ab224] *(UNVERIFIED — governs calc.py but no check has passed; prove it: okl verify n_d336019ab224 --run …)* — when you see: a total of 0.1 + 0.2 comes out as 0.30000000000000004 and a receipt is off by a cent
+    → keep prices as integer cents in calc.py; convert to dollars only for display, and test a sum that floa
