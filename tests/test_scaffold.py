@@ -1687,6 +1687,18 @@ def test_copilot_mcp_entry_runs_the_repos_launcher_from_the_repo_root(tmp_path):
                        (tmp_path, {"CLAUDE_PROJECT_DIR": str(proj)})):
         r = entry(cwd, **extra)
         assert r.returncode == 0 and r.stdout.strip() == f"args=mcp cwd={proj}", (cwd, extra, r)
+    # A stale PWD: VS Code's Copilot agent host starts the server in the workspace but passes on its
+    # own PWD=/, and the shell kept it. The entry climbed from / and found no launcher, so the
+    # session had no okl tools (the VS Code check before tagging 0.23.0). A shell that sets PWD
+    # itself has the same variable state; the folder the process is really in is the workspace.
+    stale = subprocess.run([COPILOT_MCP_ENTRY["command"], "-c", "PWD=/; " + COPILOT_MCP_ENTRY["args"][1]],
+                           cwd=proj / "src" / "deep", env=env, capture_output=True, text=True, timeout=30)
+    assert stale.returncode == 0 and stale.stdout.strip() == f"args=mcp cwd={proj}", stale
+    # The launcher, started with that PWD and no CLAUDE_PROJECT_DIR (as Claude Code's shared entry
+    # starts it there), finds the repo's config and its pinned okl, not / and none.
+    launched = subprocess.run(["bash", "-c", 'PWD=/; . "$1"', "launcher", str(proj / ".github" / "okl-mcp.sh")],
+                              cwd=proj, env=env, capture_output=True, text=True, timeout=30)
+    assert launched.returncode == 0 and launched.stdout.strip() == f"args=mcp cwd={proj}", launched
     r = entry(proj / "nested")          # its own repository, with no launcher of its own
     assert r.returncode == 1 and r.stdout == "", r
     assert "no .github/okl-mcp.sh in the repository" in r.stderr and "okl init --copilot" in r.stderr
@@ -3692,3 +3704,68 @@ def test_uninstall_removes_the_pin_with_the_workflow_and_keeps_it_with_an_edited
     pin.write_text("0.11.0\n")
     r = okl("init", "--uninstall")
     assert pin.exists() and "no okl workflow beside it" in r.stdout, r.stdout
+
+
+def test_init_replaces_an_earlier_builds_copilot_entry_and_uninstall_knows_it(tmp_path, monkeypatch, capsys):
+    """Each Copilot entry builds of #581 wrote before the fix is replaced by the current one on the
+    next `init --copilot`, launcher in place or not; kept, the PWD-climbing ones left VS Code's
+    Copilot agent host with no okl tools (CodeRabbit, on the fix). Uninstall removes each."""
+    pytest.importorskip("mcp")
+    import shutil
+
+    from okl.cli.install import (
+        COPILOT_MCP_ENTRY,
+        LEGACY_COPILOT_MCP_ENTRIES,
+        _install_copilot_mcp,
+        _uninstall_mcp,
+    )
+
+    shipped = Path(__file__).resolve().parents[1] / "src" / "okl" / "scaffold" / "hooks" / "okl-mcp.sh"
+    assert len(LEGACY_COPILOT_MCP_ENTRIES) == 4 and COPILOT_MCP_ENTRY not in LEGACY_COPILOT_MCP_ENTRIES
+    for i, old in enumerate(LEGACY_COPILOT_MCP_ENTRIES):
+        for with_launcher in (True, False):
+            repo = tmp_path / f"r{i}{with_launcher}"
+            (repo / ".github").mkdir(parents=True)
+            monkeypatch.chdir(repo)
+            if with_launcher:
+                shutil.copy2(shipped, repo / ".github" / "okl-mcp.sh")
+            other = {"command": "x", "args": []}
+            (repo / ".mcp.json").write_text(json.dumps({"mcpServers": {"okl": old, "other": other}}))
+            _install_copilot_mcp()
+            servers = json.loads((repo / ".mcp.json").read_text())["mcpServers"]
+            assert servers == {"okl": COPILOT_MCP_ENTRY, "other": other}, (i, with_launcher, servers)
+            assert (repo / ".github" / "okl-mcp.sh").read_text() == shipped.read_text()
+            capsys.readouterr()
+            (repo / ".mcp.json").write_text(json.dumps({"mcpServers": {"okl": old}}))
+            assert _uninstall_mcp("removed", False) == []
+            assert json.loads((repo / ".mcp.json").read_text())["mcpServers"] == {}
+
+
+def test_copilot_sharing_claudes_entry_says_when_the_kept_launcher_is_not_okls(tmp_path, monkeypatch, capsys):
+    """Copilot sharing Claude Code's entry finds the repo in VS Code's agent host only through the
+    launcher's own `pwd -P` start, so init reads the launcher it kept: an edited one is named with
+    `okl init --force`, in the real run and the dry run alike (the lesson review of the fix)."""
+    pytest.importorskip("mcp")
+    import argparse
+
+    from okl.cli.install import KEPT_LAUNCHER_NOTE, MCP_ENTRY, _install_copilot_mcp, cmd_init
+
+    shipped = (Path(__file__).resolve().parents[1] / "src" / "okl" / "scaffold" / "hooks" / "okl-mcp.sh").read_text()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for edited in (False, True):
+        repo = tmp_path / f"r{edited}"
+        (repo / ".claude" / "hooks").mkdir(parents=True)
+        monkeypatch.chdir(repo)
+        (repo / ".claude" / "hooks" / "okl-mcp.sh").write_text(shipped + ("# my change\n" if edited else ""))
+        (repo / ".mcp.json").write_text(json.dumps({"mcpServers": {"okl": MCP_ENTRY}}))
+        capsys.readouterr()
+        _install_copilot_mcp()
+        out = capsys.readouterr().out
+        assert "already registered" in out and (KEPT_LAUNCHER_NOTE in out) == edited, (edited, out)
+        for force in (False, True):
+            args = argparse.Namespace(repo="d", service=None, interests=None, dry_run=True,
+                                      copilot=True, claude=True, force=force)
+            assert cmd_init(args) == 0
+            out = capsys.readouterr().out
+            assert "shares Claude Code's" in out, out
+            assert (KEPT_LAUNCHER_NOTE in out) == (edited and not force), (edited, force, out)

@@ -8,7 +8,11 @@
   in `.mcp.json` where it can: it shares Claude Code's live entry when init wired one, and
   otherwise installs `.github/okl-mcp.sh` with its own entry, which runs the launcher from the
   repository root (so the repo-relative paths Copilot passes resolve there) and never runs one
-  above that root. It needs the `mcp` extra, and under okl's Claude Code plugin Copilot gets no
+  above that root. The entry and the launcher take the folder from `pwd -P`, never from an
+  inherited `PWD`: VS Code's Copilot agent host starts the server in the workspace but passes on
+  its own `PWD=/`, and before tagging, a check in VS Code found the session with no okl tools for
+  that reason. Where Copilot shares Claude Code's entry and init kept an edited launcher, init
+  says so and names `okl init --force`. It needs the `mcp` extra, and under okl's Claude Code plugin Copilot gets no
   server (the plugin's is Claude Code's, and a project entry would register it twice): init says
   so in each case. A plain `init` writes nothing for Copilot, and its files are what they were
   before; the choice is saved as `copilot`, and `--no-copilot` removes only an unedited okl block

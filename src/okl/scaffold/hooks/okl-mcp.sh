@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:6d45454dad9917fbe8a4df21544ec0b9ce73627853a66e4ca1a2f17e08cf7943
+# okl-fingerprint: sha256:00d8ba2e8400b409cda0ae4933f58b554bf2719956c5c0ed06d64d826a976c07
 # The okl MCP server, started the way the hooks start okl (#206). `.mcp.json` named a bare
 # `okl`, so a Claude Code session launched from an IDE, with PATH=/usr/bin:/bin and none of
 # the directories uv tool or pipx install into, failed with "Executable not found in $PATH:
@@ -14,6 +14,12 @@ if [[ -n "${CLAUDE_PROJECT_DIR:-}" ]] && [[ -d "$CLAUDE_PROJECT_DIR" ]]; then
     echo "okl MCP server: cannot enter the project directory $CLAUDE_PROJECT_DIR" >&2
     exit 1
   fi
+else
+  # No project named: make $PWD the folder this process is really in. VS Code's Copilot agent
+  # host starts a server in the workspace but passes on its own PWD=/, and a shell can keep it,
+  # so the config search below looked from / and missed the repo's pinned okl (the VS Code
+  # check before tagging 0.23.0). cd to an absolute path sets PWD afresh.
+  cd "$(pwd -P)" 2>/dev/null || true
 fi
 
 # The .okl/config.json okl reads here: the nearest at or above this folder, or else, in a git worktree
