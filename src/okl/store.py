@@ -873,6 +873,16 @@ class _Backend(Protocol):
           comes back as review "" only while review_log has none for that session and repo.
           Both tables are created when a store opens, so a store from before either gains it.
 
+      put_embedding(id, model, hash, vector) / embeddings(model) / has_embeddings(model) /
+      delete_embedding(id, model)
+        - One vector per record per model: a re-put replaces it, delete drops it (nothing
+          happens when there is none), and embeddings returns every (id, text hash, vector)
+          under `model`, byte for byte, and no other model's.
+        - has_embeddings(model) is True exactly when embeddings(model) would return a row,
+          without reading the vectors. An explicit warm check asks it before it calls the
+          model (#594), on every backend, so a backend that answered True for an empty model
+          would start the model for nothing, and one that answered False would never warm.
+
       log_briefing(b) / briefings(repo)
         - Append-only: logging the same briefing twice stores two rows.
         - briefings returns every row oldest first, `repo` filtering exactly, with each
