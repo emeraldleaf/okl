@@ -9,8 +9,8 @@
   reads its own key, so neither gets it twice) and blocks with `{"decision": "block"}` on exit 0, which both
   obey. The read and edit hooks take the file Copilot names `path`; the prompt hook does not brief okl's own
   question, which Copilot sends back as the next prompt; and the compaction hook, which Copilot runs at every
-  session start, steps aside unless the session was compacted or cleared. `okl init` names any of these hooks
-  it kept as edited from before, which Copilot would not hear, and `okl init --force`. A live run on the branch:
+  session start, steps aside unless the session was compacted or cleared. `okl init` names a prompt, Stop or read
+  hook it kept as edited from before, which Copilot would not hear, and `okl init --force`. A live run on the branch:
   `evals/results/e2e-20261213-copilot-cli-583/` (#583).
 - **`okl_search` and `okl_get` say they only read** (`readOnlyHint`): Copilot code review calls only tools
   marked so, per GitHub's docs (not run here). `okl_check` carries no mark, since it writes (the briefing log, a delivered review moved to
