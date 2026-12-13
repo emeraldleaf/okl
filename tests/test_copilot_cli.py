@@ -247,8 +247,9 @@ def test_okls_own_question_sent_back_as_a_prompt_is_not_briefed(tmp_path):
 
 
 def test_the_tools_that_only_read_say_so_and_the_others_do_not(monkeypatch):
-    """okl_check, okl_search and okl_get carry readOnlyHint: Copilot code review calls only tools
-    marked read-only. The three that write lessons carry none. An SDK older than tool annotations
+    """okl_search and okl_get carry readOnlyHint: Copilot code review calls only tools marked
+    read-only. okl_check carries none, since it writes (the briefing log, a delivered review marked
+    read, the warm model restarted), nor do the three that write lessons. An SDK older than tool annotations
     (mcp>=1.2 is allowed) serves all six unmarked rather than failing to start."""
     pytest.importorskip("mcp")
     from okl import mcp_server
@@ -267,8 +268,8 @@ def test_the_tools_that_only_read_say_so_and_the_others_do_not(monkeypatch):
         return
     marked = {n for n, t in tools.items() if t.annotations and t.annotations.model_dump(by_alias=True)
               .get("readOnlyHint")}
-    assert marked == {"okl_check", "okl_search", "okl_get"}, marked
-    assert {n for n, t in tools.items() if t.annotations is None} == {"okl_record", "okl_update", "okl_retire"}
+    assert marked == {"okl_search", "okl_get"}, marked
+    assert {n for n, t in tools.items() if t.annotations is None} == {"okl_check", "okl_record", "okl_update", "okl_retire"}
 
     def old_tool(self, name=None, description=None):     # mcp 1.2's signature
         return real(self, name=name, description=description)

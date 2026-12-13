@@ -63,8 +63,8 @@ session's next prompt.
 - `OKL_DISABLED_HOOKS=encode` under Copilot: no run set it, so that Copilot passes the caller's environment to
   its hooks (the off-switch a headless `copilot -p` run needs, since S1's printed answer was the reply to okl's
   question) is unchecked.
-- `readOnlyHint` on `okl_check`, `okl_search` and `okl_get` as Copilot code review reads it: the suite checks the
-  annotations the server lists.
+- `readOnlyHint` on `okl_search` and `okl_get` as Copilot code review reads it (`okl_check` carries none, since it
+  writes): the suite checks the annotations the server lists.
 
 ## Cleanup
 

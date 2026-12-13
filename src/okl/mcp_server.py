@@ -65,18 +65,19 @@ def _build() -> Any:  # noqa: C901, PLR0915 - a declarative table of tool defini
         mcp = server_cls("okl")
         mcp._mcp_server.version = __version__
     client = Client()
-    # The three tools that read lessons say so (readOnlyHint): Copilot code review calls only tools marked
-    # read-only, and Claude Code reads the same hint (#583). They change no lesson and no file of the repo;
-    # okl_check keeps its bookkeeping, as any read does: the briefing logged for `okl metric`, a review
-    # it delivered marked read, and the warm model started again if it had stopped. An SDK older than tool
-    # annotations (mcp>=1.2 is allowed) has no `annotations` keyword: there the tools go unmarked.
+    # The two tools that only read say so (readOnlyHint): Copilot code review calls only tools marked
+    # read-only, and Claude Code reads the same hint (#583). okl_check does not carry it, since the hint
+    # says a tool changes nothing and okl_check writes: the briefing it logs for `okl metric`, a review it
+    # delivered moved to read (review-unread.md to review-last.md), and the warm model started again if it
+    # had stopped. An SDK older than tool annotations (mcp>=1.2 is allowed) has no `annotations` keyword:
+    # there the tools go unmarked.
     read_only: dict[str, Any] = {}
     if "annotations" in inspect.signature(mcp.tool).parameters:
         from mcp.types import ToolAnnotations
         # By the name on the wire: mcp 1.x calls the field readOnlyHint, 2.x read_only_hint with that alias.
         read_only["annotations"] = ToolAnnotations.model_validate({"readOnlyHint": True})
 
-    @mcp.tool(**read_only)
+    @mcp.tool()
     def okl_check(task: str = "", repo: str | None = None, limit: int | None = None,
                   compact: bool = False, path: list[str] | None = None) -> str:
         """Read the org's encoded rules that apply to a task, BEFORE starting it.
