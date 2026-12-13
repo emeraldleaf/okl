@@ -31,9 +31,11 @@ def _stop(_args: argparse.Namespace) -> int:
     off = "; it stays off until `okl warm start` or `okl warm index` (`\"warm\": false` keeps it off for good)"
     try:
         answered = warm.stop()
-    except warm.WarmBusyError as e:   # it exits, but a serve run now would meet its lock (#602)
+    except warm.WarmUnavailableError as e:   # still holding its lock, or the lock could not be read:
+        # it was asked and exits, but a serve run now could meet its lock (#602). Exit 2 as start's
+        # busy is, since 1 is this CLI's "findings"; and the lock's own error is said, not a traceback
         print(f"NOT YET STOPPED — {e}{off}", file=sys.stderr)
-        return 1
+        return 2
     print(("stopped" if answered else "no server answered; one still loading or busy exits when it sees the stop") + off)
     return 0
 
