@@ -1,0 +1,10 @@
+diff --git a/calc.py b/calc.py
+index aa11c87..ee57aba 100644
+--- a/calc.py
++++ b/calc.py
+@@ -1,2 +1,5 @@
+ def total(prices):
++    for p in prices:
++        if p < 0:
++            raise ValueError(f'negative price: {p}')
+     return sum(prices)

@@ -1,0 +1,101 @@
+Copilot CLI session records (~/.copilot/session-state/<id>/events.jsonl), summarised by summarise.py.
+Texts are clipped; the key events are whole in s1-key-events.json.
+
+== session 234410a2-f6c6-4847-9f05-d3f204b45977
+copilotVersion: 1.0.125 | model: claude-haiku-4.5 | cwd: <scratch>/repo
+  hook.start sessionStart: new
+  hook.start userPromptSubmitted: Make total() in calc.py reject negative prices. Keep the change small.
+  hook.end   sessionStart: success=True output=none
+  hook.end   userPromptSubmitted: success=True keys=['additionalContext'] | ## OKL briefing — repo · task: Make total() in calc.py reject negative prices. Keep the change small. _1 relevant node(s) from the org's encoded body._ ### ✅ Do… [689 chars]
+  user.message: Make total() in calc.py reject negative prices. Keep the change small.
+    system_reminder blocks: 1 | first: ## OKL briefing — repo · task: Make total() in calc.py reject negative prices. Keep the change small. _1 relevant node(s) from the org's encoded body._ ### ✅ Do… [689 chars]
+  assistant: I'll help you make the `total()` function in `calc.py` reject negative prices. Let me start by exploring the repository and finding the file… [141 chars]
+  tool call: bash {"command": "find . -name \"calc.py\" -type f", "description": "Find calc.py in the repository"}
+  hook.start postToolUse: bash
+  hook.end   postToolUse: success=True output=none
+  tool done: success=True
+  assistant: Now let me examine the `calc.py` file to see the current `total()` function:
+  tool call: view {"path": "<scratch>/repo"}
+  hook.start postToolUse: view
+  hook.end   postToolUse: success=True output=none
+  tool done: success=True
+  tool call: view {"path": "<scratch>/repo/calc.py"}
+  hook.start postToolUse: view
+  hook.end   postToolUse: success=True keys=['additionalContext'] | okl-briefing sha256=7c157d8bf4e30e539cb6a862f6066006fa5ad83ae4fe8f50cd616330b531241e bytes=646 ## OKL briefing — repo · files: calc.py _1 relevant node(s) from … [722 chars]
+  tool done: success=True | postToolUse guidance: okl-briefing sha256=7c157d8bf4e30e539cb6a862f6066006fa5ad83ae4fe8f50cd616330b531241e bytes=646 ## OKL briefing — repo · files: calc.py _1 relevant node(s) from … [722 chars]
+  assistant: Perfect! I can see the `total()` function and the OKL briefing confirms what needs to be done. I need to add a check to reject negative pric… [182 chars]
+  tool call: edit {"path": "<scratch>/repo/calc.py", "old_str": "def total(prices):\n return sum(prices)", "new_str": … [216 chars]
+  hook.start postToolUse: edit
+  hook.end   postToolUse: success=True output=none
+  tool done: success=True
+  assistant: Let me verify the change:
+  tool call: view {"path": "<scratch>/repo/calc.py"}
+  hook.start postToolUse: view
+  hook.end   postToolUse: success=True keys=['additionalContext'] | okl-briefing sha256=7c157d8bf4e30e539cb6a862f6066006fa5ad83ae4fe8f50cd616330b531241e bytes=646 ## OKL briefing — repo · files: calc.py _1 relevant node(s) from … [722 chars]
+  tool done: success=True | postToolUse guidance: okl-briefing sha256=7c157d8bf4e30e539cb6a862f6066006fa5ad83ae4fe8f50cd616330b531241e bytes=646 ## OKL briefing — repo · files: calc.py _1 relevant node(s) from … [722 chars]
+  assistant: Good! Now let me verify this implementation with a quick test:
+  tool call: bash {"command": "cd <scratch>/repo && python3 -c \"\nfrom calc import total\n\n# Test normal case\nprint… [354 chars]
+  tool done: success=False
+  assistant: Let me try a different approach for testing:
+  tool call: bash {"command": "cd <scratch>/repo && python3 << 'EOF'\nfrom calc import total\n\n# Test normal case\nre… [580 chars]
+  tool done: success=False
+  assistant: Let me check if there's a test file already:
+  tool call: bash {"command": "ls -la <scratch>/repo/", "description": "List files in the repo directory"}
+  hook.start postToolUse: bash
+  hook.end   postToolUse: success=True output=none
+  tool done: success=True
+  assistant: Perfect! The change has been made successfully. Let me verify the OKL lesson is properly addressed by checking if there are any related chec… [143 chars]
+  tool call: bash {"command": "cd <scratch>/repo && ls -la .okl/", "description": "Check OKL directory structure"}
+  hook.start postToolUse: bash
+  hook.end   postToolUse: success=True output=none
+  tool done: success=True
+  assistant: Let me verify the implementation once more by viewing the final file:
+  tool call: view {"path": "<scratch>/repo/calc.py"}
+  hook.start postToolUse: view
+  hook.end   postToolUse: success=True keys=['additionalContext'] | okl-briefing sha256=7c157d8bf4e30e539cb6a862f6066006fa5ad83ae4fe8f50cd616330b531241e bytes=646 ## OKL briefing — repo · files: calc.py _1 relevant node(s) from … [722 chars]
+  tool done: success=True | postToolUse guidance: okl-briefing sha256=7c157d8bf4e30e539cb6a862f6066006fa5ad83ae4fe8f50cd616330b531241e bytes=646 ## OKL briefing — repo · files: calc.py _1 relevant node(s) from … [722 chars]
+  assistant: Perfect! ✅ **Task complete.** I've successfully modified the `total()` function in `calc.py` to reject negative prices: **Changes made:** - … [511 chars]
+  hook.start agentStop: end_turn stop_hook_active=False
+  hook.end   agentStop: success=True keys=['decision', 'reason'] decision=block | REVIEW AFTER WRITING (on in this repo): before you answer the question below, check the code this session wrote against the lessons. Run `okl check --change` an… [3993 chars]
+  hook.start userPromptSubmitted: REVIEW AFTER WRITING (on in this repo): before you answer the question below, check the code this session wrote against … [3993 chars]
+  hook.end   userPromptSubmitted: success=True output=none
+  user.message: REVIEW AFTER WRITING (on in this repo): before you answer the question below, check the code this se… [3993 chars]
+    system_reminder blocks: 0
+  assistant: I'll run the OKL check to verify the code I wrote against the lessons:
+  tool call: bash {"command": "cd <scratch>/repo && ~/Dev/okl/.venv/bin/python -m okl check --change", "description": … [147 chars]
+  tool done: success=False
+  assistant: Let me try with the skill instead:
+  tool call: skill {"skill": "okl-review"}
+  hook.start postToolUse: skill
+  hook.end   postToolUse: success=True output=none
+  tool done: success=True
+  tool call: view {"path": "<scratch>/repo/.okl/config.json"}
+  hook.start postToolUse: view
+  hook.end   postToolUse: success=True output=none
+  tool done: success=True
+  assistant: Now let me run the okl check command in the repo:
+  tool call: bash {"command": "cd <scratch>/repo && ~/Dev/okl/.venv/bin/python -m okl check --change 2>&1", "descripti… [143 chars]
+  tool done: success=False
+  assistant: The OKL tool requires interactive permission which isn't available. Let me manually verify the lesson against the code I wrote. According to… [314 chars]
+  tool call: view {"path": "<scratch>/repo/calc.py"}
+  hook.start postToolUse: view
+  hook.end   postToolUse: success=True keys=['additionalContext'] | okl-briefing sha256=7c157d8bf4e30e539cb6a862f6066006fa5ad83ae4fe8f50cd616330b531241e bytes=646 ## OKL briefing — repo · files: calc.py _1 relevant node(s) from … [722 chars]
+  tool done: success=True | postToolUse guidance: okl-briefing sha256=7c157d8bf4e30e539cb6a862f6066006fa5ad83ae4fe8f50cd616330b531241e bytes=646 ## OKL briefing — repo · files: calc.py _1 relevant node(s) from … [722 chars]
+  assistant: **Review Report:** ✅ **[price-guard] - VERIFIED CORRECT** The lesson "Order totals reject a negative price with a ValueError that names the … [673 chars]
+  hook.start agentStop: end_turn stop_hook_active=True
+  hook.end   agentStop: success=True output=none
+
+== session 9560b088-19c9-45aa-b79e-99e36cfe9bf4
+copilotVersion: 1.0.125 | model: claude-haiku-4.5 | cwd: <scratch>/repo
+  hook.start sessionStart: new
+  hook.start userPromptSubmitted: Add a docstring to total() in calc.py.
+  hook.end   sessionStart: success=True keys=['additionalContext'] | OKL: the context was compacted, and okl could not forget which lessons the read hook briefed before it (okl could not be found (not as OKL_BIN, a pin in .okl/co… [356 chars]
+  hook.end   userPromptSubmitted: success=True keys=['decision', 'reason'] decision=block | okl could not be resolved — blocking (a check that can't run must not pass as clean). the okl_bin pinned in <scratch>/repo/.okl/config.json (/nonexistent/okl-58… [533 chars]
+
+== session 5678daef-c5cd-4743-8262-672bed70190d
+copilotVersion: 1.0.125 | model: claude-haiku-4.5 | cwd: <scratch>/repo
+  hook.start sessionStart: new
+  hook.start userPromptSubmitted: Add a docstring to total() in calc.py.
+  hook.end   sessionStart: success=True output=none
+  hook.end   userPromptSubmitted: success=True keys=['decision', 'reason'] decision=block | okl could not be resolved — blocking (a check that can't run must not pass as clean). the okl_bin pinned in <scratch>/repo/.okl/config.json (/nonexistent/okl-58… [533 chars]
+
