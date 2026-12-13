@@ -53,6 +53,9 @@ print JSON for structured control" rather than mix that with exit codes; and on 
 - The edit hook with an approved check (`okl on-edit add`): this repo had none, so the hook returned before okl.
 - A compaction under Copilot, and so the forget hook doing its work there.
 - VS Code's Copilot agent, which its docs say reads `.claude/settings.json` too.
+- `OKL_DISABLED_HOOKS=encode` under Copilot: no run set it, so that Copilot passes the caller's environment to
+  its hooks (the off-switch a headless `copilot -p` run needs, since S1's printed answer was the reply to okl's
+  question) is unchecked.
 - `readOnlyHint` on `okl_check`, `okl_search` and `okl_get` as Copilot code review reads it: the suite checks the
   annotations the server lists.
 

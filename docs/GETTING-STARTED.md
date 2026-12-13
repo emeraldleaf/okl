@@ -181,8 +181,10 @@ a lesson governs as the agent views it, and the Stop hook asks once what was lea
 ([receipt](../evals/results/e2e-20261213-copilot-cli-583/)). Copilot sends that question back as the
 next prompt, and the prompt hook, which runs on every prompt, leaves it unbriefed. A `copilot -p`
 run in a folder it does not trust skips the repository's hooks and MCP servers: pass
-`--trust-folder`, or trust the folder in an interactive session first. The edit hook and the hook
-for a compaction have not been run under Copilot.
+`--trust-folder`, or trust the folder in an interactive session first. Once it runs the hooks, the Stop
+hook's question replaces a `copilot -p` run's printed answer, as it does `claude -p`'s, so a headless run sets
+`OKL_DISABLED_HOOKS=encode`; that Copilot passes the variable on to its hooks has not been run yet. The
+edit hook and the hook for a compaction have not been run under Copilot.
 
 With another MCP-capable agent (Cursor, Codex, Gemini CLI…):
 

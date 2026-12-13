@@ -177,7 +177,7 @@ Setting up another agent: [Getting started](docs/GETTING-STARTED.md#using-anothe
 - **Using GitHub Copilot CLI?** Start it at the repository's root, where it reads `.mcp.json`. In a
   repo okl also wired for Claude Code, it runs the same hooks from `.claude/settings.json`: each prompt
   and each file read is briefed, a prompt is blocked when okl cannot brief, and the first stop asks what
-  was learned. A `copilot -p` run needs `--trust-folder`
+  was learned. A `copilot -p` run needs `--trust-folder`, and, like any headless run, `OKL_DISABLED_HOOKS=encode`
   ([how](docs/GETTING-STARTED.md#using-another-agent)).
 - **Using another agent?** The briefing and recording are MCP tools (`okl mcp`); register
   them and add one line to your agent's instruction file: *before each task call
@@ -224,7 +224,7 @@ Setting up another agent: [Getting started](docs/GETTING-STARTED.md#using-anothe
   after that: commit it after the code change it verifies. Until then CI warns "Drift not
   checked", which is expected. Without the workflow, `okl verify` writes no snapshot unless
   one is already committed.
-- **Headless runs** (`claude -p`, scripts, CI agents) set `OKL_DISABLED_HOOKS=encode`,
+- **Headless runs** (`claude -p`, `copilot -p`, scripts, CI agents) set `OKL_DISABLED_HOOKS=encode`,
   or the end-of-session question replaces the printed answer.
 
 
