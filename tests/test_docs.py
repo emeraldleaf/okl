@@ -1765,6 +1765,19 @@ def test_the_docs_state_the_piece_size_and_the_hooks_budget_the_code_uses():
     assert budget == [f"{INLINE_LIMIT:,}"] * 2, budget   # the briefing hooks' fit, and the edit hook's
 
 
+def test_the_docs_state_the_word_length_that_names_a_subject():
+    """'no word of three or more characters' in the live docs is MIN_SUBJECT_CHARS, the length a word
+    needs before briefing_terms searches its piece: the threshold changed without its docs fails here
+    (doc-claim-governs-doc-and-code, from the lesson review of #590)."""
+    from okl.core import MIN_SUBJECT_CHARS, briefing_terms
+    said = {2: "two", 3: "three", 4: "four", 5: "five"}[MIN_SUBJECT_CHARS]
+    for doc in ("README.md", "docs/COSTS-AND-KNOBS.md"):
+        stated = re.findall(r"no word of (\w+) or more characters", _flat(doc))
+        assert stated and set(stated) == {said}, (doc, stated)
+    short, enough = "x" * (MIN_SUBJECT_CHARS - 1), "x" * MIN_SUBJECT_CHARS
+    assert briefing_terms(f"{short} {short}") == [] and briefing_terms(enough) == [enough]
+
+
 def test_every_doc_that_counts_the_claude_code_hooks_counts_the_ones_init_installs():
     """A count typed by hand drifts when a hook is added: COSTS-AND-KNOBS still said "three hook
     scripts" when `okl init` installed five, and #578's lesson review, not a check, found it. Every

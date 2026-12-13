@@ -455,11 +455,19 @@ def test_a_merge_printed_for_only_the_parent_it_differs_from_dates_nothing():
 
 def _runs(pid: int) -> bool:
     """Whether `pid` is a running process. Signal 0 says only that the pid exists, and a killed process
-    the system that adopted it has not reaped yet still does, so the test failed with nothing running
-    (the sweep before 0.23.0, #595): an ended one waiting to be reaped (a zombie) is not running."""
-    out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
-    state = out.stdout.strip()
-    return out.returncode == 0 and bool(state) and not state.startswith("Z")
+    the system that adopted it has not reaped yet still does, so the test could fail with nothing
+    running (CodeRabbit's reading, in the sweep before 0.23.0, #595): an ended one waiting to be reaped
+    (a zombie, state Z to `ps`) is not running. Where `ps` gives no state for a pid that exists, it is
+    read as running, so the test fails rather than pass on a process it could not see."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    try:
+        out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
+    except OSError:
+        return True
+    return not out.stdout.strip().startswith("Z") if out.stdout.strip() else True
 
 
 def test_runs_tells_a_zombie_from_a_running_process():

@@ -121,6 +121,21 @@ def test_a_shared_service_searches_a_long_task_whole_too(remote):
     assert {"early", "late"} <= briefed, json.dumps(out)[:2000]
 
 
+def test_a_shared_service_says_the_words_it_did_not_search(remote):
+    """Through Client to a shared service: the service pieces the task and drops the piece that names no
+    subject; what it left out comes back to the client, and so does a count of 0 when nothing was
+    searched, and the briefing says so (#590)."""
+    from okl.client import Client
+    core.record(remote.store, id="mig", type="Rule", scope="org", title="migrations run in a transaction",
+                symptom="a migration", fix="wrap it", triggers="migration transaction")
+    short = " ".join(f"{c}{d}" for c in "qxzv" for d in "0123456789")
+    out = Client().check(short + " migration")
+    assert out["pieces"] == 1 and out["unsearched"]["count"] == 40, out
+    assert "40 word(s) were not searched" in core.render_check_for_agent(out)
+    none = Client().check(short + " " + " ".join(f"w{d}" for d in range(10)))
+    assert none["pieces"] == 0 and "nothing was searched" in core.render_check_for_agent(none)
+
+
 def test_a_short_task_has_no_piece_fields(tmp_path):
     """A short task's result is the one it was: no pieces count, no private merge data."""
     out = core.check(_store(tmp_path), "r", "add a refund endpoint for the ledger", warm=False)
@@ -461,7 +476,7 @@ def test_a_review_that_leaves_less_room_than_the_frame_is_named_not_shown(monkey
     read = []
     r = _big_result(12, 20, 5)
     frame = _frame(r)
-    review = "\n" + "r" * (core.INLINE_LIMIT - frame + 40)          # leaves 40 bytes fewer than the frame
+    review = "\n" + "r" * (core.INLINE_LIMIT - frame + 40)          # leaves 41 bytes fewer than the frame
     monkeypatch.setattr(lessons, "_review_of_the_last_push", lambda args: review)
     monkeypatch.setattr(lessons, "unread_review_path", lambda: "/w/.okl/review-unread.md")
     monkeypatch.setattr(lessons, "mark_review_read", lambda: read.append(1))
@@ -491,15 +506,14 @@ def test_a_withdrawal_a_later_piece_lists_overrides_an_earlier_pieces_fix():
     assert core._merge_pieces("t", [a, b])["also_matched"] == [{**gone, "id": "y"}]
 
 
-def test_a_piece_of_short_words_alone_is_said_as_not_searched():
+def test_a_piece_of_short_words_alone_is_said_as_not_searched(tmp_path):
     """Forty two-character words, then `migration`: the first piece names no subject, so it searched
     nothing, while the briefing said the whole prompt was searched (the sweep before 0.23.0, #590). Only
     the piece that names one is searched, and the words left out are named."""
-    import tempfile
     short = " ".join(f"{c}{d}" for c in "qxzv" for d in "0123456789")
     task = short + " migration"
     assert [bool(core.briefing_terms(p)) for p in core.task_pieces(task)] == [False, True]
-    s = Store(f"sqlite:///{tempfile.mkdtemp()}/okl.db")
+    s = Store(f"sqlite:///{tmp_path / 'okl.db'}")
     core.record(s, id="mig", type="Rule", scope="org", title="migrations run in a transaction",
                 symptom="a migration", fix="wrap it", triggers="migration transaction")
     out = core.check(s, "r", task, decision="tiered", warm=False)
@@ -507,7 +521,9 @@ def test_a_piece_of_short_words_alone_is_said_as_not_searched():
     assert out["unsearched"]["words"] == short.split()[:core.UNSEARCHED_NAMED]
     text = core.render_check_for_agent(out)
     assert "searched whole" not in text and "40 word(s) were not searched" in text and "q0, q1" in text
-    assert "and 28 more" in text and "mig" in json.dumps(out.get("also_matched") or out)
+    assert "and 28 more" in text and [e["id"] for e in out["also_matched"]] == ["mig"]
+    compact = core.render_actions_only(out)                  # --compact says it too (CodeRabbit)
+    assert "40 word(s) were not searched" in compact and "q0, q1" in compact
     none = core.check(s, "r", short + " " + " ".join(f"w{d}" for d in range(10)), decision="tiered", warm=False)
     assert none["pieces"] == 0 and none["unsearched"]["count"] == 50 and core.search_cut_note(none) is None
     assert "nothing was searched" in core.render_check_for_agent(none)

@@ -153,7 +153,9 @@ def cmd_check(args: argparse.Namespace) -> int:
     remember = (_once_per_session(result, args.session, f"{Path.cwd().resolve()}\0{result.get('repo') or client.repo}")
                 if getattr(args, "path", None) and getattr(args, "session", None) else lambda shown: None)
     if args.format == "hook":   # a file hook gives back the lessons it showed in full; a prompt hook, None
-        remember((_print_file_hook if getattr(args, "path", None) else _print_prompt_hook)(result, args))
+        shown = (_print_file_hook if getattr(args, "path", None) else _print_prompt_hook)(result, args)
+        sys.stdout.flush()      # remembered as shown only once it is out: a closed pipe tells it again
+        remember(shown)
         return 0
     remember(None)
     if args.format == "json":
@@ -548,6 +550,7 @@ def _print_prompt_hook(result: dict[str, Any], args: argparse.Namespace) -> None
         out["systemMessage"] = " · ".join(lines)
     print(json.dumps(out))
     if review and whole:
+        sys.stdout.flush()      # out, not buffered: a pipe closed at exit would lose a report marked read
         mark_review_read()      # once it is out, and not before
 
 

@@ -209,7 +209,7 @@ def _read_otherwise(g: str, magic: set[str]) -> bool:
             or any(part in (".", "..", "") for part in g.split("/")):
         return True
     if "icase" in magic and not g.isascii():
-        return True      # git folds case in ASCII only, as path_matches now does; a non-ASCII entry is git's to read
+        return True      # git folds A to Z only, as path_matches does; whether the rest agree is git's to say
     if "literal" in magic:
         return False
     # git's `?` takes one byte, _glob_regex and fnmatch one character (é is two); in :(glob), git

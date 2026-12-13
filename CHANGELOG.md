@@ -16,12 +16,13 @@ Ten fixes from the sweep before 0.23.0 (#585 to #595); #592 was already fixed in
   was still told to apply it (#589).
 - **The briefing stays within a hook's room when even its frame does not fit.** It returned its
   heading, notes and footer over the budget; it now says how many lessons matched and how to list them.
-  The prompt hook still names a too-long push review rather than show it beside a bare count (#587).
+  Claude Code's prompt hook still names a too-long push review rather than show it beside a bare count (#587).
 - **A saved review page from before the default pick changed is refused.** The page fingerprint now
   covers the steps page 1 prints, so a page command saved under the old default no longer passes with
   its breaks moved. Every fingerprint changes once (#588).
 - **Background check results stay until the edit hook has printed them.** They were cleared first, so
-  a print that failed lost a failing check's result; a result that finishes meanwhile stays (#586).
+  a print that failed lost a failing check's result; a result that finishes meanwhile stays. The prompt
+  and file hooks likewise flush what they print before marking a push review read or a lesson shown (#586).
 - **`:(icase)` folds A to Z only, as git does.** Python's Unicode lowercasing matched a file named with
   the Kelvin sign to `K*.py`, and drift dated the rule by it (#593).
 - **An explicit warm check on a store with no warm vectors makes no model call**, and vectors embedded

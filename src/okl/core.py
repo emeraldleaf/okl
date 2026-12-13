@@ -143,6 +143,7 @@ _BRIEFING_STOP = frozenset({
 # An order-preserving cap: a pasted log or a long notification otherwise ORs hundreds of
 # terms and matches most of a store. The eval tasks run 24 to 47 words, well under it.
 MAX_BRIEFING_TERMS = 40
+MIN_SUBJECT_CHARS = 3   # a task names a subject only with a word this long (briefing_terms)
 UNSEARCHED_NAMED = 12   # of the words a long prompt's search left out (check), those the briefing names
 
 
@@ -155,7 +156,7 @@ def briefing_terms(task: str) -> list[str]:
     of #196). Explicit `okl search` is not filtered: a person searching names what they want.
     """
     out = _briefing_words(task)[:MAX_BRIEFING_TERMS]
-    return out if any(len(w) >= 3 for w in out) else []
+    return out if any(len(w) >= MIN_SUBJECT_CHARS for w in out) else []
 
 
 def _briefing_words(task: str) -> list[str]:
@@ -441,7 +442,9 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     each piece, a run of the task holding at most that many, is briefed as a task of its own,
     by the same decision, and the briefings are merged (_merge_pieces). The search read only the
     first MAX_BRIEFING_TERMS words, so a lesson named later in a long prompt was missed (the
-    2026-12-09 sweep of silent drops, said since #573). A task within it is briefed as before.
+    2026-12-09 sweep of silent drops, said since #573). A piece with no word of three or more
+    characters names no subject and is not searched; its words are listed under `unsearched`. A
+    task within it is briefed as before.
     """
     decide.check_setting(decision)
     kw: dict[str, Any] = {"interests": interests, "hybrid": hybrid, "index": index,
@@ -458,10 +461,10 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     searched = [piece for piece in pieces if briefing_terms(piece)]
     left_out = [w for piece in pieces if not briefing_terms(piece) for w in _briefing_words(piece)]
     primed = bool(searched) and _warm_ready(store, on=warm is not False and decision != "floor", auto=warm is None)
-    if primed:
-        _prime_warm(searched)   # one call for every piece's vector, not one each
     memo: dict[str, Any] = {}  # what every piece reads alike: the live lessons and their rarity
     try:
+        if primed:   # inside the try: a prime that fails part way leaves nothing kept either
+            _prime_warm(searched)   # one call for every piece's vector, not one each
         out = _merge_pieces(task, [_check_one(store, repo, piece, limit, memo=memo, **kw)
                                    for piece in searched or pieces])
     finally:
@@ -2114,8 +2117,7 @@ def render_actions_only(result: dict[str, Any], limit: int | None = None) -> str
     if result.get("dropped_by_cutoff"):   # cut before rendering, so only a wider search shows them
         notes.append(f"OKL: {result['dropped_by_cutoff']} lower-ranked record(s) were trimmed by the limit; "
                      "raise --limit or narrow the task to see them.")
-    cut = search_cut_note(result)
-    notes += [cut.removeprefix("> ")] if cut else []
+    notes += [said.removeprefix("> ") for said in (search_cut_note(result), unsearched_note(result)) if said]
     if notes:
         text = "\n".join([text, *notes])
     outside = result.get("outside_repo")
@@ -2604,7 +2606,8 @@ def render_check_for_agent(result: dict[str, Any]) -> str:
                      "or were never checked: confirm them against the code before relying on them.")
     if result.get("drift_not_checked"):
         lines.append(f"> {result['drift_not_checked']} lesson(s) marked NOT CHECKED: git did not say in time "
-                     "whether their files changed after their last check. `okl drift` waits for git and answers.")
+                     "whether their files changed after their last check: confirm them against the code before "
+                     "relying on them. `okl drift` waits for git and answers.")
     if result.get("unchecked"):
         lines.append(f"> {result['unchecked']} lesson(s) marked UNCHECKED have no observed check behind "
                      "them: treat them as advice, and confirm them against the code before relying on them.")
@@ -2764,7 +2767,8 @@ def fitted_briefing(result: dict[str, Any], budget: int = INLINE_LIMIT, *,
         return render_check_for_agent(r)
 
     def most(fits: Any, hi: int) -> int:
-        """The largest n in 0..hi with fits(n), fits being true up to some n and false after."""
+        """The largest n in 0..hi with fits(n), fits being true up to some n and false after; -1 when
+        fits(0) is false, which the callers read as nothing fitting at all."""
         lo = -1
         while lo < hi:
             mid = (lo + hi + 1) // 2
@@ -2817,6 +2821,21 @@ def _paths_echo(paths: list[str]) -> str:
     return ", ".join(shown) + (f", and {more:,} more" if more else "")
 
 
+def unsearched_note(result: dict[str, Any]) -> str | None:
+    """The words of a long prompt's pieces that named no subject and were not searched (check's
+    `unsearched`), said; None when there are none. The full briefing and the compact one both say it:
+    left out of either, the briefing read as having searched the whole prompt (#590)."""
+    gap = result.get("unsearched") or {}
+    if not gap:
+        return None
+    words = gap.get("words") or []
+    more = gap.get("count", 0) - len(words)
+    return (f"> {gap.get('count', 0)} word(s) were not searched, in a piece with no word of "
+            f"{MIN_SUBJECT_CHARS} or more characters, which names no subject to search on: " + ", ".join(words)
+            + (f", and {more} more" if more > 0 else "") + ". If one of them matters, run "
+            "`okl check --task \"...\"` on the part of the prompt that names it.")
+
+
 def _search_notes(result: dict[str, Any]) -> list[str]:
     """What the briefing says of its own search and size: what it did not read, the pieces a long
     prompt was searched in, and the lessons named by one line to fit the inline limit."""
@@ -2830,13 +2849,7 @@ def _search_notes(result: dict[str, Any]) -> list[str]:
                      "subject words, each briefed as a task of its own." if result["pieces"] else
                      f"> {'What okl was given of the prompt' if part else 'A long prompt'}: no piece of it names "
                      "a subject to search on, so nothing was searched.")
-        if gap:
-            named = ", ".join(gap.get("words") or [])
-            more = gap.get("count", 0) - len(gap.get("words") or [])
-            lines.append(f"> {gap.get('count', 0)} word(s) were not searched, in a piece with no word of three "
-                         "or more characters, which names no subject to search on: "
-                         + named + (f", and {more} more" if more > 0 else "") + ". If one of them matters, "
-                         "run `okl check --task \"...\"` on the part of the prompt that names it.")
+        lines += [note] if (note := unsearched_note(result)) else []
     if result.get("fitted"):
         lines.append(f"> {result['fitted']}")
     return lines
