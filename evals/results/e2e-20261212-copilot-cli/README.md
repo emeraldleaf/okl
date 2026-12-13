@@ -29,6 +29,10 @@ okl came from this repo's dev environment at bbd84a9 (`okl_bin`: `.venv/bin/pyth
 | Blocking a prompt | `stdout-3b-json-*.txt`, `stdout-3b-exit2-1.0.88.txt` | `{"decision":"block"}` blocks it (no reply, exit 1); exit 2 shows the reason and the prompt goes through |
 | okl 0.22.0, set up for Claude Code | `stdout-okl-0.22.0-claude-wired-1.0.88.txt` | the hooks ran, but no briefing reached the agent and the Stop reminder didn't block |
 
+Two lines of the spike's scripts were edited after the run, for the repo's `[[ ]]` rule: `hook-3a.sh` and
+`hooklog.sh` test their once-only file with `[[ ! -f ... ]]` where the run had `[ ! -f ... ]`, which for a
+quoted path behaves the same.
+
 ## What changed because of this
 
 - #581's open test-plan item (a Copilot host calling `okl_check` on the final commit) is answered for Copilot CLI. VS Code now runs on the same runtime by default; a VS Code run with its transcript kept is still due before 0.23.0.

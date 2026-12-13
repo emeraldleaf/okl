@@ -15,7 +15,7 @@ case "$ev" in
   userPromptSubmitted) echo '{"additionalContext":"SPIKE-WORD-PROMPT is BRAMBLE"}' ;;
   postToolUse) echo '{"additionalContext":"SPIKE-WORD-POSTTOOL is CINDER"}' ;;
   agentStop)
-    if [ ! -f "$out/stop-blocked" ]; then touch "$out/stop-blocked"
+    if [[ ! -f "$out/stop-blocked" ]]; then touch "$out/stop-blocked"
       echo '{"decision":"block","reason":"Before you stop, write the word DAHLIA on a line of its own."}'
     fi ;;
   CLAUDE*-UserPromptSubmit) echo '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"ECHO-CLAUDE-PROMPT is EMBER"}}' ;;

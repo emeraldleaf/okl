@@ -210,15 +210,14 @@ def _single_bracket_tests(text):
 def test_every_bash_script_tests_with_double_brackets():
     """#356: in bash, [[ ]] neither word-splits nor globs its operands, and SonarCloud flagged every
     [ ] a PR touched (S7688), 279 on main. Every tracked bash script uses [[ ]], so CI catches a new
-    [ ] first. The examples' demo scripts are left as measured: the README's results ran on them. So are
-    the scripts a receipt in evals/results/ keeps: they are what the run it records ran (#583's spike)."""
+    [ ] first. The examples' demo scripts are left as measured: the README's results ran on them."""
     root = Path(__file__).resolve().parents[1]
     tracked = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, text=True,
                              check=True).stdout.split("\0")   # NUL-separated: a path may hold a space
     found, checked = [], 0
     for rel in tracked:
         path = root / rel
-        if rel.startswith(("examples/", "evals/results/")) or not path.is_file():
+        if rel.startswith("examples/") or not path.is_file():
             continue
         try:
             text = path.read_text()
