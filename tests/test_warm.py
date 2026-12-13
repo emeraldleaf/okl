@@ -539,6 +539,37 @@ def test_a_start_still_coming_up_reads_as_loading_not_failed(monkeypatch):
     assert warm.revive() == "started" and len(spawned) == 1
 
 
+def test_a_start_right_after_a_stop_waits_for_the_old_server_to_let_go(monkeypatch, capsys):
+    """`okl warm stop` returns once the server answers, before it lets go of its lock, and an
+    `okl warm start` right after it read the held lock as a server loading: it spawned nothing and
+    said it was starting in the background (#602). It now waits for the holder to answer or let go."""
+    from okl.cli import main
+    monkeypatch.setattr(warm, "installed", lambda: True)
+    spawned = []
+    monkeypatch.setattr(warm.subprocess, "Popen", lambda cmd, **k: spawned.append(cmd))
+    exiting = warm._take_lock(warm.socket_path())   # the old server, between its answer and its exit
+    threading.Timer(0.3, exiting.close).start()
+    assert main(["warm", "start"]) == 0
+    assert len(spawned) == 1, "the start gave up on a lock its holder was about to let go of"
+    assert "starting in the background" in capsys.readouterr().out
+
+
+def test_a_held_lock_that_never_lets_go_still_ends_the_start(monkeypatch):
+    """A holder that neither answers nor lets go (a server loading slowly) ends the wait at its
+    deadline, with nothing spawned: one server at a time still holds (#602)."""
+    monkeypatch.setattr(warm, "installed", lambda: True)
+    spawned = []
+    monkeypatch.setattr(warm.subprocess, "Popen", lambda cmd, **k: spawned.append(cmd))
+    held = warm._take_lock(warm.socket_path())
+    try:
+        began = time.monotonic()
+        assert warm.start(wait_s=0.0, settle_s=0.4) is None
+        assert 0.3 < time.monotonic() - began < 3 and spawned == []
+        assert warm.start() is None and spawned == []   # a prompt's start never waits
+    finally:
+        held.close()
+
+
 def test_a_server_that_cannot_take_the_lock_says_so(monkeypatch, capsys):
     """A start's probe holds the lock for an instant, and a server meeting it exited with no
     word, so the log a failed start points at was empty (review on #300)."""

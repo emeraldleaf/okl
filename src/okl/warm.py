@@ -532,17 +532,28 @@ def resume() -> None:
     _stopped_path().unlink(missing_ok=True)
 
 
-def start(*, wait_s: float = 0.0) -> dict[str, Any] | None:
+def start(*, wait_s: float = 0.0, settle_s: float = 0.0) -> dict[str, Any] | None:
     """Start the server in the background unless one answers; with `wait_s`, wait that long
-    for it to load. Returns its ping, or None while it is still loading."""
+    for it to load. Returns its ping, or None while it is still loading.
+
+    A held lock is a server loading, which will answer, or one exiting after a stop or its idle
+    time, which will let go: an `okl warm start` right after `okl warm stop` read the exiting one
+    as loading, waited for its answer and spawned nothing (#602). So while it waits, up to
+    `wait_s` or `settle_s`, whichever is longer, it takes the lock again and spawns once it is
+    free. A prompt's start gives neither and never waits."""
+    began = time.monotonic()
     running = ping()
     if running:
         return running
     if not installed():
         raise WarmUnavailableError(f"the warm model needs its extra: pip install '{EXTRA}'")
-    probe = _take_lock(socket_path())
-    if probe is None:
-        return _wait(wait_s)   # one is loading already: do not start another
+    while (probe := _take_lock(socket_path())) is None:
+        if time.monotonic() - began >= max(wait_s, settle_s):
+            return None   # still held: one is loading, or slow to exit; do not start another
+        time.sleep(0.1)
+        running = ping()
+        if running:
+            return running
     with probe:   # released at once, for the server to take; the fallback has no close() (review on #300)
         pass
     log = log_path()
@@ -551,7 +562,7 @@ def start(*, wait_s: float = 0.0) -> dict[str, Any] | None:
     with log.open("ab") as out:
         subprocess.Popen([sys.executable, "-m", "okl", "warm", "serve", "--spawned"], stdin=subprocess.DEVNULL,
                          stdout=out, stderr=subprocess.STDOUT, start_new_session=True, close_fds=True)
-    return _wait(wait_s)
+    return _wait(wait_s - (time.monotonic() - began))
 
 
 def _wait(wait_s: float) -> dict[str, Any] | None:

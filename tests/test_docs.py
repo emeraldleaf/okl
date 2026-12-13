@@ -1778,6 +1778,16 @@ def test_the_docs_state_the_word_length_that_names_a_subject():
     assert briefing_terms(f"{short} {short}") == [] and briefing_terms(enough) == [enough]
 
 
+def test_the_docs_state_how_long_the_warm_model_waits_and_lives():
+    """COMMANDS states how long a person's `okl warm start` gives a server still exiting to let go
+    (COMMAND_TIMEOUT_S, #602) and how long the model runs with no request (IDLE_EXIT_S): a constant
+    changed without its docs fails here."""
+    from okl.warm import COMMAND_TIMEOUT_S, IDLE_EXIT_S
+    text = _flat("docs/COMMANDS.md")
+    assert re.findall(r"gets up to (\d+) s to let go", text) == [f"{COMMAND_TIMEOUT_S:g}"]
+    assert re.findall(r"exits after (\d+) hours with no request", text) == [f"{IDLE_EXIT_S / 3600:g}"]
+
+
 def test_every_doc_that_counts_the_claude_code_hooks_counts_the_ones_init_installs():
     """A count typed by hand drifts when a hook is added: COSTS-AND-KNOBS still said "three hook
     scripts" when `okl init` installed five, and #578's lesson review, not a check, found it. Every

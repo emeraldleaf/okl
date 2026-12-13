@@ -343,10 +343,13 @@ okl check --warm on  # add what a lesson means to the words it shares, from the 
                      #   `warm_reason`). A shared service does not run it, and `--decision floor`
                      #   does not use it.
 okl warm start       # start the local process that keeps EmbeddingGemma (int8) loaded; needs the
-                     #   warm extra; --wait N waits up to N seconds for it to load (default 0: no wait). stop, status, and serve (the
-                     #   process itself, in the foreground) too; after `okl warm stop` the default
-                     #   leaves it off until `okl warm start`, `index` or `serve`. About 1.6 GB from
-                     #   startup (it runs one inference before it serves). One runs at a time per
+                     #   warm extra; --wait N waits up to N seconds for it to load (default 0: no wait),
+                     #   and a server still exiting after a stop gets up to 5 s to let go first. stop,
+                     #   status, and serve (the process itself, in the foreground) too; after `okl warm stop`
+                     #   the default leaves it off until `okl warm start`, `index` or `serve`. It runs
+                     #   apart from any editor or session and exits after 4 hours with no request; the
+                     #   next prompt then starts it again, briefed without it itself. About 1.6 GB of
+                     #   memory from startup (it runs one inference before it serves). One runs at a time per
                      #   user, at the socket ~/.cache/okl/warm.sock (under XDG_CACHE_HOME when that
                      #   is set; OKL_WARM_SOCKET names another path). Its log is the socket's path
                      #   with .log for .sock: ~/.cache/okl/warm.log by default.
