@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.23.1
 
 Ten fixes from the sweep before 0.23.0 (#585 to #595); #592 was already fixed in 0.23.0.
 
