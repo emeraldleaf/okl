@@ -545,29 +545,59 @@ def test_a_start_right_after_a_stop_waits_for_the_old_server_to_let_go(monkeypat
     said it was starting in the background (#602). It now waits for the holder to answer or let go."""
     from okl.cli import main
     monkeypatch.setattr(warm, "installed", lambda: True)
-    spawned = []
+    spawned, asked = [], []
     monkeypatch.setattr(warm.subprocess, "Popen", lambda cmd, **k: spawned.append(cmd))
+    real_start = warm.start
+    monkeypatch.setattr(warm, "start", lambda **k: asked.append(k) or real_start(**k))
     exiting = warm._take_lock(warm.socket_path())   # the old server, between its answer and its exit
     threading.Timer(0.3, exiting.close).start()
     assert main(["warm", "start"]) == 0
     assert len(spawned) == 1, "the start gave up on a lock its holder was about to let go of"
     assert "starting in the background" in capsys.readouterr().out
+    assert asked == [{"wait_s": 0.0, "settle_s": warm.SETTLE_S}] and warm.SETTLE_S == 5
 
 
-def test_a_held_lock_that_never_lets_go_still_ends_the_start(monkeypatch):
-    """A holder that neither answers nor lets go (a server loading slowly) ends the wait at its
-    deadline, with nothing spawned: one server at a time still holds (#602)."""
+def test_a_held_lock_that_never_lets_go_is_said_not_read_as_a_start(monkeypatch, capsys):
+    """A holder that neither answers nor lets go (a server loading slowly, or slow to exit) ends a
+    person's start at its deadline with nothing spawned, and says so: the start before #602 said it
+    was starting in the background. A prompt's start returns at once (#602)."""
+    from okl.cli import main
     monkeypatch.setattr(warm, "installed", lambda: True)
     spawned = []
     monkeypatch.setattr(warm.subprocess, "Popen", lambda cmd, **k: spawned.append(cmd))
     held = warm._take_lock(warm.socket_path())
     try:
         began = time.monotonic()
-        assert warm.start(wait_s=0.0, settle_s=0.4) is None
+        with pytest.raises(warm.WarmBusyError):
+            warm.start(wait_s=0.0, settle_s=0.4)
         assert 0.3 < time.monotonic() - began < 3 and spawned == []
-        assert warm.start() is None and spawned == []   # a prompt's start never waits
+        began = time.monotonic()
+        assert warm.start() is None and spawned == []
+        assert time.monotonic() - began < 0.3, "a prompt's start waited on a held lock"
+        monkeypatch.setattr(warm, "SETTLE_S", 0.3)
+        assert main(["warm", "start"]) == 2 and spawned == []
+        out, err = capsys.readouterr()
+        assert out == "" and "NOT STARTED" in err and "neither answered nor let go" in err
     finally:
         held.close()
+
+
+def test_a_stop_returns_once_the_server_has_let_go(monkeypatch):
+    """The server answers a stop before it leaves its loop and lets go of its lock, so an `okl warm
+    start` or `okl warm serve` right after the stop found the lock held and started nothing (#602):
+    stop now waits for the lock to be free."""
+    slow = warm._serve
+    def slow_to_exit(path, idle_exit_s):   # holds the lock half a second after its loop ends
+        rc = slow(path, idle_exit_s)
+        time.sleep(0.5)
+        return rc
+    monkeypatch.setattr(warm, "_serve", slow_to_exit)
+    path, server = _serving(monkeypatch)
+    assert warm.stop() is True
+    free = warm._take_lock(path)
+    assert free is not None, "stop returned while the stopped server still held the lock"
+    free.close()
+    server.join(timeout=5)
 
 
 def test_a_server_that_cannot_take_the_lock_says_so(monkeypatch, capsys):

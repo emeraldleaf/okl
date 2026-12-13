@@ -42,8 +42,8 @@ def _status(_args: argparse.Namespace) -> int:
 
 def _start(args: argparse.Namespace) -> int:
     warm.resume()
-    try:   # a server exiting after a stop has its lock for a moment more: wait for it to let go (#602)
-        up = warm.start(wait_s=args.wait, settle_s=warm.COMMAND_TIMEOUT_S)
+    try:   # a server loading or exiting holds the lock: give it SETTLE_S to answer or let go (#602)
+        up = warm.start(wait_s=args.wait, settle_s=warm.SETTLE_S)
     except warm.WarmUnavailableError as e:
         print(f"NOT STARTED — {e}", file=sys.stderr)
         return 2

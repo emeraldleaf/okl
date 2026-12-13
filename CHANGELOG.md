@@ -2,12 +2,13 @@
 
 ## Unreleased
 
-- **`okl warm start` right after `okl warm stop` starts the model.** The stopped server lets go of its
-  lock a moment after it answers the stop, and a start that found the lock still held read it as a
-  server loading: it spawned nothing and said it was starting in the background. A person's start now
-  waits up to 5 s for the holder to answer or let go, and `okl warm index` for as long as it waits to
-  load; a prompt's start still never waits. The docs now say the model exits after 4 hours with no
-  request (#602).
+- **`okl warm start` or `okl warm serve` right after `okl warm stop` starts the model.** The stopped
+  server lets go of its lock a moment after it answers the stop, and a start that found the lock still
+  held read it as a server loading: it spawned nothing and said it was starting in the background.
+  `okl warm stop` now returns once the server has let go; a person's start gives a holder up to 5 s
+  (or its `--wait`) to answer or let go, and `okl warm index` as long as it waits to load, and one
+  that does neither is said, with exit 2, not read as a start. A prompt's start still never waits.
+  The docs now say the model exits after 4 hours with no request (#602).
 
 ## 0.23.1
 
