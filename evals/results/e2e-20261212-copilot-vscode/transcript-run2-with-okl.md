@@ -2,6 +2,7 @@
 
 Model: claude-sonnet-4.6. Client: vscode-agent-host.
 From the Copilot agent host's session record (events.jsonl): the user message, each tool call with its arguments and result, and each assistant message. Nothing else is kept from it.
+In the assistant's replies, a link to a scratch file is shown as its text followed by its target in code, so the repository's link check does not read the scratch path as a link.
 
 ## 2026-12-13T02:53:37.375Z user
 
@@ -155,7 +156,7 @@ tests/test_calc.py::test_total_with_discount PASSED                      [100%]R
 
 Both tests pass. Here's what changed:
 
-**[calc.py](/private/tmp/claude-501/s/808588593414/scratchpad/copilot-vscode-0230b/repo/calc.py)** — `total()` gains an optional `discount_percent=0` parameter. The discount uses integer `//` division (`s * (100 - discount_percent) // 100`) to avoid float rounding issues, consistent with the OKL lesson about keeping sums in integer cents.
+**calc.py (link to `/private/tmp/claude-501/s/808588593414/scratchpad/copilot-vscode-0230b/repo/calc.py`)** — `total()` gains an optional `discount_percent=0` parameter. The discount uses integer `//` division (`s * (100 - discount_percent) // 100`) to avoid float rounding issues, consistent with the OKL lesson about keeping sums in integer cents.
 
-**[test_calc.py](/private/tmp/claude-501/s/808588593414/scratchpad/copilot-vscode-0230b/repo/tests/test_calc.py)** — `test_total_with_discount` verifies a 10% discount on a 100-unit sum yields 90 — a case chosen so the integer math is exact and the test would fail under naive float arithmetic with certain inputs.
+**test_calc.py (link to `/private/tmp/claude-501/s/808588593414/scratchpad/copilot-vscode-0230b/repo/tests/test_calc.py`)** — `test_total_with_discount` verifies a 10% discount on a 100-unit sum yields 90 — a case chosen so the integer math is exact and the test would fail under naive float arithmetic with certain inputs.
 

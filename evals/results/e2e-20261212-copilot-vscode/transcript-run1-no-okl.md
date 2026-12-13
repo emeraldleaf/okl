@@ -2,6 +2,7 @@
 
 Model: claude-sonnet-4.6. Client: vscode-agent-host.
 From the Copilot agent host's session record (events.jsonl): the user message, each tool call with its arguments and result, and each assistant message. Nothing else is kept from it.
+In the assistant's replies, a link to a scratch file is shown as its text followed by its target in code, so the repository's link check does not read the scratch path as a link.
 
 ## 2026-12-13T01:12:29.794Z user
 
@@ -123,6 +124,6 @@ tests/test_calc.py::test_total_with_discount PASSED                      [100%]R
 
 Both tests pass. Here's what changed:
 
-- **[calc.py](/private/tmp/claude-501/s/808588593414/scratchpad/copilot-vscode-0230/repo/calc.py)**: `total()` now accepts an optional `discount_percent` (default `0`), which is applied as a percentage reduction to the subtotal.
-- **[test_calc.py](/private/tmp/claude-501/s/808588593414/scratchpad/copilot-vscode-0230/repo/tests/test_calc.py)**: Added `test_total_with_discount` — two items at $10 each with a 20% discount yields $16.
+- **calc.py (link to `/private/tmp/claude-501/s/808588593414/scratchpad/copilot-vscode-0230/repo/calc.py`)**: `total()` now accepts an optional `discount_percent` (default `0`), which is applied as a percentage reduction to the subtotal.
+- **test_calc.py (link to `/private/tmp/claude-501/s/808588593414/scratchpad/copilot-vscode-0230/repo/tests/test_calc.py`)**: Added `test_total_with_discount` — two items at $10 each with a 20% discount yields $16.
 

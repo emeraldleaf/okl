@@ -14,6 +14,9 @@ root = sys.argv[1]
 entry = json.loads((Path(root) / ".mcp.json").read_text())["mcpServers"]["okl"]
 dropped = ("CLAUDE_PROJECT_DIR", "OKL_DATABASE_URL", "OKL_SERVICE_URL", "OKL_BIN")
 env = {k: v for k, v in os.environ.items() if k not in dropped}
+# A smoke's briefing reaches no agent, so it is not exposure: okl must not log it. Added after
+# the runs, which logged their smoke calls into the scratch repositories' own stores only.
+env["OKL_BRIEFING_LOG"] = "0"
 p = subprocess.Popen([entry["command"], *entry["args"]], cwd=root, env=env, stdin=subprocess.PIPE,
                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 

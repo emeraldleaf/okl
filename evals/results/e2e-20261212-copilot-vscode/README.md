@@ -91,9 +91,9 @@ lesson. okl here was the okl checkout at that commit, which reports 0.23.0; the 
 | `init-run1.txt`, `init-run2.txt` | `okl init --no-claude --copilot` output for each scratch repository |
 | `mcp-entry-run1.json` | the `.mcp.json` entry init wrote before the fix |
 | `mcp-entry-fixed.txt` | the entry's command after the fix, as tried in the agent host |
-| `mcp_smoke.py` | the terminal smoke check: starts the entry, lists tools, calls `okl_check`. Tidied for this repo's lint after the runs, with the same calls; re-run on run 2's repository, it prints `mcp-smoke-run2.txt` unchanged |
+| `mcp_smoke.py` | the terminal smoke check: starts the entry, lists tools, calls `okl_check`. Tidied for this repo's lint after the runs, with the same calls, and it now sets `OKL_BRIEFING_LOG=0`, since a smoke's briefing reaches no agent (the runs logged theirs, into the scratch repositories' own stores only); re-run on run 2's repository, it prints `mcp-smoke-run2.txt` unchanged |
 | `mcp-smoke-run1.txt`, `mcp-smoke-run2.txt` | its output for each repository |
 | `probe-start-lines.txt` | the probe's working directory, `PWD` and `CLAUDE_PROJECT_DIR` at each start |
 | `agenthost-okl-lines.log` | every line of the agent host log about the `okl` server, from the first failure to run 2 |
-| `transcript-run1-no-okl.md`, `transcript-run2-with-okl.md` | each session's user message, tool calls and results, and replies, from the agent host's session record |
+| `transcript-run1-no-okl.md`, `transcript-run2-with-okl.md` | each session's user message, tool calls and results, and replies, from the agent host's session record; a reply's link to a scratch file is written as its text and target, so the link check does not follow it |
 | `run1-change-no-okl.diff`, `run2-change-with-okl.diff` | the change each session made |
