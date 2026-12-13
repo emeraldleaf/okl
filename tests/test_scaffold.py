@@ -1743,7 +1743,7 @@ def test_hooks_anchor_to_the_project_not_the_sessions_cwd(tmp_path):
     # The session's cwd has drifted out of the project; the hook must still brief.
     r = hook("userpromptsubmit-okl-check.sh", {"prompt": "add an endpoint"},
              CLAUDE_PROJECT_DIR=str(proj))
-    assert let_through(r) and "additionalContext" in r.stdout, (r.stdout, r.stderr)
+    assert let_through(r) and json.loads(r.stdout).get("additionalContext"), (r.stdout, r.stderr)
     # With nothing to anchor to, it still blocks -- but says why, not "unreachable".
     r = hook("userpromptsubmit-okl-check.sh", {"prompt": "add an endpoint"})
     assert "NOT CONFIGURED" in blocked(r), r.stderr

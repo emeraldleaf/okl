@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:ef3a1f312ac8f4720bd1d8dff8c8edf33c5ce41ee9c85c7ba75601538a250546
+# okl-fingerprint: sha256:0bb969a2a38e17f8063436341ed1255fd39892ea2bf065c6fa7c7a87a7b8c9fe
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
@@ -16,6 +16,8 @@
 # (#583, evals/results/e2e-20261212-copilot-cli/).
 set -uo pipefail
 
+# The JSON the shell builds when python3 is missing: json_str escapes only a backslash and a quote,
+# so one_line goes first, dropping every control character and folding newlines into spaces.
 json_str() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 one_line() { tr '\n' ' ' | tr -d '\000-\037\177'; }
 
@@ -73,7 +75,8 @@ fi
 # or directory" in this hook's stderr, and Claude Code reads that phrase as "the hook script
 # is missing" and downgrades a blocking exit 2 to a warning -- the prompt went through with
 # no briefing (seen 2026-09-27 on a marketplace install). So: skip what cannot run, and
-# never relay that phrase.
+# never relay that phrase. (The hooks block with JSON on exit 0 since #583; the phrase is kept out
+# all the same.)
 # OKL is an array, so a path with spaces in it stays one word. The old form found the
 # command with "${1%% *}" and ran it unquoted, which cut a pinned path at its first space:
 # the prompt hook then blocked every prompt on an okl that existed (#140). As in the
@@ -349,7 +352,10 @@ printf '%s\n' "$question" >&2   # for a run by hand
 # prompt, so the prompt hook would brief on okl's own question: an empty file named by the session
 # and a sha256 of this folder and the question tells it this prompt is that question, here and not
 # in another checkout (userpromptsubmit-okl-check.sh).
-# Created new and never followed through a link; a session id that is not a plain name gets none.
+# TMPDIR can be shared, so the marker is created new and never through a link planted at its name
+# (O_NOFOLLOW where the platform has it), and only for a session id that is a plain name, since the
+# file name is built from it. Best effort: with no marker the question is briefed, and still asked.
+# The hash is the prompt hook's recipe exactly, ends stripped on both sides.
 out=$(OKL_REASON="$question" python3 -c '
 import hashlib, json, os, re, sys
 reason = os.environ["OKL_REASON"]

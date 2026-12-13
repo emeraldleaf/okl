@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:4e2c027d35483c261264caa4a2b0b44ff82397ad5358b0c0e5cfe32f2218ee49
+# okl-fingerprint: sha256:35d687721e1e85829a9cb0c47199ef56d74ea2a3e521dbd0be5972cc5bbdce7b
 # PostToolUse hook on Read — brief the lessons that govern a file when the agent reads it (#94).
 #
 # The prompt hook briefs once, when a prompt is sent; within a long turn the edit a lesson
@@ -7,8 +7,9 @@
 # `okl check --path <file>` which lessons govern the file, and returns them as
 # `hookSpecificOutput.additionalContext`, which Claude Code puts next to the read's result,
 # before any edit, and as a top-level `additionalContext`, the one key GitHub Copilot CLI reads
-# when it runs this hook from .claude/settings.json (#583). Each lesson once per session, again only while drift marks it. REPORT §4aj
-# measured whether it arrives. It never blocks: a read has already happened, so when okl cannot
+# when it runs this hook from .claude/settings.json (#583). Each lesson once per session, again
+# only while drift marks it. REPORT §4aj measured whether it arrives. It never blocks: a read
+# has already happened, so when okl cannot
 # answer it says so in one line instead of staying silent, and a file no lesson governs gets
 # nothing at all.
 set -uo pipefail

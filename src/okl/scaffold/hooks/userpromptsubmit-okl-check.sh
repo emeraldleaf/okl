@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:c5f5b067bca15b8200a6f2cadd0318550245db072516a18ba96dc87e0c92676e
+# okl-fingerprint: sha256:f23ffdfab1ffa1af22c077a6e40925845b3b40ff27af3c646370b20d3977b372
 # UserPromptSubmit hook — inject the org's relevant lessons into the model's context
 # BEFORE it starts the task. This event is the only correct one for delivery: its stdout
 # (exit 0) is added to Claude's context, and its stdin carries the actual prompt text, so
@@ -105,8 +105,11 @@ import hashlib, json, os, re, sys
 try:
     d = json.load(sys.stdin)
     sid, text = str(d.get("session_id") or ""), str(d.get("prompt") or "").strip()
+    # The id is part of a file name in a folder others may share, and this unlinks it: only a plain
+    # name, so no path can reach outside the folder.
     if not text or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sid):
         sys.exit(1)
+    # The recipe of stop-okl-encode.sh exactly, ends stripped on both sides.
     digest = hashlib.sha256(os.fsencode(os.getcwd()) + b"\0" + text.encode("utf-8")).hexdigest()[:32]
     os.unlink(os.path.join(sys.argv[1], "okl-encode-reminder-%s-%s" % (sid, digest)))
 except Exception:
@@ -122,7 +125,8 @@ own_question && exit 0
 # or directory" in this hook's stderr, and Claude Code reads that phrase as "the hook script
 # is missing" and downgrades a blocking exit 2 to a warning -- the prompt went through with
 # no briefing (seen 2026-09-27 on a marketplace install). So: skip what cannot run, and
-# never relay that phrase.
+# never relay that phrase. (The hooks block with JSON on exit 0 since #583; the phrase is kept out
+# all the same.)
 # OKL is an array, so a path with spaces in it stays one word. The old form found the
 # command with "${1%% *}" and ran it unquoted, which cut a pinned path at its first space:
 # the prompt hook then blocked every prompt on an okl that existed (#140). As in the

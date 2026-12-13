@@ -288,3 +288,25 @@ def test_the_tools_that_only_read_say_so_and_the_others_do_not(monkeypatch, tmp_
     monkeypatch.setattr(server_cls, "tool", old_tool)
     old = asyncio.run(mcp_server._build().list_tools())
     assert len(old) == 6 and all(t.annotations is None for t in old)
+
+
+def test_init_says_which_kept_hooks_do_not_answer_copilot(tmp_path, monkeypatch, capsys):
+    """init keeps an edited hook as it is, and one from before #583 does not answer Copilot CLI: its block
+    is a warning there, and the read hook finds no file. init names each such hook and `--force`; okl's
+    own hooks, or none in the project, say nothing (owned-file-features-check-the-kept-copy)."""
+    from okl.cli import install
+    monkeypatch.chdir(tmp_path)
+    install._say_hooks_answer_copilot()
+    assert capsys.readouterr().out == ""                      # no project hooks: the plugin's, or none
+    hooks = tmp_path / ".claude" / "hooks"; hooks.mkdir(parents=True)
+    names = ("userpromptsubmit-okl-check.sh", "stop-okl-encode.sh", "posttooluse-okl-read.sh")
+    for name in names:     # as edited copies from before: the new line in a comment only
+        (hooks / name).write_text('# own_question, "decision": "block", .get("path")\nexit 2\n')
+    install._say_hooks_answer_copilot()
+    out = capsys.readouterr().out.splitlines()
+    assert len(out) == 3 and all("okl init --force" in line for line in out), out
+    assert all(any(name in line for line in out) for name in names), out
+    for name in names:
+        shutil.copy(HOOKS / name, hooks / name)
+    install._say_hooks_answer_copilot()
+    assert capsys.readouterr().out == ""

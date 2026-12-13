@@ -178,7 +178,8 @@ Setting up another agent: [Getting started](docs/GETTING-STARTED.md#using-anothe
   repo okl also wired for Claude Code, it runs the same hooks from `.claude/settings.json`: each prompt
   and each file read is briefed, a prompt is blocked when okl cannot brief, and the first stop asks what
   was learned. A `copilot -p` run needs `--trust-folder`, and, like any headless run, `OKL_DISABLED_HOOKS=encode`
-  ([how](docs/GETTING-STARTED.md#using-another-agent)).
+  ([how](docs/GETTING-STARTED.md#using-another-agent)). After an upgrade, `okl init` updates the hooks you
+  have not edited and names any edited one that does not answer Copilot (`okl init --force` replaces it).
 - **Using another agent?** The briefing and recording are MCP tools (`okl mcp`); register
   them and add one line to your agent's instruction file: *before each task call
   `okl_check`*. The fail-closed pre-task hook is Claude Code's; see

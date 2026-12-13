@@ -1224,6 +1224,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     _wire_agents(args)
     _say_agent_review(cfg, args)
     _say_stop_hook_sees_worktrees()
+    _say_hooks_answer_copilot()
     _wire_drift_gates(cfg, force=getattr(args, "force", False))
     _wire_review_before_push(cfg)       # after the hook is in place: it reads the hook that is there
     _wire_owner_paths(cfg, args)
@@ -1545,7 +1546,31 @@ def _say_stop_hook_sees_worktrees() -> None:
               "replaces it with okl's.")
 
 
+def _say_hooks_answer_copilot() -> None:
+    """Say which of this project's hooks are edited copies from before they answered GitHub Copilot CLI
+    (#583). Copilot CLI runs them from .claude/settings.json too, and init keeps an edited copy, so the
+    docs' promise that it is briefed and held would not hold there, and nothing else says so (lesson
+    owned-file-features-check-the-kept-copy). Each is read as _say_stop_hook_sees_worktrees reads the
+    Stop hook, by a line only the current copy runs, comments ignored; a hook not in the project
+    (okl's plugin provides it) is not read."""
+    for hook, needs, lost in (
+            (PROMPT_HOOK, "own_question", "a block from it is only a warning there, and okl's own question "
+                                          "comes back to the agent briefed"),
+            (STOP_HOOK, '"decision": "block"', "its question is only a warning there, so it is never asked"),
+            (READ_HOOK, '.get("path")', "it finds no file in Copilot's view tool, so no file's lessons are "
+                                        "briefed")):
+        try:
+            text = hook.read_text(errors="replace")
+        except OSError:
+            continue
+        if not any(needs in line for line in text.splitlines() if not line.lstrip().startswith("#")):
+            print(f"! {hook} is an edited copy from before it answered GitHub Copilot CLI, which runs it too: "
+                  f"{lost}. `okl init --force` replaces it with okl's.")
+
+
 STOP_HOOK = Path(".claude/hooks/stop-okl-encode.sh")
+PROMPT_HOOK = Path(".claude/hooks/userpromptsubmit-okl-check.sh")
+READ_HOOK = Path(".claude/hooks/posttooluse-okl-read.sh")
 REVIEW_SCRIPT = Path("ci/lesson-review.sh")
 REVIEW_SCRIPT_SRC = Path(__file__).resolve().parents[1] / "scaffold" / "ci" / "lesson-review.sh"
 # The line that runs the review from another tool's pre-push hook. Only exit 1 holds the push: 2 is a

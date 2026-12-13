@@ -184,7 +184,9 @@ run in a folder it does not trust skips the repository's hooks and MCP servers: 
 `--trust-folder`, or trust the folder in an interactive session first. Once it runs the hooks, the Stop
 hook's question replaces a `copilot -p` run's printed answer, as it does `claude -p`'s, so a headless run sets
 `OKL_DISABLED_HOOKS=encode`; that Copilot passes the variable on to its hooks has not been run yet. The
-edit hook and the hook for a compaction have not been run under Copilot.
+edit hook and the hook for a compaction have not been run under Copilot. `okl init` brings the hooks you
+have not edited up to date; one you edited is kept as it is, and init names any of those that does not
+answer Copilot CLI (`okl init --force` replaces it).
 
 With another MCP-capable agent (Cursor, Codex, Gemini CLI…):
 
