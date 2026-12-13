@@ -1687,6 +1687,18 @@ def test_copilot_mcp_entry_runs_the_repos_launcher_from_the_repo_root(tmp_path):
                        (tmp_path, {"CLAUDE_PROJECT_DIR": str(proj)})):
         r = entry(cwd, **extra)
         assert r.returncode == 0 and r.stdout.strip() == f"args=mcp cwd={proj}", (cwd, extra, r)
+    # A stale PWD: VS Code's Copilot agent host starts the server in the workspace but passes on its
+    # own PWD=/, and the shell kept it. The entry climbed from / and found no launcher, so the
+    # session had no okl tools (the VS Code check before tagging 0.23.0). A shell that sets PWD
+    # itself has the same variable state; the folder the process is really in is the workspace.
+    stale = subprocess.run([COPILOT_MCP_ENTRY["command"], "-c", "PWD=/; " + COPILOT_MCP_ENTRY["args"][1]],
+                           cwd=proj / "src" / "deep", env=env, capture_output=True, text=True, timeout=30)
+    assert stale.returncode == 0 and stale.stdout.strip() == f"args=mcp cwd={proj}", stale
+    # The launcher, started with that PWD and no CLAUDE_PROJECT_DIR (as Claude Code's shared entry
+    # starts it there), finds the repo's config and its pinned okl, not / and none.
+    launched = subprocess.run(["bash", "-c", 'PWD=/; . "$1"', "launcher", str(proj / ".github" / "okl-mcp.sh")],
+                              cwd=proj, env=env, capture_output=True, text=True, timeout=30)
+    assert launched.returncode == 0 and launched.stdout.strip() == f"args=mcp cwd={proj}", launched
     r = entry(proj / "nested")          # its own repository, with no launcher of its own
     assert r.returncode == 1 and r.stdout == "", r
     assert "no .github/okl-mcp.sh in the repository" in r.stderr and "okl init --copilot" in r.stderr

@@ -125,11 +125,14 @@ MCP_LAUNCHER = Path(".claude/hooks/okl-mcp.sh")
 # launcher FROM the root, because the instruction block has Copilot pass repo-relative paths,
 # and okl reads a relative path from the working directory; it hands the launcher that root as
 # CLAUDE_PROJECT_DIR, whose cd would otherwise read a relative value again from the root.
-# `$VAR` without braces, as above.
+# The working directory comes from `pwd -P`, never from $PWD: VS Code's Copilot agent host
+# starts the server in the workspace but passes on its own PWD=/, the shell kept it, and the
+# climb from / found no launcher, so a Copilot session had no okl tools (the VS Code check
+# before tagging 0.23.0). `$VAR` without braces, as above.
 COPILOT_MCP_ENTRY = {"command": "/bin/sh",
                      "args": ["-c",
-                              's=$CLAUDE_PROJECT_DIR; [ -n "$s" ] || s=$PWD; '
-                              'case $s in /*) ;; *) s=$PWD/$s;; esac; d=$s; '
+                              'w=$(pwd -P); s=$CLAUDE_PROJECT_DIR; [ -n "$s" ] || s=$w; '
+                              'case $s in /*) ;; *) s=$w/$s;; esac; d=$s; '
                               'while [ ! -f "$d/.github/okl-mcp.sh" ]; do '
                               '[ ! -e "$d/.git" ] && p=$(dirname "$d") && [ "$p" != "$d" ] || '
                               '{ echo "okl MCP server: no .github/okl-mcp.sh in the repository at '
