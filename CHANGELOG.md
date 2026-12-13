@@ -12,7 +12,7 @@
   session start, steps aside unless the session was compacted or cleared. A live run on the branch:
   `evals/results/e2e-20261213-copilot-cli-583/` (#583).
 - **`okl_search` and `okl_get` say they only read** (`readOnlyHint`): Copilot code review calls only tools
-  marked so. `okl_check` carries no mark, since it writes (the briefing log, a delivered review moved to
+  marked so, per GitHub's docs (not run here). `okl_check` carries no mark, since it writes (the briefing log, a delivered review moved to
   read, the warm model restarted), nor do the three that write lessons; an MCP SDK older than tool
   annotations serves all six unmarked (#583).
 - **Docs: start Copilot CLI at the repository's root**, since it reads `.mcp.json` only from the folder it

@@ -65,9 +65,10 @@ def _build() -> Any:  # noqa: C901, PLR0915 - a declarative table of tool defini
         mcp = server_cls("okl")
         mcp._mcp_server.version = __version__
     client = Client()
-    # The two tools that only read say so (readOnlyHint): Copilot code review calls only tools marked
-    # read-only, and Claude Code reads the same hint (#583). okl_check does not carry it, since the hint
-    # says a tool changes nothing and okl_check writes: the briefing it logs for `okl metric`, a review it
+    # The two tools that only read say so (readOnlyHint): Copilot code review calls only tools that
+    # declare it, and excludes the rest (#583; GitHub's docs, read 2026-12-13, not run here:
+    # docs.github.com/en/copilot/concepts/customizations/mcp). okl_check does not carry it, since the
+    # hint says a tool changes nothing and okl_check writes: the briefing it logs for `okl metric`, a review it
     # delivered moved to read (review-unread.md to review-last.md), and the warm model started again if it
     # had stopped. An SDK older than tool annotations (mcp>=1.2 is allowed) has no `annotations` keyword:
     # there the tools go unmarked.

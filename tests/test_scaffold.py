@@ -1497,7 +1497,7 @@ def test_hooks_step_aside_in_a_repo_okl_was_never_set_up_in(tmp_path):
     r = hook("userpromptsubmit-okl-check.sh", {"prompt": "fix the login page"})
     assert r.returncode == 0 and r.stdout == "" and r.stderr == "", (r.returncode, r.stderr)
     r = hook("stop-okl-encode.sh", {"session_id": "u1", "stop_hook_active": False})
-    assert r.returncode == 0, r.stderr
+    assert let_through(r) and r.stdout == "" and r.stderr == "", (r.stdout, r.stderr)
     r = hook("posttooluse-okl-read.sh", {"session_id": "u1", "tool_name": "Read",
                                          "tool_input": {"file_path": str(other / "dirty.txt")}})
     assert r.returncode == 0 and r.stdout == "" and r.stderr == "", (r.returncode, r.stderr)
@@ -1743,7 +1743,7 @@ def test_hooks_anchor_to_the_project_not_the_sessions_cwd(tmp_path):
     # The session's cwd has drifted out of the project; the hook must still brief.
     r = hook("userpromptsubmit-okl-check.sh", {"prompt": "add an endpoint"},
              CLAUDE_PROJECT_DIR=str(proj))
-    assert r.returncode == 0, r.stderr
+    assert let_through(r) and "additionalContext" in r.stdout, (r.stdout, r.stderr)
     # With nothing to anchor to, it still blocks -- but says why, not "unreachable".
     r = hook("userpromptsubmit-okl-check.sh", {"prompt": "add an endpoint"})
     assert "NOT CONFIGURED" in blocked(r), r.stderr
@@ -2923,11 +2923,11 @@ def test_prompt_hook_shrinks_the_briefing_on_request_and_survives_an_older_okl(t
 
     # ASSERT (1) — both settings reach okl as flags.
     r = run(record_and_brief, OKL_BRIEFING_LIMIT="3", OKL_BRIEFING_COMPACT="1")
-    assert r.returncode == 0 and "--limit 3 --compact" in seen.read_text(), (r.stderr, seen.read_text())
+    assert let_through(r) and "--limit 3 --compact" in seen.read_text(), (r.stderr, seen.read_text())
 
     # ASSERT (2) — no settings, no extra flags: the default briefing is unchanged.
     r = run(record_and_brief)
-    assert r.returncode == 0 and "--limit" not in seen.read_text() and "--compact" not in seen.read_text()
+    assert let_through(r) and "--limit" not in seen.read_text() and "--compact" not in seen.read_text()
 
     # ASSERT (3) — a limit that is not a whole number above zero is ignored, not passed on.
     # Nor is one past 9999: beyond any store, and past SQLite's range okl cannot run the query,
@@ -2935,7 +2935,7 @@ def test_prompt_hook_shrinks_the_briefing_on_request_and_survives_an_older_okl(t
     for bad in ("0", "00", "abc", "3; touch pwned", "-1", "a[$(touch pwned)]", "10000",
                 "99999999999999999999"):
         r = run(record_and_brief, OKL_BRIEFING_LIMIT=bad)
-        assert r.returncode == 0 and "--limit" not in seen.read_text(), (bad, seen.read_text())
+        assert let_through(r) and "--limit" not in seen.read_text(), (bad, seen.read_text())
     assert not (tmp_path / "pwned").exists()
     # A leading zero is still a whole number above zero: no arithmetic reads 08 as octal (#356).
     r = run(record_and_brief, OKL_BRIEFING_LIMIT="08")

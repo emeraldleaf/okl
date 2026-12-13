@@ -4,7 +4,8 @@ Copilot CLI runs the hooks okl registers in `.claude/settings.json`, but reads o
 Claude Code reads (evals/results/e2e-20261212-copilot-cli/): a top-level `additionalContext`, never
 `hookSpecificOutput`; a JSON `{"decision": "block"}`, never exit 2. It names the file a Read or an
 edit touched `path`, and hands a Stop hook's block reason to the agent as the next prompt. Copilot
-code review calls only MCP tools marked `readOnlyHint`.
+code review calls only MCP tools marked `readOnlyHint` (GitHub's docs, docs.github.com/en/copilot/concepts/customizations/mcp,
+read 2026-12-13; not run here).
 """
 from __future__ import annotations
 
@@ -121,8 +122,10 @@ def test_the_read_and_edit_hooks_take_the_file_copilot_names_path(tmp_path):
     assert r.returncode == 0 and both_keys(r.stdout) == "EDIT CHECKED", (r.stdout, r.stderr)
     assert f"on-edit run --format hook -- {orders}" in log.read_text()
     # Claude Code's own key still comes first.
-    claude = {**copilot, "tool_input": {"file_path": orders, "path": "elsewhere.py"}}
+    claude = {**copilot, "session_id": "c2", "tool_input": {"file_path": orders, "path": "elsewhere.py"}}
+    log.write_text("")
     _hook("posttooluse-okl-read.sh", repo, env, claude, OKL_BIN=str(stub), TMPDIR=str(tmp_path))
+    assert f"check --path {orders} --format hook" in log.read_text(), log.read_text()
     assert "elsewhere.py" not in log.read_text()
 
 
@@ -241,19 +244,27 @@ def test_okls_own_question_sent_back_as_a_prompt_is_not_briefed(tmp_path):
     assert prompt(f"why did okl say this? {question}", session="s2")[1]
     assert not prompt(question, session="s2")[1]
 
-    # A session id that is not a plain name gets no marker, so nothing can be named outside TMPDIR.
-    _hook("stop-okl-encode.sh", repo, env, {"session_id": "../s4", "stop_hook_active": False}, **extra)
-    assert prompt(question, session="../s4")[1]
+    # A session id that is not a plain name gets no marker, so nothing can be named outside TMPDIR:
+    # this one, taken as a name, would put the marker in tmp_path, through a folder made for it.
+    (markers / "okl-encode-reminder-x").mkdir()
+    _hook("stop-okl-encode.sh", repo, env, {"session_id": "x/../../s4", "stop_hook_active": False}, **extra)
     assert not list(tmp_path.glob("s4-*")) and not list(markers.glob("*s4-*"))
+    # Nor does the prompt hook take one by such a name: a marker put where it would point stays there.
+    _hook("stop-okl-encode.sh", repo, env, {"session_id": "s5", "stop_hook_active": False}, **extra)
+    [made] = markers.glob("okl-encode-reminder-s5-*")
+    outside = tmp_path / made.name.replace("okl-encode-reminder-s5-", "s4-")
+    made.rename(outside)
+    assert prompt(question, session="x/../../s4")[1] and outside.exists()
 
 
-def test_the_tools_that_only_read_say_so_and_the_others_do_not(monkeypatch):
+def test_the_tools_that_only_read_say_so_and_the_others_do_not(monkeypatch, tmp_path):
     """okl_search and okl_get carry readOnlyHint: Copilot code review calls only tools marked
-    read-only. okl_check carries none, since it writes (the briefing log, a delivered review marked
+    read-only, per GitHub's docs. okl_check carries none, since it writes (the briefing log, a delivered review marked
     read, the warm model restarted), nor do the three that write lessons. An SDK older than tool annotations
     (mcp>=1.2 is allowed) serves all six unmarked rather than failing to start."""
     pytest.importorskip("mcp")
     from okl import mcp_server
+    monkeypatch.chdir(tmp_path)     # no checkout's .okl/config.json above it
     server_cls = None
     for module, name in (("mcp.server.mcpserver", "MCPServer"), ("mcp.server.fastmcp", "FastMCP")):
         try:

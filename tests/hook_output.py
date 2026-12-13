@@ -9,9 +9,11 @@ import subprocess
 def blocked(r: subprocess.CompletedProcess) -> str:
     """The reason a hook run blocked the prompt or the stop with, or "" when it let it through.
 
-    okl's hooks block with `{"decision": "block", "reason": ...}` on exit 0, which Claude Code and
-    GitHub Copilot CLI both obey: Copilot CLI only logged the exit 2 they used to block with, and let
-    the prompt or the stop go on (#583). The reason is on stderr too, for a run by hand."""
+    okl's hooks block with `{"decision": "block", "reason": ...}` on exit 0. GitHub Copilot CLI
+    1.0.125 obeyed both blocks in a live run, and Claude Code 2.1.346 the Stop one; its docs say it
+    obeys the prompt one, which was not run (evals/results/e2e-20261213-copilot-cli-583/). Copilot
+    CLI only logged the exit 2 they used to block with, and let the prompt or the stop go on (#583).
+    The reason is on stderr too, for a run by hand."""
     if r.returncode != 0:
         return ""
     try:

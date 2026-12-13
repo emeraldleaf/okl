@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:7181412b0057ad297ddc73bcf55c148b70c4c1effbfa2b3db15f71be7061f0fe
+# okl-fingerprint: sha256:c5f5b067bca15b8200a6f2cadd0318550245db072516a18ba96dc87e0c92676e
 # UserPromptSubmit hook — inject the org's relevant lessons into the model's context
 # BEFORE it starts the task. This event is the only correct one for delivery: its stdout
 # (exit 0) is added to Claude's context, and its stdin carries the actual prompt text, so
@@ -24,9 +24,10 @@ json_str() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 # (a colour code, a carriage return) and fold newlines into spaces.
 one_line() { tr '\n' ' ' | tr -d '\000-\037\177'; }
 
-# Block this prompt and say why: `{"decision": "block", "reason": ...}` on exit 0, which Claude
-# Code and Copilot CLI both obey. Copilot CLI took the exit 2 this hook used to block with as a
-# warning, and sent the prompt on unbriefed. The reason is shown to the person, never put in the
+# Block this prompt and say why: `{"decision": "block", "reason": ...}` on exit 0. Copilot CLI
+# 1.0.125 obeyed it in a live run (evals/results/e2e-20261213-copilot-cli-583/); Claude Code's hook
+# docs say it obeys it too, which was not run. Copilot CLI took the exit 2 this hook used to block
+# with as a warning, and sent the prompt on unbriefed. The reason is shown to the person, never put in the
 # model's context, and goes to stderr too, for a run by hand. python3 builds the JSON with its
 # lines kept; without it the shell does, on one line. Only one object is printed, or neither agent
 # could read it, and an output Claude Code cannot read lets the prompt through.
