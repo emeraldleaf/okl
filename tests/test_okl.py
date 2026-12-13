@@ -1874,7 +1874,9 @@ def _backend_conformance(store, label):
         f"{label}: the older row must be left in its table"
 
     # Semantic vectors (#258): one per record per model, replaced on re-put, dropped on delete,
-    # read back byte for byte.
+    # read back byte for byte. has_embeddings answers for a model exactly as embeddings would:
+    # an explicit warm check asks it before calling the model, on either backend (#594).
+    assert not store.has_embeddings("m"), f"{label}: has_embeddings on an empty store"
     store.put_embedding(a, "m", "h1", b"\x00\x00\x80\x3f")
     store.put_embedding(b, "m", "h2", b"\x00\x00\x00\x40")
     store.put_embedding(a, "other", "h9", b"\x01")
@@ -1884,6 +1886,10 @@ def _backend_conformance(store, label):
     store.delete_embedding(a, "m")
     assert [i for i, _, _ in store.embeddings("m")] == [b], f"{label}: delete"
     assert store.embeddings("other") == [(a, "h9", b"\x01")], f"{label}: models are separate"
+    assert store.has_embeddings("m") and store.has_embeddings("other"), f"{label}: has_embeddings"
+    store.delete_embedding(b, "m")
+    assert not store.has_embeddings("m") and store.has_embeddings("other"), \
+        f"{label}: has_embeddings after the model's last vector is deleted"
 
 
 def test_sqlite_backend_conformance(store):
