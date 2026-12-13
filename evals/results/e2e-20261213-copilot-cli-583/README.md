@@ -15,7 +15,7 @@ model call.
 
 The evidence is Copilot's own session record (`~/.copilot/session-state/<id>/events.jsonl`): each hook's input
 and output (`hook.start`, `hook.end`), the user message as the model got it (`transformedContent`, where a
-hook's context is a `<system_reminder>`), and each tool result. `summarise.py` printed `session-summaries.txt`;
+hook's context is a `<system_reminder>`), and each tool result. `summarise.py` printed `session-summaries.txt` (`python summarise.py <events.jsonl> <scratch dir>`; tidied for the linter after the run, and re-run on the same three records to identical output);
 `s1-key-events.json` holds the key events of the first session whole. Home and scratch paths are shortened to
 `~` and `<scratch>`.
 
