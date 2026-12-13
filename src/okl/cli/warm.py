@@ -28,8 +28,13 @@ def _serve(args: argparse.Namespace) -> int:
 
 
 def _stop(_args: argparse.Namespace) -> int:
-    print(("stopped" if warm.stop() else "no server answered; one still loading or busy exits when it sees the stop")
-          + "; it stays off until `okl warm start` or `okl warm index` (`\"warm\": false` keeps it off for good)")
+    off = "; it stays off until `okl warm start` or `okl warm index` (`\"warm\": false` keeps it off for good)"
+    try:
+        answered = warm.stop()
+    except warm.WarmBusyError as e:   # it exits, but a serve run now would meet its lock (#602)
+        print(f"NOT YET STOPPED — {e}{off}", file=sys.stderr)
+        return 1
+    print(("stopped" if answered else "no server answered; one still loading or busy exits when it sees the stop") + off)
     return 0
 
 

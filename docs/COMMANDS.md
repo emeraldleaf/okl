@@ -346,8 +346,8 @@ okl warm start       # start the local process that keeps EmbeddingGemma (int8) 
                      #   warm extra; --wait N waits up to N seconds for it to load (default 0: no wait),
                      #   and a server still loading or exiting gets up to 5 s (or N, if longer) to
                      #   answer or let go first, else it says so and exits 2. stop (it returns once the
-                     #   server has let go), status, and serve (the process itself, in the foreground)
-                     #   too; after `okl warm stop`
+                     #   server has let go; one still holding on after those 5 s is said, exit 1),
+                     #   status, and serve (the process itself, in the foreground) too; after `okl warm stop`
                      #   the default leaves it off until `okl warm start`, `index` or `serve`. It runs
                      #   apart from any editor or session and exits after 4 hours with no request; the
                      #   next prompt then starts it again, briefed without it itself. About 1.6 GB of

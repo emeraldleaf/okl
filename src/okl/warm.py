@@ -620,9 +620,11 @@ def revive() -> str:
 
 def stop() -> bool:
     """Ask a running server to exit, and keep the default from starting it again until `okl warm
-    start` (review on #300). False when none answered. The record is left after the request: the
-    server reads it too, and left first it could end the server before the request was read,
-    which then said none had answered (#320)."""
+    start` (review on #300). False when none answered. It returns once the server has let go of its
+    lock, so a start or serve right after it takes the lock (#602); a server that answered but still
+    holds it after SETTLE_S raises WarmBusyError, not a True a serve would then trip on. The record
+    is left after the request: the server reads it too, and left first it could end the server
+    before the request was read, which then said none had answered (#320)."""
     try:
         _ask({"op": "stop"}, COMMAND_TIMEOUT_S)
     except WarmUnavailableError:
@@ -630,7 +632,9 @@ def stop() -> bool:
     finally:
         _stopped_path().parent.mkdir(parents=True, exist_ok=True)
         _stopped_path().touch()
-    _let_go(SETTLE_S)
+    if not _let_go(SETTLE_S):
+        raise WarmBusyError(f"the server answered the stop but still holds its lock after {SETTLE_S:g} s: "
+                            "it is slow to exit")
     return True
 
 

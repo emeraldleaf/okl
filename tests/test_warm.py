@@ -600,6 +600,29 @@ def test_a_stop_returns_once_the_server_has_let_go(monkeypatch):
     server.join(timeout=5)
 
 
+def test_a_stop_whose_server_keeps_its_lock_says_so(monkeypatch, capsys):
+    """A server that answered the stop and still held its lock after SETTLE_S was said "stopped",
+    exit 0, so a serve run next met its lock (review on #602): it is said, exit 1, and stays off."""
+    from okl.cli import main
+    slow = warm._serve
+    def slower_than_the_settle(path, idle_exit_s):   # holds the lock a second after its loop ends
+        rc = slow(path, idle_exit_s)
+        time.sleep(1.0)
+        return rc
+    monkeypatch.setattr(warm, "_serve", slower_than_the_settle)
+    monkeypatch.setattr(warm, "SETTLE_S", 0.3)
+    path, server = _serving(monkeypatch)
+    capsys.readouterr()
+    assert main(["warm", "stop"]) == 1
+    out, err = capsys.readouterr()
+    assert out == "" and "NOT YET STOPPED" in err and "still holds its lock after 0.3 s" in err
+    assert warm.stopped(), "a stop that is said not done yet still keeps the default from starting it"
+    server.join(timeout=5)
+    free = warm._take_lock(path)
+    assert free is not None
+    free.close()
+
+
 def test_a_server_that_cannot_take_the_lock_says_so(monkeypatch, capsys):
     """A start's probe holds the lock for an instant, and a server meeting it exited with no
     word, so the log a failed start points at was empty (review on #300)."""
