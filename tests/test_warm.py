@@ -619,15 +619,19 @@ def test_a_stop_whose_server_keeps_its_lock_says_so(monkeypatch, capsys):
     exit 0, so a serve run next met its lock (review on #602): it is said, exit 2, and stays off."""
     from okl.cli import main
     slow = warm._serve
-    def slower_than_the_settle(path, idle_exit_s):   # holds the lock a second after its loop ends
-        rc = slow(path, idle_exit_s)
-        time.sleep(1.0)
+    let_go = threading.Event()
+    def holds_on_until_told(path, idle_exit_s):   # keeps the lock after its loop ends until the test
+        rc = slow(path, idle_exit_s)               # has its answer: no sleep races the settle time
+        let_go.wait(timeout=10)
         return rc
-    monkeypatch.setattr(warm, "_serve", slower_than_the_settle)
+    monkeypatch.setattr(warm, "_serve", holds_on_until_told)
     monkeypatch.setattr(warm, "SETTLE_S", 0.3)
     path, server = _serving(monkeypatch)
     capsys.readouterr()
-    assert main(["warm", "stop"]) == 2
+    try:
+        assert main(["warm", "stop"]) == 2
+    finally:
+        let_go.set()
     out, err = capsys.readouterr()
     assert out == "" and "NOT YET STOPPED" in err and "still holds its lock after 0.3 s" in err
     assert warm.stopped(), "a stop that is said not done yet still keeps the default from starting it"
