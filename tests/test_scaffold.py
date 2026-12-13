@@ -3704,3 +3704,38 @@ def test_uninstall_removes_the_pin_with_the_workflow_and_keeps_it_with_an_edited
     pin.write_text("0.11.0\n")
     r = okl("init", "--uninstall")
     assert pin.exists() and "no okl workflow beside it" in r.stdout, r.stdout
+
+
+def test_init_replaces_an_earlier_builds_copilot_entry_and_uninstall_knows_it(tmp_path, monkeypatch, capsys):
+    """Each Copilot entry builds of #581 wrote before the fix is replaced by the current one on the
+    next `init --copilot`, launcher in place or not; kept, the PWD-climbing ones left VS Code's
+    Copilot agent host with no okl tools (CodeRabbit, on the fix). Uninstall removes each."""
+    pytest.importorskip("mcp")
+    import shutil
+
+    from okl.cli.install import (
+        COPILOT_MCP_ENTRY,
+        LEGACY_COPILOT_MCP_ENTRIES,
+        _install_copilot_mcp,
+        _uninstall_mcp,
+    )
+
+    shipped = Path(__file__).resolve().parents[1] / "src" / "okl" / "scaffold" / "hooks" / "okl-mcp.sh"
+    assert len(LEGACY_COPILOT_MCP_ENTRIES) == 4 and COPILOT_MCP_ENTRY not in LEGACY_COPILOT_MCP_ENTRIES
+    for i, old in enumerate(LEGACY_COPILOT_MCP_ENTRIES):
+        for with_launcher in (True, False):
+            repo = tmp_path / f"r{i}{with_launcher}"
+            (repo / ".github").mkdir(parents=True)
+            monkeypatch.chdir(repo)
+            if with_launcher:
+                shutil.copy2(shipped, repo / ".github" / "okl-mcp.sh")
+            other = {"command": "x", "args": []}
+            (repo / ".mcp.json").write_text(json.dumps({"mcpServers": {"okl": old, "other": other}}))
+            _install_copilot_mcp()
+            servers = json.loads((repo / ".mcp.json").read_text())["mcpServers"]
+            assert servers == {"okl": COPILOT_MCP_ENTRY, "other": other}, (i, with_launcher, servers)
+            assert (repo / ".github" / "okl-mcp.sh").read_text() == shipped.read_text()
+            capsys.readouterr()
+            (repo / ".mcp.json").write_text(json.dumps({"mcpServers": {"okl": old}}))
+            assert _uninstall_mcp("removed", False) == []
+            assert json.loads((repo / ".mcp.json").read_text())["mcpServers"] == {}
