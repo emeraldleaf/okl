@@ -252,12 +252,6 @@ def test_the_tools_that_only_read_say_so_and_the_others_do_not(monkeypatch):
     (mcp>=1.2 is allowed) serves all six unmarked rather than failing to start."""
     pytest.importorskip("mcp")
     from okl import mcp_server
-    tools = {t.name: t for t in asyncio.run(mcp_server._build().list_tools())}
-    marked = {n for n, t in tools.items() if t.annotations and t.annotations.model_dump(by_alias=True)
-              .get("readOnlyHint")}
-    assert marked == {"okl_check", "okl_search", "okl_get"}, marked
-    assert {n for n, t in tools.items() if t.annotations is None} == {"okl_record", "okl_update", "okl_retire"}
-
     server_cls = None
     for module, name in (("mcp.server.mcpserver", "MCPServer"), ("mcp.server.fastmcp", "FastMCP")):
         try:
@@ -267,7 +261,14 @@ def test_the_tools_that_only_read_say_so_and_the_others_do_not(monkeypatch):
             continue
     assert server_cls is not None
     real = server_cls.tool
-    assert "annotations" in inspect.signature(real).parameters
+    tools = {t.name: t for t in asyncio.run(mcp_server._build().list_tools())}
+    if "annotations" not in inspect.signature(real).parameters:     # the installed SDK is that old one
+        assert len(tools) == 6 and all(getattr(t, "annotations", None) is None for t in tools.values())
+        return
+    marked = {n for n, t in tools.items() if t.annotations and t.annotations.model_dump(by_alias=True)
+              .get("readOnlyHint")}
+    assert marked == {"okl_check", "okl_search", "okl_get"}, marked
+    assert {n for n, t in tools.items() if t.annotations is None} == {"okl_record", "okl_update", "okl_retire"}
 
     def old_tool(self, name=None, description=None):     # mcp 1.2's signature
         return real(self, name=name, description=description)

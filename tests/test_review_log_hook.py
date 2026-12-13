@@ -15,7 +15,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from hook_output import blocked
+from hook_output import blocked, let_through
 
 HOOK = Path(__file__).resolve().parents[1] / "src" / "okl" / "scaffold" / "hooks" / "stop-okl-encode.sh"
 
@@ -98,8 +98,8 @@ def test_the_hook_logs_nothing_without_a_readable_transcript(tmp_path):
     """With no transcript path in the payload, or one that is not there, there is nothing to read."""
     stop, calls = (e := _stop_env(tmp_path, "exit 0")).stop, e.calls
 
-    assert stop(True, path=None).returncode == 0
-    assert stop(True, path=tmp_path / "gone.jsonl").returncode == 0
+    assert let_through(stop(True, path=None))
+    assert let_through(stop(True, path=tmp_path / "gone.jsonl"))
 
     assert not any("--log-review" in c for c in calls())
 
@@ -136,12 +136,12 @@ def test_nothing_the_hook_started_is_left_running_when_it_returns(tmp_path):
     have run out by the time it ends the stop."""
     (tmp_path / "fast").mkdir()
     fast = _stop_env(tmp_path / "fast", "exit 0", watch_sleeps=True)
-    assert fast.stop(True).returncode == 0
+    assert let_through(fast.stop(True))
     assert fast.strays() == [], "a fast logger left the watchdog's sleep running"
 
     (tmp_path / "hung").mkdir()
     hung = _stop_env(tmp_path / "hung", "trap '' TERM; exec /bin/sleep 8", watch_sleeps=True)
-    assert hung.stop(True).returncode == 0
+    assert let_through(hung.stop(True))
     assert hung.strays(wait=0.5) == [], "a hung logger left the watchdog's sleep running"
 
 

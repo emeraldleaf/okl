@@ -39,14 +39,21 @@ views because it has no passing check, so drift keeps marking it, which is the h
 ## Claude Code, the other agent reading the same output
 
 The hooks now give each context in both keys. Whether Claude Code accepts the extra top-level key was checked
-in a Claude Code session (VS Code extension; `claude --version` on PATH reported 2.1.302): its read hook was
+in a Claude Code session (VS Code extension, Claude Code 2.1.346 by the session's own record; the `claude` on
+PATH reports 2.1.302, but this session did not run it): its read hook was
 swapped for one that answered a single file's read with
 `{"additionalContext": "TOP-LEVEL-PROBE is OSPREY", "hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "NESTED-PROBE is PLOVER"}}`,
 and restored straight after. The read reported no error, and the session was handed "NESTED-PROBE is PLOVER"
 alone. So each agent reads its own key, and neither gets the text twice. The JSON block on Claude Code rests
 on Claude Code's hooks reference (https://code.claude.com/docs/en/hooks, read 2026-12-13), whose decision-control
 table lists `decision: "block"` with `reason` for UserPromptSubmit and for Stop, and which says to "exit 0 and
-print JSON for structured control" rather than mix that with exit codes; and on the suite, not on a run here.
+print JSON for structured control" rather than mix that with exit codes. The same session then ran the Stop
+block itself: on this branch at aa47d75, whose `.claude/hooks/stop-okl-encode.sh` blocks with that JSON on
+exit 0, Claude Code 2.1.346 logged the hook's reason as a blocking error at the session's first stop
+(`hook_blocking_error`, `exitCode: null`) and the session went on to answer it; its next stop, ten seconds
+later, had no output and ended (`claude-code-stop-block.json`, the three events from the session's record,
+home shortened to `~`). The prompt hook's block was not run in Claude Code: it would have blocked this
+session's next prompt.
 
 ## Not tested here
 

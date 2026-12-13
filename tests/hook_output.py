@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 
 
@@ -22,3 +23,11 @@ def blocked(r: subprocess.CompletedProcess) -> str:
     # Whitespace aside: without python3 the shell folds the reason onto one line.
     assert " ".join(out["reason"].split()) in " ".join(r.stderr.split()), "the reason goes to stderr as well"
     return out["reason"]
+
+
+def let_through(r: subprocess.CompletedProcess) -> bool:
+    """The hook let the prompt or the stop go on: exit 0, and no block anywhere on stdout.
+
+    Exit 0 alone says nothing since okl's hooks block on exit 0 too (#583); and stdout is searched,
+    not parsed, so a block printed after a briefing is still a block."""
+    return r.returncode == 0 and not re.search(r'"decision"\s*:\s*"block"', r.stdout)

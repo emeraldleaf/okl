@@ -12,7 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from hook_output import blocked
+from hook_output import blocked, let_through
 
 HOOK = Path(__file__).resolve().parents[1] / "src" / "okl" / "scaffold" / "hooks" / "userpromptsubmit-okl-check.sh"
 BARE = "/usr/bin:/bin"   # a system python3 to parse JSON, and no okl
@@ -282,7 +282,7 @@ def test_okl_task_still_overrides_a_prompt_with_no_text(repo, tmp_path):
 
     r = _send(repo, okl, json.dumps({"prompt": ""}), OKL_TASK="add a refund endpoint")
 
-    assert r.returncode == 0 and "BRIEFED check" in r.stdout, (r.stdout, r.stderr)
+    assert let_through(r) and "BRIEFED check" in r.stdout, (r.stdout, r.stderr)
     assert "add a refund endpoint" in log.read_text()
 
 
@@ -319,7 +319,7 @@ def test_the_hook_hands_okl_the_whole_prompt_and_an_older_okl_its_first_2000_cha
         r = subprocess.run(["bash", str(HOOK)], cwd=repo, text=True, capture_output=True,
                            input=json.dumps({"prompt": prompt}),
                            env={"PATH": BARE, "HOME": str(repo.parent), "TMPDIR": str(tmp), **env})
-        assert r.returncode == 0, r.stderr
+        assert let_through(r), r.stderr
         assert not list(tmp.iterdir()), list(tmp.iterdir())   # the prompt's file is removed
         return r.stdout
     assert "FILE=2999 CHARS=2999" in ask(stub, "word " * 600)   # stripped, as the hook reads it

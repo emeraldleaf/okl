@@ -22,7 +22,7 @@ import tomllib
 from pathlib import Path
 
 import pytest
-from hook_output import blocked
+from hook_output import blocked, let_through
 
 from okl.scaffold_cmd import scaffold
 
@@ -301,10 +301,10 @@ def test_encode_hook_loop_guard_and_fires_once(tmp_path, monkeypatch):
         return subprocess.run(["bash", str(hook)], cwd=repo, input=json.dumps(payload),
                               capture_output=True, text=True, env=env)
 
-    assert stop({"session_id": "s1", "stop_hook_active": True}).returncode == 0
+    assert let_through(stop({"session_id": "s1", "stop_hook_active": True}))
     first = stop({"session_id": "s1", "stop_hook_active": False})
     assert "ENCODING LOOP" in blocked(first)
-    assert stop({"session_id": "s1", "stop_hook_active": False}).returncode == 0, \
+    assert let_through(stop({"session_id": "s1", "stop_hook_active": False})), \
         "second stop in the same session must not re-fire"
     assert blocked(stop({"session_id": "s2", "stop_hook_active": False})), \
         "a new session gets its own reminder"
@@ -345,7 +345,7 @@ def test_encode_hook_resolver_layers(tmp_path):
     stub.write_text("#!/bin/sh\nexit 0\n"); stub.chmod(0o755)
 
     # layer-4 miss: nothing resolves -> best-effort reminder silently disabled
-    assert stop({"session_id": "rA", "stop_hook_active": False}).returncode == 0
+    assert let_through(stop({"session_id": "rA", "stop_hook_active": False}))
     # layer 2: okl_bin pinned in .okl/config.json resolves without PATH
     (repo / ".okl").mkdir()
     (repo / ".okl" / "config.json").write_text(json.dumps({"repo": "wt", "okl_bin": str(stub)}))
@@ -358,7 +358,7 @@ def test_encode_hook_resolver_layers(tmp_path):
     r = stop({"session_id": "rD", "stop_hook_active": False}, PATH=f"{stub.parent}:{bare_path}")
     assert "ENCODING LOOP" in blocked(r), r.stderr
     r = stop({"session_id": "rE", "stop_hook_active": False})
-    assert r.returncode == 0 and "No such file" not in r.stderr, r.stderr
+    assert let_through(r) and "No such file" not in r.stderr, r.stderr
     # layer 1: OKL_BIN env override resolves even with no config
     shutil.rmtree(repo / ".okl")
     assert blocked(stop({"session_id": "rC", "stop_hook_active": False}, OKL_BIN=str(stub)))
@@ -1877,13 +1877,13 @@ def test_hooks_can_be_switched_off_by_name(tmp_path):
 
     # Not disabled: with no okl reachable the briefing fails closed.
     assert blocked(run("userpromptsubmit-okl-check.sh", {"prompt": "x"}))
-    assert run("userpromptsubmit-okl-check.sh", {"prompt": "x"},
-               OKL_DISABLED_HOOKS="encode,briefing").returncode == 0
+    assert let_through(run("userpromptsubmit-okl-check.sh", {"prompt": "x"},
+                           OKL_DISABLED_HOOKS="encode,briefing"))
     # A different name does not disable it.
     assert blocked(run("userpromptsubmit-okl-check.sh", {"prompt": "x"},
                        OKL_DISABLED_HOOKS="encode"))
-    assert run("stop-okl-encode.sh", {"session_id": "s", "stop_hook_active": False},
-               OKL_DISABLED_HOOKS="encode", OKL_BIN="/opt/x/okl").returncode == 0
+    assert let_through(run("stop-okl-encode.sh", {"session_id": "s", "stop_hook_active": False},
+                           OKL_DISABLED_HOOKS="encode", OKL_BIN="/opt/x/okl"))
 
 
 def test_hooks_neither_run_in_the_wrong_place_nor_use_a_guessable_temp_file(tmp_path):
@@ -1908,7 +1908,7 @@ def test_hooks_neither_run_in_the_wrong_place_nor_use_a_guessable_temp_file(tmp_
         r = run("userpromptsubmit-okl-check.sh", {"prompt": "x"})
         assert "cannot enter the project" in blocked(r), r.stderr
         r = run("stop-okl-encode.sh", {"session_id": "s", "stop_hook_active": False})
-        assert r.returncode == 0 and "cannot enter the project" in r.stderr, \
+        assert let_through(r) and "cannot enter the project" in r.stderr, \
             "the Stop reminder must say it was skipped, not skip silently or block the stop"
     finally:
         locked.chmod(0o755)
@@ -2156,10 +2156,10 @@ def test_both_claude_hooks_run_an_okl_whose_path_contains_spaces(tmp_path):
     # 1 — a spaced path from OKL_BIN and from the pin: the briefing is delivered.
     pin("")
     r = prompt(OKL_BIN=str(spaced))
-    assert r.returncode == 0 and "BRIEFING check" in r.stdout, (r.returncode, r.stderr)
+    assert let_through(r) and "BRIEFING check" in r.stdout, (r.returncode, r.stderr)
     pin(str(spaced))
     r = prompt()
-    assert r.returncode == 0 and "BRIEFING check" in r.stdout, (r.returncode, r.stderr)
+    assert let_through(r) and "BRIEFING check" in r.stdout, (r.returncode, r.stderr)
     # OKL_BIN still wins over a pin that can run: the array changed how each layer runs
     # okl, not the order the layers are tried in.
     pin(str(stub(tmp_path / "pinned" / "okl", 'echo "PINNED $1"')))
@@ -2168,7 +2168,7 @@ def test_both_claude_hooks_run_an_okl_whose_path_contains_spaces(tmp_path):
     # 2 — the "<python> -m okl" form, with the python under a spaced path.
     pin(f"{spaced_py} -m okl")
     r = prompt()
-    assert r.returncode == 0 and "MODULE BRIEFING check" in r.stdout, (r.returncode, r.stderr)
+    assert let_through(r) and "MODULE BRIEFING check" in r.stdout, (r.returncode, r.stderr)
     # 3 — a pinned python that can no longer import okl is skipped: with nothing else to
     # fall back on, the block names the pin instead of relaying okl's import error as a reason.
     pin(f"{gone_py} -m okl")
@@ -2182,7 +2182,7 @@ def test_both_claude_hooks_run_an_okl_whose_path_contains_spaces(tmp_path):
                   'exec /usr/bin/python3 "$@"')
     pin("")
     r = prompt(PATH=f"{layer4.parent}:{bare}")
-    assert r.returncode == 0 and "LAYER4 BRIEFING check" in r.stdout, (r.returncode, r.stderr)
+    assert let_through(r) and "LAYER4 BRIEFING check" in r.stdout, (r.returncode, r.stderr)
     # 4 — the Stop hook asks its question with the same spaced okl, from either layer.
     pin(str(spaced))
     r = stop("s1")
@@ -2194,7 +2194,7 @@ def test_both_claude_hooks_run_an_okl_whose_path_contains_spaces(tmp_path):
     # what was learned is pointless where okl record cannot run.
     pin(f"{gone_py} -m okl")
     r = stop("s3")
-    assert r.returncode == 0 and "ENCODING LOOP" not in r.stderr, r.stderr
+    assert let_through(r) and "ENCODING LOOP" not in r.stderr, r.stderr
 
 
 def test_doc_orphans_sees_unlinked_images_and_reads_the_committed_tree(tmp_path):

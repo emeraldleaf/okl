@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from hook_output import blocked
+from hook_output import blocked, let_through
 
 from okl import changes, core
 from okl.cli import main
@@ -719,13 +719,13 @@ def test_the_stop_hook_asks_when_another_worktree_holds_an_edit_not_yet_committe
     main_dir, fresh = worktrees
     stale, idle = fresh.parent / "stale", fresh.parent / "idle"
     _git(main_dir, "worktree", "remove", "--force", str(fresh))
-    assert _stop(main_dir, tmp_path, "nothing-recent").returncode == 0
+    assert let_through(_stop(main_dir, tmp_path, "nothing-recent"))
     (stale / "old.py").write_text("y = 3\n")
     r = _stop(main_dir, tmp_path, "edited")
     assert "ENCODING LOOP" in blocked(r), r.stderr
     assert "REVIEW AFTER WRITING" in r.stderr and str(stale) in r.stderr
     os.utime(stale / "old.py", (MONTHS_AGO, MONTHS_AGO))
-    assert _stop(main_dir, tmp_path, "edited-long-ago").returncode == 0, "a months-old edit is not this session's"
+    assert let_through(_stop(main_dir, tmp_path, "edited-long-ago")), "a months-old edit is not this session's"
     (idle / "new dir").mkdir(); (idle / "new dir" / "a file.py").write_text("z = 1\n")
     r = _stop(main_dir, tmp_path, "untracked")
     assert str(idle) in blocked(r), r.stderr
@@ -746,15 +746,15 @@ def test_a_time_ahead_of_the_clock_is_not_recent_work(worktrees, tmp_path):
     os.utime(future / "later.py", (MONTHS_AGO, MONTHS_AGO))
     assert int(_git(future, "log", "-1", "--format=%ct").strip()) == ahead
     assert changes.worktrees_with_recent_work(None, repo_dir=str(main_dir)) == []
-    assert _stop(main_dir, tmp_path, "sibling-ahead").returncode == 0
+    assert let_through(_stop(main_dir, tmp_path, "sibling-ahead"))
     # A changed file whose own time is ahead of the clock, in a worktree whose commit is old.
     stale = fresh.parent / "stale"
     (stale / "old.py").write_text("y = 3\n"); os.utime(stale / "old.py", (ahead, ahead))
     assert changes.worktrees_with_recent_work(None, repo_dir=str(main_dir)) == []
-    assert _stop(main_dir, tmp_path, "file-ahead").returncode == 0
+    assert let_through(_stop(main_dir, tmp_path, "file-ahead"))
     # This checkout's own last commit, dated ahead, on a clean tree.
     _git_at(main_dir, dated, "commit", "-q", "--allow-empty", "-m", "ahead here")
-    assert _stop(main_dir, tmp_path, "here-ahead").returncode == 0
+    assert let_through(_stop(main_dir, tmp_path, "here-ahead"))
 
 
 def test_the_stop_hook_names_the_command_it_resolved_where_okl_is_not_on_path(worktrees, tmp_path):
