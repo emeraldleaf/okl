@@ -3739,3 +3739,33 @@ def test_init_replaces_an_earlier_builds_copilot_entry_and_uninstall_knows_it(tm
             (repo / ".mcp.json").write_text(json.dumps({"mcpServers": {"okl": old}}))
             assert _uninstall_mcp("removed", False) == []
             assert json.loads((repo / ".mcp.json").read_text())["mcpServers"] == {}
+
+
+def test_copilot_sharing_claudes_entry_says_when_the_kept_launcher_is_not_okls(tmp_path, monkeypatch, capsys):
+    """Copilot sharing Claude Code's entry finds the repo in VS Code's agent host only through the
+    launcher's own `pwd -P` start, so init reads the launcher it kept: an edited one is named with
+    `okl init --force`, in the real run and the dry run alike (the lesson review of the fix)."""
+    pytest.importorskip("mcp")
+    import argparse
+
+    from okl.cli.install import KEPT_LAUNCHER_NOTE, MCP_ENTRY, _install_copilot_mcp, cmd_init
+
+    shipped = (Path(__file__).resolve().parents[1] / "src" / "okl" / "scaffold" / "hooks" / "okl-mcp.sh").read_text()
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for edited in (False, True):
+        repo = tmp_path / f"r{edited}"
+        (repo / ".claude" / "hooks").mkdir(parents=True)
+        monkeypatch.chdir(repo)
+        (repo / ".claude" / "hooks" / "okl-mcp.sh").write_text(shipped + ("# my change\n" if edited else ""))
+        (repo / ".mcp.json").write_text(json.dumps({"mcpServers": {"okl": MCP_ENTRY}}))
+        capsys.readouterr()
+        _install_copilot_mcp()
+        out = capsys.readouterr().out
+        assert "already registered" in out and (KEPT_LAUNCHER_NOTE in out) == edited, (edited, out)
+        for force in (False, True):
+            args = argparse.Namespace(repo="d", service=None, interests=None, dry_run=True,
+                                      copilot=True, claude=True, force=force)
+            assert cmd_init(args) == 0
+            out = capsys.readouterr().out
+            assert "shares Claude Code's" in out, out
+            assert (KEPT_LAUNCHER_NOTE in out) == (edited and not force), (edited, force, out)

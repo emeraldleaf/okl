@@ -154,6 +154,14 @@ LEGACY_COPILOT_MCP_ENTRIES = (
     {"command": "/bin/sh", "args": ["-c",
         's=$CLAUDE_PROJECT_DIR; [ -n "$s" ] || s=$PWD; case $s in /*) ;; *) s=$PWD/$s;; esac; d=$s; while [ ! -f "$d/.github/okl-mcp.sh" ]; do [ ! -e "$d/.git" ] && p=$(dirname "$d") && [ "$p" != "$d" ] || { echo "okl MCP server: no .github/okl-mcp.sh in the repository at or above $s; run okl init --copilot there" >&2; exit 1; }; d=$p; done; CLAUDE_PROJECT_DIR=$d; export CLAUDE_PROJECT_DIR; cd "$d" && exec "$d/.github/okl-mcp.sh"']},
 )
+# Said when Copilot shares Claude Code's entry and the launcher init kept is not the one it ships.
+# That entry names no project, so only the launcher's own `pwd -P` start finds the repo in VS Code's
+# Copilot agent host, which passes on PWD=/; an edited or older copy may not have it (the lesson
+# review of the fix: a feature in an owned file must check the copy init kept).
+KEPT_LAUNCHER_NOTE = ("! Copilot shares that server, and its launcher, .claude/hooks/okl-mcp.sh, is not "
+                      "the one this okl ships: an edited or older copy may not find this repo's okl in "
+                      "VS Code's Copilot agent host. `okl init` upgrades an unedited copy; `okl init "
+                      "--force` replaces an edited one.")
 # The review after writing as a skill: the Stop hook names it, so init installs it beside the hooks.
 REVIEW_SKILL = Path(".claude/skills/okl-review/SKILL.md")
 REVIEW_SKILL_SRC = Path(__file__).parent.parent / "scaffold" / "claude" / "skills" / "okl-review" / "SKILL.md"
@@ -786,6 +794,8 @@ def _install_copilot_mcp(force: bool = False) -> None:
     launcher = _mcp_launcher(current)
     if launcher == MCP_LAUNCHER and launcher.is_file() and _symlinked(launcher) is None:
         print("• Claude Code's okl MCP server already registered in .mcp.json")
+        if launcher.read_bytes() != (scaffold_hooks / MCP_LAUNCHER.name).read_bytes():
+            print(KEPT_LAUNCHER_NOTE)
         return
     # An earlier build's entry is not "already registered": it goes on to be rewritten below.
     if launcher == COPILOT_MCP_LAUNCHER and launcher.is_file() \
@@ -881,6 +891,12 @@ def _dry_run_copilot(args: argparse.Namespace, claude_mcp: bool, by_plugin: bool
               ".mcp.json entry would register it twice)")
     elif claude_mcp and _existing_okl_entry() in (None, MCP_ENTRY, *LEGACY_MCP_ENTRIES):
         print("  (Copilot shares Claude Code's okl MCP server entry in .mcp.json)")
+        # The real run upgrades an unedited launcher before Copilot reads it, so only one it keeps counts.
+        from .. import ownership
+        shipped = (Path(__file__).parent.parent / "scaffold" / "hooks" / MCP_LAUNCHER.name).read_text()
+        if not getattr(args, "force", False) and ownership.status(MCP_LAUNCHER, shipped) in (
+                ownership.MODIFIED, ownership.UNKNOWN):
+            print(f"  {KEPT_LAUNCHER_NOTE}")
     else:
         print("  .github/okl-mcp.sh                      executable; starts the okl MCP server for Copilot")
         print("  .mcp.json                               registers it (both only if the [mcp] extra is "
