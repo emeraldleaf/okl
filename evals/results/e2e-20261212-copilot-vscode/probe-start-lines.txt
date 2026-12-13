@@ -1,0 +1,16 @@
+=== 18:40:34 pid=29439 ppid=39643
+physical cwd=/private/tmp/claude-501/s/808588593414/scratchpad/copilot-vscode-0230/repo PWD=/
+CLAUDE_PROJECT_DIR=<unset>
+=== 18:40:39 pid=29613 ppid=39643
+physical cwd=/private/tmp/claude-501/s/808588593414/scratchpad/copilot-vscode-0230/repo PWD=/
+CLAUDE_PROJECT_DIR=<unset>
+=== 18:40:41 pid=29718 ppid=39643
+physical cwd=/private/tmp/claude-501/s/808588593414/scratchpad/copilot-vscode-0230/repo PWD=/
+CLAUDE_PROJECT_DIR=<unset>
+=== 18:43:46 pid=32356 ppid=39643
+physical cwd=/private/tmp/claude-501/s/808588593414/scratchpad/copilot-vscode-0230/repo PWD=/
+CLAUDE_PROJECT_DIR=<unset>
+=== FIXED 18:46:47 pid=50509
+physical cwd=/private/tmp/claude-501/s/808588593414/scratchpad/copilot-vscode-0230/repo PWD=/
+=== FIXED 18:46:50 pid=50634
+physical cwd=/private/tmp/claude-501/s/808588593414/scratchpad/copilot-vscode-0230/repo PWD=/

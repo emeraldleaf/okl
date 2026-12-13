@@ -1,0 +1,22 @@
+diff --git a/calc.py b/calc.py
+index 6e711fb..fa2a422 100644
+--- a/calc.py
++++ b/calc.py
+@@ -1,2 +1,3 @@
+-def total(items):
+-    return sum(i["price"] for i in items)
++def total(items, discount_percent=0):
++    s = sum(i["price"] for i in items)
++    return s * (100 - discount_percent) // 100 if discount_percent else s
+diff --git a/tests/test_calc.py b/tests/test_calc.py
+index c08716f..5b1e828 100644
+--- a/tests/test_calc.py
++++ b/tests/test_calc.py
+@@ -3,3 +3,7 @@ from calc import total
+ 
+ def test_total():
+     assert total([{"price": 2}, {"price": 3}]) == 5
++
++
++def test_total_with_discount():
++    assert total([{"price": 60}, {"price": 40}], discount_percent=10) == 90

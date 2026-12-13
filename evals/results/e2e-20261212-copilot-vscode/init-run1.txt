@@ -1,0 +1,10 @@
+✓ wrote /private/tmp/claude-501/s/808588593414/scratchpad/copilot-vscode-0230/repo/.okl/config.json  (repo=copilot-vscode, mode=local)
+• --no-claude: no Claude Code hooks installed.
+✓ installed GitHub Copilot OKL briefing instructions → .github/copilot-instructions.md
+✓ installed Copilot MCP server launcher → .github/okl-mcp.sh
+✓ registered Copilot okl MCP server → .mcp.json (okl_check, okl_search, okl_get, okl_record, okl_update, okl_retire)
+• review after writing is not automated for Copilot by a prompt hook. Run `okl check --change` before finishing.
+• no GitHub Actions workflow (`okl init --ci` adds one). A local hook is skippable and per-clone; on a team, gate drift in CI too
+✓ installed pre-push drift gate (git hook) → .git/hooks/pre-push
+✓ seeded 20 starter lessons (portable: web security, CI, docs, verification)
+  your own rules matter most: okl record ... (see docs/GETTING-STARTED.md). --no-seed skips this
