@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:4ca91379f722eb6ddf01868af49008a6a55b379daac3a13aa98973089bb550e6
+# okl-fingerprint: sha256:7181412b0057ad297ddc73bcf55c148b70c4c1effbfa2b3db15f71be7061f0fe
 # UserPromptSubmit hook — inject the org's relevant lessons into the model's context
 # BEFORE it starts the task. This event is the only correct one for delivery: its stdout
 # (exit 0) is added to Claude's context, and its stdin carries the actual prompt text, so
@@ -94,9 +94,10 @@ payload=$(cat 2>/dev/null || true)
 
 # okl's own end-of-session question, come back as a prompt. Copilot CLI hands a Stop hook's block
 # reason to the agent as the next prompt, and this hook then briefed the agent on okl's own words
-# (#583). The Stop hook leaves an empty marker named by the session and the question's sha256; a
-# prompt in that session whose text hashes the same takes the marker and goes through unbriefed,
-# once. Anything else, a prompt that quotes the question included, is briefed as before.
+# (#583). The Stop hook leaves an empty marker named by the session and a sha256 of the folder it ran
+# in and the question; a prompt in that session and folder whose text hashes the same takes the
+# marker and goes through unbriefed, once. Anything else, a prompt that quotes the question or the
+# same question in another checkout included, is briefed as before.
 own_question() {
   printf '%s' "$payload" | python3 -c '
 import hashlib, json, os, re, sys
@@ -105,7 +106,7 @@ try:
     sid, text = str(d.get("session_id") or ""), str(d.get("prompt") or "").strip()
     if not text or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sid):
         sys.exit(1)
-    digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:32]
+    digest = hashlib.sha256(os.fsencode(os.getcwd()) + b"\0" + text.encode("utf-8")).hexdigest()[:32]
     os.unlink(os.path.join(sys.argv[1], "okl-encode-reminder-%s-%s" % (sid, digest)))
 except Exception:
     sys.exit(1)

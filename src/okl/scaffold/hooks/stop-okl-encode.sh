@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:f61073f2415f7b8551e89079820a2c573b22972306f0b3a6ae8ebf1563848876
+# okl-fingerprint: sha256:ef3a1f312ac8f4720bd1d8dff8c8edf33c5ce41ee9c85c7ba75601538a250546
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
@@ -347,14 +347,15 @@ printf '%s\n' "$question" >&2   # for a run by hand
 
 # The block, and a marker for the prompt hook. Copilot CLI hands the reason to the agent as its next
 # prompt, so the prompt hook would brief on okl's own question: an empty file named by the session
-# and the question's sha256 tells it this prompt is that question (userpromptsubmit-okl-check.sh).
+# and a sha256 of this folder and the question tells it this prompt is that question, here and not
+# in another checkout (userpromptsubmit-okl-check.sh).
 # Created new and never followed through a link; a session id that is not a plain name gets none.
 out=$(OKL_REASON="$question" python3 -c '
 import hashlib, json, os, re, sys
 reason = os.environ["OKL_REASON"]
 if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sys.argv[2]):
     try:
-        digest = hashlib.sha256(reason.strip().encode("utf-8")).hexdigest()[:32]
+        digest = hashlib.sha256(os.fsencode(os.getcwd()) + b"\0" + reason.strip().encode("utf-8")).hexdigest()[:32]
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
         os.close(os.open(os.path.join(sys.argv[1], "okl-encode-reminder-%s-%s" % (sys.argv[2], digest)), flags, 0o600))
     except (OSError, UnicodeError):

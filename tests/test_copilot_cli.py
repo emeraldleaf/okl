@@ -198,8 +198,9 @@ def test_without_python3_every_hook_still_answers_in_json_an_agent_can_read(tmp_
 def test_okls_own_question_sent_back_as_a_prompt_is_not_briefed(tmp_path):
     """Copilot CLI hands a Stop hook's block reason to the agent as its next prompt, and the prompt
     hook then briefed the agent on okl's own end-of-session question (#583). The Stop hook leaves a
-    marker for that exact text in that session; the prompt hook takes it once and lets the prompt
-    through unbriefed. Any other prompt is briefed, one that quotes the question included."""
+    marker for that exact text in that session and folder; the prompt hook takes it once and lets the
+    prompt through unbriefed. Any other prompt is briefed, one that quotes the question or the same
+    question in another checkout included."""
     repo, env = _repo(tmp_path)
     (repo / "dirty.txt").write_text("work")
     stub, log = _stub(tmp_path)
@@ -216,6 +217,14 @@ def test_okls_own_question_sent_back_as_a_prompt_is_not_briefed(tmp_path):
                                                    "stop_hook_active": False}, **extra)
     question = blocked(stop)
     assert "ENCODING LOOP" in question, (stop.stdout, stop.stderr)
+    assert len(list(markers.glob("okl-encode-reminder-c7ddd65f-c61c-*"))) == 1
+
+    # The same text in the same session, but from another checkout: briefed, and the marker stays.
+    other, _ = _repo(tmp_path / "other")
+    before = log.read_text() if log.exists() else ""
+    _hook("userpromptsubmit-okl-check.sh", other, env,
+          {"hook_event_name": "UserPromptSubmit", "session_id": "c7ddd65f-c61c", "prompt": question}, **extra)
+    assert "check --task" in log.read_text()[len(before):]
     assert len(list(markers.glob("okl-encode-reminder-c7ddd65f-c61c-*"))) == 1
 
     r, briefed = prompt(f"\n{question}  \n")      # as Copilot CLI sends it back, give or take the ends
