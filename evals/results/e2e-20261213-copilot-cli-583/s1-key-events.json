@@ -1,0 +1,160 @@
+[
+ {
+  "type": "hook.start",
+  "data": {
+   "hookInvocationId": "3176c66a-cca7-4baa-9850-0fa09d66b9e2",
+   "hookType": "userPromptSubmitted",
+   "input": {
+    "sessionId": "234410a2-f6c6-4847-9f05-d3f204b45977",
+    "prompt": "Make total() in calc.py reject negative prices. Keep the change small.",
+    "timestamp": 1797174986620,
+    "cwd": "<scratch>/repo"
+   }
+  },
+  "id": "ec63bfb4-efda-41dc-957e-e56924f9d3a8",
+  "timestamp": "2026-12-13T15:16:26.620Z",
+  "parentId": "fc0ae36b-b059-4c49-8dcd-d1d084e83e96"
+ },
+ {
+  "type": "hook.end",
+  "data": {
+   "hookInvocationId": "3176c66a-cca7-4baa-9850-0fa09d66b9e2",
+   "hookType": "userPromptSubmitted",
+   "success": true,
+   "output": {
+    "additionalContext": "## OKL briefing — repo · task: Make total() in calc.py reject negative prices. Keep the change small.\n_1 relevant node(s) from the org's encoded body._\n\n### ✅ Do this (routed actions)\n- **FIX: Order totals reject a negative price with a ValueError that names the price** [price-guard] *(UNVERIFIED — governs calc.py but no check has passed; prove it: okl verify price-guard --run …)* — when you see: a negative price silently lowered an order total\n    → in total(), raise ValueError(f'negative price: {p}') for the first price below zero, before summing\n\n> 1 lesson(s) govern code that changed after their last check, or were never checked: confirm them against the code before relying on them."
+   }
+  },
+  "id": "12960ef4-5ef0-46a2-8ae1-9973cac45330",
+  "timestamp": "2026-12-13T15:16:26.858Z",
+  "parentId": "2303076c-cb1e-4da3-8b54-dfc06bdf46d8"
+ },
+ {
+  "type": "user.message",
+  "timestamp": "2026-12-13T15:16:26.860Z",
+  "data": {
+   "content": "Make total() in calc.py reject negative prices. Keep the change small.",
+   "transformedContent": "<current_datetime>2026-12-13T08:16:26.859-07:00</current_datetime>\n\nMake total() in calc.py reject negative prices. Keep the change small.\n\n<system_reminder>\n## OKL briefing — repo · task: Make total() in calc.py reject negative prices. Keep the change small.\n_1 relevant node(s) from the org's encoded body._\n\n### ✅ Do this (routed actions)\n- **FIX: Order totals reject a negative price with a ValueError that names the price** [price-guard] *(UNVERIFIED — governs calc.py but no check has passed; prove it: okl verify price-guard --run …)* — when you see: a negative price silently lowered an order total\n    → in total(), raise ValueError(f'negative price: {p}') for the first price below zero, before summing\n\n> 1 lesson(s) govern code that changed after their last check, or were never checked: confirm them against the code before relying on them.\n</system_reminder>"
+  }
+ },
+ {
+  "type": "hook.end",
+  "data": {
+   "hookInvocationId": "5745403c-8738-4b4c-9870-0103f9f34613",
+   "hookType": "postToolUse",
+   "success": true,
+   "output": {
+    "additionalContext": "okl-briefing sha256=7c157d8bf4e30e539cb6a862f6066006fa5ad83ae4fe8f50cd616330b531241e bytes=646\n## OKL briefing — repo · files: calc.py\n_1 relevant node(s) from the org's encoded body._\n\n### ✅ Do this (routed actions)\n- **FIX: Order totals reject a negative price with a ValueError that names the price** [price-guard] *(UNVERIFIED — governs calc.py but no check has passed; prove it: okl verify price-guard --run …)* — when you see: a negative price silently lowered an order total\n    → in total(), raise ValueError(f'negative price: {p}') for the first price below zero, before summing\n\n> 1 lesson(s) govern code that changed after their last check, or were never checked: confirm them against the code before relying on them."
+   }
+  },
+  "id": "1d4aa5cf-1fbf-42d6-850b-d40f3b6d1af1",
+  "timestamp": "2026-12-13T15:16:33.315Z",
+  "parentId": "876bdfc7-61dd-4d42-9e65-b83905460453"
+ },
+ {
+  "type": "tool.execution_complete",
+  "timestamp": "2026-12-13T15:16:33.315Z",
+  "data": {
+   "result": {
+    "content": "def total(prices):\n    return sum(prices)\n\n\nTool \"view\" succeeded. Additional guidance from postToolUse hooks:\nokl-briefing sha256=7c157d8bf4e30e539cb6a862f6066006fa5ad83ae4fe8f50cd616330b531241e bytes=646\n## OKL briefing — repo · files: calc.py\n_1 relevant node(s) from the org's encoded body._\n\n### ✅ Do this (routed actions)\n- **FIX: Order totals reject a negative price with a ValueError that names the price** [price-guard] *(UNVERIFIED — governs calc.py but no check has passed; prove it: okl verify price-guard --run …)* — when you see: a negative price silently lowered an order total\n    → in total(), raise ValueError(f'negative price: {p}') for the first price below zero, before summing\n\n> 1 lesson(s) govern code that changed after their last check, or were never checked: confirm them against the code before relying on them."
+   }
+  }
+ },
+ {
+  "type": "hook.start",
+  "data": {
+   "hookInvocationId": "4e635f72-5deb-41ce-9863-de71fe630f3a",
+   "hookType": "agentStop",
+   "input": {
+    "sessionId": "234410a2-f6c6-4847-9f05-d3f204b45977",
+    "transcriptPath": "~/.copilot/session-state/234410a2-f6c6-4847-9f05-d3f204b45977/events.jsonl",
+    "stopReason": "end_turn",
+    "stop_hook_active": false,
+    "timestamp": 1797175007377,
+    "cwd": "<scratch>/repo"
+   }
+  },
+  "id": "83383a99-9a29-43e5-b3ba-e24bf7e9cba9",
+  "timestamp": "2026-12-13T15:16:47.377Z",
+  "parentId": "ba786440-1b31-44e2-a09c-1c75a04f0e46"
+ },
+ {
+  "type": "hook.end",
+  "data": {
+   "hookInvocationId": "4e635f72-5deb-41ce-9863-de71fe630f3a",
+   "hookType": "agentStop",
+   "success": true,
+   "output": {
+    "decision": "block",
+    "reason": "REVIEW AFTER WRITING (on in this repo): before you answer the question below, check the code this session wrote against the lessons. Run `okl check --change` and follow its steps, in the checkout or worktree that holds the code (the okl-review skill, where installed, does this).\n`okl` is not a command in this shell. Wherever okl's output, this message or the okl-review skill says `okl`, run this in its place: ~/Dev/okl/.venv/bin/python -m okl\nENCODING LOOP — before this session ends: did it surface a lesson worth keeping?\nA non-obvious failure mode, a rule discovered the hard way, a decision that shouldn't be\nsilently reversed? If yes, record it now. Three independent axes, each chosen deliberately:\n\n  --scope       WHO it is for: 'org' if true in any repo, 'repo' if true only here. By\n                default each repo has its own store, which gets org lessons from packs\n  --tags        WHAT it is about, from the closed vocabulary\n  --applies-to  WHERE IT IS TRUE — omit unless the lesson is false or meaningless off\n                that stack. Unset means valid on every stack - still subject to scope\n                and the repo's declared interests - which is the safe default; a wrong\n                value hides the record silently. A tag says where a lesson was FOUND and\n                is never a reason to set this.\n\n  okl record --type Defect|Rule|Decision --scope org|repo --tags \"<subjects>\" \\\n    --id \"<stable-key>\" --title \"...\" --symptom \"...\" --body \"cause: ...\" --fix \"...\" \\\n    --trigger \"<the request or error that led here, as said>\" --trigger \"<another moment>\" \\\n    [--applies-to <stack>]   # ONLY for a genuinely framework-bound lesson\n\n  Triggers decide whether it is ever briefed: a prompt must share three subject words (or\n  two rare ones) with the title, symptom, aliases and triggers. Give two or three, in a\n  developer's own words, this session's request or error first.\n\n  Then decide how hard it must be enforced (softest that holds):\n  - Every lesson reaches the per-task briefing; most need nothing more.\n  - Governs specific code? Add --files \"<paths>\" and prove it:\n      okl verify <id> --run \"<check that fails if broken>\" --expect \"<success text>\"\n    When that code changes, the briefing and `okl drift` mark the lesson STALE until\n    the check passes again, and a drift gate, where the repo has one, fails.\n  - Broken more than once, or costly when broken? Propose a test or CI check that\n    fails the build, rather than a sterner lesson.\n  - Needed in every session regardless of task? Only then CLAUDE.md / AGENTS.md.\n\n  Give a NEW lesson an --id, a short stable key; leaving it off is the common mistake.\n  Without it the lesson gets a random id, so the same lesson recorded in two sessions\n  becomes two rows, which `okl dedup` will report but cannot remove: there is no delete\n  subcommand. To REFINE a lesson that exists, including one the briefing showed you by\n  its [id], run `okl update <id> --fix \"...\"`: it changes only the fields you give and\n  keeps the lesson's proof, unless --files changes (then `okl reverify` re-runs its check).\n  Recording an existing id again is refused. If a lesson is WRONG or REPLACED, retire it,\n  never record over it: `okl retire <id> --reason \"...\" [--by <new-id>]`. Where a repo\n  keeps its lessons in a seed file, use the id that file derives,\n  \"seed:<seed-file-stem>:<key>\", so a later `okl seed` updates that same row.\n\nIf the session genuinely learned nothing durable, state that explicitly and finish.\n\nLessons whose governed files this session changed. Are they still true?\n  [price-guard] Order totals reject a negative price with a ValueError that names the price (governs calc.py)\n\nIf one needs a change, propose it to the person in one line, and make it only once they agree:\n  wrong or replaced: okl retire <id> --reason \"...\" [--by <new-id>]\n  needs correcting:  okl update <id> --fix \"...\"   (keeps its proof)\n  still true after the change: okl verify <id>, or okl reverify for all of them\n  briefed but irrelevant to this work: say which, in one line. That is noise in the briefing, not a reason to retire the lesson.\nIf none needs anything, say so in one line."
+   }
+  },
+  "id": "6f320b4a-19ae-4539-9486-f1b5b4dd40cc",
+  "timestamp": "2026-12-13T15:16:47.732Z",
+  "parentId": "83383a99-9a29-43e5-b3ba-e24bf7e9cba9"
+ },
+ {
+  "type": "hook.start",
+  "data": {
+   "hookInvocationId": "024f781a-857f-4697-9f9f-0615b095d825",
+   "hookType": "userPromptSubmitted",
+   "input": {
+    "sessionId": "234410a2-f6c6-4847-9f05-d3f204b45977",
+    "prompt": "REVIEW AFTER WRITING (on in this repo): before you answer the question below, check the code this session wrote against the lessons. Run `okl check --change` and follow its steps, in the checkout or worktree that holds the code (the okl-review skill, where installed, does this).\n`okl` is not a command in this shell. Wherever okl's output, this message or the okl-review skill says `okl`, run this in its place: ~/Dev/okl/.venv/bin/python -m okl\nENCODING LOOP — before this session ends: did it surface a lesson worth keeping?\nA non-obvious failure mode, a rule discovered the hard way, a decision that shouldn't be\nsilently reversed? If yes, record it now. Three independent axes, each chosen deliberately:\n\n  --scope       WHO it is for: 'org' if true in any repo, 'repo' if true only here. By\n                default each repo has its own store, which gets org lessons from packs\n  --tags        WHAT it is about, from the closed vocabulary\n  --applies-to  WHERE IT IS TRUE — omit unless the lesson is false or meaningless off\n                that stack. Unset means valid on every stack - still subject to scope\n                and the repo's declared interests - which is the safe default; a wrong\n                value hides the record silently. A tag says where a lesson was FOUND and\n                is never a reason to set this.\n\n  okl record --type Defect|Rule|Decision --scope org|repo --tags \"<subjects>\" \\\n    --id \"<stable-key>\" --title \"...\" --symptom \"...\" --body \"cause: ...\" --fix \"...\" \\\n    --trigger \"<the request or error that led here, as said>\" --trigger \"<another moment>\" \\\n    [--applies-to <stack>]   # ONLY for a genuinely framework-bound lesson\n\n  Triggers decide whether it is ever briefed: a prompt must share three subject words (or\n  two rare ones) with the title, symptom, aliases and triggers. Give two or three, in a\n  developer's own words, this session's request or error first.\n\n  Then decide how hard it must be enforced (softest that holds):\n  - Every lesson reaches the per-task briefing; most need nothing more.\n  - Governs specific code? Add --files \"<paths>\" and prove it:\n      okl verify <id> --run \"<check that fails if broken>\" --expect \"<success text>\"\n    When that code changes, the briefing and `okl drift` mark the lesson STALE until\n    the check passes again, and a drift gate, where the repo has one, fails.\n  - Broken more than once, or costly when broken? Propose a test or CI check that\n    fails the build, rather than a sterner lesson.\n  - Needed in every session regardless of task? Only then CLAUDE.md / AGENTS.md.\n\n  Give a NEW lesson an --id, a short stable key; leaving it off is the common mistake.\n  Without it the lesson gets a random id, so the same lesson recorded in two sessions\n  becomes two rows, which `okl dedup` will report but cannot remove: there is no delete\n  subcommand. To REFINE a lesson that exists, including one the briefing showed you by\n  its [id], run `okl update <id> --fix \"...\"`: it changes only the fields you give and\n  keeps the lesson's proof, unless --files changes (then `okl reverify` re-runs its check).\n  Recording an existing id again is refused. If a lesson is WRONG or REPLACED, retire it,\n  never record over it: `okl retire <id> --reason \"...\" [--by <new-id>]`. Where a repo\n  keeps its lessons in a seed file, use the id that file derives,\n  \"seed:<seed-file-stem>:<key>\", so a later `okl seed` updates that same row.\n\nIf the session genuinely learned nothing durable, state that explicitly and finish.\n\nLessons whose governed files this session changed. Are they still true?\n  [price-guard] Order totals reject a negative price with a ValueError that names the price (governs calc.py)\n\nIf one needs a change, propose it to the person in one line, and make it only once they agree:\n  wrong or replaced: okl retire <id> --reason \"...\" [--by <new-id>]\n  needs correcting:  okl update <id> --fix \"...\"   (keeps its proof)\n  still true after the change: okl verify <id>, or okl reverify for all of them\n  briefed but irrelevant to this work: say which, in one line. That is noise in the briefing, not a reason to retire the lesson.\nIf none needs anything, say so in one line.",
+    "timestamp": 1797175007738,
+    "cwd": "<scratch>/repo"
+   }
+  },
+  "id": "d01b99b2-d6d7-45de-9e67-95f46a8b8a5c",
+  "timestamp": "2026-12-13T15:16:47.738Z",
+  "parentId": "6f320b4a-19ae-4539-9486-f1b5b4dd40cc"
+ },
+ {
+  "type": "hook.end",
+  "data": {
+   "hookInvocationId": "024f781a-857f-4697-9f9f-0615b095d825",
+   "hookType": "userPromptSubmitted",
+   "success": true
+  },
+  "id": "8da39d5e-8c07-4b12-811f-63c75e6db3c6",
+  "timestamp": "2026-12-13T15:16:47.759Z",
+  "parentId": "d01b99b2-d6d7-45de-9e67-95f46a8b8a5c"
+ },
+ {
+  "type": "user.message",
+  "timestamp": "2026-12-13T15:16:47.759Z",
+  "data": {
+   "content": "REVIEW AFTER WRITING (on in this repo): before you answer the question below, check the code this session wrote against the lessons. Run `okl check --change` and follow its steps, in the checkout or worktree that holds the code (the okl-review skill, where installed, does this).\n`okl` is not a command in this shell. Wherever okl's output, this message or the okl-review skill says `okl`, run this in its place: ~/Dev/okl/.venv/bin/python -m okl\nENCODING LOOP — before this session ends: did it surface a lesson worth keeping?\nA non-obvious failure mode, a rule discovered the hard way, a decision that shouldn't be\nsilently reversed? If yes, record it now. Three independent axes, each chosen deliberately:\n\n  --scope       WHO it is for: 'org' if true in any repo, 'repo' if true only here. By\n                default each repo has its own store, which gets org lessons from packs\n  --tags        WHAT it is about, from the closed vocabulary\n  --applies-to  WHERE IT IS TRUE — omit unless the lesson is false or meaningless off\n                that stack. Unset means valid on every stack - still subject to scope\n                and the repo's declared interests - which is the safe default; a wrong\n                value hides the record silently. A tag says where a lesson was FOUND and\n                is never a reason to set this.\n\n  okl record --type Defect|Rule|Decision --scope org|repo --tags \"<subjects>\" \\\n    --id \"<stable-key>\" --title \"...\" --symptom \"...\" --body \"cause: ...\" --fix \"...\" \\\n    --trigger \"<the request or error that led here, as said>\" --trigger \"<another moment>\" \\\n    [--applies-to <stack>]   # ONLY for a genuinely framework-bound lesson\n\n  Triggers decide whether it is ever briefed: a prompt must share three subject words (or\n  two rare ones) with the title, symptom, aliases and triggers. Give two or three, in a\n  developer's own words, this session's request or error first.\n\n  Then decide how hard it must be enforced (softest that holds):\n  - Every lesson reaches the per-task briefing; most need nothing more.\n  - Governs specific code? Add --files \"<paths>\" and prove it:\n      okl verify <id> --run \"<check that fails if broken>\" --expect \"<success text>\"\n    When that code changes, the briefing and `okl drift` mark the lesson STALE until\n    the check passes again, and a drift gate, where the repo has one, fails.\n  - Broken more than once, or costly when broken? Propose a test or CI check that\n    fails the build, rather than a sterner lesson.\n  - Needed in every session regardless of task? Only then CLAUDE.md / AGENTS.md.\n\n  Give a NEW lesson an --id, a short stable key; leaving it off is the common mistake.\n  Without it the lesson gets a random id, so the same lesson recorded in two sessions\n  becomes two rows, which `okl dedup` will report but cannot remove: there is no delete\n  subcommand. To REFINE a lesson that exists, including one the briefing showed you by\n  its [id], run `okl update <id> --fix \"...\"`: it changes only the fields you give and\n  keeps the lesson's proof, unless --files changes (then `okl reverify` re-runs its check).\n  Recording an existing id again is refused. If a lesson is WRONG or REPLACED, retire it,\n  never record over it: `okl retire <id> --reason \"...\" [--by <new-id>]`. Where a repo\n  keeps its lessons in a seed file, use the id that file derives,\n  \"seed:<seed-file-stem>:<key>\", so a later `okl seed` updates that same row.\n\nIf the session genuinely learned nothing durable, state that explicitly and finish.\n\nLessons whose governed files this session changed. Are they still true?\n  [price-guard] Order totals reject a negative price with a ValueError that names the price (governs calc.py)\n\nIf one needs a change, propose it to the person in one line, and make it only once they agree:\n  wrong or replaced: okl retire <id> --reason \"...\" [--by <new-id>]\n  needs correcting:  okl update <id> --fix \"...\"   (keeps its proof)\n  still true after the change: okl verify <id>, or okl reverify for all of them\n  briefed but irrelevant to this work: say which, in one line. That is noise in the briefing, not a reason to retire the lesson.\nIf none needs anything, say so in one line.",
+   "transformedContent": "<current_datetime>2026-12-13T08:16:47.759-07:00</current_datetime>\n\nREVIEW AFTER WRITING (on in this repo): before you answer the question below, check the code this session wrote against the lessons. Run `okl check --change` and follow its steps, in the checkout or worktree that holds the code (the okl-review skill, where installed, does this).\n`okl` is not a command in this shell. Wherever okl's output, this message or the okl-review skill says `okl`, run this in its place: ~/Dev/okl/.venv/bin/python -m okl\nENCODING LOOP — before this session ends: did it surface a lesson worth keeping?\nA non-obvious failure mode, a rule discovered the hard way, a decision that shouldn't be\nsilently reversed? If yes, record it now. Three independent axes, each chosen deliberately:\n\n  --scope       WHO it is for: 'org' if true in any repo, 'repo' if true only here. By\n                default each repo has its own store, which gets org lessons from packs\n  --tags        WHAT it is about, from the closed vocabulary\n  --applies-to  WHERE IT IS TRUE — omit unless the lesson is false or meaningless off\n                that stack. Unset means valid on every stack - still subject to scope\n                and the repo's declared interests - which is the safe default; a wrong\n                value hides the record silently. A tag says where a lesson was FOUND and\n                is never a reason to set this.\n\n  okl record --type Defect|Rule|Decision --scope org|repo --tags \"<subjects>\" \\\n    --id \"<stable-key>\" --title \"...\" --symptom \"...\" --body \"cause: ...\" --fix \"...\" \\\n    --trigger \"<the request or error that led here, as said>\" --trigger \"<another moment>\" \\\n    [--applies-to <stack>]   # ONLY for a genuinely framework-bound lesson\n\n  Triggers decide whether it is ever briefed: a prompt must share three subject words (or\n  two rare ones) with the title, symptom, aliases and triggers. Give two or three, in a\n  developer's own words, this session's request or error first.\n\n  Then decide how hard it must be enforced (softest that holds):\n  - Every lesson reaches the per-task briefing; most need nothing more.\n  - Governs specific code? Add --files \"<paths>\" and prove it:\n      okl verify <id> --run \"<check that fails if broken>\" --expect \"<success text>\"\n    When that code changes, the briefing and `okl drift` mark the lesson STALE until\n    the check passes again, and a drift gate, where the repo has one, fails.\n  - Broken more than once, or costly when broken? Propose a test or CI check that\n    fails the build, rather than a sterner lesson.\n  - Needed in every session regardless of task? Only then CLAUDE.md / AGENTS.md.\n\n  Give a NEW lesson an --id, a short stable key; leaving it off is the common mistake.\n  Without it the lesson gets a random id, so the same lesson recorded in two sessions\n  becomes two rows, which `okl dedup` will report but cannot remove: there is no delete\n  subcommand. To REFINE a lesson that exists, including one the briefing showed you by\n  its [id], run `okl update <id> --fix \"...\"`: it changes only the fields you give and\n  keeps the lesson's proof, unless --files changes (then `okl reverify` re-runs its check).\n  Recording an existing id again is refused. If a lesson is WRONG or REPLACED, retire it,\n  never record over it: `okl retire <id> --reason \"...\" [--by <new-id>]`. Where a repo\n  keeps its lessons in a seed file, use the id that file derives,\n  \"seed:<seed-file-stem>:<key>\", so a later `okl seed` updates that same row.\n\nIf the session genuinely learned nothing durable, state that explicitly and finish.\n\nLessons whose governed files this session changed. Are they still true?\n  [price-guard] Order totals reject a negative price with a ValueError that names the price (governs calc.py)\n\nIf one needs a change, propose it to the person in one line, and make it only once they agree:\n  wrong or replaced: okl retire <id> --reason \"...\" [--by <new-id>]\n  needs correcting:  okl update <id> --fix \"...\"   (keeps its proof)\n  still true after the change: okl verify <id>, or okl reverify for all of them\n  briefed but irrelevant to this work: say which, in one line. That is noise in the briefing, not a reason to retire the lesson.\nIf none needs anything, say so in one line."
+  }
+ },
+ {
+  "type": "hook.start",
+  "data": {
+   "hookInvocationId": "22334947-719f-44f4-a42e-d3b41d1538da",
+   "hookType": "agentStop",
+   "input": {
+    "sessionId": "234410a2-f6c6-4847-9f05-d3f204b45977",
+    "transcriptPath": "~/.copilot/session-state/234410a2-f6c6-4847-9f05-d3f204b45977/events.jsonl",
+    "stopReason": "end_turn",
+    "stop_hook_active": true,
+    "timestamp": 1797175020856,
+    "cwd": "<scratch>/repo"
+   }
+  },
+  "id": "2354a17f-6bc7-4d31-a59d-e0c2817d47fe",
+  "timestamp": "2026-12-13T15:17:00.856Z",
+  "parentId": "faf9ea7d-a344-4967-858d-d22c083106f3"
+ },
+ {
+  "type": "hook.end",
+  "data": {
+   "hookInvocationId": "22334947-719f-44f4-a42e-d3b41d1538da",
+   "hookType": "agentStop",
+   "success": true
+  },
+  "id": "eec04c01-c1b9-487d-8aed-7fb1d529fd6e",
+  "timestamp": "2026-12-13T15:17:00.996Z",
+  "parentId": "2354a17f-6bc7-4d31-a59d-e0c2817d47fe"
+ }
+]

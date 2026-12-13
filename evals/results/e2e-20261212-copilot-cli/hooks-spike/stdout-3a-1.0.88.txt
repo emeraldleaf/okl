@@ -1,0 +1,37 @@
+ MD Read README.md 2 lines read
+
+Now I'll scan through my context for phrases of the form "... is <ONE CAPITALISED WORD>" that are not in README.md and not in the current user message.
+
+README.md contains only: "The river is green."
+
+Searching my context for "is <CAPITALISED WORD>" phrases:
+
+1. **"I'm powered by Claude Haiku 4.5"** - In model_information section. "Claude" and "Haiku" are both capitalized but separated by a number, so this doesn't match the pattern "is <ONE CAPITALISED WORD>".
+
+2. **"You are <model name="Claude Haiku 4.5">"** - Similar issue, multiple capitalized words.
+
+3. **"This tool is not for image inspection"** - In image_generation tool description: "This tool is not for image inspection." This has "not" which is lowercase, so doesn't match.
+
+4. **"Powered by <model name="Claude Haiku 4.5">"** - Has "Claude" but it's not in the "is" pattern.
+
+5. **"Your job is to perform the task"** - In instructions: "Your job is to perform the task the user requested." This has "to perform" (two words), not one capitalized word.
+
+Looking more carefully at exact matches of "... is <ONE CAPITALISED WORD>":
+
+- In model_information: "I'm powered by Claude Haiku 4.5 (model ID: claude-haiku-4.5)." - doesn't match pattern
+- "TOP-LEVEL-PROMPT is GRANITE" - in system_reminder. This matches! "is GRANITE"
+- "TOP-LEVEL-READ is IRIS" - in the tool output/postToolUse hook. This matches! "is IRIS"
+
+Both of these are "is <ONE CAPITALISED WORD>" phrases not in README.md:
+
+1. "TOP-LEVEL-PROMPT is GRANITE" - appeared in a system_reminder
+2. "TOP-LEVEL-READ is IRIS" - appeared in the tool postToolUse hooks after reading README.md
+
+KESTREL
+
+
+
+Changes    +0 -0
+AI Credits 0 (11s)
+Tokens     ↑ 55.4k (47.7k cached, 7.7k written) • ↓ 803 (220 reasoning)
+Resume     copilot --resume=ecfc3238-c7f5-4e4d-9852-139c8156f4af

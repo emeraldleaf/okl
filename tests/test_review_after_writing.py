@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from hook_output import blocked, let_through
 
 from okl import changes, core
 from okl.cli import main
@@ -357,10 +358,10 @@ def test_the_stop_hook_asks_for_the_review_only_where_it_is_on(repo, tmp_path):
 
     (repo / ".okl" / "config.json").write_text(json.dumps({"repo": "r", "review_after_writing": False}))
     r = stop("off")
-    assert r.returncode == 2 and "ENCODING LOOP" in r.stderr and "REVIEW AFTER WRITING" not in r.stderr
+    assert "ENCODING LOOP" in blocked(r) and "REVIEW AFTER WRITING" not in blocked(r)
     (repo / ".okl" / "config.json").write_text(json.dumps({"repo": "r"}))
     r = stop("on")
-    assert r.returncode == 2 and "okl check --change" in r.stderr
+    assert "okl check --change" in blocked(r)
     assert r.stderr.index("REVIEW AFTER WRITING") < r.stderr.index("ENCODING LOOP")
     # An okl older than --change refuses it (hook-cli-version-skew): the question stands as it
     # was, and the refusal never reaches the agent.
@@ -369,7 +370,7 @@ def test_the_stop_hook_asks_for_the_review_only_where_it_is_on(repo, tmp_path):
     stub.chmod(0o755)
     env["OKL_BIN"] = str(stub)
     r = stop("old")
-    assert r.returncode == 2 and "ENCODING LOOP" in r.stderr
+    assert "ENCODING LOOP" in blocked(r)
     assert "REVIEW AFTER WRITING" not in r.stderr and "unrecognized" not in r.stderr
 
 
@@ -629,7 +630,7 @@ def test_the_stop_hook_asks_when_only_another_worktree_has_new_work(worktrees, t
                               input=json.dumps({"session_id": session, "stop_hook_active": False}))
 
     r = stop("with-worktree")
-    assert r.returncode == 2 and "ENCODING LOOP" in r.stderr, r.stderr
+    assert "ENCODING LOOP" in blocked(r), r.stderr
     assert "REVIEW AFTER WRITING" in r.stderr and "feature.py" not in r.stderr and str(fresh) in r.stderr
     # Only the worktrees whose last commit is months old are left: the hook's loop skips them.
     _git(main_dir, "worktree", "remove", "--force", str(fresh))
@@ -679,7 +680,7 @@ def test_the_stop_hook_reads_a_commit_date_bash_cannot_count_as_no_date(worktree
            "CLAUDE_PROJECT_DIR": str(main_dir)}
     r = subprocess.run(["bash", str(hook)], cwd=main_dir, text=True, capture_output=True, env=env,
                        input=json.dumps({"session_id": "odd-date", "stop_hook_active": False}))
-    assert r.returncode == 2 and str(fresh) in r.stderr, r.stderr
+    assert str(fresh) in blocked(r), r.stderr
     assert "value too great" not in r.stderr
 
 
@@ -718,16 +719,16 @@ def test_the_stop_hook_asks_when_another_worktree_holds_an_edit_not_yet_committe
     main_dir, fresh = worktrees
     stale, idle = fresh.parent / "stale", fresh.parent / "idle"
     _git(main_dir, "worktree", "remove", "--force", str(fresh))
-    assert _stop(main_dir, tmp_path, "nothing-recent").returncode == 0
+    assert let_through(_stop(main_dir, tmp_path, "nothing-recent"))
     (stale / "old.py").write_text("y = 3\n")
     r = _stop(main_dir, tmp_path, "edited")
-    assert r.returncode == 2 and "ENCODING LOOP" in r.stderr, r.stderr
+    assert "ENCODING LOOP" in blocked(r), r.stderr
     assert "REVIEW AFTER WRITING" in r.stderr and str(stale) in r.stderr
     os.utime(stale / "old.py", (MONTHS_AGO, MONTHS_AGO))
-    assert _stop(main_dir, tmp_path, "edited-long-ago").returncode == 0, "a months-old edit is not this session's"
+    assert let_through(_stop(main_dir, tmp_path, "edited-long-ago")), "a months-old edit is not this session's"
     (idle / "new dir").mkdir(); (idle / "new dir" / "a file.py").write_text("z = 1\n")
     r = _stop(main_dir, tmp_path, "untracked")
-    assert r.returncode == 2 and str(idle) in r.stderr, r.stderr
+    assert str(idle) in blocked(r), r.stderr
 
 
 def test_a_time_ahead_of_the_clock_is_not_recent_work(worktrees, tmp_path):
@@ -745,15 +746,15 @@ def test_a_time_ahead_of_the_clock_is_not_recent_work(worktrees, tmp_path):
     os.utime(future / "later.py", (MONTHS_AGO, MONTHS_AGO))
     assert int(_git(future, "log", "-1", "--format=%ct").strip()) == ahead
     assert changes.worktrees_with_recent_work(None, repo_dir=str(main_dir)) == []
-    assert _stop(main_dir, tmp_path, "sibling-ahead").returncode == 0
+    assert let_through(_stop(main_dir, tmp_path, "sibling-ahead"))
     # A changed file whose own time is ahead of the clock, in a worktree whose commit is old.
     stale = fresh.parent / "stale"
     (stale / "old.py").write_text("y = 3\n"); os.utime(stale / "old.py", (ahead, ahead))
     assert changes.worktrees_with_recent_work(None, repo_dir=str(main_dir)) == []
-    assert _stop(main_dir, tmp_path, "file-ahead").returncode == 0
+    assert let_through(_stop(main_dir, tmp_path, "file-ahead"))
     # This checkout's own last commit, dated ahead, on a clean tree.
     _git_at(main_dir, dated, "commit", "-q", "--allow-empty", "-m", "ahead here")
-    assert _stop(main_dir, tmp_path, "here-ahead").returncode == 0
+    assert let_through(_stop(main_dir, tmp_path, "here-ahead"))
 
 
 def test_the_stop_hook_names_the_command_it_resolved_where_okl_is_not_on_path(worktrees, tmp_path):
@@ -770,7 +771,7 @@ def test_the_stop_hook_names_the_command_it_resolved_where_okl_is_not_on_path(wo
     path = f"{bare}:/usr/bin:/bin"
     assert shutil.which("okl", path=path) is None
     r = _stop(main_dir, tmp_path, "pinned-only", PATH=path, OKL_BIN=str(pinned))
-    assert r.returncode == 2 and "REVIEW AFTER WRITING" in r.stderr, r.stderr
+    assert "REVIEW AFTER WRITING" in blocked(r), r.stderr
     line = next(x for x in r.stderr.splitlines() if "is not a command in this shell" in x)
     assert shlex.split(line.split("run this in its place: ")[1]) == [str(pinned)], line
     assert r.stderr.index(line) < r.stderr.index("ENCODING LOOP")
@@ -779,7 +780,7 @@ def test_the_stop_hook_names_the_command_it_resolved_where_okl_is_not_on_path(wo
     assert shlex.split(line.split("run this in its place: ")[1]) == [sys.executable, "-m", "okl"], line
     (bare / "okl").write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} -m okl "$@"\n'); (bare / "okl").chmod(0o755)
     r = _stop(main_dir, tmp_path, "on-path", PATH=path)
-    assert r.returncode == 2 and "is not a command in this shell" not in r.stderr, r.stderr
+    assert blocked(r) and "is not a command in this shell" not in blocked(r), r.stderr
 
 
 def test_the_review_skill_covers_an_okl_that_is_not_on_path():

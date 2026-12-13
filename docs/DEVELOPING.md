@@ -39,7 +39,7 @@ src/okl/
 
 [How a change reaches main](architecture/okl-dev-workflow.svg) draws this loop end to end: the
 plan, the session, the local checks, drift, the push, CI, the merge and the release, each marked
-with who runs it: Claude Code only, any agent, or the maintainer. okl's own steps and CI are the spine. The dashed boxes are optional
+with who runs it: the hooks Claude Code and GitHub Copilot CLI run, any agent, or the maintainer. okl's own steps and CI are the spine. The dashed boxes are optional
 tools you may add (CodeRabbit, CodeQL, SonarQube Cloud), drawn apart from it.
 
 1. **Branch from main.** Use a git worktree if the main checkout is busy, for example

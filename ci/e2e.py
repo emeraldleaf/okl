@@ -121,10 +121,21 @@ def scenario_hooks(root: Path) -> None:
     stop = json.dumps({"session_id": SESSION, "stop_hook_active": False, "cwd": str(root)})
     r = run(["bash", str(hook / "stop-okl-encode.sh")], root, stop, env)
     check("the Stop hook blocks the first stop with the encoding question",
-          r.returncode == 2 and "ENCODING LOOP" in (r.stdout + r.stderr))
+          r.returncode == 0 and "ENCODING LOOP" in block_reason(r.stdout), r.stdout[-200:])
     again = json.dumps({"session_id": SESSION, "stop_hook_active": True, "cwd": str(root)})
-    check("the Stop hook lets the second stop through",
-          run(["bash", str(hook / "stop-okl-encode.sh")], root, again, env).returncode == 0)
+    r = run(["bash", str(hook / "stop-okl-encode.sh")], root, again, env)
+    check("the Stop hook lets the second stop through", r.returncode == 0 and not block_reason(r.stdout),
+          r.stdout[-200:])
+
+
+def block_reason(stdout: str) -> str:
+    """The reason of a hook's block, or "" when it did not block. A hook blocks with
+    {"decision": "block", "reason": ...} on exit 0, which Claude Code and Copilot CLI both obey (#583)."""
+    try:
+        d = json.loads(stdout)
+    except ValueError:
+        return ""
+    return str(d.get("reason") or "") if isinstance(d, dict) and d.get("decision") == "block" else ""
 
 
 def pre_push(root: Path) -> int:

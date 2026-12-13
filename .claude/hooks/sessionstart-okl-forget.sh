@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:6aaee66ae4c3aa613d230c3437456c8506cd9051e366986d67cbc37c4c48fd63
+# okl-fingerprint: sha256:234d53ee914d98716fb5ffc9a46d6005d885ba9a78c0f450dc004823730e2be4
 # SessionStart hook, after a compaction or /clear: forget which lessons the read hook briefed (#577).
 #
 # The read hook briefs each lesson once a session (#94) and remembers the ones it showed in full,
@@ -63,6 +63,10 @@ print(d.get("source", ""))
 session_id=$(printf '%s\n' "$parsed" | sed -n 1p)
 source_=$(printf '%s\n' "$parsed" | sed -n 2p)
 [[ -n "$session_id" ]] || exit 0
+# Only after a compaction or /clear. Claude Code runs this hook only then (its matcher), but GitHub
+# Copilot CLI runs it at every session start, source "new", whatever the matcher says: when okl could
+# not run there, the agent was told its context had been compacted (#583).
+[[ "$source_" =~ compact|clear ]] || exit 0
 
 # Same resolver as the other hooks (env → pinned config → PATH → python3 -m okl). OKL is an
 # array, so a path with spaces stays one word; a pinned value is a path, or a python followed
@@ -113,10 +117,12 @@ not_forgotten() {
   python3 -c '
 import json, sys
 what = "cleared" if sys.argv[1] == "clear" else "compacted"
-print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext":
-    f"OKL: the context was {what}, and okl could not forget which lessons the read hook briefed "
-    f"before it ({sys.argv[2]}). Reading a file will not brief those lessons again this session: "
-    "run `okl check --path <file>` before you edit a file, to see the lessons that govern it."}}))' "$source_" "$1"
+said = (f"OKL: the context was {what}, and okl could not forget which lessons the read hook briefed "
+        f"before it ({sys.argv[2]}). Reading a file will not brief those lessons again this session: "
+        "run `okl check --path <file>` before you edit a file, to see the lessons that govern it.")
+# In both keys: Claude Code reads the nested one, GitHub Copilot CLI only the top-level one (#583).
+print(json.dumps({"additionalContext": said,
+                  "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": said}}))' "$source_" "$1"
 }
 
 if ! resolve_okl; then

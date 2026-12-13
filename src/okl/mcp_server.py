@@ -65,6 +65,18 @@ def _build() -> Any:  # noqa: C901, PLR0915 - a declarative table of tool defini
         mcp = server_cls("okl")
         mcp._mcp_server.version = __version__
     client = Client()
+    # The two tools that only read say so (readOnlyHint): Copilot code review calls only tools that
+    # declare it, and excludes the rest (#583; GitHub's docs, read 2026-12-13, not run here:
+    # docs.github.com/en/copilot/concepts/customizations/mcp). okl_check does not carry it, since the
+    # hint says a tool changes nothing and okl_check writes: the briefing it logs for `okl metric`, a review it
+    # delivered moved to read (review-unread.md to review-last.md), and the warm model started again if it
+    # had stopped. An SDK older than tool annotations (mcp>=1.2 is allowed) has no `annotations` keyword:
+    # there the tools go unmarked.
+    read_only: dict[str, Any] = {}
+    if "annotations" in inspect.signature(mcp.tool).parameters:
+        from mcp.types import ToolAnnotations
+        # By the name on the wire: mcp 1.x calls the field readOnlyHint, 2.x read_only_hint with that alias.
+        read_only["annotations"] = ToolAnnotations.model_validate({"readOnlyHint": True})
 
     @mcp.tool()
     def okl_check(task: str = "", repo: str | None = None, limit: int | None = None,
@@ -172,7 +184,7 @@ def _build() -> Any:  # noqa: C901, PLR0915 - a declarative table of tool defini
             return f"recorded {node_id} ({type}, {scope}): {core.unproven_watch(node_id)}"
         return f"recorded {node_id} ({type}, {scope})"
 
-    @mcp.tool()
+    @mcp.tool(**read_only)
     def okl_search(query: str, scope: str | None = None, limit: int = 15) -> str:
         """Search the org's encoded body for anything matching `query`.
 
@@ -260,7 +272,7 @@ def _build() -> Any:  # noqa: C901, PLR0915 - a declarative table of tool defini
                     "so CI's drift gate stops judging it")
         return f"retired {node['id']} ({node['status']}){note}"
 
-    @mcp.tool()
+    @mcp.tool(**read_only)
     def okl_get(id: str) -> str:
         """Read one lesson whole by its id, with its proof, as JSON."""
         try:

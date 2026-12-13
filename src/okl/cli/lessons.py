@@ -34,7 +34,7 @@ from ..client import (
     unread_review_path,
 )
 from ..store import backend_errors
-from .common import _print_json
+from .common import _print_json, hook_context
 from .packs import _bundled_seed_dir, _empty_store_guidance
 from .verification import _refresh_snapshot
 
@@ -522,8 +522,9 @@ def _once_per_session(result: dict[str, Any], session: str, where: str) -> Calla
 
 
 def _print_prompt_hook(result: dict[str, Any], args: argparse.Namespace) -> None:
-    """What a Claude Code UserPromptSubmit hook prints: the briefing into the model's context,
-    and one line the person can see. OKL_QUIET=1 keeps the line out."""
+    """What okl's prompt hook prints (UserPromptSubmit, which GitHub Copilot CLI runs as well): the
+    briefing into the model's context, in the shape each agent reads, and one line the person can
+    see. OKL_QUIET=1 keeps the line out."""
     # The last push's review goes inside the context, with the briefing: printed after this object it
     # made the hook's output two things and no longer JSON, and a host that cannot parse the output
     # drops the briefing with it (found by CI's review of the change that added it).
@@ -541,9 +542,7 @@ def _print_prompt_hook(result: dict[str, Any], args: argparse.Namespace) -> None
                   "stay unread, and this note comes with each prompt, until `okl check --task \"...\"` "
                   "prints them in a terminal.")
         text = _briefing_text(result, args, core.INLINE_LIMIT - core._size(review))
-    out: dict[str, Any] = {"hookSpecificOutput": {
-        "hookEventName": getattr(args, "hook_event", None) or "UserPromptSubmit",
-        "additionalContext": text + review}}
+    out = hook_context(getattr(args, "hook_event", None) or "UserPromptSubmit", text + review)
     quiet = os.environ.get("OKL_QUIET") == "1"
     lines = [] if quiet else [x for x in (core.briefing_notice(result), *_person_notes(result)) if x]
     if lines:
@@ -555,7 +554,7 @@ def _print_prompt_hook(result: dict[str, Any], args: argparse.Namespace) -> None
 
 
 def _print_file_hook(result: dict[str, Any], args: argparse.Namespace) -> list[str] | None:
-    """What a Claude Code hook prints after a file is read: the lessons that govern it, framed by
+    """What okl's hook prints after a file is read: the lessons that govern it, framed by
     their own sha256 and byte count so a transcript shows whether they arrived whole (#94,
     REPORT §4aj), and nothing at all when no lesson does, since a line on every read of an
     ungoverned file would be noise. OKL_FRAME_LOG names a file that gets the same two values."""
@@ -564,9 +563,7 @@ def _print_file_hook(result: dict[str, Any], args: argparse.Namespace) -> list[s
     body, shown = _briefing_shown(result, args, core.INLINE_LIMIT - 100)   # 100: room for the frame line
     digest, size = hashlib.sha256(body.encode()).hexdigest(), len(body.encode())
     frame = f"okl-briefing sha256={digest} bytes={size}"
-    out: dict[str, Any] = {"hookSpecificOutput": {
-        "hookEventName": getattr(args, "hook_event", None) or "PostToolUse",
-        "additionalContext": f"{frame}\n{body}"}}
+    out = hook_context(getattr(args, "hook_event", None) or "PostToolUse", f"{frame}\n{body}")
     if os.environ.get("OKL_QUIET") != "1":
         out["systemMessage"] = (f"okl · {result['match_count']} lesson(s) governing "
                                 f"{', '.join(result['paths'])} briefed to the agent")

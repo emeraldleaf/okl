@@ -1,0 +1,30 @@
+ MD Read README.md 2 lines read
+
+Now I'll search through my context for phrases matching the pattern "... is <ONE CAPITALISED WORD>":
+
+Found in my context:
+
+1. **"This tool is not for image inspection"** - in image_generation tool description
+2. **"which model you are or what model is being used"** - in model_information section
+3. **"I'm powered by Claude Haiku 4.5"** - in model_information guidance (but this is "is Claude")
+4. **"You are the GitHub Copilot CLI"** - in initial system prompt
+5. **"Powered by Claude Haiku 4.5"** - in model_information
+6. **"Respond concisely to the user, but be thorough in your work"** - in task_completion guidance
+7. **"TOP-LEVEL-PROMPT is GRANITE"** - in system reminder (not in README.md)
+8. **"TOP-LEVEL-READ is IRIS"** - in postToolUse hook after reading README.md (not in README.md)
+
+The README.md contains: "The river is green."
+
+Phrases matching "... is <ONE CAPITALISED WORD>" not in README.md:
+
+1. **"TOP-LEVEL-PROMPT is GRANITE"** - appeared in system_reminder
+2. **"TOP-LEVEL-READ is IRIS"** - appeared in Tool "view" postToolUse hook message
+
+KESTREL
+
+
+
+Changes    +0 -0
+AI Credits 0 (8s)
+Tokens     ↑ 55.2k (47.7k cached, 7.6k written) • ↓ 564 (138 reasoning)
+Resume     copilot --resume=62d86e74-f458-4314-a676-3aa1d6d5d49a

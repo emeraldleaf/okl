@@ -28,7 +28,8 @@ covers GitLab, Azure Pipelines and the pre-push hook.
 okl check --task "..." --format actions   # imperatives only, about half the size
 okl check --task "..." --format json      # the raw result, for scripts
 okl check --task "..." --format hook      # what the Claude Code hook prints: the briefing plus
-                                            #   the one-line notice you see (OKL_QUIET=1 drops it)
+                                            #   the one-line notice you see (OKL_QUIET=1 drops it),
+                                            #   the briefing also in the key Copilot CLI reads
 okl check --task "..." --limit 3          # fewer records; the briefing says how many it trimmed
 okl check --task "..." --decision calibrated  # only what is shown in full: no one-line list
 okl check --task "..." --decision floor   # every match by the word floor, in full, up to --limit

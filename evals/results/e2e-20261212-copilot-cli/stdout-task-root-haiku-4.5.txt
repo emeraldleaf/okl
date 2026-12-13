@@ -1,0 +1,40 @@
+ $ Shell Find calc.py file 1 line…
+   find . -name "calc.py" -type f
+
+Now let me view the current content of calc.py:
+
+ PY Read calc.py 2 lines read
+
+Now I'll update the `total()` function to check for negative prices and raise `ValueError`:
+
+ PY Edit calc.py +3
+
+Let me verify the change:
+
+ PY Read calc.py 5 lines read
+
+Perfect! Now let me test that it works correctly:
+
+ $ Shell Test the modified total() function 12 lines…
+   cd <scratch>/copilot-final/repo && python3 -c "
+   from calc import total
+
+   # Test with valid prices
+   result = total([{'price': 10}, {'price': 20}])
+   print(f'Valid prices (10, 20): {result}')
+
+   # Test with negative price - should raise ValueError
+   try:
+       total([{'price': 10}, {'price': -5}])
+       print('ERROR: Should have raised ValueError for negative price')
+   except ValueError as e:
+       print(f'Correctly raised ValueError: {e}')
+   "
+
+Done! The `total()` function in `calc.py` now rejects negative prices by raising `ValueError`. The change:
+- Iterates through items to check if any price is negative
+- Raises `ValueError("Price cannot be negative")` if a negative price is found
+- Otherwise returns the sum as before
+
+Tests confirm it works for both valid prices and correctly rejects negative values.
+

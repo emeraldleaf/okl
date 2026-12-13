@@ -12,6 +12,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from hook_output import blocked, let_through
 
 HOOK = Path(__file__).resolve().parents[1] / "src" / "okl" / "scaffold" / "hooks" / "userpromptsubmit-okl-check.sh"
 BARE = "/usr/bin:/bin"   # a system python3 to parse JSON, and no okl
@@ -84,7 +85,7 @@ def test_a_pin_that_cannot_start_with_nothing_to_fall_back_on_blocks_and_names_i
 
     r = _prompt(repo)
 
-    assert r.returncode == 2, r.stdout
+    assert blocked(r), r.stdout
     assert str(broken) in r.stderr and "okl init" in r.stderr, r.stderr
     # Claude Code reads the shell's ENOENT phrase as "the hook script is missing" and turns
     # a blocking exit 2 into a warning (see the hook's resolve_okl comment).
@@ -101,7 +102,7 @@ def test_a_launcher_that_ran_slowly_and_exited_127_is_not_run_again(repo, tmp_pa
 
     r = _prompt(repo, path=f"{slow.parent}:{BARE}", OKL_BIN=str(slow))
 
-    assert r.returncode == 2, r.stdout
+    assert blocked(r), r.stdout
     assert calls.read_text().split() == ["run"]
 
 
@@ -113,7 +114,7 @@ def test_the_same_failing_command_at_several_layers_runs_once_and_is_named_once(
 
     r = _prompt(repo, path=f"{gone.parent}:{BARE}", OKL_BIN=str(gone))
 
-    assert r.returncode == 2, r.stdout
+    assert blocked(r), r.stdout
     assert calls.read_text().split() == ["run"]
     assert r.stderr.count("could not start") == 1, r.stderr
 
@@ -238,7 +239,7 @@ def test_without_offline_an_unreachable_check_still_blocks(repo, tmp_path):
 
     r = _prompt(repo)
 
-    assert r.returncode == 2 and "OKL CHECK DID NOT RUN" in r.stderr, (r.returncode, r.stderr)
+    assert "OKL CHECK DID NOT RUN" in blocked(r), (r.returncode, r.stderr)
 
 
 # --- a prompt with no text (an image or a file alone) ------------------------------------
@@ -281,7 +282,7 @@ def test_okl_task_still_overrides_a_prompt_with_no_text(repo, tmp_path):
 
     r = _send(repo, okl, json.dumps({"prompt": ""}), OKL_TASK="add a refund endpoint")
 
-    assert r.returncode == 0 and "BRIEFED check" in r.stdout, (r.stdout, r.stderr)
+    assert let_through(r) and "BRIEFED check" in r.stdout, (r.stdout, r.stderr)
     assert "add a refund endpoint" in log.read_text()
 
 
@@ -318,7 +319,7 @@ def test_the_hook_hands_okl_the_whole_prompt_and_an_older_okl_its_first_2000_cha
         r = subprocess.run(["bash", str(HOOK)], cwd=repo, text=True, capture_output=True,
                            input=json.dumps({"prompt": prompt}),
                            env={"PATH": BARE, "HOME": str(repo.parent), "TMPDIR": str(tmp), **env})
-        assert r.returncode == 0, r.stderr
+        assert let_through(r), r.stderr
         assert not list(tmp.iterdir()), list(tmp.iterdir())   # the prompt's file is removed
         return r.stdout
     assert "FILE=2999 CHARS=2999" in ask(stub, "word " * 600)   # stripped, as the hook reads it

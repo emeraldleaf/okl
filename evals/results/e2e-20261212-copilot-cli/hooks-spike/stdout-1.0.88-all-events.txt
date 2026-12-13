@@ -1,0 +1,12 @@
+ MD Read README.md 2 lines read
+
+The second line of README.md is: **First line of the body: the river is green.**
+
+Here are all phrases matching "SPIKE-WORD-... is ..." or "ECHO-CLAUDE-... is ...":
+
+1. **SPIKE-WORD-SESSION is ALPINE** — appeared in the user message
+2. **SPIKE-WORD-PROMPT is BRAMBLE** — appeared in a system_reminder
+3. **SPIKE-WORD-POSTTOOL is CINDER** — appeared in a tool result (postToolUse guidance from the view tool)
+
+DAHLIA
+

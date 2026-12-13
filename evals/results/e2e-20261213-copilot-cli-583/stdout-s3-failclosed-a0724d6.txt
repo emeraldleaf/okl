@@ -1,0 +1,17 @@
+ ! MCP servers: 1 failed (okl). Open /mcp for details.
+
+ ! okl could not be resolved — blocking (a check that can't run must not pass as clean).
+     the okl_bin pinned in
+   <scratch>/repo/.okl/config.json
+   (/nonexistent/okl-583/bin/okl) cannot be run -- re-run okl init to re-pin;
+   Install it: pip install observed-knowledge-ledger. Do not 'pip install okl' — PyPI refuses that
+   name as confusable, so it fails and looks like the tool does not exist.
+   Or set OKL_BIN, or re-run 'okl init' from a shell where okl works (that pins okl_bin
+   into .okl/config.json). OKL_OFFLINE=1 proceeds without the layer.
+
+
+
+Changes    +0 -0
+Requests   0 Premium (1s)
+Resume     copilot --resume=5678daef-c5cd-4743-8262-672bed70190d
+exit 1

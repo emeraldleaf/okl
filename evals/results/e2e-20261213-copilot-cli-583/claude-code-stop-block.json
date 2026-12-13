@@ -1,0 +1,66 @@
+[
+ {
+  "type": "attachment",
+  "timestamp": "2026-12-13T15:36:33.920Z",
+  "version": "2.1.346",
+  "gitBranch": "copilot-hooks-583",
+  "attachment": {
+   "type": "hook_blocking_error",
+   "hookName": "Stop",
+   "toolUseID": "74159f77-00fc-47e6-a9ef-4c2705e41232",
+   "hookEvent": "Stop",
+   "blockingError": {
+    "blockingError": "REVIEW AFTER WRITING (on in this repo): before you answer the question below, check the code this session wrote against the lessons. Run `okl check --change` and follow its steps, in the checkout or worktree that holds the code (the okl-review skill, where installed, does this).\nENCODING LOOP — before this session ends: did it surface a lesson worth keeping?\nA non-obvious failure mode, a rule discovered the hard way, a decision that shouldn't be\nsilently reversed? If yes, record it now. Three independent axes, each chosen deliberately:\n\n  --scope       WHO it is for: 'org' if true in any repo, 'repo' if true only here. By\n                default each repo has its own store, which gets org lessons from packs\n  --tags        WHAT it is about, from the closed vocabulary\n  --applies-to  WHERE IT IS TRUE — omit unless the lesson is false or meaningless off\n                that stack. Unset means valid on every stack - still subject to scope\n                and the repo's declared interests - which is the safe default; a wrong\n                value hides the record silently. A tag says where a lesson was FOUND and\n                is never a reason to set this.\n\n  okl record --type Defect|Rule|Decision --scope org|repo --tags \"<subjects>\" \\\n    --id \"<stable-key>\" --title \"...\" --symptom \"...\" --body \"cause: ...\" --fix \"...\" \\\n    --trigger \"<the request or error that led here, as said>\" --trigger \"<another moment>\" \\\n    [--applies-to <stack>]   # ONLY for a genuinely framework-bound lesson\n\n  Triggers decide whether it is ever briefed: a prompt must share three subject words (or\n  two rare ones) with the title, symptom, aliases and triggers. Give two or three, in a\n  developer's own words, this session's request or error first.\n\n  Then decide how hard it must be enforced (softest that holds):\n  - Every lesson reaches the per-task briefing; most need nothing more.\n  - Governs specific code? Add --files \"<paths>\" and prove it:\n      okl verify <id> --run \"<check that fails if broken>\" --expect \"<success text>\"\n    When that code changes, the briefing and `okl drift` mark the lesson STALE until\n    the check passes again, and a drift gate, where the repo has one, fails.\n  - Broken more than once, or costly when broken? Propose a test or CI check that\n    fails the build, rather than a sterner lesson.\n  - Needed in every session regardless of task? Only then CLAUDE.md / AGENTS.md.\n\n  Give a NEW lesson an --id, a short stable key; leaving it off is the common mistake.\n  Without it the lesson gets a random id, so the same lesson recorded in two sessions\n  becomes two rows, which `okl dedup` will report but cannot remove: there is no delete\n  subcommand. To REFINE a lesson that exists, including one the briefing showed you by\n  its [id], run `okl update <id> --fix \"...\"`: it changes only the fields you give and\n  keeps the lesson's proof, unless --files changes (then `okl reverify` re-runs its check).\n  Recording an existing id again is refused. If a lesson is WRONG or REPLACED, retire it,\n  never record over it: `okl retire <id> --reason \"...\" [--by <new-id>]`. Where a repo\n  keeps its lessons in a seed file, use the id that file derives,\n  \"seed:<seed-file-stem>:<key>\", so a later `okl seed` updates that same row.\n\nIf the session genuinely learned nothing durable, state that explicitly and finish.\n\nCandidates from this session's transcript (failures, newest first; not findings):\n  - Bash `.venv/bin/ruff check evals/results/e2e-20261213-copilot-cli-583/summarise.py; R=evals/resu` -> PLR0911 Too many return statements (8 > 6)\n  - Bash `.venv/bin/python -m pytest -q -n auto 2>&1 | tail -4; .venv/bin/ruff check . && .venv/bin/` -> ........................................................................ [ 95%]\n  - Bash `node \"~/.claude/plugins/cache/cogit/cogit/1.2.0/dist/cli.js\" session write` -> error: input does not match the session schema: status.pending.0: Invalid input: expected object, received string; statu\n  - Bash `S=<scratch>/copilot-583; cat > $S/summarise.py <<'` -> == session 234410a2-f6c6-4847-9f05-d3f204b45977\n\nLessons whose governed files this session changed. Are they still true?\n  [n_bf6a2aee2f12] Security alerts (Dependabot, code scanning) reach no one unless a step reads them (governs docs/DEVELOPING.md)\n  [temp-marker-keyed-by-scope] A once-a-session marker in the temp directory keyed by the session alone drops a lesson in another checkout (governs src/okl/cli/lessons.py)\n  [n_ead8e0a2b43d] A gate that reads commit times needs merge commits — squash and rebase restamp history at merge time (governs CONTRIBUTING.md,src/okl/drift.py)\n  [doc-check-defaults] The README's stated check defaults (limit 12; formats agent, actions, json, hook) match the code (governs README.md,src/okl/core.py,src/okl/cli/,src/okl/client.py,src/okl/service.py,src/okl/mcp_server.py)\n  [docs-agent-neutral] okl's docs are agent-neutral; Claude Code-only parts are labelled as such (governs README.md,docs/)\n  and 3 more: `okl drift` lists every lesson whose files changed since its check\n\nIf one needs a change, propose it to the person in one line, and make it only once they agree:\n  wrong or replaced: okl retire <id> --reason \"...\" [--by <new-id>]\n  needs correcting:  okl update <id> --fix \"...\"   (keeps its proof)\n  still true after the change: okl verify <id>, or okl reverify for all of them\n  briefed but irrelevant to this work: say which, in one line. That is noise in the briefing, not a reason to retire the lesson.\nIf none needs anything, say so in one line.",
+    "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stop-okl-encode.sh"
+   },
+   "hookKinds": [
+    "ProjectHookText"
+   ]
+  }
+ },
+ {
+  "type": "system",
+  "subtype": "stop_hook_summary",
+  "timestamp": "2026-12-13T15:36:33.921Z",
+  "version": "2.1.346",
+  "gitBranch": "copilot-hooks-583",
+  "hookInfos": [
+   {
+    "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stop-okl-encode.sh"
+   },
+   {
+    "command": "node ${CLAUDE_PLUGIN_ROOT}/dist/cli.js hook stop",
+    "durationMs": 74
+   }
+  ],
+  "hookErrors": [
+   "REVIEW AFTER WRITING (on in this repo): before you answer the question below, check the code this session wrote against the lessons. Run `okl check --change` and follow its steps, in the checkout or worktree that holds the code (the okl-review skill, where installed, does this).\nENCODING LOOP — before this session ends: did it surface a lesson worth keeping?\nA non-obvious failure mode, a rule discovered the hard way, a decision that shouldn't be\nsilently reversed? If yes, record it now. Three independent axes, each chosen deliberately:\n\n  --scope       WHO it is for: 'org' if true in any repo, 'repo' if true only here. By\n                default each repo has its own store, which gets org lessons from packs\n  --tags        WHAT it is about, from the closed vocabulary\n  --applies-to  WHERE IT IS TRUE — omit unless the lesson is false or meaningless off\n                that stack. Unset means valid on every stack - still subject to scope\n                and the repo's declared interests - which is the safe default; a wrong\n                value hides the record silently. A tag says where a lesson was FOUND and\n                is never a reason to set this.\n\n  okl record --type Defect|Rule|Decision --scope org|repo --tags \"<subjects>\" \\\n    --id \"<stable-key>\" --title \"...\" --symptom \"...\" --body \"cause: ...\" --fix \"...\" \\\n    --trigger \"<the request or error that led here, as said>\" --trigger \"<another moment>\" \\\n    [--applies-to <stack>]   # ONLY for a genuinely framework-bound lesson\n\n  Triggers decide whether it is ever briefed: a prompt must share three subject words (or\n  two rare ones) with the title, symptom, aliases and triggers. Give two or three, in a\n  developer's own words, this session's request or error first.\n\n  Then decide how hard it must be enforced (softest that holds):\n  - Every lesson reaches the per-task briefing; most need nothing more.\n  - Governs specific code? Add --files \"<paths>\" and prove it:\n      okl verify <id> --run \"<check that fails if broken>\" --expect \"<success text>\"\n    When that code changes, the briefing and `okl drift` mark the lesson STALE until\n    the check passes again, and a drift gate, where the repo has one, fails.\n  - Broken more than once, or costly when broken? Propose a test or CI check that\n    fails the build, rather than a sterner lesson.\n  - Needed in every session regardless of task? Only then CLAUDE.md / AGENTS.md.\n\n  Give a NEW lesson an --id, a short stable key; leaving it off is the common mistake.\n  Without it the lesson gets a random id, so the same lesson recorded in two sessions\n  becomes two rows, which `okl dedup` will report but cannot remove: there is no delete\n  subcommand. To REFINE a lesson that exists, including one the briefing showed you by\n  its [id], run `okl update <id> --fix \"...\"`: it changes only the fields you give and\n  keeps the lesson's proof, unless --files changes (then `okl reverify` re-runs its check).\n  Recording an existing id again is refused. If a lesson is WRONG or REPLACED, retire it,\n  never record over it: `okl retire <id> --reason \"...\" [--by <new-id>]`. Where a repo\n  keeps its lessons in a seed file, use the id that file derives,\n  \"seed:<seed-file-stem>:<key>\", so a later `okl seed` updates that same row.\n\nIf the session genuinely learned nothing durable, state that explicitly and finish.\n\nCandidates from this session's transcript (failures, newest first; not findings):\n  - Bash `.venv/bin/ruff check evals/results/e2e-20261213-copilot-cli-583/summarise.py; R=evals/resu` -> PLR0911 Too many return statements (8 > 6)\n  - Bash `.venv/bin/python -m pytest -q -n auto 2>&1 | tail -4; .venv/bin/ruff check . && .venv/bin/` -> ........................................................................ [ 95%]\n  - Bash `node \"~/.claude/plugins/cache/cogit/cogit/1.2.0/dist/cli.js\" session write` -> error: input does not match the session schema: status.pending.0: Invalid input: expected object, received string; statu\n  - Bash `S=<scratch>/copilot-583; cat > $S/summarise.py <<'` -> == session 234410a2-f6c6-4847-9f05-d3f204b45977\n\nLessons whose governed files this session changed. Are they still true?\n  [n_bf6a2aee2f12] Security alerts (Dependabot, code scanning) reach no one unless a step reads them (governs docs/DEVELOPING.md)\n  [temp-marker-keyed-by-scope] A once-a-session marker in the temp directory keyed by the session alone drops a lesson in another checkout (governs src/okl/cli/lessons.py)\n  [n_ead8e0a2b43d] A gate that reads commit times needs merge commits — squash and rebase restamp history at merge time (governs CONTRIBUTING.md,src/okl/drift.py)\n  [doc-check-defaults] The README's stated check defaults (limit 12; formats agent, actions, json, hook) match the code (governs README.md,src/okl/core.py,src/okl/cli/,src/okl/client.py,src/okl/service.py,src/okl/mcp_server.py)\n  [docs-agent-neutral] okl's docs are agent-neutral; Claude Code-only parts are labelled as such (governs README.md,docs/)\n  and 3 more: `okl drift` lists every lesson whose files changed since its check\n\nIf one needs a change, propose it to the person in one line, and make it only once they agree:\n  wrong or replaced: okl retire <id> --reason \"...\" [--by <new-id>]\n  needs correcting:  okl update <id> --fix \"...\"   (keeps its proof)\n  still true after the change: okl verify <id>, or okl reverify for all of them\n  briefed but irrelevant to this work: say which, in one line. That is noise in the briefing, not a reason to retire the lesson.\nIf none needs anything, say so in one line."
+  ],
+  "preventedContinuation": false,
+  "stopReason": "",
+  "hasOutput": true,
+  "level": "suggestion"
+ },
+ {
+  "type": "system",
+  "subtype": "stop_hook_summary",
+  "timestamp": "2026-12-13T15:36:43.813Z",
+  "version": "2.1.346",
+  "gitBranch": "copilot-hooks-583",
+  "hookInfos": [
+   {
+    "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/stop-okl-encode.sh",
+    "durationMs": 138
+   },
+   {
+    "command": "node ${CLAUDE_PLUGIN_ROOT}/dist/cli.js hook stop",
+    "durationMs": 63
+   }
+  ],
+  "hookErrors": [],
+  "preventedContinuation": false,
+  "stopReason": "",
+  "hasOutput": false,
+  "level": "suggestion"
+ }
+]

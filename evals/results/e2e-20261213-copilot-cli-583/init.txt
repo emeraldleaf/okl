@@ -1,0 +1,20 @@
+✓ wrote <scratch>/repo/.okl/config.json  (repo=repo, mode=local)
+✓ created .claude/ (--claude)
+✓ installed pre-task check hook (UserPromptSubmit) → .claude/hooks/userpromptsubmit-okl-check.sh
+✓ installed encode reminder (Stop hook) → .claude/hooks/stop-okl-encode.sh
+✓ installed read briefing (PostToolUse on Read) → .claude/hooks/posttooluse-okl-read.sh
+✓ installed edit checks (PostToolUse on edits; runs only checks approved with okl on-edit add) → .claude/hooks/posttooluse-okl-edit.sh
+✓ installed read-briefing reset (SessionStart after a compaction or /clear) → .claude/hooks/sessionstart-okl-forget.sh
+✓ installed review-after-writing skill (okl-review; the Stop hook names it) → .claude/skills/okl-review/SKILL.md
+✓ installed planning-contract skill (okl-plan; okl check --plan) → .claude/skills/okl-plan/SKILL.md
+✓ registered the hooks in .claude/settings.json (UserPromptSubmit, Stop, PostToolUse on Read and on edits, SessionStart after a compaction)
+✓ installed MCP server launcher → .claude/hooks/okl-mcp.sh
+✓ registered okl MCP server → .mcp.json (okl_check, okl_search, okl_get, okl_record, okl_update, okl_retire)
+• Copilot wiring is opt-in: `okl init --copilot` installs its instructions and, where it can, its MCP server.
+• review after writing: on. Before the agent finishes, the Stop hook asks it to check its code against the lessons (`okl check --change`), each lesson in a sub-agent of its own, which costs a session per lesson checked. Turn it off with `okl init --no-review-after-writing`, or for one session with OKL_REVIEW_AFTER_WRITING=0
+• no GitHub Actions workflow (`okl init --ci` adds one). A local hook is skippable and per-clone; on a team, gate drift in CI too
+✓ installed pre-push drift gate (git hook) → .git/hooks/pre-push
+• this store is empty, so every check will say it proves nothing. To fill it:
+    `okl seed` lists the bundled packs (declare interests with `okl init --interests` and they are matched for you)
+    `okl scaffold .` adds /seed-from-codebase, which has your agent propose cited records from this repo's own code
+    or write one yourself: okl record --type Rule --scope repo --title "..."

@@ -67,7 +67,9 @@ okl init --repo shop
   Claude Code's alone: init says so). This is instruction-guided, not a fail-closed
   Claude Code prompt hook: a fresh Copilot chat must visibly run `okl_check` before you rely on it.
   This local wiring is for Copilot in VS Code. Copilot cloud agent and code review need the
-  equivalent MCP server configured by a repository administrator in GitHub settings.
+  equivalent MCP server configured by a repository administrator in GitHub settings. GitHub
+  Copilot CLI also runs the hooks okl registers for Claude Code in `.claude/settings.json`, where
+  init wired Claude Code too ([below](#using-another-agent)).
 
 **Prefer the Claude Code plugin?** Install it *before* `init` — `/plugin marketplace add
 emeraldleaf/okl`, then `/plugin install okl@okl` — and `init` leaves the hooks to the
@@ -169,6 +171,22 @@ the guided **Add Server** flow; an existing workspace-root `.mcp.json` remains a
 when the setting is off. `okl init` does not write `.vscode/mcp.json`, which VS Code treats
 as the deprecated Local harness format. The `.mcp.json` entry runs the launcher through `/bin/sh`, so
 this Copilot launcher is not supported on Windows yet.
+
+**GitHub Copilot CLI.** Start `copilot` at the repository's root. It reads `.mcp.json` only from the
+folder it starts in, so started in a subfolder it has no okl tools
+([receipt](../evals/results/e2e-20261212-copilot-cli/)). Where `okl init` also wired Claude Code,
+Copilot CLI runs the same hooks from `.claude/settings.json`, and its agent reads what they say: the
+prompt hook briefs each prompt and blocks it when okl cannot brief, the read hook briefs each file
+a lesson governs as the agent views it, and the Stop hook asks once what was learned
+([receipt](../evals/results/e2e-20261213-copilot-cli-583/)). Copilot sends that question back as the
+next prompt, and the prompt hook, which runs on every prompt, leaves it unbriefed. A `copilot -p`
+run in a folder it does not trust skips the repository's hooks and MCP servers: pass
+`--trust-folder`, or trust the folder in an interactive session first. Once it runs the hooks, the Stop
+hook's question replaces a `copilot -p` run's printed answer, as it does `claude -p`'s, so a headless run sets
+`OKL_DISABLED_HOOKS=encode`; that Copilot passes the variable on to its hooks has not been run yet. The
+edit hook and the hook for a compaction have not been run under Copilot. `okl init` brings the hooks you
+have not edited up to date; one you edited is kept as it is, and init names an edited prompt, Stop or read
+hook that does not answer Copilot CLI (`okl init --force` replaces it).
 
 With another MCP-capable agent (Cursor, Codex, Gemini CLI…):
 
@@ -629,7 +647,7 @@ a CI gate as well.
 | Prompts are not briefed | this repo has no `.okl/config.json`; the hooks step aside | run `okl init` here |
 | A prompt is blocked with "OKL CHECK DID NOT RUN" | okl is set up here but could not brief the prompt; the message says why | fix the cause, or start the session with `OKL_OFFLINE=1`, which lets prompts through and tells the agent each one was not briefed |
 | "okl: not briefed (OKL_OFFLINE=1)" on each prompt | `OKL_OFFLINE=1` is set and okl could not brief the prompt; the agent was told it has no briefing | fix the cause the line names, then start a session without `OKL_OFFLINE` |
-| `claude -p` prints the answer to "what did we learn?" | the Stop hook replaced the printed answer | run headless sessions with `OKL_DISABLED_HOOKS=encode` |
+| `claude -p` or `copilot -p` prints the answer to "what did we learn?" | the Stop hook replaced the printed answer | run headless sessions with `OKL_DISABLED_HOOKS=encode` (not yet run under Copilot CLI) |
 | CI warns "Drift not checked" | no `okl-drift.json` committed yet | expected until a lesson with `--files` is verified; then commit the file `okl verify` creates |
 | CI fails with "NOTHING CHECKED" | a snapshot with zero rules is committed | remove it, or record a lesson with `--files` and re-export |
 | `okl drift` is red right after `okl record --files` | a new rule is unverified until its first `okl verify` | run its check with the `okl verify` command `okl record` printed; clearing the lesson's `--files` turns the gate green by dropping the watch the lesson exists for |

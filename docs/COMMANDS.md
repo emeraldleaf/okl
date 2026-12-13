@@ -181,7 +181,8 @@ okl check --path src/orders.py
                      #   out. Relative to the working directory or absolute; a file outside
                      #   the repo has none. Instead of --task; okl_check takes `path` too.
                      #   --format hook --hook-event PostToolUse --session <id> is what the
-                     #   Claude Code read hook runs: each lesson once a session, again only
+                     #   Claude Code read hook runs (GitHub Copilot CLI runs it too, and reads
+                     #   the top-level additionalContext): each lesson once a session, again only
                      #   while drift marks it or after a compaction (--forget, below), the
                      #   briefing framed by its sha256 and bytes.
                      #   OKL_FRAME_LOG=<file> appends that frame too (REPORT §4aj's instrument).

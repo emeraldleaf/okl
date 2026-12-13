@@ -1,15 +1,25 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:92c26543ccfdbafbbec0fcfbbe61f508230cb884cb7f7908377ec772fef6f113
+# okl-fingerprint: sha256:0bb969a2a38e17f8063436341ed1255fd39892ea2bf065c6fa7c7a87a7b8c9fe
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
 # side, so a session could end without recording what it learned ("a merged fix without the
 # rule is a half-finished job"). This hook asks the question at the ship moment, once:
-# if the session changed the working tree, block the first stop (exit 2) with a prompt to
-# either `okl record` the lesson or state that there is none. It never fires twice in one
-# session (marker file) and never loops (stop_hook_active guard). At every later stop it also
-# logs what the session's review after writing did (`okl recap --log-review`, #464), silently.
+# if the session changed the working tree, block the first stop with a prompt to either
+# `okl record` the lesson or state that there is none. It never fires twice in one session
+# (marker file) and never loops (stop_hook_active guard). At every later stop it also logs
+# what the session's review after writing did (`okl recap --log-review`, #464), silently.
+#
+# It blocks with `{"decision": "block", "reason": ...}` on exit 0, which Claude Code and GitHub
+# Copilot CLI both obey. Copilot CLI runs this hook from .claude/settings.json too, and took the
+# exit 2 it used to block with as a warning: the agent stopped and the question went unasked
+# (#583, evals/results/e2e-20261212-copilot-cli/).
 set -uo pipefail
+
+# The JSON the shell builds when python3 is missing: json_str escapes only a backslash and a quote,
+# so one_line goes first, dropping every control character and folding newlines into spaces.
+json_str() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
+one_line() { tr '\n' ' ' | tr -d '\000-\037\177'; }
 
 # Anchor to the project. A hook runs in the session's CURRENT directory, and a `cd` in any
 # command moves it; from outside the project, okl finds no config and the hook blocked
@@ -65,7 +75,8 @@ fi
 # or directory" in this hook's stderr, and Claude Code reads that phrase as "the hook script
 # is missing" and downgrades a blocking exit 2 to a warning -- the prompt went through with
 # no briefing (seen 2026-09-27 on a marketplace install). So: skip what cannot run, and
-# never relay that phrase.
+# never relay that phrase. (The hooks block with JSON on exit 0 since #583; the phrase is kept out
+# all the same.)
 # OKL is an array, so a path with spaces in it stays one word. The old form found the
 # command with "${1%% *}" and ran it unquoted, which cut a pinned path at its first space:
 # the prompt hook then blocked every prompt on an okl that existed (#140). As in the
@@ -213,12 +224,15 @@ fi
 
 touch "$marker" 2>/dev/null || true
 
+# The question, whole, as one text: the reason the block gives. A function, called once below, so
+# that its heredocs are not read inside a command substitution, where bash 3.2 can misparse a quote.
+ask() {
 # The review after writing (REPORT §4at), first, unless the repo turns it off (on by default
 # since 0.17.0; `review_after_writing` in .okl/config.json): okl prints a one-line note pointing at
 # `okl check --change` and the okl-review skill, with any worktree that had work in the last hour
 # named, or nothing. Advisory, as the recap below: an okl too old to know
 # --change, or one that cannot read git, adds nothing and the question stands as it was.
-"${OKL[@]}" check --change --format hook >&2 2>/dev/null || true
+"${OKL[@]}" check --change --format hook 2>/dev/null || true
 
 # Where `okl` is not a command in this shell, name the one this hook resolved. Every command the
 # note, the question below and the okl-review skill give starts with a bare `okl`, and a repo whose
@@ -226,10 +240,10 @@ touch "$marker" 2>/dev/null || true
 # start. Each word quoted for a shell, since the agent pastes it and a pinned path is the user's text.
 if ! command -v okl >/dev/null 2>&1; then
   resolved=$(printf '%q ' "${OKL[@]}")
-  printf '%s\n' "\`okl\` is not a command in this shell. Wherever okl's output, this message or the okl-review skill says \`okl\`, run this in its place: ${resolved% }" >&2
+  printf '%s\n' "\`okl\` is not a command in this shell. Wherever okl's output, this message or the okl-review skill says \`okl\`, run this in its place: ${resolved% }"
 fi
 
-cat >&2 <<'MSG'
+cat <<'MSG'
 ENCODING LOOP — before this session ends: did it surface a lesson worth keeping?
 A non-obvious failure mode, a rule discovered the hard way, a decision that shouldn't be
 silently reversed? If yes, record it now. Three independent axes, each chosen deliberately:
@@ -281,7 +295,7 @@ MSG
 # usually hide; the agent decides which, if any, is worth a record. Harness validation
 # errors and permission denials are about the tooling, not the code, and are left out.
 if [[ -n "$transcript" ]] && [[ -r "$transcript" ]]; then
-  python3 - "$transcript" <<'PY' >&2 2>/dev/null || true
+  python3 - "$transcript" <<'PY' 2>/dev/null || true
 import json, sys
 calls, failed = {}, []
 with open(sys.argv[1], encoding="utf-8", errors="replace") as f:
@@ -329,5 +343,32 @@ fi
 # lessons were added and never corrected or retired (okl review R4). Advisory: an okl too
 # old to know `recap`, or one that cannot read its store, adds nothing and the question
 # stands as it was; its own errors are not the agent's business.
-"${OKL[@]}" recap --transcript "$transcript" >&2 2>/dev/null || true
-exit 2
+"${OKL[@]}" recap --transcript "$transcript" 2>/dev/null || true
+}
+question=$(ask)
+printf '%s\n' "$question" >&2   # for a run by hand
+
+# The block, and a marker for the prompt hook. Copilot CLI hands the reason to the agent as its next
+# prompt, so the prompt hook would brief on okl's own question: an empty file named by the session
+# and a sha256 of this folder and the question tells it this prompt is that question, here and not
+# in another checkout (userpromptsubmit-okl-check.sh).
+# TMPDIR can be shared, so the marker is created new and never through a link planted at its name
+# (O_NOFOLLOW where the platform has it), and only for a session id that is a plain name, since the
+# file name is built from it. Best effort: with no marker the question is briefed, and still asked.
+# The hash is the prompt hook's recipe exactly, ends stripped on both sides.
+out=$(OKL_REASON="$question" python3 -c '
+import hashlib, json, os, re, sys
+reason = os.environ["OKL_REASON"]
+if re.fullmatch(r"[A-Za-z0-9_-]{1,128}", sys.argv[2]):
+    try:
+        digest = hashlib.sha256(os.fsencode(os.getcwd()) + b"\0" + reason.strip().encode("utf-8")).hexdigest()[:32]
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        os.close(os.open(os.path.join(sys.argv[1], "okl-encode-reminder-%s-%s" % (sys.argv[2], digest)), flags, 0o600))
+    except (OSError, UnicodeError):
+        pass
+print(json.dumps({"decision": "block", "reason": reason}))
+' "${TMPDIR:-/tmp}" "$session_id" 2>/dev/null) || out=""
+# Without python3 the shell builds it, on one line. One object only, or no agent can read it.
+[[ -n "$out" ]] || out="{\"decision\": \"block\", \"reason\": \"$(json_str "$(printf '%s' "$question" | one_line)")\"}"
+printf '%s\n' "$out"
+exit 0

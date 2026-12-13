@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:e4c6ce62ca92ca1a19d654061256664413599bd5c8fafe22c5a7d9399ebc72fc
+# okl-fingerprint: sha256:acd1a02c8dd6c4d3114dfce14567e51a21c9402c687caac960222df424757893
 # PostToolUse hook on Edit|Write|MultiEdit|NotebookEdit — after the agent edits a file in the
 # repository, run every lesson check the person approved, those of the lessons governing the file
 # first, and hand any failure back beside the edit (#435, #450).
@@ -50,12 +50,14 @@ grep -q '"on_edit"' "$config" 2>/dev/null || exit 0
 # python3 reads the payload below. Checks were approved here, so a silence would read as "they
 # passed": say they did not run instead, in JSON built without python (a fixed text).
 if ! command -v python3 >/dev/null 2>&1; then
-  printf '%s\n' '{"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "OKL CHECKS NOT RUN: python3 is not on PATH, so the edit hook could not tell which file was edited. Lesson checks approved in this repository did not run on this edit; run them before relying on it."}}'
+  said="OKL CHECKS NOT RUN: python3 is not on PATH, so the edit hook could not tell which file was edited. Lesson checks approved in this repository did not run on this edit; run them before relying on it."
+  printf '{"additionalContext": "%s", "hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "%s"}}\n' "$said" "$said"
   exit 0
 fi
 
 # The edit: which file. Edit, Write and MultiEdit name file_path; NotebookEdit names
-# notebook_path. Anything unreadable is no file, and no check.
+# notebook_path; GitHub Copilot CLI, which runs this hook from .claude/settings.json, names the
+# file `path`, as in the Read it sends (#583). Anything unreadable is no file, and no check.
 payload=$(cat 2>/dev/null || true)
 file=$(printf '%s' "$payload" | python3 -c '
 import json, sys
@@ -64,7 +66,7 @@ try:
 except Exception:
     d = {}
 t = d.get("tool_input") or {}
-print(t.get("file_path") or t.get("notebook_path") or "")
+print(t.get("file_path") or t.get("notebook_path") or t.get("path") or "")
 ' 2>/dev/null) || file=""
 [[ -n "$file" ]] || exit 0
 
@@ -114,9 +116,10 @@ next_layer() {
 not_run() {
   python3 -c '
 import json, sys
-print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext":
-    f"OKL CHECKS NOT RUN for {sys.argv[1]}: {sys.argv[2]}. Lesson checks approved in this "
-    "repository did not run after this edit; run them before relying on it."}}))' "$file" "$1"
+said = (f"OKL CHECKS NOT RUN for {sys.argv[1]}: {sys.argv[2]}. Lesson checks approved in this "
+        "repository did not run after this edit; run them before relying on it.")
+print(json.dumps({"additionalContext": said,
+                  "hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": said}}))' "$file" "$1"
 }
 
 if ! resolve_okl; then

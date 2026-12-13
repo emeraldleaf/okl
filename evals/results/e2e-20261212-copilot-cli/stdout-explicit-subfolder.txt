@@ -1,0 +1,19 @@
+I'll help you call the okl MCP tool. First, let me search for the okl_check tool since it's not in my immediately available tools list.
+
+ ● Search tools okl_check · pattern: "okl_check", limi… No tools found matching pattern 'okl_check'.
+
+Let me search more broadly for okl tools:
+
+ ● Search tools okl · limit: 10, pattern: "okl" No tools found matching pattern 'okl'.
+
+The okl MCP tool is not currently available in my environment. While the custom instructions reference an "Observed Knowledge Ledger" system with `okl_check` and `okl_record` tools, these tools are not loaded or accessible to me at this time.
+
+The system appears to reference an external MCP server for the OKL (Observed Knowledge Ledger) functionality, but it's either:
+- Not connected to this environment
+- Not initialized
+- Unavailable in the current session
+
+**I cannot complete this request** because the okl_check tool is not available. Per the custom instructions, if okl_check is unavailable, I should say so explicitly—which I have done.
+
+Would you like me to help with something else instead?
+
