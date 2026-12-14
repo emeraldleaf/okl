@@ -1,0 +1,461 @@
+{
+ "generated": "2026-12-14T03:05",
+ "sources": {
+  "push_runs": 40,
+  "push_window": [
+   "2026-12-07T20:07",
+   "2026-12-13T19:00"
+  ],
+  "ci_reviews": 130,
+  "ci_prs": 56,
+  "ci_unpinned": [],
+  "ci_verdict_vocabulary": {
+   "holds": 990,
+   "no bearing": 376,
+   "breaks": 51
+  },
+  "ci_summary_mismatches": [],
+  "truncated": []
+ },
+ "same_diff": {
+  "pairs": 14,
+  "lessons_both_checked": 25,
+  "held_then_broken": 0,
+  "broken_then_held": 2,
+  "verdict_changed": 5,
+  "changes": 14,
+  "all_same_head_pairs": 40,
+  "lessons_checked": {
+   "earlier_lessons": 558,
+   "later_lessons": 538,
+   "shared": 25
+  },
+  "pairs_by_kind": {
+   "push->ci": 14,
+   "push->ci (no lesson shared)": 26
+  },
+  "rows": [
+   {
+    "group": "4f9bc61e574d4e435b211050f12a3d6c5eed9f39",
+    "earlier": "push:first",
+    "later": "ci:pr562@2026-12-07T20:19",
+    "earlier_head": "4f9bc61e57",
+    "later_head": "4f9bc61e57",
+    "both_checked": 1,
+    "held_then_broken": [],
+    "broken_then_held": []
+   },
+   {
+    "group": "9b3d0d652c8e175d67022f7af3d250718a0e5b66",
+    "earlier": "push:fdcd7bdbbe094473",
+    "later": "ci:pr574@2026-12-10T14:59",
+    "earlier_head": "9b3d0d652c",
+    "later_head": "9b3d0d652c",
+    "both_checked": 2,
+    "held_then_broken": [],
+    "broken_then_held": []
+   },
+   {
+    "group": "aa22c8e5bd91b6a7f99970b085f5987869d90166",
+    "earlier": "push:33be969d558e2821",
+    "later": "ci:pr576@2026-12-11T14:47",
+    "earlier_head": "aa22c8e5bd",
+    "later_head": "aa22c8e5bd",
+    "both_checked": 2,
+    "held_then_broken": [],
+    "broken_then_held": []
+   },
+   {
+    "group": "5425d114d147502719f64eba7f9765c994eaa1df",
+    "earlier": "push:d28e8b01c23706f3",
+    "later": "ci:pr576@2026-12-11T18:23",
+    "earlier_head": "5425d114d1",
+    "later_head": "5425d114d1",
+    "both_checked": 1,
+    "held_then_broken": [],
+    "broken_then_held": []
+   },
+   {
+    "group": "306414aa8589da64813270b86835b8a4135a2a2f",
+    "earlier": "push:703d816de880635b",
+    "later": "ci:pr580@2026-12-12T03:05",
+    "earlier_head": "306414aa85",
+    "later_head": "306414aa85",
+    "both_checked": 2,
+    "held_then_broken": [],
+    "broken_then_held": []
+   },
+   {
+    "group": "10d64bd2d8620441b57e4684df5669576427ba38",
+    "earlier": "push:4b5a8b00658d4e7d",
+    "later": "ci:pr581@2026-12-12T05:18",
+    "earlier_head": "10d64bd2d8",
+    "later_head": "10d64bd2d8",
+    "both_checked": 1,
+    "held_then_broken": [],
+    "broken_then_held": []
+   },
+   {
+    "group": "f129dc72f7f8c85bd095450ca480bb80fe88611c",
+    "earlier": "push:3b676404486cb622",
+    "later": "ci:pr596@2026-12-12T18:05",
+    "earlier_head": "f129dc72f7",
+    "later_head": "f129dc72f7",
+    "both_checked": 2,
+    "held_then_broken": [],
+    "broken_then_held": []
+   },
+   {
+    "group": "ba0e5e9103e53cbc800f928096334016937aa274",
+    "earlier": "push:5cab9c4783843ecb",
+    "later": "ci:pr597@2026-12-12T18:46",
+    "earlier_head": "ba0e5e9103",
+    "later_head": "ba0e5e9103",
+    "both_checked": 2,
+    "held_then_broken": [],
+    "broken_then_held": []
+   },
+   {
+    "group": "de7d0896b0c3a1b5ba330f18976ec752de6338ad",
+    "earlier": "push:48c21e42d900e391",
+    "later": "ci:pr599@2026-12-13T04:05",
+    "earlier_head": "de7d0896b0",
+    "later_head": "de7d0896b0",
+    "both_checked": 1,
+    "held_then_broken": [],
+    "broken_then_held": []
+   },
+   {
+    "group": "05c78ea648b641cfe2d0a9c356a711bbe2fde7a6",
+    "earlier": "push:d1594ccf8e0a8bc1",
+    "later": "ci:pr600@2026-12-13T05:11",
+    "earlier_head": "05c78ea648",
+    "later_head": "05c78ea648",
+    "both_checked": 2,
+    "held_then_broken": [],
+    "broken_then_held": []
+   },
+   {
+    "group": "a3c105d0d4e709b77806a01f701539bde79a2445",
+    "earlier": "push:cd5a3222b658a630",
+    "later": "ci:pr601@2026-12-13T05:41",
+    "earlier_head": "a3c105d0d4",
+    "later_head": "a3c105d0d4",
+    "both_checked": 3,
+    "held_then_broken": [],
+    "broken_then_held": []
+   },
+   {
+    "group": "e2e59613a47947b3f272e3afeff1dbc41c418e6b",
+    "earlier": "push:bd2e86cd2f503162",
+    "later": "ci:pr603@2026-12-13T13:41",
+    "earlier_head": "e2e59613a4",
+    "later_head": "e2e59613a4",
+    "both_checked": 3,
+    "held_then_broken": [],
+    "broken_then_held": [
+     "seed:python-canon:py_exceptions_canon",
+     "seed:test-quality:tq_flaky_time_random_sleep"
+    ]
+   },
+   {
+    "group": "fc3de009c325f2d9e755f9f7a7f742322da0d5dc",
+    "earlier": "push:9be2a84d34ce8851",
+    "later": "ci:pr603@2026-12-13T13:56",
+    "earlier_head": "fc3de009c3",
+    "later_head": "fc3de009c3",
+    "both_checked": 2,
+    "held_then_broken": [],
+    "broken_then_held": []
+   },
+   {
+    "group": "15aa551e3d40365e09b974e79043a6c294d32a07",
+    "earlier": "push:17c9027025cdf626",
+    "later": "ci:pr603@2026-12-13T14:08",
+    "earlier_head": "15aa551e3d",
+    "later_head": "15aa551e3d",
+    "both_checked": 1,
+    "held_then_broken": [],
+    "broken_then_held": []
+   }
+  ]
+ },
+ "grown_diff_same_branch": {
+  "pairs": 179,
+  "lessons_both_checked": 1125,
+  "held_then_broken": 19,
+  "broken_then_held": 80,
+  "verdict_changed": 145,
+  "changes": 34,
+  "rows": [
+   {
+    "group": "review-pick-no-cap",
+    "earlier": "ci:pr574@2026-12-10T14:59",
+    "later": "push:a8445e73b356cad1",
+    "earlier_head": "9b3d0d652c",
+    "later_head": "aadcab909c",
+    "both_checked": 1,
+    "held_then_broken": [
+     "seed:python-canon:py_comments_why"
+    ],
+    "broken_then_held": []
+   },
+   {
+    "group": "drops-not-cut",
+    "earlier": "ci:pr576@2026-12-11T05:42",
+    "later": "ci:pr576@2026-12-11T14:47",
+    "earlier_head": "2f454a907e",
+    "later_head": "aa22c8e5bd",
+    "both_checked": 14,
+    "held_then_broken": [
+     "seed:python-canon:py_size_limits",
+     "seed:test-quality:tq_order_dependency"
+    ],
+    "broken_then_held": []
+   },
+   {
+    "group": "copilot-init-integration",
+    "earlier": "push:4b5a8b00658d4e7d",
+    "later": "ci:pr581@2026-12-12T05:30",
+    "earlier_head": "10d64bd2d8",
+    "later_head": "43a44d4fa5",
+    "both_checked": 1,
+    "held_then_broken": [
+     "seed:python-canon:py_size_limits"
+    ],
+    "broken_then_held": []
+   },
+   {
+    "group": "copilot-init-integration",
+    "earlier": "push:4b5a8b00658d4e7d",
+    "later": "ci:pr581@2026-12-12T05:40",
+    "earlier_head": "10d64bd2d8",
+    "later_head": "ba54953e8e",
+    "both_checked": 1,
+    "held_then_broken": [
+     "seed:python-canon:py_size_limits"
+    ],
+    "broken_then_held": []
+   },
+   {
+    "group": "copilot-init-integration",
+    "earlier": "push:4b5a8b00658d4e7d",
+    "later": "ci:pr581@2026-12-12T05:51",
+    "earlier_head": "10d64bd2d8",
+    "later_head": "4506480eae",
+    "both_checked": 1,
+    "held_then_broken": [
+     "seed:python-canon:py_size_limits"
+    ],
+    "broken_then_held": []
+   },
+   {
+    "group": "copilot-init-integration",
+    "earlier": "ci:pr581@2026-12-12T05:18",
+    "later": "ci:pr581@2026-12-12T05:30",
+    "earlier_head": "10d64bd2d8",
+    "later_head": "43a44d4fa5",
+    "both_checked": 16,
+    "held_then_broken": [
+     "seed:python-canon:py_size_limits"
+    ],
+    "broken_then_held": []
+   },
+   {
+    "group": "copilot-init-integration",
+    "earlier": "ci:pr581@2026-12-12T05:18",
+    "later": "ci:pr581@2026-12-12T05:40",
+    "earlier_head": "10d64bd2d8",
+    "later_head": "ba54953e8e",
+    "both_checked": 15,
+    "held_then_broken": [
+     "seed:python-canon:py_size_limits"
+    ],
+    "broken_then_held": []
+   },
+   {
+    "group": "copilot-init-integration",
+    "earlier": "ci:pr581@2026-12-12T05:18",
+    "later": "ci:pr581@2026-12-12T05:51",
+    "earlier_head": "10d64bd2d8",
+    "later_head": "4506480eae",
+    "both_checked": 17,
+    "held_then_broken": [
+     "seed:python-canon:py_size_limits"
+    ],
+    "broken_then_held": []
+   },
+   {
+    "group": "warm-start-after-stop",
+    "earlier": "ci:pr603@2026-12-13T13:41",
+    "later": "push:9be2a84d34ce8851",
+    "earlier_head": "e2e59613a4",
+    "later_head": "fc3de009c3",
+    "both_checked": 2,
+    "held_then_broken": [
+     "seed:test-quality:tq_flaky_time_random_sleep"
+    ],
+    "broken_then_held": []
+   },
+   {
+    "group": "warm-start-after-stop",
+    "earlier": "ci:pr603@2026-12-13T13:41",
+    "later": "ci:pr603@2026-12-13T13:56",
+    "earlier_head": "e2e59613a4",
+    "later_head": "fc3de009c3",
+    "both_checked": 14,
+    "held_then_broken": [
+     "seed:test-quality:tq_flaky_time_random_sleep"
+    ],
+    "broken_then_held": []
+   },
+   {
+    "group": "pick-order-533",
+    "earlier": "ci:pr535@2026-11-30T22:45",
+    "later": "ci:pr535@2026-11-30T23:11",
+    "earlier_head": "df961c02a2",
+    "later_head": "db306978b2",
+    "both_checked": 7,
+    "held_then_broken": [
+     "seed:geospatial-eval-defects:r_preregistered_control_vetoes"
+    ],
+    "broken_then_held": [
+     "seed:test-quality:tq_flaky_time_random_sleep"
+    ]
+   },
+   {
+    "group": "pick-order-533",
+    "earlier": "ci:pr535@2026-11-30T22:45",
+    "later": "ci:pr535@2026-11-30T23:34",
+    "earlier_head": "df961c02a2",
+    "later_head": "d26d60a2c4",
+    "both_checked": 9,
+    "held_then_broken": [
+     "seed:geospatial-eval-defects:r_preregistered_control_vetoes",
+     "seed:rag-defects:qz_judge_crash"
+    ],
+    "broken_then_held": [
+     "seed:test-quality:tq_flaky_time_random_sleep"
+    ]
+   },
+   {
+    "group": "pick-order-533",
+    "earlier": "ci:pr535@2026-11-30T23:11",
+    "later": "ci:pr535@2026-11-30T23:34",
+    "earlier_head": "db306978b2",
+    "later_head": "d26d60a2c4",
+    "both_checked": 7,
+    "held_then_broken": [
+     "seed:rag-defects:qz_judge_crash"
+    ],
+    "broken_then_held": []
+   },
+   {
+    "group": "pick-order-533",
+    "earlier": "ci:pr535@2026-12-01T00:07",
+    "later": "ci:pr535@2026-12-01T00:30",
+    "earlier_head": "225088a3e5",
+    "later_head": "e3b7277c18",
+    "both_checked": 7,
+    "held_then_broken": [
+     "seed:geospatial-enforcement-defects:r_single_source_sets"
+    ],
+    "broken_then_held": []
+   },
+   {
+    "group": "doctor-warm-522",
+    "earlier": "ci:pr525@2026-11-25T22:53",
+    "later": "ci:pr525@2026-11-25T23:10",
+    "earlier_head": "e70781832b",
+    "later_head": "141efe00f3",
+    "both_checked": 7,
+    "held_then_broken": [
+     "seed:python-canon:py_exceptions_canon"
+    ],
+    "broken_then_held": []
+   },
+   {
+    "group": "pr-review-hook",
+    "earlier": "ci:pr515@2026-11-24T03:37",
+    "later": "ci:pr515@2026-11-24T03:49",
+    "earlier_head": "e137ffee41",
+    "later_head": "998ff8e278",
+    "both_checked": 8,
+    "held_then_broken": [
+     "seed:python-canon:py_exceptions_canon"
+    ],
+    "broken_then_held": []
+   },
+   {
+    "group": "review-before-push",
+    "earlier": "ci:pr511@2026-11-23T03:28",
+    "later": "ci:pr511@2026-11-23T04:12",
+    "earlier_head": "0d9a905ad5",
+    "later_head": "7b02d20cca",
+    "both_checked": 8,
+    "held_then_broken": [
+     "seed:geospatial-enforcement-defects:r_single_source_sets"
+    ],
+    "broken_then_held": []
+   }
+  ]
+ },
+ "session_log": {
+  "rows_ran": 13,
+  "rows_with_lessons": 5,
+  "lessons_checked": 90,
+  "branch_found": 5,
+  "later_review_same_branch": 4,
+  "later_broken": 1,
+  "later_held": 52,
+  "detail": [
+   {
+    "session": "852b5bfc",
+    "at": "2026-12-04T04:00",
+    "branch": "main",
+    "lessons": 11,
+    "later_reviews": 0,
+    "later_broken": [],
+    "later_held": 0
+   },
+   {
+    "session": "852b5bfc",
+    "at": "2026-12-07T19:53",
+    "branch": "review-evidence-129",
+    "lessons": 19,
+    "later_reviews": 7,
+    "later_broken": [
+     "paid-call-cost-and-answer-kept"
+    ],
+    "later_held": 4
+   },
+   {
+    "session": "d551f432",
+    "at": "2026-12-12T17:39",
+    "branch": "fix-584-release-sweep",
+    "lessons": 27,
+    "later_reviews": 5,
+    "later_broken": [],
+    "later_held": 20
+   },
+   {
+    "session": "b0fd7664",
+    "at": "2026-12-13T04:47",
+    "branch": "fixes-0231",
+    "lessons": 27,
+    "later_reviews": 2,
+    "later_broken": [],
+    "later_held": 22
+   },
+   {
+    "session": "9219d518",
+    "at": "2026-12-13T15:33",
+    "branch": "copilot-hooks-583",
+    "lessons": 6,
+    "later_reviews": 4,
+    "later_broken": [],
+    "later_held": 6
+   }
+  ]
+ }
+}
