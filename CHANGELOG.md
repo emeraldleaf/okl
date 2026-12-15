@@ -20,6 +20,15 @@
   starts in, and give a `copilot -p` run `--trust-folder`, or it skips the repository's hooks and MCP
   servers (#583).
 
+- **`okl recap --log-review` keeps a review's checks after the Stop hook's note.** The hook's first stop
+  often comes while the review's checks run in the background, and the log ended the review at that note:
+  every check launched after it was in no row, and the running ones were read only up to the note, often
+  before they opened their lesson. On the #583 session the row kept 6 of the review's 23 sub-agents; on a
+  session of 12-11 it kept all 32 checks with no lesson named. A note that comes while a check is still
+  running now asks for the review already running, which goes on and is logged as asked. A row logged
+  before keeps its counts until its session is logged again (`okl recap --log-review --transcript
+  <path>`), so the log's earlier rows and later ones do not compare (#607).
+
 - **`okl warm start` or `okl warm serve` right after `okl warm stop` starts the model.** The stopped
   server lets go of its lock a moment after it answers the stop, and a start that found the lock still
   held read it as a server loading: it spawned nothing and said it was starting in the background.

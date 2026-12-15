@@ -273,7 +273,9 @@ okl recap --transcript <path> --log-review
                      #   do not end it. The review is the first command that ran `okl check --change`
                      #   after the hook's note and before your next prompt; a prompt first means the
                      #   request was skipped (asked, not run), and a run after that prompt is no row. A
-                     #   review that has not ended when the next note comes ends at that note. Before any note,
+                     #   review that has not ended when the next note comes ends at that note, unless
+                     #   one of its sub-agents is still running then: that note asks for the review
+                     #   already running, which goes on, now asked for (#607). Before any note,
                      #   the first run is a row, asked for by nobody. An Agent call that returned an
                      #   error started no sub-agent and is no check (the row does not count it). Ids, paths,
                      #   counts and model names only: no code, no command

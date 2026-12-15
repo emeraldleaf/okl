@@ -4,7 +4,8 @@ A note asks for one review. It is the first command that ran `okl check --change
 before the next prompt a person typed; a prompt first means the request was skipped. Each note is a
 reading of its own, run or skipped, and so is the first run before any note (`read_reviews`);
 `read_review` is the last of them. The review ends at the next typed prompt, at the next note, or at a
-Stop-hook summary at which no sub-agent it started is still running, and Claude Code 2.1.302 reports a
+Stop-hook summary at which no sub-agent it started is still running; a note is such a stop, so one that
+comes while a sub-agent is running asks for the review in hand (#607). Claude Code 2.1.302 reports a
 background sub-agent finished in four shapes (tests/review_transcripts.py): all of them release one.
 """
 import pytest
@@ -370,3 +371,43 @@ def test_a_refused_review_command_is_no_run_and_the_request_stays_open(tmp_path)
 
     assert (r.asked, r.ran) == (True, True)
     assert (r.tokens, r.duration_s) == (3, 1)    # the run's own, not the refused call's 1,500
+
+
+# --- a note while the review runs (#607) ----------------------------------------------------------
+
+@pytest.mark.parametrize("lead", [[], [feedback(100)]], ids=["run before any note", "run for an earlier note"])
+def test_a_note_while_checks_are_pending_is_answered_by_the_review_in_hand(tmp_path, lead):
+    """The review launched its checks in the background, and the session stopped between two of them
+    with both still running; the hook's note came at that stop. That note asks for the review already
+    running: it goes on, now asked, a check after the note is its, and each sub-agent is read past the
+    note. Ending the review at the note kept 6 of a real review's 23 checks, and cut each pending one's
+    transcript before its `okl show`, so a review of 32 checks logged no lesson."""
+    root = repo_root(tmp_path)
+    agents: dict = {}
+
+    def launch(sec: int, n: int) -> list[str]:
+        tid, aid = f"tu-{n}", f"ag{n}"
+        agents[aid] = ({"toolUseId": tid, "model": "sonnet"}, [
+            turn(sec + 30, f"s{n}", call(f"sh{n}", "Bash", command=f"okl show les-{n}"), usage=(1, 1, 1, 1)),
+            result(sec + 31, f"sh{n}", f"[les-{n}] Rule")])
+        return [turn(sec, f"a{n}", call(tid, "Agent", prompt="Read the brief and check your lesson"), usage=(1, 1, 1, 1)),
+                result(sec + 1, tid, "launched", agentId=aid, status="async_launched")]
+
+    lines = [typed(0, "fix the bug"), *lead, *_run(110), *launch(120, 1), *launch(122, 2),
+             turn(124, "w1", say("waiting for the checks"), usage=(1, 1, 1, 1)),
+             feedback(125), stop_summary(125, note=True),          # the hook's stop: both checks still out
+             turn(130, "w2", say("that review is already running"), usage=(1, 1, 1, 1)), stop_summary(131),
+             notification(200, "ag1"), notification(201, "ag2"),
+             *launch(210, 3),
+             turn(212, "w3", say("waiting"), usage=(1, 1, 1, 1)), stop_summary(213),
+             notification(300, "ag3"),
+             turn(310, "fin", say("every lesson checked"), usage=(1, 1, 1, 1)), stop_summary(311),
+             typed(400, "now the next task")]
+
+    got = reviewlog.read_reviews(write(tmp_path, lines, agents), repo_dir=str(root))
+
+    assert got is not None
+    assert [(r.review, r.asked, r.ran) for r in got] == [("tu-run", True, True)]
+    assert [(c["agent"], c["lessons"], c["tokens"]) for c in got[0].checks] == [
+        ("ag1", ["les-1"], 3), ("ag2", ["les-2"], 3), ("ag3", ["les-3"], 3)]
+    assert got[0].duration_s == 310 - 110

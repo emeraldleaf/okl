@@ -19,7 +19,9 @@ row kept only the last: a session worked in for weeks logged one review of the d
 
 Each review is a window of the transcript. It opens at that run and ends at the next prompt a person
 typed, or at a Stop-hook summary with no sub-agent it started still pending, whichever comes first; a
-window not ended when the next note comes ends there, since that note asks for the next review.
+window not ended when the next note comes ends there, since that note asks for the next review, unless
+a sub-agent of the review is still pending at that note: a note is a stop, the hook's first stop comes
+while the agent waits on its checks, and the review in hand answers it and goes on (#607).
 A background sub-agent is pending from its Agent call until a notification reports it finished, in
 whichever of the shapes Claude Code writes one in (see `_reported`). Tokens, time and sub-agents are
 counted inside the window, and a sub-agent's own lines up to its end: a session that goes on to other
@@ -455,8 +457,9 @@ class _Main:
     The review ends at the next prompt a person typed, or at a Stop-hook summary with no sub-agent the
     review started still pending. In Claude Code every Agent call returns at once as `async_launched`
     and the agent stops until a notification names the sub-agent; the review steps check one lesson
-    after another, so the session stops between lessons and the review is not over. An Agent call
-    that came back as an error started nothing: it is no check, and it is counted apart.
+    after another, so the session stops between lessons and the review is not over. A note at such a
+    stop is no exception: it asks for the review already running, which goes on. An Agent call that came
+    back as an error started nothing: it is no check, and it is counted apart.
     """
 
     def __init__(self) -> None:
@@ -521,20 +524,31 @@ class _Main:
         """The Stop hook asked for a review. Whatever ran before, for no note or an earlier one, is that
         one's review, and is kept as it stands. The note comes in two lines, the hook's summary and its
         feedback, before anything can run: the second is the same request, and so is the hook asking again
-        before the agent ran anything or a person typed."""
+        before the agent ran anything or a person typed.
+
+        A note is a stop, and a stop with a sub-agent of the review still pending does not end it: the
+        agent stops while its checks run in the background, and the hook's first stop asks for the review
+        the agent is already running (#607). That note is answered by the review in hand, which goes on
+        and is now asked; it asks for no other. Ending the window there instead left every later check of
+        the review in no row, and cut the pending sub-agents' own transcripts at the note."""
         self.asked = True
         if self.request is not None and self.waiting and not self.started:
             return
-        when = _ts(d)
+        when, uid = _ts(d), d.get("uuid")
+        request = (f"note:{uid}" if isinstance(uid, str) and uid else f"note@{when}", when)
+        if self.started and not self.ended and self.pending:
+            self.request = self.request or request
+            self.noted = True
+            return
         self._close(when)
-        uid = d.get("uuid")
-        self.request = (f"note:{uid}" if isinstance(uid, str) and uid else f"note@{when}", when)
+        self.request = request
         self._clear()
         self.noted = self.waiting = True
 
     def _close(self, at: float | None) -> None:
         """Keep the review in hand as a window: the run open or ended, or a note's request that never ran.
-        A run not ended when the next note comes ends at that note (`at`); at the transcript's end it
+        A run not ended when the next note comes, with none of its sub-agents pending (`_note` keeps one
+        that has some open), ends at that note (`at`); at the transcript's end it
         stays open, as it always did, and its sub-agents are read whole."""
         if self.started:
             if not self.ended and at is not None:
