@@ -170,15 +170,25 @@ def test_pieces_lose_nothing_and_break_at_a_line_where_they_can():
     assert wi.pieces("", 10) == [""] and wi.pieces("short", 10) == ["short"]
 
 
-def test_a_run_never_adds_to_answers_read_through_another_input():
+def test_a_harness_that_keeps_answers_says_what_they_were_read_through():
+    """One whose rows hold no hash of the whole prompt writes the input's version in them and refuses to add to
+    answers read through another; nothing else would stop a resume from mixing the two."""
+    builds = {n: t for n, t in _harnesses().items() if n != "evals/whole_input.py" and re.search(r"\bwi\.(?:change|files|history)\(", t)}
+    once = {"evals/drift_replay.py": "a judge run writes a receipt of its own, with the version, and never resumes one"}
+    unsaid = [n for n, t in builds.items() if "prompt_sha256" not in t and not ("wi.VERSION" in t and ("wi.same_input(" in t or n in once))]
+    assert len(builds) >= 8 and unsaid == []
+
+
+def test_a_run_never_adds_to_answers_read_through_another_input(capsys):
     """The file would hold answers to two questions and say neither; with none saved, or all of them this
     input's, the run goes on."""
     now, before = {"input": wi.VERSION}, {"id": "t1"}
     wi.same_input([], "rows.jsonl")
     wi.same_input([now, now], "rows.jsonl")
     for rows in ([before], [now, before], [{"input": "an-older-version"}]):
-        with pytest.raises(SystemExit, match=r"rows\.jsonl holds answers read through another input"):
+        with pytest.raises(SystemExit) as stopped:
             wi.same_input(rows, "rows.jsonl")
+        assert stopped.value.code == 2 and "refused: rows.jsonl holds answers read through another input" in capsys.readouterr().err
     assert wi.read_through([now, before]) == sorted([wi.VERSION, wi.BEFORE])
 
 

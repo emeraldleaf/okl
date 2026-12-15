@@ -17,6 +17,7 @@ tests/test_whole_input.py fails a harness that cuts its input anywhere else.
 from __future__ import annotations
 
 import re
+import sys
 from collections.abc import Iterable
 from typing import Any
 
@@ -89,12 +90,13 @@ def history(log: str, room: int) -> tuple[str, list[str]]:
 
 
 def same_input(rows: Iterable[dict[str, Any]], where: object) -> None:
-    """Stop a run that has answers to add to `rows`, those saved in `where`, when any was read through another
-    input: the file would hold two and say neither."""
-    inputs = read_through(rows)
-    if inputs not in ([], [VERSION]):
-        raise SystemExit(f"{where} holds answers read through another input ({', '.join(inputs)}), and this run's is "
-                         f"{VERSION}. Move that file aside to ask again; its answers are left as they are.")
+    """Refuse, exit 2 before any call, a run that has answers to add to `rows`, those saved in `where`, when any
+    was read through another input: the file would hold two and say neither."""
+    others = [i for i in read_through(rows) if i != VERSION]
+    if others:
+        print(f"refused: {where} holds answers read through another input ({'; '.join(others)}), and this run's is "
+              f"{VERSION}. Move that file aside to ask again; its answers are left as they are.", file=sys.stderr)
+        raise SystemExit(2)
 
 
 def read_through(rows: Iterable[dict[str, Any]]) -> list[str]:
