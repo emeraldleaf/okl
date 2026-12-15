@@ -7949,6 +7949,28 @@ in this report was changed: each stands as read through the cut its section stat
 receipt's commit. `evals/mechanism_query.py` (#497) read the same 60,000-character cut for its sentences and for
 the diff arm beside them.
 
+*Note, 2026-12-15 (#572, #497):* that one was run again on whole changes: 41 new Haiku calls, $0.82 API-priced,
+the other 17 prompts unchanged and their answers reused. Receipt `mechanism-query-20261215-1315.json`, beside
+`mechanism-query-20261206-0121.json` for the cut. Tasks of the 43 with the right lesson in the list's first ten
+and first thirty:
+
+| query | ranked by | first ten, cut → whole | first thirty, cut → whole |
+|---|---|---|---|
+| the change | words | 9 → 8 | 17 → 17 |
+| the change | meaning | 8 → 9 | 19 → 17 |
+| the change | both, fused | 7 → 9 | 22 → 18 |
+| mechanism sentences | words | 13 → 14 | 24 → 29 |
+| mechanism sentences | meaning | 8 → 10 | 18 → 19 |
+| mechanism sentences | both, fused | 14 → 18 | 25 → 26 |
+
+#497's bar asked the last row to hold the right lesson in its first thirty on at least 7 more tasks than the third,
+with more tasks moving up than down. The run it was registered for missed it, 25 against 22. This one reads
+met, 26 against 18 with 33 up and 8 down. **I do not count it as passed.** It is a second look at the same 43 tasks,
+after a miss, and of the 5 tasks the gap grew by, 4 are the change's own ranking getting worse and 1 is the
+mechanisms' getting better. Haiku answered once a prompt, so a move of a few tasks may be the sampling. What #497
+decided stands: the best of these lists holds the right lesson in its first thirty on 29 tasks, 0.674, where a
+model's thirty held it on 0.791 (§4bl, on cut changes).
+
 ## 4bp. PRE-REGISTERED, A PILOT: does a lesson's one line, written as a rule from two of its breaks, get the lesson picked on a break it was not written from? (2026-11-30)
 
 Written before any call. §4bo left seven graded tasks whose right lesson no pick finds with the defect's file

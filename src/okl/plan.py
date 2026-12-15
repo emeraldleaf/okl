@@ -7,11 +7,11 @@ this feature could break it and the check that would show it held. The person ap
 the review after writing (`okl check --change`) then checks those lessons first.
 
 Why words and not meaning: on #497's 43 graded tasks, keyword search over a model's mechanism sentences
-put the right lesson in the top ten on 13, against 9 for keyword search over the diff, while search by
-meaning over the same sentences reached 8 (evals/results/mechanism-query-20261206-0121.json; both read each
-change cut at 60,000 characters, #572). This module's own order, over mechanisms an agent wrote with a
-person, is not measured yet. The order is a hint: a model picking ten from the whole list did better still
-(31 of 43, given the whole change, REPORT §4bt), so the agent reads every lesson. okl calls no model.
+put the right lesson in the top ten on 14, against 8 for keyword search over the diff, while search by
+meaning over the same sentences reached 10 (evals/results/mechanism-query-20261215-1315.json). This module's
+own order, over mechanisms an agent wrote with a person, is not measured yet. The order is a hint: a model
+picking ten from the whole list did better still (31 of 43, REPORT §4bt), so the agent reads every lesson.
+okl calls no model.
 
 The contract is a file under the main checkout's `.okl/`, which the `.gitignore` okl init writes there keeps
 out of git, so its lesson text reaches no commit or public pull request. A repo set up by hand may have none:

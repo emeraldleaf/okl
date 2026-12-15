@@ -231,11 +231,11 @@ okl check --plan [--repo R] [--interests T] [--page N --of FINGERPRINT]
                      #   when git does not ignore it), and
                      #   every lesson in scope one line each, ordered by the words it shares with them
                      #   (BM25 for each mechanism, fused; on #497's 43 tasks keyword search over a model's
-                     #   mechanism sentences put the right lesson in the top ten on 13, over the diff on 9,
-                     #   and search by meaning over the same sentences on 8, each change cut at 60,000
-                     #   characters; this command's own order is not measured yet), with the steps: pick the lessons the
-                     #   feature could break, write each under `## Lessons` with a `break:` (how this
-                     #   feature could break it) and a `check:` (what would show it held), agree it with
+                     #   mechanism sentences put the right lesson in the top ten on 14, over the diff on 8,
+                     #   and search by meaning over the same sentences on 10; this command's own
+                     #   order is not measured yet), with the steps: pick the lessons the feature could
+                     #   break, write each under `## Lessons` with a `break:` (how this feature could break it)
+                     #   and a `check:` (what would show it held), agree it with
                      #   the person. `## Mechanism` and `## Lesson` count too, an indented line continues
                      #   the line above it, and a line under Lessons it cannot read is named. Paged like
                      #   --change, the mechanisms with the lessons; a line past 2,000 characters is cut
