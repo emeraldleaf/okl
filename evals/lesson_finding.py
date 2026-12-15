@@ -126,12 +126,16 @@ def seen(task: dict[str, Any], kind: str = "pick") -> dict[str, Any]:
 
 
 def after_parts(task: dict[str, Any]) -> list[tuple[str, str]]:
-    """Each changed file with its text at the frozen commit; one the change deleted has none."""
+    """Each changed file with its text at the frozen commit. One the change deleted, or that is not text, has
+    none; any other that git cannot read stops the run, since a prompt would lose it without naming it."""
+    there = set(g.o.git("ls-tree", "-r", "-z", "--name-only", task["frozen"]).split("\0"))
     parts = []
     for path in dr.changed_files(full(task)):
+        if path not in there:
+            continue
         try:
             parts.append((path, g.o.git("show", f"{task['frozen']}:{path}")))
-        except Exception:  # noqa: BLE001, S112  # the change deleted it: nothing to show after
+        except UnicodeDecodeError:      # an image: no text to show
             continue
     return parts
 

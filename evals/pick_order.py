@@ -33,7 +33,6 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
-import default_read as dr
 import lesson_finding as lf
 import paid_calls as paid
 import pick_pages as pp
@@ -160,11 +159,7 @@ def table() -> dict[str, Any]:
 def cut_after(task: dict[str, Any]) -> str:
     """The changed files' text as §4bl's checks read it: each and all cut to a size, in git's order."""
     out, size = [], 0
-    for path in dr.changed_files(full_diff(task)):
-        try:
-            text = g.o.git("show", f"{task['frozen']}:{path}")
-        except Exception:  # noqa: BLE001, S112  # the change deleted it: nothing to show after
-            continue
+    for path, text in lf.after_parts(task):
         block = f"--- {path}\n{_cut(text, FILE_CHARS)}"
         if size + len(block) > FILES_CHARS:
             out.append(f"--- {path}\n[left out: the changed files passed {FILES_CHARS} characters]")

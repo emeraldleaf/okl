@@ -231,6 +231,28 @@ def test_the_prefilter_reports_its_arms_and_not_what_a_row_says_of_its_input(mon
     assert arms == {"words": 1, "words+governing": 2, "meaning": 1, "meaning+governing": 2, "fused": 1, "fused+governing": 2}
 
 
+def test_a_changed_file_is_left_out_only_when_it_was_deleted_or_is_not_text(monkeypatch):
+    """Any failure to read one was taken for a deletion, so a file git could not read left the prompt and no one
+    was told (CodeRabbit's review of #572's branch)."""
+    gone = subprocess.CalledProcessError(128, "git show")
+    texts = {"src/a.py": "a = 1", "docs/i.png": UnicodeDecodeError("utf-8", b"x", 0, 1, "an image"), "src/b.py": gone}
+
+    def git(*args):
+        if args[0] == "ls-tree":
+            return "\0".join(there) + "\0"
+        got = texts[args[1].split(":", 1)[1]]
+        if isinstance(got, Exception):
+            raise got
+        return got
+    monkeypatch.setattr(lf.g.o, "git", git)
+    monkeypatch.setattr(lf, "full", lambda task: "".join(f"diff --git a/{p} b/{p}\n" for p in texts))
+    there = ["src/a.py", "docs/i.png"]                          # src/b.py was deleted
+    assert lf.after_parts({"frozen": "f"}) == [("src/a.py", "a = 1")]
+    there = list(texts)                                         # it is there, and git failed on it
+    with pytest.raises(subprocess.CalledProcessError):
+        lf.after_parts({"frozen": "f"})
+
+
 def test_a_row_says_whether_a_file_holding_the_defect_went_in_whole(monkeypatch):
     """What #533 found by hand, asked of every call: in whole, left out, or not a file the change has."""
     monkeypatch.setattr(lf, "full", lambda task: DOC + SRC + TEST)
