@@ -1,6 +1,7 @@
 """evals/whole_input.py, and that no harness cuts a change, a file or a lesson anywhere else (#572, lesson
 no-arbitrary-cap-on-decision-data). Reads committed code and made-up values only."""
 import ast
+import json
 import re
 import subprocess
 import sys
@@ -11,6 +12,8 @@ import pytest
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "evals"))
 import lesson_finding as lf  # noqa: E402
+import pick_fix as pf  # noqa: E402
+import pick_prefilter as pp  # noqa: E402
 import whole_input as wi  # noqa: E402
 
 # A start-slice this long is an input's size and not a hash, a date or the ten best of a list.
@@ -190,6 +193,42 @@ def test_a_run_never_adds_to_answers_read_through_another_input(capsys):
             wi.same_input(rows, "rows.jsonl")
         assert stopped.value.code == 2 and "refused: rows.jsonl holds answers read through another input" in capsys.readouterr().err
     assert wi.read_through([now, before]) == sorted([wi.VERSION, wi.BEFORE])
+
+
+def test_screens_of_another_input_are_never_scored_with_newly_prepared_changes(tmp_path, monkeypatch):
+    """With every pooled lesson already screened there is nothing to ask, and the old verdicts would have been
+    scored beside descriptions read through a new input (CodeRabbit's review of #572's branch)."""
+    prepared = {"half": "dev", "pr": 1, "instrument": pf.INSTRUMENT, "input": wi.VERSION, "files": [], "sentences": [],
+                "pick": ["L1"], "chunk": [], "desc": [], "anchor": []}
+    screened = {"half": "dev", "pr": 1, "lesson": "L1", "instrument": pf.INSTRUMENT, "bears": True}
+    monkeypatch.setattr(pf, "PREP", tmp_path / "prep.jsonl")
+    monkeypatch.setattr(pf, "SCREEN", tmp_path / "screen.jsonl")
+    monkeypatch.setattr(pf, "cases", lambda: [("dev", {"pr": 1}, {"L1"})])
+    monkeypatch.setattr(pf.es, "store_for", lambda half, task, side: side)
+    monkeypatch.setattr(pf.dr, "full_text", lambda db: {"L1": "the lesson"})
+    monkeypatch.setattr(pf, "run_parallel", lambda todo, fn, sink: 0 if not todo else pytest.fail("nothing is left to ask"))
+    pf.PREP.write_text(json.dumps(prepared) + "\n")
+    pf.SCREEN.write_text(json.dumps(screened) + "\n")
+    with pytest.raises(SystemExit) as stopped:
+        pf.screen()
+    assert stopped.value.code == 2
+    pf.SCREEN.write_text(json.dumps({**screened, "input": wi.VERSION}) + "\n")
+    assert pf.screen() == 0
+
+
+def test_the_prefilter_reports_its_arms_and_not_what_a_row_says_of_its_input(monkeypatch, capsys):
+    """It took every key of a row it did not know for an arm, so the files left out stopped the report after every
+    task had run (CodeRabbit's review of #572's branch)."""
+    monkeypatch.setattr(pp.semantic, "load_model", object)
+    monkeypatch.setattr(pp.semantic, "encode", lambda model, texts: [[float("retry" in t), 1.0] for t in texts])
+    monkeypatch.setattr(pp.lf, "tasks", lambda: [{"id": "t1", "lesson": "L2", "fix_files": ["src/a.py"]}])
+    monkeypatch.setattr(pp, "listed", lambda task: (["L1", "L2"], {"L1"}, {"L1": "a sheet", "L2": "a retry needs a deadline"}))
+    monkeypatch.setattr(pp.lf, "full", lambda task: SRC + "+retry until the deadline\n")
+    monkeypatch.setattr(sys, "argv", ["pick_prefilter.py"])
+    assert pp.main() == 0
+    printed = [line.split() for line in capsys.readouterr().out.splitlines()]
+    arms = {line[0]: float(line[-1]) for line in printed if line and line[0].split("+")[0] in pp.ARMS}
+    assert arms == {"words": 1, "words+governing": 2, "meaning": 1, "meaning+governing": 2, "fused": 1, "fused+governing": 2}
 
 
 def test_a_row_says_whether_a_file_holding_the_defect_went_in_whole(monkeypatch):

@@ -289,8 +289,9 @@ def screen() -> int:
         todo += [((half, pr_, lesson, row["files"], row["sentences"], texts.get(lesson, "")),)
                  for lesson in pool(row) if (half, pr_, lesson) not in have]
     print(f"{len(todo)} pooled lessons to screen", file=sys.stderr, flush=True)
-    if todo:
-        wi.same_input([*rows.values(), *have.values()], SCREEN)     # what a screen asks is made from the prepared rows
+    read = [*rows.values(), *have.values()]     # a screen asks about the sentences a prepared row holds
+    if todo or len(wi.read_through(read)) > 1:
+        wi.same_input(read, SCREEN)
     return run_parallel(todo, screen_one, SCREEN)
 
 
@@ -335,7 +336,7 @@ def score(write: bool) -> int:
     draws.sort()
     interval = [round(draws[50], 3), round(draws[1949], 3)] if per else [0.0, 0.0]
     size = round(mean(p["screen_size"] for p in per), 1) if per else 0.0
-    out = {"section": "4bc", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "instrument": INSTRUMENT, "read_through": wi.read_through(rows.values()), "changes": len(per), "of": len(cases()),
+    out = {"section": "4bc", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "instrument": INSTRUMENT, "read_through": wi.read_through([*rows.values(), *verdicts.values()]), "changes": len(per), "of": len(cases()),
            "broken_lessons": sum(p["broken"] for p in per), "recall": rates,
            "mean_size": {a: round(mean(p["sizes"][a] for p in per), 2) for a in ("pick", "chunk", "desc", "anchor", "pool")} if per else {},
            "screens": sum(p["sizes"]["pool"] for p in per), "screen_yes": sum(p["screen_size"] for p in per),

@@ -38,6 +38,7 @@ from okl import semantic, warm
 
 KS = (10, 30, 50, 100)
 MODEL_PICK_RECEIPT = "lesson-finding-20261117-0441.json"      # §4bl: the model's pick this is held against
+ARMS = ("words", "meaning", "fused", "warm", "fused-warm")     # the last two only with --warm
 HUNK_CHARS = 4000        # the warm model's window: a longer hunk goes to it in pieces, none of it dropped
 _WARM: dict[str, list[float]] = {}
 RRF_K = 60
@@ -164,7 +165,7 @@ def main() -> int:
     for t in lf.tasks():
         rows.append(one(t, model, encode))
         print(f"{t['id']} done", file=sys.stderr, flush=True)
-    arms = [k for k in rows[0] if k not in ("id", "okl_commit", "lessons", "governing", "right_governs", "hunks")]
+    arms = [a + how for a in ARMS for how in ("", "+governing") if a in rows[0]]
     rates = {a: {f"top{k}": round(sum(r[a] <= k for r in rows) / len(rows), 3) for k in KS}
              | {"median_rank": median(r[a] for r in rows)} for a in arms}
     print(f"{len(rows)} tasks; lessons listed: median {median(r['lessons'] for r in rows)}; "

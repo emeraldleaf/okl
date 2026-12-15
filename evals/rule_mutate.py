@@ -282,7 +282,7 @@ def run(args: argparse.Namespace) -> int:
     shas = {lid: dr.text_sha(n) for lid, n in nodes.items()}
     seen = {k: r for k, r in done().items() if r["base"] == base[:12] and r["lesson_sha"] == shas[r["lesson"]]}
     if len(seen) < len(POPULATION) * (BREAKING + HARMLESS):
-        wi.same_input(seen.values(), ROWS)
+        wi.same_input(done().values(), ROWS)     # every row in the file, for another base too
     main_status = git("status", "--porcelain")
     room = Path(tempfile.mkdtemp(prefix="okl-w-"))   # a breaker's path names no experiment (#446)
 
