@@ -34,6 +34,7 @@ import lesson_review as lr
 import realwork_label as rl
 import realwork_reach as rr
 import review_state_detail as rsd
+import whole_input as wi
 
 WHOLE_LABELS = lr.PRIVATE / "whole-change-labels.jsonl"
 KEY = lr.PRIVATE / "action-key.jsonl"
@@ -115,6 +116,7 @@ def relabel(tasks: list[dict], texts: dict[str, str]) -> dict[tuple[int, str], d
                 jobs += [(t, todo[k:k + rl.BATCH]) for k in range(0, len(todo), rl.BATCH)]
             if not jobs:
                 break
+            wi.same_input(done.values(), WHOLE_LABELS)
             print(f"labels, round {attempt + 1}: {len(jobs)} calls", file=sys.stderr, flush=True)
             for future in as_completed([pool.submit(rl.label_batch, t, ids, texts, whole(t), room) for t, ids in jobs]):
                 for r in future.result():
@@ -174,7 +176,7 @@ def one(job: dict, texts: dict[str, str], room: Path) -> tuple[list[dict], dict]
         if lesson in wanted:
             wanted.discard(lesson)
             rows.append({"pr": t["pr"], "part": job["part"], "lesson": lesson, "answer": item["answer"],
-                         "to_author": str(item.get("to_author") or "")[:lr.LINE_CUT], "model": lr.MODEL, "prompt": PROMPT_SHA})
+                         "to_author": str(item.get("to_author") or "")[:lr.LINE_CUT], "model": lr.MODEL, "prompt": PROMPT_SHA, "input": wi.VERSION})
     return rows, {"pr": t["pr"], "part": job["part"], "asked": len(job["ids"]), "answered": len(rows), "prompt": PROMPT_SHA, **use}
 
 
@@ -217,6 +219,7 @@ def run(pilot: bool) -> int:
                 jobs = jobs_for(tasks, texts, done)
                 if not jobs:
                     break
+                wi.same_input(done.values(), ANSWERS)
                 print(f"round {attempt + 1}: {len(jobs)} calls · {lr.MODEL} prompt {PROMPT_SHA}", file=sys.stderr, flush=True)
                 for n, future in enumerate(as_completed([pool.submit(one, j, texts, room) for j in jobs]), 1):
                     rows, use = future.result()
@@ -300,7 +303,7 @@ def score(write: bool) -> int:
     usable = not missing and not gaps
     out = {"section": "4ap", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "okl_commit": rl.git("rev-parse", "HEAD").strip(),
            "status": "model-judged, not yet audited (#394)" if usable else f"INCOMPLETE: {missing} answer(s) and {len(gaps)} key gap(s)", "usable": usable,
-           "reviewer": {"model": lr.MODEL, "prompt": PROMPT_SHA}, "key": {"labels_prompt": rl.PROMPT_SHA, "sort_model": "opus", "sort_prompt": rsd.PROMPT_SHA},
+           "reviewer": {"model": lr.MODEL, "prompt": PROMPT_SHA, "read_through": wi.read_through(answers.values())}, "key": {"labels_prompt": rl.PROMPT_SHA, "sort_model": "opus", "sort_prompt": rsd.PROMPT_SHA},
            "inputs": {"labels_sha256": ba.sha256(rr.LABELS), "tasks_sha256": ba.sha256(rr.TASKS), "store_sha256": ba.sha256(rr.SNAPSHOT),
                       "whole_labels_sha256": ba.sha256(WHOLE_LABELS), "key_sha256": ba.sha256(KEY)},
            "result": {"tasks": v["tasks"], "tasks_with_action": v["tasks_with_needed"], "calling_for_action": v["needed"], "reach": v["reach"], "reach_boot95": v["gain_boot95"],

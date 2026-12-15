@@ -36,7 +36,8 @@ def small(monkeypatch):
     monkeypatch.setattr(sm.lf, "lessons_section", lambda task: LIST)
     monkeypatch.setattr(sm.lf, "lesson_text", lambda task, lesson: f"the text of {lesson}")
     monkeypatch.setattr(sm.lf, "changed_after", lambda task: "--- a.py\nx = 1")
-    monkeypatch.setattr(sm.po, "change", lambda task, arm: f"the change of {task['id']}, {arm}")
+    monkeypatch.setattr(sm.lf, "diff", lambda task, room=0: f"the change of {task['id']}")
+    monkeypatch.setattr(sm.lf, "seen", lambda task, kind="pick": {"left_out": [], "defect_whole": True})
     monkeypatch.setattr(sm.run_guard, "commit", lambda: "abc1234")
 
 
@@ -75,7 +76,7 @@ def test_both_models_are_sent_the_same_prompt(small):
         texts = {sm.prompt({"id": "t1", "model": m, "kind": kind, "role": role, "lesson": lesson}, TASKS[0]) for m in sm.MODELS}
         assert len(texts) == 1
         text = texts.pop()
-        assert "the change of t1, code-first" in text
+        assert "the change of t1" in text
         if kind == "check":
             assert f"the text of {lesson}" in text and sm.lf.PATHS in text and "--- a.py" in text
         else:

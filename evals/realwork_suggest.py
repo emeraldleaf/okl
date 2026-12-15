@@ -23,6 +23,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import sandbox as sb
+import whole_input as wi
 
 PRIVATE = Path(__file__).resolve().parent / "bench" / "private" / "realwork"
 SUGGESTER = ["claude", "-p", "--model", "sonnet", "--restricted", "--strict-mcp-config", "--output-format", "json",
@@ -77,7 +78,7 @@ def last_array(text: str) -> list | None:
 def lesson_text(pid: str, lz: dict) -> str:
     """One lesson as the suggester sees it, under its pair id."""
     parts = [f"[{pid}] ({lz.get('type') or 'Lesson'}) {lz.get('title') or ''}"]
-    parts += [f"  {k}: {str(lz[k])[:600]}" for k in ("symptom", "fix", "body") if lz.get(k)]
+    parts += [f"  {k}: {lz[k]}" for k in ("symptom", "fix", "body") if lz.get(k)]
     return "\n".join(parts)
 
 
@@ -89,7 +90,7 @@ def suggest(task: dict, pairs: list[dict], room: Path) -> dict[str, dict]:
     for _ in range(3):
         if not pending:
             break
-        prompt = PROMPT.format(title=task["title"], issues=issues, change=task["diff"],
+        prompt = PROMPT.format(title=task["title"], issues=issues, change=wi.change(task["diff"], wi.PICK_ROOM)[0],
                                lessons="\n\n".join(lesson_text(p["id"], p["lesson"]) for p in pending))
         try:
             r = subprocess.run(SUGGESTER, input=prompt, capture_output=True, text=True, timeout=TIMEOUT, cwd=room, env=sb.clean_env())
@@ -100,7 +101,7 @@ def suggest(task: dict, pairs: list[dict], room: Path) -> dict[str, dict]:
         for g in got:
             o = g.get("other") or {}
             if g.get("pair") in ids and g.get("answer") in ANSWERS and o.get("answer") in ("needed", "no"):
-                out[g["pair"]] = {"answer": g["answer"], "reason": str(g.get("reason") or "")[:400],
+                out[g["pair"]] = {"input": wi.VERSION, "answer": g["answer"], "reason": str(g.get("reason") or "")[:400],
                                   "line": str(g.get("line") or "")[:300],
                                   "other": {"answer": o["answer"], "reason": str(o.get("reason") or "")[:400],
                                             "line": str(o.get("line") or "")[:300]}}
@@ -119,6 +120,8 @@ def main() -> int:
         if p["id"] not in best:
             by_task[p["pr"]].append(p)
     jobs = [(pr, ps[k:k + CHUNK]) for pr, ps in sorted(by_task.items()) for k in range(0, len(ps), CHUNK)]
+    if jobs:
+        wi.same_input(best.values(), RAW)
     with tempfile.TemporaryDirectory(prefix="okl-4al-suggest-") as room:
         def one(job: tuple[int, list[dict]]) -> dict[str, dict]:
             pr, chunk = job

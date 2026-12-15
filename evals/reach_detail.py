@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 import briefing_arms as ba
 import lesson_review as lr
 import path_triggers as pt
+import realwork_label as rl
 import realwork_reach as rr
 
 from okl.store import path_matches
@@ -62,6 +63,7 @@ def review_detail(tasks: dict[int, dict]) -> dict:
     base = union(lambda pr: set(arms[pr]["base"]))
     base_alone = sum(1 for t in rows for i in t["needed"] if i in arms[t["pr"]]["base"])
     t388 = tasks[lr.LEDGER_PR]
+    seen = rl.git("diff", f"{t388['base']}..{t388['commit']}")[:rl.CUT]   # as §4ao's reviewer read it, cut
     return {"by_origin": {"own": share(rows, lambda _t, i: not i.startswith("seed:")),
                           "seed_pack": share(rows, lambda _t, i: i.startswith("seed:"))},
             "by_cut": {"tasks_cut": sum(1 for t in rows if tasks[t["pr"]]["cut"]),
@@ -73,7 +75,7 @@ def review_detail(tasks: dict[int, dict]) -> dict:
                           "review_or_S10": union(lambda pr: set(arms[pr]["S10"])),
                           "review_or_P_and_base": union(lambda pr: trig[pr])},
             "ledger_miss": {"lesson": "seed:rag-defects:qz_fixtures", "pr": lr.LEDGER_PR, "change_chars": t388["change_chars"], "cut": t388["cut"],
-                            "file": LEDGER_FILE, "file_inside_the_change_seen": LEDGER_FILE in lr.change_of(t388)}}
+                            "file": LEDGER_FILE, "file_inside_the_change_seen": LEDGER_FILE in seen}}
 
 
 def path_limits(test: list[dict], boundary_commit: str) -> dict:

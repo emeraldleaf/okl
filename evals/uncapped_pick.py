@@ -44,6 +44,7 @@ import review_graded_diagnose as diag
 import run_guard
 import sandbox as sb
 import stronger_model as sm
+import whole_input as wi
 
 from okl import core
 
@@ -53,9 +54,7 @@ PICKS = {"ten": 10, "relevant": "relevant"}
 HOW = {"ten": "with exactly 10 ids from the list", "relevant": "with every id you pick from the list, however many"}
 RANDOM_N, IN_PICK_N = 4, 3
 MODEL, EFFORT, WORKERS, TIMEOUT, STOP_AFTER_EMPTY, SEED, TRIES = "sonnet", "medium", 3, 900, 3, 7193, 2
-# Room in characters, about four to a token: the pick's change beside a list of up to 85,000 characters, and a
-# check's change and files after it, each well inside Sonnet's context with room for the answer.
-PICK_ROOM, CHECK_DIFF_ROOM, CHECK_FILES_ROOM = 300_000, 160_000, 120_000
+PICK_ROOM, CHECK_DIFF_ROOM, CHECK_FILES_ROOM = wi.PICK_ROOM, wi.DIFF_ROOM, wi.FILES_ROOM
 # The reading, fixed before any call (REPORT §4bt), on the 30 tasks whose prompt does not give the answer away
 # (stronger_model.LEAKY, found by §4br's independent review), with intervals resampling changes and lessons, not
 # tasks (lesson reading-rule-not-on-the-smallest-step). A review is *better* than ten when it gains at least BAR
@@ -86,43 +85,16 @@ def tasks() -> list[dict[str, Any]]:
     return lf.tasks()
 
 
-def fit(parts: list[tuple[str, str]], room: int) -> tuple[str, list[str]]:
-    """The parts whole, in order, while each fits in what is left of `room`; and the paths of those left out."""
-    out, left, size = [], [], 0
-    for path, text in parts:
-        if size + len(text) > room:
-            left.append(path)
-            continue
-        out.append(text)
-        size += len(text)
-    return "".join(out), left
-
-
-def _named(left: list[str]) -> str:
-    return f"\n[left out for room, not shown: {', '.join(left)}]\n" if left else ""
-
-
 @functools.cache
 def change(task_id: str, room: int) -> str:
     """The whole change, code first, every file whole while it fits; those left out named."""
-    task = _by_id()[task_id]
-    text, left = fit(sorted(po.files_of(po.full_diff(task)), key=lambda f: po.rank(f[0])), room)
-    return text + _named(left)
+    return wi.change(po.full_diff(_by_id()[task_id]), room)[0]
 
 
 @functools.cache
 def after(task_id: str, room: int) -> str:
     """The changed files' text after the change, code first, each whole while it fits; those left out named."""
-    task = _by_id()[task_id]
-    parts = []
-    for path in sorted(dr.changed_files(po.full_diff(task)), key=po.rank):
-        try:
-            text = g.o.git("show", f"{task['frozen']}:{path}")
-        except Exception:  # noqa: BLE001, S112  # the change deleted it: nothing to show after
-            continue
-        parts.append((path, f"--- {path}\n{text}\n"))
-    text, left = fit(parts, room)
-    return (text + _named(left)) or "(none)"
+    return wi.files(lf.after_parts(_by_id()[task_id]), room)[0] or "(none)"
 
 
 @functools.cache
@@ -246,7 +218,8 @@ def one(call: dict[str, Any], room: Path) -> dict[str, Any]:
     text = prompt(call)
     got = sb.ask(argv, text, model=MODEL, effort=EFFORT, timeout=TIMEOUT, cwd=room)
     row = {**call, "model": MODEL, "effort": EFFORT, "prompt_sha256": sha(text), "models": got.get("models"),
-           "usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "okl_commit": run_guard.commit()}
+           "usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "okl_commit": run_guard.commit(),
+           **lf.seen(_by_id()[call["id"]], call["kind"])}
     reply = got.get("result") or ""
     if call["kind"] == "pick":
         ids, unknown = on_list(lf.picked(reply), listed(call["id"]))

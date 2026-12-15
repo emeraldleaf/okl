@@ -36,6 +36,7 @@ import briefing_arms as ba
 import realwork_label as rl
 import realwork_reach as rr
 import sandbox as sb
+import whole_input as wi
 
 from okl.store import path_matches
 
@@ -44,7 +45,7 @@ OUT = REPO / "evals" / "realwork" / "path-triggers.jsonl"
 MODEL = "sonnet"
 DRAFTER = ["claude", "-p", "--model", MODEL, "--restricted", "--strict-mcp-config", "--output-format", "json",
            "--tools", ""]
-BATCH, ROUNDS, WORKERS, TIMEOUT, FIELD_CUT = 20, 3, 3, 600, 600
+BATCH, ROUNDS, WORKERS, TIMEOUT = 20, 3, 3, 600
 GAIN_PREDICTED = 0.05
 
 PROMPT = """A software team keeps lessons: rules, past defects and decisions. A tool shows an agent a lesson when the agent opens a file the lesson applies to, so each lesson needs a list of the repository paths it applies to.
@@ -77,13 +78,14 @@ def boundary_files(tasks: list[dict]) -> tuple[str, list[str]]:
 
 
 def lesson_texts(ids: set[str]) -> dict[str, str]:
-    """Each lesson's title, symptom, cause and fix, as the snapshot holds them, each field cut."""
+    """Each lesson's title, symptom, cause and fix, as the snapshot holds them. §4an's own
+    run read each field cut at 600 characters."""
     con = sqlite3.connect(rr.SNAPSHOT)
     out = {}
     for i, title, symptom, body, fix in con.execute("select id, title, symptom, body, fix from node"):
         if i in ids:
             parts = [("title", title), ("when", symptom), ("cause", body), ("do", fix)]
-            out[i] = "\n".join(f"  {k}: {v[:FIELD_CUT]}" for k, v in parts if v)
+            out[i] = "\n".join(f"  {k}: {v}" for k, v in parts if v)
     con.close()
     return out
 
@@ -112,19 +114,15 @@ def draft() -> int:
     commit, files = boundary_files(tasks)
     ids = {i for t in tasks for i in t["lessons"]}
     texts = lesson_texts(ids)
-    done: dict[str, list[str]] = {}
-    if OUT.exists():
-        for line in OUT.read_text().splitlines():
-            r = json.loads(line)
-            if r.get("prompt") == PROMPT_SHA:
-                done[r["lesson"]] = r["paths"]
+    drafted = [json.loads(line) for line in OUT.read_text().splitlines()] if OUT.exists() else []
+    done: dict[str, list[str]] = {r["lesson"]: r["paths"] for r in drafted if r.get("prompt") == PROMPT_SHA}
     file_list = "\n".join(files)
 
     def one(batch: list[str], room: Path) -> list[dict]:
         block = "\n\n".join(f"id: {i}\n{texts[i]}" for i in batch)
         got = ask(PROMPT.format(files=file_list, lessons=block), room) or []
         wanted = set(batch)
-        return [{"lesson": x["id"], "paths": clean(x.get("paths")), "model": MODEL, "prompt": PROMPT_SHA}
+        return [{"lesson": x["id"], "paths": clean(x.get("paths")), "model": MODEL, "prompt": PROMPT_SHA, "input": wi.VERSION}
                 for x in got if x.get("id") in wanted]
 
     with tempfile.TemporaryDirectory(prefix="okl-4an-") as tmp, OUT.open("a") as sink:
@@ -133,6 +131,7 @@ def draft() -> int:
             todo = sorted(i for i in texts if i not in done)
             if not todo:
                 break
+            wi.same_input(drafted, OUT)
             batches = [todo[n:n + BATCH] for n in range(0, len(todo), BATCH)]
             print(f"{len(todo)} lessons in {len(batches)} batches · {MODEL} prompt {PROMPT_SHA} · boundary {commit[:9]}",
                   file=sys.stderr)

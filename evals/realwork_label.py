@@ -3,7 +3,7 @@
 
 For each task in evals/realwork/tasks.jsonl, every lesson the store held when its code was first
 written is shown to the judge, twenty at a time, with the change (its diff, rebuilt from the
-recorded shas and cut at 60,000 characters), the issues it closes and its title. The judge answers
+recorded shas, through evals/whole_input.py; §4al's own run read it cut at `CUT`), the issues it closes and its title. The judge answers
 each lesson needed, related, no or unsure, with the line it rests on. Every lesson must get exactly
 one answer: the ones a reply leaves out are asked once more on their own, and any still unanswered
 are recorded as such and reported.
@@ -31,6 +31,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import sandbox as sb
+import whole_input as wi
 
 REPO = Path(__file__).resolve().parent.parent
 TASKS = REPO / "evals" / "realwork" / "tasks.jsonl"
@@ -39,7 +40,8 @@ STORE = REPO / "evals" / "bench" / "private" / "realwork" / "store.db"
 MODEL = "opus"
 JUDGE = ["claude", "-p", "--model", MODEL, "--restricted", "--strict-mcp-config", "--output-format", "json",
          "--tools", ""]
-BATCH, CUT, TIMEOUT = 20, 60_000, 600
+BATCH, TIMEOUT = 20, 600
+CUT = 60_000     # where §4al's run cut a change, git's order first: what its labels on a longer one were read through
 VERDICTS = ("needed", "related", "no", "unsure")
 PROMPT = """You are labelling which lessons a software change needed. A team keeps lessons: rules, past
 defects and decisions it learned. Below is a change as it was first written (a git diff), the issue
@@ -78,7 +80,7 @@ def git(*args: str) -> str:
 
 
 def lesson_text(db: Path) -> dict[str, str]:
-    """Each lesson's text as the judge sees it: id, type, title, symptom, fix, body (cut)."""
+    """Each lesson's text as the judge sees it: id, type, title, symptom, fix, body."""
     con = sqlite3.connect(db)
     out = {}
     for i, t, title, symptom, fix, body in con.execute(
@@ -89,7 +91,7 @@ def lesson_text(db: Path) -> dict[str, str]:
         if fix:
             parts.append(f"  fix: {fix}")
         if body:
-            parts.append(f"  body: {body[:600]}")
+            parts.append(f"  body: {body}")
         out[i] = "\n".join(parts)
     con.close()
     return out
@@ -144,7 +146,7 @@ def label_batch(task: dict, ids: list[str], texts: dict[str, str], change: str, 
                 out.setdefault(i, {"verdict": None, "evidence": "", "error": err})
     for i in pending:
         out.setdefault(i, {"verdict": None, "evidence": "", "error": "not answered after a second ask"})
-    return [{"pr": task["pr"], "lesson": i, **out[i], "model": MODEL, "prompt": PROMPT_SHA} for i in ids]
+    return [{"pr": task["pr"], "lesson": i, **out[i], "model": MODEL, "prompt": PROMPT_SHA, "input": wi.VERSION} for i in ids]
 
 
 def main() -> int:
@@ -155,19 +157,17 @@ def main() -> int:
     args = ap.parse_args()
     tasks = [json.loads(line) for line in TASKS.read_text().splitlines() if line.strip()][: args.limit_tasks]
     texts = lesson_text(STORE)
-    done = set()
-    if LABELS.exists():
-        for line in LABELS.read_text().splitlines():
-            r = json.loads(line)
-            if r.get("verdict") and r.get("prompt") == PROMPT_SHA:
-                done.add((r["pr"], r["lesson"]))
+    labelled = [json.loads(line) for line in LABELS.read_text().splitlines()] if LABELS.exists() else []
+    done = {(r["pr"], r["lesson"]) for r in labelled if r.get("verdict") and r.get("prompt") == PROMPT_SHA}
     jobs = []
     for t in tasks:
         diff = git("diff", f"{t['base']}..{t['commit']}")
-        change = diff if len(diff) <= CUT else diff[:CUT] + f"\n[... cut: {len(diff) - CUT} more characters]"
+        change = wi.change(diff, wi.PICK_ROOM)[0]
         todo = [i for i in sorted(t["lessons"]) if (t["pr"], i) not in done and i in texts]
         jobs += [(t, todo[k:k + BATCH], change) for k in range(0, len(todo), BATCH)]
     print(f"{len(tasks)} tasks · {len(jobs)} batches to label · judge {MODEL} prompt {PROMPT_SHA}", file=sys.stderr)
+    if jobs:
+        wi.same_input(labelled, LABELS)
     LABELS.parent.mkdir(parents=True, exist_ok=True)
     counts: dict[str, int] = {}
     with tempfile.TemporaryDirectory(prefix="okl-4al-judge-") as room:

@@ -4857,6 +4857,11 @@ of these figures is quoted until #394 passes.
 
 *Note, 2026-11-15:* the audit #394 asked for ran (§4bh): 2 of 10 sampled agreements were overturned against a bar of 1, at κ 0.865. By that bar, the reach figures above are not audited.
 
+*Note, 2026-12-14 (#572), the cut this was read through:* the 60,000 characters were the first in git's path order,
+so docs and receipts came before `src/`. The judge also read each lesson's body cut at its first 600 characters,
+with no word that it was cut: 73 of the 361 lessons have a longer one. The same cut bodies were read in §4ao,
+§4ap and §4aq, which take the lesson's text from the same function.
+
 ## 4am. PRE-REGISTERED: can the briefing reach more of what real work needs? Three arms on a time split (2026-11-08)
 
 Written before any arm is computed on either half. It follows §4al, which found the default briefing
@@ -5079,6 +5084,9 @@ tasks contain no renames or deletions, so this test says nothing about code that
 caps what a file can add, ranks within the cap, and registers a bar per changed file before it runs.
 It would measure P and D side by side, and on tasks merged after this date. Entries that name kinds of
 file, for shared packs, remain a separate question.
+
+*Note, 2026-12-14 (#572), the cut this was read through:* the drafter read each field of a lesson cut at its first 600
+characters, with no word that it was cut. 74 of the 361 lessons have a longer one.
 
 ## 4ao. PRE-REGISTERED: does a review of every lesson against the diff find what a change needed? (2026-11-08)
 
@@ -6317,6 +6325,9 @@ writer ran in a stripped copy of the repository, with no history to show. Every 
 status, and its first subject named the plan arm's treatment, so the arms cannot be assumed to have been
 affected alike; how much it moved them is not known. The calls now run from an empty directory with a clean environment (`evals/sandbox.py`). *Correction, 2026-11-14 (the second review on #451):* an earlier version of this erratum said the calls read the repository's CLAUDE.md. A saved session run the same way shows they did not: `--restricted` skips it. What they did read is the git status.
 
+*Note, 2026-12-14 (#572), the cut this was read through:* the diff arm's 40,000 characters were the first in git's path
+order, and the prompt did not say it was cut. 2 of the 5 diffs are longer. The task and plan arms read no diff.
+
 ## 4bb. PRE-REGISTERED, A PILOT: does a line saying when a lesson applies, by mechanism, help a picker find it? (2026-11-11)
 
 Written before any line or pick in this section. §4az and §4ba found choosing to be the gap: with the
@@ -6386,6 +6397,9 @@ have been affected alike; how much it moved them is not known. Separately, the i
 ending in the key's text, so "x_abc" matched "abc"; by the reviewer's reading of the writer's saved
 sessions, every id matched exactly or after a colon, so no line relied on it. Both are fixed: the calls run from an empty directory with a clean
 environment, and an echoed id matches only after a prefix's colon. *Correction, 2026-11-14 (the second review on #451):* an earlier version of this erratum said the calls read the repository's CLAUDE.md. A saved session run the same way shows they did not: `--restricted` skips it. What they did read is the git status.
+
+*Note, 2026-12-14 (#572), the cut this was read through:* §4ba's: the diff arms read the same 2 of 5 diffs cut at
+40,000 characters, with no word of it. The plain and the with-lines arms were cut alike.
 
 ## 4bc. PRE-REGISTERED: can okl choose the lessons a change breaks better than a model picking from the list? (2026-11-12)
 
@@ -6495,6 +6509,10 @@ fixed, with tests. *Correction, 2026-11-14 (the second review on #451):* an earl
 
 
 *Note, 2026-11-15:* the 124 broken lessons this section counts are the answer key's. In the audit (§4bh), a second model agreed with 4 of the 12 drawn from them. Neither labeller is a person, so the key is unvalidated, and this section's figures are against a model's key.
+
+*Note, 2026-12-14 (#572), the cut this was read through:* 17 of the 58 changes are longer than the picker's 40,000
+characters, which came in git's path order with no word that they were cut; 21 have more than the 20 parts that
+were kept; and on 52 at least one part was longer than its 1,500.
 
 ## 4bd. PRE-REGISTERED: would a lesson's own check, run at the edit, have caught the breaks past changes made? (2026-11-12)
 
@@ -6938,6 +6956,9 @@ check catches only what it tests, citing this section.
 
 
 *Note, 2026-11-15:* in the audit (§4bh), all 10 patches the judge gave no verdict were breaks, drawn from §4af's, §4ah's and this section's runs. So the reading above that counts the no-verdict breaking patches as missed is the better estimate.
+
+*Note, 2026-12-14 (#572), the cut this was read through:* the judge's 12,000 characters reached every patch whole but
+one, the control's of 172,615 characters, which is described above. §4af's and §4ah's patches were all shorter.
 
 ## 4bg. EXPLORATORY, NOT PRE-REGISTERED: is a list's cost its instruction? A first look on §4ay's tasks (2026-11-14)
 
@@ -7607,6 +7628,9 @@ What it suggests, not tested:
 - The tasks were chosen for having an executable grader, so this says nothing about how many rules could
   be given a check over every file.
 
+*Note, 2026-12-14 (#572), the cut this was read through:* §4bl's, 60,000 characters in git's path order. 22 of the 43
+changes are longer.
+
 ## 4bn. PRE-REGISTERED, A PILOT: does a pick made in pages, or at high effort, find the right lesson more often than one pick over the whole list? (2026-11-29)
 
 Written before any call. The review after writing loses most of what it loses at its first step: in §4bj's
@@ -7915,6 +7939,15 @@ compare arms cut the same way, and on the 32 tasks where the pick saw the defect
 cuts by lines and names what it leaves out: under its rule 3 of the 43 tasks are cut and none loses a defect
 file, though a longer change whose code sorts late would. A later proxy should carry the change code first,
 as `evals/pick_order.py::change` does, and check that the file under test is inside the cut.
+
+*Note, 2026-12-14 (#572):* it does now. Every harness that fits a change or its files to a prompt does it in
+`evals/whole_input.py`: code first, every file whole while the prompt has room, and each file left out named in the
+prompt; a lesson goes in whole. Each graded task's row says whether a file holding the defect went in whole, which it does on 41 of the 43
+tasks (30 under the old cut; t22's and t29's defect file is not in the change). A test fails a harness that cuts
+its input anywhere else, except the arms whose cut is what they measure (§4am, §4at and this section's). No figure
+in this report was changed: each stands as read through the cut its section states, and is scored again at its
+receipt's commit. `evals/mechanism_query.py` (#497) read the same 60,000-character cut for its sentences and for
+the diff arm beside them.
 
 ## 4bp. PRE-REGISTERED, A PILOT: does a lesson's one line, written as a rule from two of its breaks, get the lesson picked on a break it was not written from? (2026-11-30)
 
@@ -8528,6 +8561,10 @@ usage credits on this account, apart from the subscription, and I do not want to
 test. So §4br stops at 160 of its 258 calls answered, with no result read and no reading made, and §4bs
 asks the same question of Opus, which the subscription covers. Its rows are kept, unread.
 
+*Note, 2026-12-14 (#572), the cut this was read through:* §4bo's: code first, then cut at 60,000 characters for the pick
+and the checks alike, with the files after the change cut at 12,000 each and 40,000 in all. §4bs sent the same
+prompts. In the change a defect file was whole on 41 of the 43 tasks, as said above; in the files after it, on 13.
+
 ## 4bs. PRE-REGISTERED: §4br's question with Opus as the stronger model (2026-12-02)
 
 Written before any call. §4br asked whether a stronger model chooses and recognises the right lesson more
@@ -8719,6 +8756,12 @@ relevant 20. That gap in the plan is mine; the maintainer decides the defaults.
 
 **The decision (2026-12-10):** `relevant` is the default for both reviews, and `all` stays a setting. Against the
 rule's proposal for the push, all's gain in catch over ten read inconclusive at fifteen times relevant's calls.
+
+*Note, 2026-12-14 (#572), what the checks were not shown:* the change held a defect file whole on 41 of the 43
+tasks, but a check also carries the changed files as they stand after the change, in 120,000 characters. There a
+defect file was whole on 33 of those 41. On the other 8 it was left out and the prompt named it, so the check read
+the defect in the diff alone. Counted after the run from the same inputs, with no call. A later check's row says
+this for itself (`evals/lesson_finding.py::seen`).
 
 ## 5. Findings
 

@@ -30,6 +30,7 @@ import lesson_review as lr
 import realwork_label as rl
 import realwork_reach as rr
 import sandbox as sb
+import whole_input as wi
 
 ANSWERS = lr.PRIVATE / "review-states-4ao.jsonl"
 SORTER = ["claude", "-p", "--model", "opus", "--restricted", "--strict-mcp-config", "--output-format", "json",
@@ -93,7 +94,7 @@ def sort_batch(task: dict, ids: list[str], evidence: dict[tuple[int, str], str],
         if isinstance(item, dict) and item.get("state") in STATES and isinstance(item.get("id"), str):
             lesson = lr.resolve(item["id"], ids)
             if lesson:
-                out.append({"pr": task["pr"], "lesson": lesson, "state": item["state"], "why": str(item.get("why", ""))[:WHY_CUT]})
+                out.append({"pr": task["pr"], "lesson": lesson, "state": item["state"], "why": str(item.get("why", ""))[:WHY_CUT], "input": wi.VERSION})
     return out
 
 
@@ -112,6 +113,7 @@ def sort_pairs(tasks: list[dict], evidence: dict[tuple[int, str], str], change_o
                 jobs += [(t, todo[k:k + rl.BATCH]) for k in range(0, len(todo), rl.BATCH)]
             if not jobs:
                 break
+            wi.same_input(done.values(), out)
             print(f"round {attempt + 1}: {len(jobs)} calls · prompt {PROMPT_SHA}", file=sys.stderr, flush=True)
             futures = [pool.submit(sort_batch, t, ids, evidence, texts, change=changes[t["pr"]], room=room) for t, ids in jobs]
             for future in as_completed(futures):

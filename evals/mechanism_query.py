@@ -230,7 +230,8 @@ def ask(job: dict[str, Any], room: Path) -> dict[str, Any]:
     got = sb.ask(argv, job["prompt"], model=MODEL, effort=EFFORT, timeout=TIMEOUT, cwd=room)
     return {"id": job["id"], "source": job["source"], "prompt_sha256": job["sha"], "model": MODEL, "effort": EFFORT,
             "models": got.get("models"), "usd": got.get("cost_usd"), "error": got.get("error"),
-            "mechanisms": last_mechanisms(got.get("result") or ""), "said": (got.get("result") or "")[-300:]}
+            "mechanisms": last_mechanisms(got.get("result") or ""), "said": (got.get("result") or "")[-300:],
+            **{k: job[k] for k in ("left_out", "defect_whole") if k in job}}
 
 
 def call_all(jobs: list[dict[str, Any]]) -> int:
@@ -343,7 +344,7 @@ def main() -> int:
     jobs = []
     for t in tasks:
         text = lf.diff(t)
-        jobs.append({"id": t["id"], "source": "diff", "prompt": prompt("diff", text)})
+        jobs.append({"id": t["id"], "source": "diff", "prompt": prompt("diff", text), **lf.seen(t)})
         if t["issues"]:
             numbers = issue_numbers(t)
             found = {n: first_filed(n) for n in numbers}

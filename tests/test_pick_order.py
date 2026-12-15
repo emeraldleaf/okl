@@ -26,6 +26,7 @@ def _load(name: str):
 
 
 po = _load("pick_order")
+rank = _load("whole_input").rank
 FILES = {"CHANGELOG.md": "notes\n", "docs/a.svg": "<svg>" + "x" * 300 + "</svg>\n", "docs/guide.md": "words\n",
          "evals/results/r.json": "{}\n", "evals/tool.py": "print(1)\n", "okl-drift.json": "{}\n",
          "src/okl/core.py": "def f():\n    return 1\n", "tests/test_core.py": "def test_f():\n    assert True\n"}
@@ -61,22 +62,22 @@ def test_code_comes_before_prose_and_drawn_files_last_with_gits_order_kept_insid
     order = [name for name, _ in po.files_of(po.code_first(diff))]
     assert order == ["evals/tool.py", "src/okl/core.py", "tests/test_core.py", "CHANGELOG.md", "docs/guide.md",
                      "docs/a.svg", "evals/results/r.json", "okl-drift.json"]
-    assert [po.rank(p) for p in ("ci/x.sh", ".github/workflows/ci.yml", "pyproject.toml", "README.md", "seed/pack.json",
+    assert [rank(p) for p in ("ci/x.sh", ".github/workflows/ci.yml", "pyproject.toml", "README.md", "seed/pack.json",
                                  "docs/d.excalidraw", "evals/results/r.txt")] == [0, 0, 0, 1, 2, 2, 2]
     # A snapshot or a fixture is read last wherever it lives: its folder does not make it code.
-    assert [po.rank(p) for p in ("src/okl/scaffold/config.json", "tests/fixtures/out.txt", "ci/data.csv")] == [2, 2, 2]
+    assert [rank(p) for p in ("src/okl/scaffold/config.json", "tests/fixtures/out.txt", "ci/data.csv")] == [2, 2, 2]
 
 
 def test_a_file_counts_as_shown_only_when_it_starts_inside_the_cut(diff, monkeypatch):
     """Cut where git's order runs out of room, the source file is gone; code first, it is there."""
     task = {"id": "t1", "base": "b", "frozen": "f", "fix_files": ["src/okl/core.py"]}
     monkeypatch.setattr(po, "full_diff", lambda t: diff)
-    monkeypatch.setattr(po.lf, "DIFF_CHARS", diff.index("diff --git a/src/okl/core.py") - 1)
+    monkeypatch.setattr(po, "DIFF_CHARS", diff.index("diff --git a/src/okl/core.py") - 1)
     assert po.group(task) == "cut, defect's file not shown"
     assert not po.shown(task, po.change(task, "as-cut")) and po.shown(task, po.change(task, "code-first"))
     assert len(po.change(task, "as-cut")) == len(po.change(task, "code-first"))      # the same allowance
     assert po.group({**task, "fix_files": ["docs/guide.md"]}) == "cut, defect's file shown"
-    monkeypatch.setattr(po.lf, "DIFF_CHARS", len(diff))
+    monkeypatch.setattr(po, "DIFF_CHARS", len(diff))
     assert po.group(task) == "not cut"
     assert not po.shown({**task, "fix_files": ["src/okl/other.py"]}, diff)           # a file the change never touched
 
@@ -85,7 +86,7 @@ def test_a_file_cut_partway_is_shown_and_not_whole(diff, monkeypatch):
     """A file that starts inside the cut can lose the hunk with the defect: `whole` asks for all of its part."""
     task = {"id": "t1", "base": "b", "frozen": "f", "fix_files": ["src/okl/core.py", "src/okl/other.py"]}
     monkeypatch.setattr(po, "full_diff", lambda t: diff)
-    monkeypatch.setattr(po.lf, "DIFF_CHARS", diff.index("diff --git a/src/okl/core.py") + 40)
+    monkeypatch.setattr(po, "DIFF_CHARS", diff.index("diff --git a/src/okl/core.py") + 40)
     assert po.shown(task, po.change(task, "as-cut")) and not po.whole(task, po.change(task, "as-cut"))
     assert po.whole(task, po.change(task, "code-first"))
     assert not po.whole({**task, "fix_files": ["src/okl/other.py"]}, diff)           # a file the change never touched

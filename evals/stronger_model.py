@@ -35,11 +35,11 @@ import default_read as dr
 import lesson_finding as lf
 import lesson_rule as lr
 import paid_calls as paid
-import pick_order as po
 import pick_pages as pp
 import review_graded as g
 import run_guard
 import sandbox as sb
+import whole_input as wi
 
 from okl import core
 
@@ -126,11 +126,10 @@ def ident(c: dict[str, Any]) -> tuple[str, str, str, str]:
 
 def prompt(call: dict[str, Any], task: dict[str, Any]) -> str:
     """The one prompt a call sends: the same text whichever model reads it."""
-    change = po.change(task, "code-first")
     if call["kind"] == "pick":
-        return lf.PICK.format(step1=core.REVIEW_STEPS[0], n=N, diff=change, lessons=lf.lessons_section(task))
-    return lf.CHECK.format(paths=lf.PATHS, lesson=lf.lesson_text(task, call["lesson"]), diff=change,
-                           files=lf.changed_after(task))
+        return lf.PICK.format(step1=core.REVIEW_STEPS[0], n=N, diff=lf.diff(task), lessons=lf.lessons_section(task))
+    return lf.CHECK.format(paths=lf.PATHS, lesson=lf.lesson_text(task, call["lesson"]),
+                           diff=lf.diff(task, wi.DIFF_ROOM), files=lf.changed_after(task))
 
 
 def stranger(got: dict[str, Any], model: str) -> str | None:
@@ -154,7 +153,8 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path) -> dict[str, Any
     error = got.get("error") or stranger(got, call["model"])
     row = {**call, "okl_commit": run_guard.commit(), "effort": EFFORT, "models": got.get("models"),
            "output_tokens": got.get("output_tokens"), "prompt_sha256": hashlib.sha256(text.encode()).hexdigest()[:16],
-           "usd": got.get("cost_usd") or 0.0, "error": error, "said": reply[-400:]}
+           "usd": got.get("cost_usd") or 0.0, "error": error, "said": reply[-400:],
+           **lf.seen(task, call["kind"])}
     if call["kind"] == "pick":
         picked = pp.kept(lf.picked(reply), pp.ids_in(lf.lessons_section(task)), N)
         return row | {"picked": picked, "reached": None if picked is None else task["lesson"] in picked,

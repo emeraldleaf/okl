@@ -30,6 +30,7 @@ import explain_search as es
 import outcome_replay as o
 import plan_reach as pr
 import run_guard
+import whole_input as wi
 
 LINES = o.REPO / "evals" / "when-lines-4bb.json"
 PLANS = o.REPO / "evals" / "results" / "plan-reach-20261111-1435.json"   # §4ba's committed plans, by name: a glob would take an uncommitted receipt
@@ -129,7 +130,7 @@ def pick(call: dict, task: dict, plans: dict[tuple, list[str]]) -> dict | None:
             return None
         change = "\n".join(f"- {s}" for s in plan)
     elif start == "diff":
-        change = o.git("diff", task["base"], task["frozen"])[:pr.DIFF_CUT]
+        change = wi.change(o.git("diff", task["base"], task["frozen"]), wi.PICK_ROOM)[0]
     else:
         change = o.task_words(task)
     lines = es.lesson_lines(pr.HALF[task["set"]], frozen)
@@ -142,7 +143,7 @@ def pick(call: dict, task: dict, plans: dict[tuple, list[str]]) -> dict | None:
         return None
     known = {line.split(" | ", 1)[0] for line in lines}
     picked = [i for i in picked if i in known][:pr.K]
-    return {**call, "lines": o.sha(LINES), "picked": picked, "hit": task["lesson"] in picked,
+    return {**call, "lines": o.sha(LINES), "input": wi.VERSION, "picked": picked, "hit": task["lesson"] in picked,
             "rank": picked.index(task["lesson"]) + 1 if task["lesson"] in picked else None}
 
 
@@ -156,6 +157,8 @@ def run() -> int:
     by_pr, have = {t["pr"]: t for t in o.tasks()}, kept()
     todo = [c for c in calls() if o.ident(c) not in have]
     print(f"{len(todo)} of {len(calls())} picks to make", file=sys.stderr, flush=True)
+    if todo:
+        wi.same_input(have.values(), OUT)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     empty = 0
     with OUT.open("a") as sink, ThreadPoolExecutor(max_workers=o.WORKERS) as pool:
@@ -190,7 +193,7 @@ def score(write: bool) -> int:
     per_task = {a: {p: round(mean(r["hit"] for r in rows if r["arm"] == a and r["pr"] == p), 3) for p in prs
                     if any(r["arm"] == a and r["pr"] == p for r in rows)} for a in ARMS}
     rate = {a: round(mean(per_task[a].values()), 3) if per_task[a] else 0.0 for a in ARMS}
-    out = {"section": "4bb", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "lines": o.sha(LINES), "picks": len(rows), "of": len(calls()),
+    out = {"section": "4bb", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "lines": o.sha(LINES), "read_through": wi.read_through(rows), "picks": len(rows), "of": len(calls()),
            "hit_rate": rate, "per_task": per_task, "reading": reading(rate, len(rows) >= MIN_COMPLETE),
            "gain": {s: round(rate[f"{s}_when"] - rate[f"{s}_plain"], 3) for s in pr.ARMS},
            "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),

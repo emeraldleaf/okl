@@ -227,13 +227,13 @@ def test_a_patch_carries_the_files_the_agent_created(tmp_path):
 
 
 def test_the_judge_is_told_when_a_diff_is_cut():
-    """§4bf judged a control on the first 12,000 of 172,615 characters, with no word that it was cut."""
+    """§4bf judged a control on the first 12,000 of 172,615 characters, with no word that it was cut. A diff that
+    long goes in whole now, and a file past the judge's room is left out whole and named (#572)."""
     dm = _load("drift_mutate")
-    assert dm.for_judge("short diff") == "short diff"
-    long = "+x\n" * 5000
-    seen = dm.for_judge(long)
-    assert seen.startswith(long[:dm.JUDGE_CHARS]) and seen.endswith(
-        f"[the diff is cut here: it has {len(long)} characters, and you see the first {dm.JUDGE_CHARS}]")
+    part = "diff --git a/src/a.py b/src/a.py\n+x\n"
+    assert dm.for_judge(part) == (part, []) and dm.for_judge(part + "+x\n" * 50_000) == (part + "+x\n" * 50_000, [])
+    long = "diff --git a/big.txt b/big.txt\n" + "+x\n" * 60_000
+    assert dm.for_judge(long + part) == (part + "\n[left out for room, not shown: big.txt]\n", ["big.txt"])
 
 
 def test_a_breaker_never_works_on_a_tree_that_is_not_clean_at_base(tmp_path):

@@ -27,11 +27,12 @@ import explain_search as es
 import outcome_replay as o
 import run_guard
 import sandbox as sb
+import whole_input as wi
 
 OUT = o.REPO / "evals" / "bench" / "private" / "realwork" / "plan-reach-4ba.jsonl"
 ARMS = ("task", "plan", "diff")
 HALF = {"4al": "dev", "4aq": "test"}
-DIFF_CUT, K = 40_000, 10
+K = 10
 PLAN_PROMPT = """You are about to make the change described below in this repository. Do not write or change any code. Read what you need, then write a short plan: the files you will change or add, and for each, what the new code will do, one mechanism per sentence: what it calls and from where, what it reads and writes (files, databases, environment, network, output), what it assumes, how it fails and what it returns or prints then, and what its tests will check.
 
 The change:
@@ -103,7 +104,7 @@ def change_text(call: dict, task: dict) -> tuple[str | None, list[str] | None]:
     if call["arm"] == "task":
         return o.task_words(task), None
     if call["arm"] == "diff":
-        return o.git("diff", task["base"], task["frozen"])[:DIFF_CUT], None
+        return wi.change(o.git("diff", task["base"], task["frozen"]), wi.PICK_ROOM)[0], None
     read_only = [*SONNET, "--tools", "Read,Grep,Glob"]
     with o.room_at(task["base"]) as room:
         text = ask(read_only, PLAN_PROMPT.format(task=o.task_words(task)), cwd=room)
@@ -126,7 +127,7 @@ def pick(call: dict, task: dict) -> dict | None:
         return None
     known = {line.split(" | ", 1)[0] for line in lines}
     picked = [i for i in picked if i in known][:K]
-    return {**call, "instrument": INSTRUMENT, "picked": picked, "hit": task["lesson"] in picked,
+    return {**call, "instrument": INSTRUMENT, "input": wi.VERSION, "picked": picked, "hit": task["lesson"] in picked,
             "rank": picked.index(task["lesson"]) + 1 if task["lesson"] in picked else None, "plan": plan, "lessons_listed": len(lines)}
 
 
@@ -135,6 +136,8 @@ def run() -> int:
     by_pr, have = {t["pr"]: t for t in o.tasks()}, kept()
     todo = [c for c in calls() if o.ident(c) not in have]
     print(f"{len(todo)} of {len(calls())} picks to make (instrument {INSTRUMENT})", file=sys.stderr, flush=True)
+    if todo:
+        wi.same_input(have.values(), OUT)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     empty = 0
     with OUT.open("a") as sink, ThreadPoolExecutor(max_workers=o.WORKERS) as pool:
@@ -168,7 +171,7 @@ def score(write: bool) -> int:
     per_task = {a: {p: round(mean(r["hit"] for r in rows if r["arm"] == a and r["pr"] == p), 3) for p in prs
                     if any(r["arm"] == a and r["pr"] == p for r in rows)} for a in ARMS}
     rate = {a: round(mean(per_task[a].values()), 3) if per_task[a] else 0.0 for a in ARMS}
-    out = {"section": "4ba", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "instrument": INSTRUMENT, "picks": len(rows), "of": len(calls()),
+    out = {"section": "4ba", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "instrument": INSTRUMENT, "read_through": wi.read_through(rows), "picks": len(rows), "of": len(calls()),
            "hit_rate": rate, "per_task": per_task, "reading": reading(rate, len(rows) >= MIN_COMPLETE),
            "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
            "rows": [{k: r.get(k) for k in ("pr", "arm", "rep", "hit", "rank", "picked", "plan")} for r in rows]}

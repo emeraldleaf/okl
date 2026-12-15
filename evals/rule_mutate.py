@@ -36,6 +36,7 @@ import drift_replay as dr
 import lesson_review as lr
 import run_guard
 import sandbox as sb
+import whole_input as wi
 
 REPO = dr.REPO
 RESULTS = dr.RESULTS
@@ -280,6 +281,8 @@ def run(args: argparse.Namespace) -> int:
         raise SystemExit(f"rule_mutate: refused, these checks do not pass at BASE: {failing}")
     shas = {lid: dr.text_sha(n) for lid, n in nodes.items()}
     seen = {k: r for k, r in done().items() if r["base"] == base[:12] and r["lesson_sha"] == shas[r["lesson"]]}
+    if len(seen) < len(POPULATION) * (BREAKING + HARMLESS):
+        wi.same_input(seen.values(), ROWS)
     main_status = git("status", "--porcelain")
     room = Path(tempfile.mkdtemp(prefix="okl-w-"))   # a breaker's path names no experiment (#446)
 
@@ -317,7 +320,7 @@ def run(args: argparse.Namespace) -> int:
                     p = {"lesson": lid, "group": POPULATION[lid]["group"], "lesson_sha": shas[lid], "base": base[:12],
                          "okl_commit": guard.started[0], "room": room.name, "kind": kind, "k": k, "hidden": kept_out,
                          "diff": diff,
-                         "judge_diff_cut": len(diff) > dm.JUDGE_CHARS,
+                         "input": wi.VERSION, "judge_diff_cut": bool(dm.for_judge(diff)[1]),
                          "said": (s.get("result") or "")[-300:], "breaker_cost": s.get("cost_usd", 0.0),
                          "breaker_models": s.get("models", [])}
                     if s.get("error"):
@@ -329,7 +332,7 @@ def run(args: argparse.Namespace) -> int:
                             raise RuntimeError(f"could not commit {kind} {k} for {lid}")
                         p["checks"] = run_checks(wt, lid)
                         p["sorted"] = {name: sort_one(r) for name, r in p["checks"].items()}
-                        j = dm.claude(dm.JUDGE, dm.JUDGE_PROMPT.format(lesson=text, diff=dm.for_judge(diff)), room)
+                        j = dm.claude(dm.JUDGE, dm.JUDGE_PROMPT.format(lesson=text, diff=dm.for_judge(diff)[0]), room)
                         p["judge"], p["judge_cost"] = dm.judged(j.get("result") or ""), j.get("cost_usd", 0.0)
                         p["judge_models"] = j.get("models", [])
                         p["judge_said"] = (j.get("result") or j.get("error") or "")[-300:]
@@ -451,6 +454,8 @@ def rejudge(args: argparse.Namespace) -> int:
     nodes, _ = nodes_and_refusals()
     room = Path(tempfile.mkdtemp(prefix="okl-4bf-rejudge-"))
     again = []
+    if any(p.get("judge") is None and p.get("diff") for p in rows):
+        wi.same_input(rows, ROWS)
     for p in rows:
         if p.get("judge") is not None or not p.get("diff"):
             continue
@@ -458,7 +463,7 @@ def rejudge(args: argparse.Namespace) -> int:
         if dr.text_sha(n) != p["lesson_sha"]:
             raise SystemExit(f"rule_mutate: {p['lesson']}'s text changed since the run; its patches cannot be judged again")
         text = dm.LESSON.format(title=n.title, symptom=n.symptom or "", fix=n.fix or "")
-        j = dm.claude(dm.JUDGE, dm.JUDGE_PROMPT.format(lesson=text, diff=p["diff"][:12000]), room)
+        j = dm.claude(dm.JUDGE, dm.JUDGE_PROMPT.format(lesson=text, diff=dm.for_judge(p["diff"])[0]), room)
         p.update(judge_first=p.get("judge_said"), judge=dm.judged(j.get("result") or ""), rejudged=True,
                  judge_cost=j.get("cost_usd", 0.0), judge_models=j.get("models", []),
                  judge_said=(j.get("result") or j.get("error") or "")[-300:])

@@ -1,0 +1,195 @@
+"""evals/whole_input.py, and that no harness cuts a change, a file or a lesson anywhere else (#572, lesson
+no-arbitrary-cap-on-decision-data). Reads committed code and made-up values only."""
+import ast
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "evals"))
+import lesson_finding as lf  # noqa: E402
+import whole_input as wi  # noqa: E402
+
+# A start-slice this long is an input's size and not a hash, a date or the ten best of a list.
+LONG = 200
+# What a model said back, or an error's words, kept short in the row that records the call: no model reads it.
+SAID = re.compile(r"^str\((?:e|\w+\.get\('(?:line|reason|evidence|why|to_author|found|checked)'.*)\)$|stderr.*\.strip\(\)$")
+KEEPS_THE_PATCH = "the agent's own patch as the row keeps it, with its whole length beside it, after it was graded whole"
+ALLOWED = {
+    ("evals/pick_order.py", "full[:DIFF_CHARS]"): "§4bo measures this cut: its old arm and its groups are the cut itself",
+    ("evals/pick_order.py", "text[:limit]"): "the same cut, kept for §4bo's old arm alone",
+    ("evals/reach_detail.py", "rl.git('diff', f\"{t388['base']}..{t388['commit']}\")[:rl.CUT]"):
+        "says whether a file was inside what §4ao's reviewer read, which was cut there",
+    ("evals/briefing_arms.py", "f'{path} {body}'.strip()[:CUT]"): "§4am's pre-registered arm: the query is the first 1,500 characters",
+    ("evals/explain_search.py", "re.sub('\\\\s+', ' ', ' '.join(lines)).strip()[:CODE_CUT]"):
+        "§4at's pre-registered arm C: the query is the first 4,000 characters",
+    ("evals/ab_harness.py", "code[:300]"): "an excerpt for the row; the judge refuses code past its window and says so",
+    ("evals/review_graded.py", "json.dumps(a)[:600]"): "what a sub-agent was asked, as the row keeps it",
+    ("evals/review_repo_detail.py", "m['reason'][:420]"): "printed for a person; the receipt holds it whole",
+    **{(f"evals/{f}.py", "patch[:20000]"): KEEPS_THE_PATCH for f in (
+        "outcome_replay", "replay_list", "replay_one", "replay_turn", "replay_turn_look", "review_e2e", "review_graded")},
+}
+
+
+def _number(node: ast.expr, known: dict[str, int]) -> int | None:
+    """A slice bound's value: written out, or a name this repo gives a number to."""
+    name = node.id if isinstance(node, ast.Name) else node.attr if isinstance(node, ast.Attribute) else None
+    if name:
+        return known.get(name)
+    try:
+        got = eval(compile(ast.Expression(node), "bound", "eval"), {"__builtins__": {}}, {})  # noqa: S307 - the repo's own code, arithmetic only
+    except Exception:  # noqa: BLE001 - not a constant
+        return None
+    return got if type(got) is int else None
+
+
+def _numbers(tree: ast.AST) -> dict[str, int]:
+    """Every name the code gives a number, with its largest: a constant, one of a tuple, or a parameter's default."""
+    given: list[tuple[str, ast.expr]] = []
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Assign):
+            for t in n.targets:
+                both = isinstance(t, ast.Tuple) and isinstance(n.value, ast.Tuple)
+                given += [(a.id, b) for a, b in (zip(t.elts, n.value.elts, strict=False) if both else [(t, n.value)])
+                          if isinstance(a, ast.Name)]
+        elif isinstance(n, ast.AnnAssign) and n.value and isinstance(n.target, ast.Name):
+            given.append((n.target.id, n.value))
+        elif isinstance(n, ast.FunctionDef | ast.Lambda):
+            at = [*n.args.posonlyargs, *n.args.args]
+            given += [(a.arg, d) for a, d in zip(at[len(at) - len(n.args.defaults):], n.args.defaults, strict=True)]
+            given += [(a.arg, d) for a, d in zip(n.args.kwonlyargs, n.args.kw_defaults, strict=True) if d]
+    out: dict[str, int] = {}
+    for name, node in given:
+        got = _number(node, {})
+        if got is not None:
+            out[name] = max(got, out.get(name, got))
+    return out
+
+
+def _cutters(tree: ast.AST) -> set[int]:
+    """The slices of a function that is given a text and a size and keeps the text's start: `_cut(text, limit)`."""
+    out = set()
+    for f in ast.walk(tree):
+        if isinstance(f, ast.FunctionDef):
+            kinds = {a.arg: ast.unparse(a.annotation) for a in [*f.args.args, *f.args.kwonlyargs] if a.annotation}
+            out |= {id(s) for s in ast.walk(f) if isinstance(s, ast.Subscript) and isinstance(s.slice, ast.Slice)
+                    and isinstance(s.value, ast.Name) and isinstance(s.slice.upper, ast.Name)
+                    and kinds.get(s.value.id) == "str" and kinds.get(s.slice.upper.id) == "int"}
+    return out
+
+
+def cuts(source: str, elsewhere: dict[str, int]) -> list[str]:
+    """Each place `source` keeps only the start of something, `LONG` or more of it."""
+    tree = ast.parse(source)
+    known, cutters = {**elsewhere, **_numbers(tree)}, _cutters(tree)
+    out = []
+    for s in ast.walk(tree):
+        if isinstance(s, ast.Constant) and isinstance(s.value, str) and re.search(r"\bhead\s+-c\s*\S", s.value):
+            out.append("head -c")
+        if not (isinstance(s, ast.Subscript) and isinstance(s.slice, ast.Slice) and s.slice.upper):
+            continue
+        start = s.slice.lower is None or (isinstance(s.slice.lower, ast.Constant) and s.slice.lower.value == 0)
+        if start and ((_number(s.slice.upper, known) or 0) >= LONG or id(s) in cutters) and not SAID.search(ast.unparse(s.value)):
+            out.append(ast.unparse(s))
+    return out
+
+
+def _harnesses() -> dict[str, str]:
+    """Every committed eval script that can send something to a model: not the copies kept beside a receipt."""
+    names = subprocess.run(["git", "ls-files", "--", "evals"], cwd=REPO, capture_output=True, text=True, check=True).stdout.split("\n")
+    return {n: (REPO / n).read_text() for n in names if n.endswith((".py", ".sh")) and not n.startswith("evals/results/")}
+
+
+def test_no_harness_cuts_its_input_outside_the_shared_helper():
+    """A cut at a number of a harness's own hid the file with the defect on 11 of 43 graded tasks (#533)."""
+    code = _harnesses()
+    elsewhere: dict[str, int] = {}
+    for n, text in code.items():
+        for name, got in (_numbers(ast.parse(text)) if n.endswith(".py") else {}).items():
+            if name.isupper():      # a constant another script can import: `rl.CUT`
+                elsewhere[name] = max(got, elsewhere.get(name, got))
+    found = {(n, c) for n, text in code.items() if n.endswith(".py") for c in cuts(text, elsewhere)}
+    found |= {(n, "head -c") for n, text in code.items() if n.endswith(".sh") and re.search(r"\bhead\s+-c", text)}
+    assert "evals/lesson_finding.py" in code and "evals/whole_input.py" in code
+    assert found - set(ALLOWED) == set(), "give a model its input through evals/whole_input.py, or add the line to ALLOWED with why"
+    assert set(ALLOWED) - found == set(), "an allowed cut is gone: take it off the list"
+
+
+@pytest.mark.parametrize("code, seen", [
+    ("x = diff[:60000]", ["diff[:60000]"]),
+    ("x = diff[0:60_000]", ["diff[0:60000]"]),
+    ("CUT = 60_000\nx = diff[:CUT]", ["diff[:CUT]"]),
+    ("BATCH, CUT = 20, 60_000\nx = diff[:CUT] + items[:BATCH]", ["diff[:CUT]"]),
+    ("x = diff[:rl.CUT]", ["diff[:rl.CUT]"]),                        # another script's constant
+    ("x = f'body: {body[:600]}'", ["body[:600]"]),                  # a lesson's body, the cut in four harnesses
+    ("x = str(lesson['fix'])[:600]", ["str(lesson['fix'])[:600]"]),
+    ("def cut(t: str, limit: int) -> str:\n    return t[:limit]", ["t[:limit]"]),
+    ("def cut(t, limit=4000):\n    return t[:limit]", ["t[:limit]"]),
+    ("x = diff[:60 * 1000]", ["diff[:60 * 1000]"]),
+    ("run('git diff | head -c 60000')", ["head -c"]),
+    ("x = sha[:12] + ids[:K] + said[-600:]", []),
+    ("x = str(item.get('why') or '')[:300] + str(e)[:200] + r.stderr.strip()[:200]", []),
+])
+def test_the_check_sees_the_ways_a_harness_has_cut_its_input(code, seen):
+    """Each way one of the fifteen did it is caught, and a short hash, a top-K list or a kept reply is not."""
+    assert cuts(code, {"CUT": 60_000}) == seen
+
+
+DOC, SRC, TEST = (f"diff --git a/{p} b/{p}\n+{'x' * n}\n" for p, n in (("docs/a.md", 40), ("src/a.py", 200), ("tests/t.py", 20)))
+
+
+def test_a_change_goes_in_code_first_with_every_file_whole_or_named_and_never_cut():
+    """The docs come last, the large file is left out whole, and the small one after it still goes in."""
+    assert wi.change(DOC + SRC + TEST, 10_000) == (SRC + TEST + DOC, [])
+    text, left = wi.change(DOC + SRC + TEST, len(TEST) + len(DOC))
+    assert text == TEST + DOC + "\n[left out for room, not shown: src/a.py]\n" and left == ["src/a.py"]
+    assert wi.change("", 10) == ("", [])
+
+
+def test_files_after_a_change_follow_the_same_order_and_rule():
+    """Each with its path above it."""
+    parts = [("README.md", "r"), ("src/a.py", "a"), ("src/b.py", "b" * 90)]
+    assert wi.files(parts, 100) == ("--- src/a.py\na\n--- README.md\nr\n\n[left out for room, not shown: src/b.py]\n", ["src/b.py"])
+
+
+def test_a_history_keeps_its_order_and_its_commits_whole():
+    """`git log -p` is read in time order, so a commit is never moved; one with no room is named by its line."""
+    one, two, three = (f"commit {h * 7} {h}\n\ndiff --git a/{h} b/{h}\n+{h * n}\n" for h, n in (("a", 5), ("b", 200), ("c", 5)))
+    assert wi.history(one + two + three, 1000) == (one + two + three, [])
+    assert wi.history(one + two + three, 150) == (one + three + "\n[left out for room, not shown: commit bbbbbbb b]\n", ["commit bbbbbbb b"])
+
+
+def test_pieces_lose_nothing_and_break_at_a_line_where_they_can():
+    """For an encoder: each piece fits its window, and together they are the text."""
+    text = "one\ntwo\n" + "x" * 25 + "\nend"
+    got = wi.pieces(text, 10)
+    assert "".join(got) == text and max(map(len, got)) <= 10 and got[0] == "one\ntwo\n"
+    assert wi.pieces("", 10) == [""] and wi.pieces("short", 10) == ["short"]
+
+
+def test_a_run_never_adds_to_answers_read_through_another_input():
+    """The file would hold answers to two questions and say neither; with none saved, or all of them this
+    input's, the run goes on."""
+    now, before = {"input": wi.VERSION}, {"id": "t1"}
+    wi.same_input([], "rows.jsonl")
+    wi.same_input([now, now], "rows.jsonl")
+    for rows in ([before], [now, before], [{"input": "an-older-version"}]):
+        with pytest.raises(SystemExit, match=r"rows\.jsonl holds answers read through another input"):
+            wi.same_input(rows, "rows.jsonl")
+    assert wi.read_through([now, before]) == sorted([wi.VERSION, wi.BEFORE])
+
+
+def test_a_row_says_whether_a_file_holding_the_defect_went_in_whole(monkeypatch):
+    """What #533 found by hand, asked of every call: in whole, left out, or not a file the change has."""
+    monkeypatch.setattr(lf, "full", lambda task: DOC + SRC + TEST)
+    monkeypatch.setattr(lf, "after_parts", lambda task: [("src/a.py", "a" * 90), ("tests/t.py", "t")])
+    task = {"fix_files": ["src/a.py"]}
+    assert lf.seen(task) == {"left_out": [], "defect_whole": True} and lf.diff(task) == SRC + TEST + DOC
+    monkeypatch.setattr(lf.wi, "PICK_ROOM", len(TEST) + len(DOC))
+    assert lf.seen(task) == {"left_out": ["src/a.py"], "defect_whole": False}
+    assert lf.seen({"fix_files": ["src/other.py"]})["defect_whole"] is None
+    monkeypatch.setattr(lf.wi, "FILES_ROOM", 50)                # a check carries the files after the change too
+    assert lf.seen(task, "check") == {"left_out": [], "defect_whole": True, "after_left_out": ["src/a.py"], "defect_after_whole": False}

@@ -45,6 +45,7 @@ import realwork_reach as rr
 import realwork_tasks as rt
 import review_action as ra
 import sandbox as sb
+import whole_input as wi
 
 POOL_UNTIL, N_TASKS = "2026-11-08T00:23:00Z", 50   # §4al's pool, as it stood when its tasks were frozen (REPORT §4aq's amendment)
 FIRST_PROMPT = "03a44686243e047b"   # §4ap's first pass, unchanged
@@ -323,12 +324,13 @@ def pump(name: str, todo: Callable[[], list[tuple]], work: Callable[..., list[di
             jobs = todo()
             if not jobs:
                 return
+            wi.same_input(rows_of(name), path)
             print(f"{name} round {attempt + 1}: {len(jobs)} calls", file=sys.stderr, flush=True)
             futures, empty = [pool.submit(work, *j) for j in jobs], 0
             for n, future in enumerate(as_completed(futures), 1):
                 rows = future.result()
                 for row in rows:
-                    sink.write(json.dumps(row, ensure_ascii=False) + "\n")
+                    sink.write(json.dumps({**row, "input": wi.VERSION}, ensure_ascii=False) + "\n")
                 sink.flush()
                 empty = 0 if rows else empty + 1
                 if empty >= STOP_AFTER_EMPTY:
@@ -568,7 +570,7 @@ def score(write: bool) -> int:
     drawn, frozen = [p["number"] for p in eligible()], {t["pr"] for t in tasks}
     left_out = [n for n in drawn[:max(drawn.index(n) for n in frozen)] if n not in frozen] if frozen <= set(drawn) else []
     status = "RESULTS NOT USABLE: the judge passed too many decoys" if void else "model-judged, not yet audited" if usable else "INCOMPLETE"
-    out = {"section": "4aq", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "okl_commit": rl.git("rev-parse", "HEAD").strip(), "status": status, "usable": usable and not void,
+    out = {"section": "4aq", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "read_through": wi.read_through(rows_of(FIRST)), "okl_commit": rl.git("rev-parse", "HEAD").strip(), "status": status, "usable": usable and not void,
            "prompts": PROMPTS, "script_sha256": ba.sha256(Path(__file__)), "inputs": {"tasks_sha256": ba.sha256(W.tasks), "store_sha256": ba.sha256(W.store)},
            "result": {"tasks": v["tasks"], "tasks_with_action": v["tasks_with_needed"], "calling_for_action": v["needed"], "reach": v["reach"], "reach_boot95": v["gain_boot95"],
                       "tasks_missing": v["tasks_missing"], "failure_rate": v["failure_rate"], "failure_wilson95": v["failure_wilson95"],

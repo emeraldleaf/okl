@@ -629,7 +629,8 @@ def _finding_run(tmp_path, monkeypatch, during_the_first_call):
     monkeypatch.setattr(lf, "calls", lambda: [{"id": "t01", "kind": "pick", "variant": "n10", "n": 10},
                                               {"id": "t01", "kind": "check", "variant": "sonnet-ask", "role": "right",
                                                "lesson": "L1"}])
-    monkeypatch.setattr(lf, "diff", lambda task: "+ the change")             # the made-up task has no commits
+    monkeypatch.setattr(lf, "diff", lambda task, room=0: "+ the change")     # the made-up task has no commits
+    monkeypatch.setattr(lf, "seen", lambda task, kind="pick": {"left_out": [], "defect_whole": True})
     monkeypatch.setattr(lf, "changed_after", lambda task: "--- a.py")
     monkeypatch.setattr(lf.sb, "ask", ask)
     monkeypatch.setattr(lf, "WORKERS", 1)

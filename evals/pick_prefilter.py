@@ -32,12 +32,13 @@ from typing import Any
 import lesson_finding as lf
 import review_graded as g
 import run_guard
+import whole_input as wi
 
 from okl import semantic, warm
 
 KS = (10, 30, 50, 100)
 MODEL_PICK_RECEIPT = "lesson-finding-20261117-0441.json"      # §4bl: the model's pick this is held against
-HUNK_CHARS = 4000        # a hunk past this is cut for the warm model, which reads tokens, not a bag of words
+HUNK_CHARS = 4000        # the warm model's window: a longer hunk goes to it in pieces, none of it dropped
 _WARM: dict[str, list[float]] = {}
 RRF_K = 60
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}")
@@ -114,7 +115,7 @@ def warm_cosines(encode: Any, ids: list[str], text: dict[str, str], parts: list[
     encoded as documents once and the hunks as queries."""
     todo = [text[i] for i in ids if text[i] not in _WARM]
     _WARM.update(zip(todo, encode(todo, "doc"), strict=True))
-    change = encode([p[:HUNK_CHARS] for p in parts], "query")
+    change = encode([piece for p in parts for piece in wi.pieces(p, HUNK_CHARS)], "query")
     return {i: max(sum(a * b for a, b in zip(_WARM[text[i]], c, strict=True)) for c in change) for i in ids}
 
 
@@ -144,7 +145,7 @@ def one(task: dict[str, Any], model: Any, encode: Any = None) -> dict[str, Any]:
     right = task["lesson"]
     row: dict[str, Any] = {"id": task["id"], "okl_commit": run_guard.commit(), "lessons": len(ids),
                            "governing": len(governing),
-                           "right_governs": right in governing, "hunks": len(parts)}
+                           "right_governs": right in governing, "hunks": len(parts), **lf.seen(task)}
     for name, order in arms.items():
         row[name] = order.index(right) + 1
         row[name + "+governing"] = with_governing(order, governing).index(right) + 1

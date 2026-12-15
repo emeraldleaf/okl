@@ -26,9 +26,9 @@ def test_a_file_that_does_not_fit_is_left_out_whole_and_named_never_cut_mid_file
     """Lesson no-arbitrary-cap-on-decision-data: a file goes in whole or is named as left out; a smaller
     file after a large one still goes in."""
     parts = [("src/a.py", "a" * 40), ("docs/big.md", "b" * 100), ("tests/t.py", "t" * 50)]
-    text, left = u.fit(parts, 100)
+    text, left = u.wi.fit(parts, 100)
     assert text == "a" * 40 + "t" * 50 and left == ["docs/big.md"]
-    assert u._named(left) == "\n[left out for room, not shown: docs/big.md]\n" and u._named([]) == ""
+    assert u.wi.named(left) == "\n[left out for room, not shown: docs/big.md]\n" and u.wi.named([]) == ""
 
 
 def test_the_picks_are_the_reviews_own_words_and_the_reading_is_fixed():
