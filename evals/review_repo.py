@@ -545,6 +545,15 @@ def ledger_raised() -> dict[str, bool]:
     return {i: i in here for i in (json.loads(line)["lesson"] for line in lr.LEDGER.read_text().splitlines() if line.strip())}
 
 
+def inputs_read() -> dict[str, list[str]]:
+    """What each set of answers the score reads was read through: the key's two files, the review's two, the
+    judge's, and §4ap's first pass, which the ledger's two lessons are read from. The first pass alone would have
+    named one input over a key read through another, since a complete key is never added to and so never
+    refused (CodeRabbit's review of #572's branch)."""
+    return {name: wi.read_through(rows_of(name)) for name in (LABELS, STATES, FIRST, SETTLED, VERDICTS)} | {
+        "4ap first pass, for the ledger": wi.read_through(ra.load_answers().values())}
+
+
 def score(write: bool) -> int:
     """Score the run against the key and the judge; write the receipt with `write`."""
     tasks = load_tasks()
@@ -570,7 +579,7 @@ def score(write: bool) -> int:
     drawn, frozen = [p["number"] for p in eligible()], {t["pr"] for t in tasks}
     left_out = [n for n in drawn[:max(drawn.index(n) for n in frozen)] if n not in frozen] if frozen <= set(drawn) else []
     status = "RESULTS NOT USABLE: the judge passed too many decoys" if void else "model-judged, not yet audited" if usable else "INCOMPLETE"
-    out = {"section": "4aq", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "read_through": wi.read_through(rows_of(FIRST)), "okl_commit": rl.git("rev-parse", "HEAD").strip(), "status": status, "usable": usable and not void,
+    out = {"section": "4aq", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "read_through": inputs_read(), "okl_commit": rl.git("rev-parse", "HEAD").strip(), "status": status, "usable": usable and not void,
            "prompts": PROMPTS, "script_sha256": ba.sha256(Path(__file__)), "inputs": {"tasks_sha256": ba.sha256(W.tasks), "store_sha256": ba.sha256(W.store)},
            "result": {"tasks": v["tasks"], "tasks_with_action": v["tasks_with_needed"], "calling_for_action": v["needed"], "reach": v["reach"], "reach_boot95": v["gain_boot95"],
                       "tasks_missing": v["tasks_missing"], "failure_rate": v["failure_rate"], "failure_wilson95": v["failure_wilson95"],

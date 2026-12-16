@@ -14,6 +14,7 @@ sys.path.insert(0, str(REPO / "evals"))
 import lesson_finding as lf  # noqa: E402
 import pick_fix as pf  # noqa: E402
 import pick_prefilter as pp  # noqa: E402
+import review_repo as rp  # noqa: E402
 import whole_input as wi  # noqa: E402
 
 # A start-slice this long is an input's size and not a hash, a date or the ten best of a list.
@@ -214,6 +215,19 @@ def test_screens_of_another_input_are_never_scored_with_newly_prepared_changes(t
     assert stopped.value.code == 2
     pf.SCREEN.write_text(json.dumps({**screened, "input": wi.VERSION}) + "\n")
     assert pf.screen() == 0
+
+
+def test_a_receipt_names_the_input_of_the_key_and_the_judge_and_not_only_the_reviews(tmp_path, monkeypatch):
+    """A complete key is never added to, so nothing refuses one read through another input, and the receipt named
+    the first pass's input alone over it (CodeRabbit's review of #572's branch)."""
+    monkeypatch.setattr(rp.W, "home", tmp_path)
+    monkeypatch.setattr(rp.ra, "load_answers", lambda: {(388, 0, "L1"): {"pr": 388}})
+    for name in (rp.STATES, rp.FIRST, rp.SETTLED, rp.VERDICTS):
+        (tmp_path / name).write_text(json.dumps({"pr": 1, "lesson": "L1", "input": wi.VERSION}) + "\n")
+    (tmp_path / rp.LABELS).write_text(json.dumps({"pr": 1, "lesson": "L1"}) + "\n")
+    got = rp.inputs_read()
+    assert got.pop(rp.LABELS) == got.pop("4ap first pass, for the ledger") == [wi.BEFORE]
+    assert got == {name: [wi.VERSION] for name in (rp.STATES, rp.FIRST, rp.SETTLED, rp.VERDICTS)}
 
 
 def test_the_prefilter_reports_its_arms_and_not_what_a_row_says_of_its_input(monkeypatch, capsys):

@@ -175,7 +175,8 @@ def main() -> int:
         print(f"{a:<20}" + "".join(f"{rates[a][f'top{k}']:<9}" for k in KS) + str(rates[a]["median_rank"]))
     was = json.loads((g.REPO / "evals" / "results" / MODEL_PICK_RECEIPT).read_text())["reach"]
     print(f"for comparison (REPORT §4bl, {MODEL_PICK_RECEIPT}): a model's ten from the full list "
-          f"{was['n10']['rate']}, its thirty {was['n30']['rate']}")
+          f"{was['n10']['rate']}, its thirty {was['n30']['rate']}. That model read each change cut at 60,000 "
+          "characters and these arms read it whole, so the two are not the same input (#572)")
     if args.receipt:
         out = g.REPO / "evals" / "results" / f"pick-prefilter-{datetime.now(UTC):%Y%m%d-%H%M}.json"
         out.write_text(json.dumps({"written_by": "evals/pick_prefilter.py", "at": g.o.git("rev-parse", "HEAD").strip(),
