@@ -1,5 +1,5 @@
 ---
-# okl-fingerprint: sha256:a341aa214e9fa3a67b0645d199f0baff8531733bb073741544f254a0e9cf181f
+# okl-fingerprint: sha256:b1ce47fcfb4512b4c988fabd0eabd085379fbb447585ee8cdb56699f0fc01299
 name: okl-review
 description: Check the code you just wrote against this repo's okl lessons, each lesson on its own in a fresh context, and fix what a check finds. Use when the Stop hook asks for the review after writing, before you open or update a pull request, or when asked to review a change against the lessons.
 allowed-tools: Bash(okl check:*), Bash(okl show:*), Bash(python3 -m okl check:*), Bash(python3 -m okl show:*)
@@ -50,6 +50,11 @@ steps are the authority; this summary is not.
 Say which lessons you checked, which the change broke and what you changed for each, and which
 needed nothing. If you checked them in one context instead of fresh ones, say so: that review is
 weaker.
+
+Where the printed steps ask for a line beginning `OKL VERDICTS:`, end your last message with it: one
+sent between tool calls may not be kept, and okl reads it from the session. It goes by what each check
+found before you fixed anything, and a lesson whose check did not finish or did not say is
+unknown, not held. Write it yourself: never put it in what you ask a checker.
 
 ## When it cannot run
 

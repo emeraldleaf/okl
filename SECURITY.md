@@ -94,8 +94,12 @@ made from your machine, not a check GitHub ran: anyone who can push can set the 
 In Claude Code, the Stop hook also **reads your session transcripts**. At a later stop it runs
 `okl recap --log-review`, which opens the session's transcript and each sub-agent's under
 `~/.claude/projects` (they hold everything the session said and ran) and writes a row for each review
-the session asked for or ran, derived from them, to the store: lesson ids, repository paths, counts, model names and booleans, no code, no command
-line and no text from the session. A test run is kept as a fixed runner name and paths that exist in
+the session asked for or ran, derived from them, to the store: lesson ids, repository paths, counts, hashes, model names, booleans
+and a verdict word for each lesson, no code, no command
+line and no text from the session. The hashes say which change the review read: the commit it was compared with,
+and an id made from the changed paths and git's hashes of their content, which does not give the content back.
+The verdict is one of four words (broken, held, no bearing, unknown), read from the line the review asks the agent
+to end its last message with. A test run is kept as a fixed runner name and paths that exist in
 the repository; an edit outside the repository is kept as a count and never named. The store is where okl keeps
 everything else: `.okl/okl.db` by default, but a shared database if `OKL_DATABASE_URL` names one, and
 then the rows go there and to everyone who can read it. A shared service refuses the log. Nothing is

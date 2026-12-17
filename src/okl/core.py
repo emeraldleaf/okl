@@ -28,6 +28,7 @@ from typing import Any
 # judge which bundled seed packs fit a repo.
 from . import decide, semantic, warm
 from . import rerank as rerank_stage
+from .reviewlog import VERDICTS, VERDICTS_MARK
 from .store import (
     COVERS,
     EDGE_RELS,
@@ -2260,6 +2261,20 @@ REVIEW_STEPS = (
     "Say which lessons you checked, which a change broke and what you changed for each, and which needed "
     "nothing.",
 )
+# What the agent writes for okl's review log once the steps are done (#605): reviewlog reads it back from the
+# session's transcript. Apart from REVIEW_STEPS, which stay the words that were measured, and addressed to
+# the agent that ran the checks, never to a checker: a checker's question is the one §4ay and §4bl measured,
+# and its reply has no set wording to read a verdict from. A lesson it leaves out is logged as unknown.
+# It asks for the last message by name: on this change's own trial the line went out between two tool calls,
+# and the session's transcript never held it. The messages past turns stopped on were there.
+VERDICT_LINE = (
+    "Then end your last message, the one you stop on, with one line for okl's review log (a message sent "
+    f"between tool calls may not be kept): `{VERDICTS_MARK}: "
+    + "; ".join(f"{word}=<ids>" for word in VERDICTS) + "`, each lesson you checked under one of the four, its id in full, commas "
+    "between ids. Go by what the check found before anything was fixed: broken where the change broke it, "
+    "though it is fixed now; held where the check looked and it did not; no bearing where the lesson is not "
+    "about this change; unknown where the check did not finish or did not say. Never guess held. The line is "
+    "yours to write: do not put it in what you ask a checker.")
 # What the Stop hook adds unless a repo turns the review off (`okl init --no-review-after-writing`).
 REVIEW_NOTE = ("REVIEW AFTER WRITING (on in this repo): before you answer the question below, check the "
                "code this session wrote against the lessons. Run `okl check --change` and follow its steps, "
@@ -2312,8 +2327,22 @@ def render_review(result: dict[str, Any]) -> str:
              "", "Before you finish, check the code you wrote against this repo's lessons (a step under "
              "measurement, REPORT §4at to §4ay):"]
     lines += [f"{i}. {step}" for i, step in enumerate(review_steps(result), 1)]
-    lines += ["", "Changed: " + ", ".join(files), ""]
+    lines += [*_for_the_log(result), "", "Changed: " + ", ".join(files), ""]
     return "\n".join(lines + body) + "\n"
+
+
+def _diff_line(diff: str, merge_base: str) -> str:
+    """The line that says which diff a review read, for the review log (reviewlog reads it back)."""
+    return f"Diff id: {diff}, from {merge_base}"
+
+
+def _for_the_log(result: dict[str, Any]) -> list[str]:
+    """What page 1 adds where the review log is on (`logged`): the line to write its verdicts in, and, where
+    git could say, which diff this is."""
+    if not result.get("logged"):
+        return []
+    return ["", VERDICT_LINE,
+            *([_diff_line(str(result["diff"]), str(result.get("merge_base") or ""))] if result.get("diff") else [])]
 
 
 # Step 2 where the branch has a planning contract (`okl check --plan`, #546): its lessons are checked
@@ -2408,6 +2437,8 @@ def review_fingerprint(result: dict[str, Any]) -> str:
     # Keyed on the pick only when it was not the default, a page command saved before the default moved
     # from ten to relevant passed after it, with page 1's breaks moved (the sweep before 0.23.0, #588).
     key.append(list(review_steps(result)))
+    if result.get("logged"):       # printed on page 1 too, only where the log is on
+        key.append([VERDICT_LINE])
     if result.get("contract"):     # listed first, under a heading naming its path: both move every break
         key.append([result["contract"].get("path"), *_contract_lines(result["contract"])])
     return hashlib.sha256(json.dumps(key).encode()).hexdigest()[:8]
@@ -2456,7 +2487,7 @@ def review_pages(result: dict[str, Any], command: str = "okl check --change") ->
     repo_head = head.split(" · ")[0]
     steps = ["", "Before you finish, check the code you wrote against this repo's lessons (a step under "
              "measurement, REPORT §4at to §4ay):", *[f"{i}. {step}" for i, step in enumerate(review_steps(result), 1)],
-             "", changed, ""]
+             *_for_the_log(result), "", changed, ""]
     fp = review_fingerprint(result)
     cmd = lambda n: f"{command} --page {n} --of {fp}"  # noqa: E731
     verb = _pick_verb(result)
@@ -2484,7 +2515,10 @@ def review_pages(result: dict[str, Any], command: str = "okl check --change") ->
     widest = 99_999
     # Page 1's room for lessons is sized for the longest Changed line and file count, not this one, so
     # the breaks depend only on the lessons the fingerprint covers.
+    # The line naming the diff is sized as if it were there: git can fail to say on one page and not another.
     roomy = [*steps[:-2], "Changed: " + "x" * (_CHANGED_CHARS + 40), ""]
+    if result.get("logged") and not result.get("diff"):
+        roomy.append(_diff_line("x" * 32, str(result.get("merge_base") or "")))
     first_cap = REVIEW_PAGE_CHARS - size([head + " " * 12, "", note(widest), *roomy, "", foot(widest - 1, widest)])
     rest_cap = REVIEW_PAGE_CHARS - size([page_head(widest, widest), "", "", foot(widest - 1, widest)])
     packed = [p for p in _packed(body, first_cap, rest_cap) if p]

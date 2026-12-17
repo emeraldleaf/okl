@@ -227,10 +227,19 @@ inconclusive. The review before a push reads the same setting unless `LESSON_REV
 In Claude Code, the Stop hook also logs the review, so the default can be judged on real sessions: at
 each stop after the first it runs `okl recap --log-review`, which reads the session's transcript and
 its sub-agents' under `~/.claude/projects` and writes a row for each review the session asked for or
-ran to your store (ids, paths, counts and model names; no code, command line or session text). `okl recap --reviews` reads
+ran to your store (ids, paths, counts, hashes, model names and a verdict word for each lesson; no code,
+command line or session text). `okl recap --reviews` reads
 the rows back, with a review's tokens as the work (input, output, cache creation) and its cache reads
 said apart: a call re-reads the session's whole context, so a short review shows millions of cache
-reads that cost far less than the work. No model is called, and the agent is not told. The cost is time at the stop: the hook
+reads that cost far less than the work. No model is called. While the log is on, the review asks the agent for
+one thing more: to end its last message with a line of the lessons it checked under four words, broken, held, no
+bearing and unknown (`okl check --change` prints how; any agent is asked, and only a Claude Code session can be
+read back). That line is the agent's own report of its checks, and
+a lesson it leaves out is unknown, never held. The review also names the change it read by an id that stays the
+same once the work is committed, so the reviews of one change, in the session and at a push, can be set side
+by side (#605). It is the change as the review first read it: an edit made since, a fix the review asked for
+included, makes another change with another id. The line costs the agent an id for each lesson it checked, and
+naming the change costs a few git commands, dropped if one takes over 20 seconds. The other cost is time at the stop: the hook
 waits for it. Timed as a full process (`evals/review_log_time.py`, receipt
 `evals/results/review-log-time-20261115-0848.json`), the largest real transcript on my machine, 569 MB,
 took about 0.9 seconds. The hook cuts it off at about 5 seconds, so a slower read costs a missed row,

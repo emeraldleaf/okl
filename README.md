@@ -630,7 +630,8 @@ briefings, the lessons recorded and retired, the checks run and failed, the comm
 is stale now, from the store's own logs. `okl recap --reviews` reads another log, and ends with which lessons the review at a push reported broken most often in this clone: in Claude Code, the
 Stop hook records at a later stop what the review after writing did, read from the session's
 transcript (whether it ran, how many of its pages came back, the lessons its sub-agents checked,
-whether each edited, the tokens and time), and the report says how often a check was followed by an
+whether each edited, which change it read and the verdict the agent reported for each lesson, the tokens and
+time), and the report says how often a check was followed by an
 edit and how many paged reviews read every page. An edit after a check means the
 review acted on that lesson, not that it caught a break.
 
@@ -687,8 +688,8 @@ hooks, which GitHub Copilot CLI runs too where okl installed them; other agents 
 by the agent when you say so, and in Claude Code the Stop hook asks once. No model is called in the
 loop. One thing is kept without being asked: in Claude Code, at a later stop, the Stop hook reads the
 session's transcript and its sub-agents' (under `~/.claude/projects`) and logs what the review after
-writing did, as ids, paths, counts and model names, with no code, command line or session text, in
-your store. `okl recap --reviews` reads it back, and `OKL_REVIEW_LOG=0` turns it off.
+writing did, as ids, paths, counts, hashes, model names and a verdict word for each lesson, with no code,
+command line or session text, in your store. `okl recap --reviews` reads it back, and `OKL_REVIEW_LOG=0` turns it off.
 
 **Can I run it beside claude-mem, mem0 or another memory tool?** Yes; they are different
 layers. `okl doctor` names what is installed and the three known collisions

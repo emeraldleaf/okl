@@ -18,7 +18,7 @@ from urllib import request as _req
 import pytest
 
 from okl import core
-from okl.store import Edge, Node, Retirement, ReviewRun, Store
+from okl.store import _REVIEW_ADDED, Edge, Node, Retirement, ReviewRun, Store
 
 
 def check_floor(*args, **kwargs):
@@ -1806,7 +1806,7 @@ def _backend_conformance(store, label):
     store.log_review("conf-session", "conf-repo", asked=True, ran=False)
     store.log_review("conf-session", "conf-repo", asked=True, ran=True, files_changed=2, lessons_listed=5,
                      tokens=900, cache_read_tokens=3_000_000_000, duration_s=31, failed_launches=2, checks=[one],
-                     pages_total=3, pages_read=2)
+                     pages_total=3, pages_read=2, base="b" * 40, diff="d" * 32, verdicts={b: "no bearing", a: "held"})
     store.log_review("conf-session", "other-repo", asked=False, ran=True)
     got = store.reviews("conf-repo")
     assert len(got) == 1 and (got[0].asked, got[0].ran) == (True, True), f"{label}: a logged session must be replaced"
@@ -1815,9 +1815,12 @@ def _backend_conformance(store, label):
         f"{label}: review counts"
     assert got[0].checks == (one,), f"{label}: review checks"
     assert (got[0].pages_total, got[0].pages_read) == (3, 2), f"{label}: review pages"
+    assert (got[0].base, got[0].diff, got[0].verdicts) == ("b" * 40, "d" * 32, {a: "held", b: "no bearing"}), \
+        f"{label}: which change a review read, and what it found (#605)"
     assert (got[0].cache_read_tokens, got[0].failed_launches) == (3_000_000_000, 2), f"{label}: review cache reads"
     assert [x.repo for x in store.reviews("other-repo")] == ["other-repo"], f"{label}: review repo filter"
-    assert store.reviews("other-repo")[0].tokens is None, f"{label}: an unread count must read back None"
+    bare = store.reviews("other-repo")[0]
+    assert (bare.tokens, bare.base, bare.diff, bare.verdicts) == (None,) * 4, f"{label}: what is not known reads None"
     assert len(store.reviews()) >= 2, f"{label}: reviews(None) must return every repo's rows"
     # a tie on the time breaks on the key as bytes: "B" before "a", which a locale's order would reverse
     for session in ("b-sess", "B-sess", "a-sess"):
@@ -1864,6 +1867,8 @@ def _backend_conformance(store, label):
     older_okl(2)
     assert [(x.session_id, x.review, x.at, x.ran) for x in store.reviews("old-repo")] == [
         ("old-sess", "", 2, True)], f"{label}: an older okl's row must read back once, as review ''"
+    assert [(x.base, x.diff, x.verdicts) for x in store.reviews("old-repo")] == [(None, None, None)], \
+        f"{label}: an older okl's table has no change or verdicts"
     store.replace_reviews("old-sess", "old-repo", [
         ReviewRun(at=3, session_id="old-sess", repo="old-repo", asked=True, ran=True, review="tu-1")])
     older_okl(4)
@@ -1963,6 +1968,34 @@ def test_a_postgres_check_log_from_before_run_times_gains_the_column_on_open():
             kinds = c.execute("SELECT data_type FROM information_schema.columns WHERE table_schema = %s "
                               "AND table_name = 'check_run' AND column_name = 'seconds'", (schema,)).fetchall()
         assert kinds == [("double precision",)], kinds
+    finally:
+        with psycopg.connect(url, autocommit=True) as teardown:
+            teardown.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+
+
+def test_a_postgres_review_log_from_before_605_gains_its_columns():
+    """A Postgres review log with no base, diff or verdicts gains them when an okl that keeps them opens the
+    store, and its row reads None in each, which is not known and never held. In a scratch schema."""
+    url = _postgres_url()
+    import psycopg
+    schema = "okl_review_record_test"
+    sep = "&" if "?" in url else "?"
+    scoped = f"{url}{sep}options=-csearch_path%3D{schema}"
+    try:     # the setup too: one that fails partway still drops the scratch schema
+        with psycopg.connect(url, autocommit=True) as setup:
+            setup.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+            setup.execute(f"CREATE SCHEMA {schema}")
+        first = Store(scoped)
+        first.log_review("old", "r", asked=True, ran=True, at=1)
+        first.close()
+        with psycopg.connect(url, autocommit=True) as c:      # the table as okl wrote it before #605
+            for column in _REVIEW_ADDED:
+                c.execute(f"ALTER TABLE {schema}.review_log DROP COLUMN {column}")
+        again = Store(scoped)
+        again.log_review("new", "r", asked=True, ran=True, at=2, base="b", diff="d", verdicts={"x": "held"})
+        assert [(x.base, x.diff, x.verdicts) for x in again.reviews("r")] == [
+            (None, None, None), ("b", "d", {"x": "held"})]
+        again.close()
     finally:
         with psycopg.connect(url, autocommit=True) as teardown:
             teardown.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")

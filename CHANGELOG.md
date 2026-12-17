@@ -29,6 +29,15 @@
   before keeps its counts until its session is logged again (`okl recap --log-review --transcript
   <path>`), so the log's earlier rows and later ones do not compare (#607).
 
+- **The review log keeps which change a review read and what it found.** `okl check --change` names the
+  change by an id, the same before and after the work is committed, and asks the agent to end its last
+  message with one line that puts each lesson it checked under broken, held, no bearing or unknown. `okl recap
+  --log-review` keeps both, with the commit compared against, and `okl recap --reviews` says how many
+  reviews kept them and how many runs of the review at a push read a change one of them had read. The
+  question a check is asked is unchanged. A lesson with no verdict is unknown, never held, and a row from
+  before has neither, which is not an overlap of none. Still no code, command line or session text. Where
+  the log is off the review prints what it did before. A store gains three columns when it is opened (#605).
+
 - **`okl warm start` or `okl warm serve` right after `okl warm stop` starts the model.** The stopped
   server lets go of its lock a moment after it answers the stop, and a start that found the lock still
   held read it as a server loading: it spawned nothing and said it was starting in the background.
