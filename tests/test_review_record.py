@@ -248,6 +248,17 @@ def test_the_command_prints_the_id_of_the_work_it_lists(repo, capsys, monkeypatc
         assert "[les-a]" in out and "Diff id" not in out and core.VERDICT_LINE not in out
 
 
+def test_a_shared_service_is_not_asked_for_verdicts_it_cannot_keep(repo, capsys, monkeypatch):
+    """The review log writes to the local store only, so a review read from a service asks for no line nobody
+    would keep (the sweep before 0.24.0)."""
+    monkeypatch.setenv("OKL_SERVICE_URL", "http://okl.invalid")
+    monkeypatch.setattr(Client, "_get", lambda *_a, **_k: {
+        "nodes": [{"id": "les-a", "type": "Rule", "title": "a lesson", "scope": "org"}]})
+    assert main(["check", "--change"]) == 0
+    out = capsys.readouterr().out
+    assert "[les-a]" in out and "Diff id" not in out and core.VERDICT_LINE not in out
+
+
 # --- reading the verdicts back ---------------------------------------------------------------------
 
 @pytest.mark.parametrize("text, want", [
