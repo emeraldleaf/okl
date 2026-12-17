@@ -8,9 +8,9 @@
       "title": "The README's stated check defaults (limit 12; formats agent, actions, json, hook) match the code",
       "scope": "repo:okl",
       "files": "README.md,src/okl/core.py,src/okl/cli/,src/okl/client.py,src/okl/service.py,src/okl/mcp_server.py",
-      "verified_at": 1797474216402,
-      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit 90cfa632ba6c @ 2026-12-17T02:23Z",
-      "verified_commit": "90cfa632ba6c67c622147396d37cc27605bcdeca"
+      "verified_at": 1797476876308,
+      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit 210eeb58f44e @ 2026-12-17T03:07Z",
+      "verified_commit": "210eeb58f44e14417b13805aea57bce6493a0ea5"
     },
     {
       "id": "doc-init-flags",
