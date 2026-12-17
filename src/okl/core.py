@@ -2265,8 +2265,11 @@ REVIEW_STEPS = (
 # session's transcript. Apart from REVIEW_STEPS, which stay the words that were measured, and addressed to
 # the agent that ran the checks, never to a checker: a checker's question is the one §4ay and §4bl measured,
 # and its reply has no set wording to read a verdict from. A lesson it leaves out is logged as unknown.
+# It asks for the last message by name: on this change's own trial the line went out between two tool calls,
+# and the transcript never held it, while 1,417 of 1,441 past stops had their last message saved as text.
 VERDICT_LINE = (
-    f"Then end your answer with one line for okl's review log: `{VERDICTS_MARK}: "
+    "Then end your last message, the one you stop on, with one line for okl's review log (a message sent "
+    f"between tool calls may not be kept): `{VERDICTS_MARK}: "
     + "; ".join(f"{word}=<ids>" for word in VERDICTS) + "`, each lesson you checked under one of the four, its id in full, commas "
     "between ids. Go by what the check found before anything was fixed: broken where the change broke it, "
     "though it is fixed now; held where the check looked and it did not; no bearing where the lesson is not "

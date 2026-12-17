@@ -232,7 +232,7 @@ command line or session text). `okl recap --reviews` reads
 the rows back, with a review's tokens as the work (input, output, cache creation) and its cache reads
 said apart: a call re-reads the session's whole context, so a short review shows millions of cache
 reads that cost far less than the work. No model is called. While the log is on, the review asks the agent for
-one thing more: to end its answer with a line of the lessons it checked under four words, broken, held, no
+one thing more: to end its last message with a line of the lessons it checked under four words, broken, held, no
 bearing and unknown (`okl check --change` prints how; any agent is asked, and only a Claude Code session can be
 read back). That line is the agent's own report of its checks, and
 a lesson it leaves out is unknown, never held. The review also names the change it read by an id that stays the

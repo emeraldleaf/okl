@@ -13,7 +13,7 @@ from the session.
 
 Which change a review read, and what it found for each lesson, are read from two fixed lines (#605). The
 review's own output names the change (core._diff_line). The verdicts are the line the agent that ran the
-checks ends its answer with (core.VERDICT_LINE), never a checker's reply, which has no set wording: read
+checks ends its last message with (core.VERDICT_LINE), never a checker's reply, which has no set wording: read
 from one, "I found nothing that breaks it, but" could pass for held. So a verdict is the agent's report
 of what a check found. A lesson it does not name, or names under two words in one line, is unknown.
 

@@ -211,7 +211,7 @@ okl check --change [BASE]
                      #   fix only what breaks one and run its tests again. okl calls no model;
                      #   the agent does the review. A step under measurement (REPORT §4at to §4bg).
                      #   Where the review log may write (below), page 1 also names the change by an id
-                     #   (`Diff id:`) and asks the agent to end its answer with one line,
+                     #   (`Diff id:`) and asks the agent to end its last message with one line,
                      #   `OKL VERDICTS: broken=<ids>; held=<ids>; no bearing=<ids>; unknown=<ids>`,
                      #   what the checks found, which the log reads back (#605). The question each
                      #   check is asked is unchanged, and the line is not for a checker. The id is a
@@ -314,7 +314,9 @@ okl recap --reviews  # the review log, from those rows, a row per review and the
                      #   transcript okl can read. It also says how many reviews kept which change they
                      #   read and what they found, the lessons under each verdict, and how many runs of
                      #   the review at a push in this clone read a change one of them had read (in JSON
-                     #   `recorded` and `same_diff`, null where there is nothing to compare). A row from
+                     #   `recorded` and `same_diff`, null where there is nothing to compare). A review with
+                     #   no row, such as one run after a prompt that skipped the hook's request, is not in
+                     #   that count, so it is a floor. A row from
                      #   before okl kept these has neither: it is counted as not known, not as held or as
                      #   no match (#605). --since limits it, --limit sets how many lessons are
                      #   listed (default 5), --format json for a script; beside --log-review it still prints only

@@ -30,8 +30,8 @@
   <path>`), so the log's earlier rows and later ones do not compare (#607).
 
 - **The review log keeps which change a review read and what it found.** `okl check --change` names the
-  change by an id, the same before and after the work is committed, and asks the agent to end its answer
-  with one line that puts each lesson it checked under broken, held, no bearing or unknown. `okl recap
+  change by an id, the same before and after the work is committed, and asks the agent to end its last
+  message with one line that puts each lesson it checked under broken, held, no bearing or unknown. `okl recap
   --log-review` keeps both, with the commit compared against, and `okl recap --reviews` says how many
   reviews kept them and how many runs of the review at a push read a change one of them had read. The
   question a check is asked is unchanged. A lesson with no verdict is unknown, never held, and a row from
