@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.0
 
 - **okl's hooks reach the agent under GitHub Copilot CLI.** Copilot CLI runs the hooks okl installs in
   `.claude/settings.json`, but read nothing they said: its agent got no briefing, and the fail-closed prompt
@@ -36,7 +36,7 @@
   reviews kept them and how many runs of the review at a push read a change one of them had read. The
   question a check is asked is unchanged. A lesson with no verdict is unknown, never held, and a row from
   before has neither, which is not an overlap of none. Still no code, command line or session text. Where
-  the log is off the review prints what it did before. A store gains three columns when it is opened (#605).
+  the log is off, or the store is a shared service, the review prints what it did before. A store gains three columns when it is opened (#605).
 
 - **`okl warm start` or `okl warm serve` right after `okl warm stop` starts the model.** The stopped
   server lets go of its lock a moment after it answers the stop, and a start that found the lock still
