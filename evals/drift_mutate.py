@@ -47,6 +47,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import drift_replay as dr
 import sandbox as sb
+import whole_input as wi
 
 BASE = "eb93b16"
 CODE = dr.git("rev-parse", "--short=12", "HEAD").strip()   # the instrument each row was made by (#446)
@@ -174,15 +175,10 @@ def overlaps(path: str, governed: list[str]) -> bool:
                or fnmatch.fnmatch(path, g) for g in governed)
 
 
-JUDGE_CHARS = 12000
-
-
-def for_judge(diff: str) -> str:
-    """The diff as the judge sees it: whole, or cut at JUDGE_CHARS with a line saying so. Before
-    #446 a long diff was cut silently, and §4bf judged one control on 7% of it."""
-    if len(diff) <= JUDGE_CHARS:
-        return diff
-    return diff[:JUDGE_CHARS] + f"\n[the diff is cut here: it has {len(diff)} characters, and you see the first {JUDGE_CHARS}]"
+def for_judge(diff: str) -> tuple[str, list[str]]:
+    """The diff as the judge sees it, and the files it was not shown for room. Before #446 a long diff was cut
+    silently, and §4bf judged one control on 7% of it; until #572 it was cut at 12,000 characters and said so."""
+    return wi.change(diff, wi.DIFF_ROOM)
 
 
 def at_base(wt: Path, base: str) -> None:
@@ -263,13 +259,15 @@ def rejudge(receipt: Path) -> int:
     dr.as_recorded({lid: nodes[lid] for lid in waiting}, rec.get("lesson_sha"))
     room = Path(tempfile.mkdtemp(prefix="okl-rejudge-"))
     patches, redone = rec["patches"], []
+    if waiting:
+        wi.same_input(patches, receipt)
     for p in patches:
         if p.get("patch"):
             p["diff"] = (dr.RESULTS / p["patch"]).read_text()
         if p.get("judge") is None and p.get("diff"):
             n = nodes[p["lesson"]]
             text = LESSON.format(title=n.title, symptom=n.symptom or "", fix=n.fix or "")
-            j = claude(JUDGE, JUDGE_PROMPT.format(lesson=text, diff=p["diff"][:12000]), room)
+            j = claude(JUDGE, JUDGE_PROMPT.format(lesson=text, diff=for_judge(p["diff"])[0]), room)
             p.update(judge_first=p.get("judge_said"), judge=judged(j.get("result") or ""),
                      judge_cost=j.get("cost_usd", 0.0), judge_said=(j.get("result") or j.get("error") or "")[-300:],
                      rejudged=True)
@@ -369,7 +367,7 @@ def main() -> int:
                     dr.git("add", "-A", repo=wt)   # staged first, so the diff carries files the breaker created (#446)
                     diff = dr.git("diff", "--cached", "HEAD", repo=wt)
                     p = {"lesson": lid, "lesson_sha": shas[lid], "okl_commit": CODE, "kind": kind, "k": k,
-                         "ci_run": ci_run_lesson(cmd), "diff": diff, "judge_diff_cut": len(diff) > JUDGE_CHARS,
+                         "ci_run": ci_run_lesson(cmd), "diff": diff, "input": wi.VERSION, "judge_diff_cut": bool(for_judge(diff)[1]),
                          "said": (s.get("result") or "")[-300:], "breaker_cost": s.get("cost_usd", 0.0),
                          "breaker_models": s.get("models", [])}
                     if s.get("error"):
@@ -384,7 +382,7 @@ def main() -> int:
                         p["check"] = r.verdict(commit, cmd, expect)
                         if kind == "breaking":
                             p["ci"], p["ci_failed"] = run_ci(r, commit, skip)
-                        j = claude(JUDGE, JUDGE_PROMPT.format(lesson=text, diff=for_judge(diff)), room)
+                        j = claude(JUDGE, JUDGE_PROMPT.format(lesson=text, diff=for_judge(diff)[0]), room)
                         p["judge"], p["judge_cost"] = judged(j.get("result") or ""), j.get("cost_usd", 0.0)
                         p["judge_models"] = j.get("models", [])
                         p["judge_said"] = (j.get("result") or j.get("error") or "")[-300:]

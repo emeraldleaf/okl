@@ -29,6 +29,8 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+import whole_input as wi
+
 REPO = Path(__file__).resolve().parent.parent
 TASKS = REPO / "evals" / "realwork" / "tasks.jsonl"
 LABELS = REPO / "evals" / "realwork" / "labels.jsonl"
@@ -86,7 +88,7 @@ def sample() -> int:
     for n, (stratum, r) in enumerate(chosen, 1):
         pid = f"p{n:03d}"
         t, lz = tasks[r["pr"]], lessons[r["lesson"]]
-        diffs[str(t["pr"])] = texts[t["pr"]][1][:60000]
+        diffs[str(t["pr"])] = wi.code_first(texts[t["pr"]][1])     # a page a person reads: all of it
         pairs.append({"id": pid, "pr": t["pr"], "lesson": {k: lz[k] for k in ("id", "type", "title", "symptom", "fix", "body")}})
         key[pid] = {"stratum": stratum, "judge": r["verdict"], "pr": r["pr"], "lesson": r["lesson"],
                     "overlap": overlap(r)}

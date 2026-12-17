@@ -1,0 +1,115 @@
+"""What an eval puts in front of a model, whole: the one place a harness fits a change, a file or a lesson to a
+prompt (#572, lesson no-arbitrary-cap-on-decision-data).
+
+Fifteen harnesses each cut their input at a number of their own, most in git's order, which is by path, so docs
+and receipts came before `src/`. On 11 of §4bj's 43 graded tasks the 60,000-character cut hid every file holding
+the defect (#533), and a figure read through it was low for the harness's reason and not the model's.
+
+Here the code comes first (§4bo's order) and each file goes in whole while the prompt has room. A file there is
+no room for is left out whole and named in the prompt, never cut partway. The room is the model's context with
+space for the answer, not a number chosen for cost.
+
+`VERSION` goes in every saved answer whose resume key does not already hold the whole prompt. A run never adds
+answers read through this input to a file of answers read through another (`same_input`); those still score, as
+what they are, and their receipt names the commit that made them.
+tests/test_whole_input.py fails a harness that cuts its input anywhere else.
+"""
+from __future__ import annotations
+
+import re
+import sys
+from collections.abc import Iterable
+from typing import Any
+
+VERSION = "code-first-whole-files-1"
+BEFORE = "not recorded: before evals/whole_input.py (#572), most cut"
+# Characters, about four to a token, each well inside a 200,000-token context (REPORT §4bt): a change beside a
+# list of lessons of up to 85,000; and, where a prompt carries both, the change and the changed files after it.
+PICK_ROOM, DIFF_ROOM, FILES_ROOM = 300_000, 160_000, 120_000
+
+# What a path is, for the order alone: code a reviewer reads first, prose, then files nobody reads as a diff.
+DRAWN = re.compile(r"(?:\.(?:svg|excalidraw|json|jsonl|txt|png|lock|csv|html)$)|(?:^evals/results/)|(?:^seed/)")
+CODE = re.compile(r"(?:^(?:src|tests|ci|hooks|gates|\.github|\.claude)/)|(?:\.(?:py|sh|toml|ya?ml|cfg)$)")
+HEADER = re.compile(r"^diff --git a/(\S+)", re.M)
+COMMIT = re.compile(r"(?m)^(?=commit [0-9a-f]{7,40}\b)")
+
+
+def rank(path: str) -> int:
+    """0 for code, 1 for prose, 2 for drawn files, receipts and snapshots."""
+    return 2 if DRAWN.search(path) else 0 if CODE.search(path) else 1
+
+
+def files_of(diff: str) -> list[tuple[str, str]]:
+    """Each file's part of a diff with its path, in the diff's order. Together they are the diff."""
+    parts = [p for p in re.split(r"(?m)^(?=diff --git a/)", diff) if p]
+    return [(m.group(1) if (m := HEADER.match(p)) else "", p) for p in parts]
+
+
+def code_first(diff: str) -> str:
+    """The same diff with code ahead of prose and drawn files last; git's order kept within each."""
+    return "".join(part for _, part in sorted(files_of(diff), key=lambda f: rank(f[0])))
+
+
+def fit(parts: list[tuple[str, str]], room: int) -> tuple[str, list[str]]:
+    """The parts whole, in order, while each fits in what is left of `room`; and the names of those left out."""
+    out, left, size = [], [], 0
+    for path, text in parts:
+        if size + len(text) > room:
+            left.append(path)
+            continue
+        out.append(text)
+        size += len(text)
+    return "".join(out), left
+
+
+def named(left: list[str]) -> str:
+    """The line that tells the model what it was not shown; nothing when it was shown all of it."""
+    return f"\n[left out for room, not shown: {', '.join(p or '(a part with no file name)' for p in left)}]\n" if left else ""
+
+
+def change(diff: str, room: int) -> tuple[str, list[str]]:
+    """A change as a prompt carries it, code first, every file whole while it fits, with those left out named in
+    the text; and their paths, for the row."""
+    text, left = fit(sorted(files_of(diff), key=lambda f: rank(f[0])), room)
+    return text + named(left), left
+
+
+def files(parts: list[tuple[str, str]], room: int) -> tuple[str, list[str]]:
+    """Files' texts by path as a prompt carries them, in `change`'s order and by its rule; and the paths left out."""
+    blocks = [(path, f"--- {path}\n{text}\n") for path, text in sorted(parts, key=lambda f: rank(f[0]))]
+    text, left = fit(blocks, room)
+    return text + named(left), left
+
+
+def history(log: str, room: int) -> tuple[str, list[str]]:
+    """`git log -p` as a prompt carries it: in time order, which the reader needs, every commit whole while it
+    fits, with those left out named; and their names."""
+    parts = [(p.split("\n", 1)[0], p) for p in COMMIT.split(log) if p]
+    text, left = fit(parts, room)
+    return text + named(left), left
+
+
+def same_input(rows: Iterable[dict[str, Any]], where: object) -> None:
+    """Refuse, exit 2 before any call, a run that has answers to add to `rows`, those saved in `where`, when any
+    was read through another input: the file would hold two and say neither."""
+    others = [i for i in read_through(rows) if i != VERSION]
+    if others:
+        print(f"refused: {where} holds answers read through another input ({'; '.join(others)}), and this run's is "
+              f"{VERSION}. Move that file aside to ask again; its answers are left as they are.", file=sys.stderr)
+        raise SystemExit(2)
+
+
+def read_through(rows: Iterable[dict[str, Any]]) -> list[str]:
+    """The inputs saved answers were read through, for a receipt."""
+    return sorted({r.get("input") or BEFORE for r in rows})
+
+
+def pieces(text: str, size: int) -> list[str]:
+    """All of `text`, in pieces of at most `size` characters broken at a line's end where one allows: for an
+    encoder, whose window is small and fixed, so that a long hunk is several texts and not its own start."""
+    out = []
+    while len(text) > size:
+        end = text.rfind("\n", 1, size) + 1 or size
+        out.append(text[:end])
+        text = text[end:]
+    return [*out, text] if text or not out else out

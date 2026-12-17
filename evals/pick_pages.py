@@ -40,6 +40,7 @@ import review_graded as g
 import review_graded_diagnose as diag
 import run_guard
 import sandbox as sb
+import whole_input as wi
 
 from okl import core
 
@@ -271,7 +272,8 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path, cands: list[str]
     reply = got.get("result") or ""
     raw = lf.picked(reply)
     picked = kept(raw, allowed, limit)
-    return {**call, "okl_commit": run_guard.commit(), "model": MODEL, "models": got.get("models"),
+    return {**call, "okl_commit": run_guard.commit(), "input": wi.VERSION, **lf.seen(task),
+            "model": MODEL, "models": got.get("models"),
             "prompt_sha256": hashlib.sha256(text.encode()).hexdigest()[:16], "shown": len(allowed),
             "right_shown": task["lesson"] in allowed, "raw": raw, "picked": picked, "ok": picked is not None,
             "exact": None if raw is None else task["lesson"] in raw[:limit],
@@ -280,8 +282,8 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path, cands: list[str]
 
 def skipped_final(task: dict[str, Any], cands: list[str]) -> dict[str, Any]:
     """The last pick where the pages named ten or fewer: all of them, with no call to make."""
-    return {"id": task["id"], "variant": "final", "effort": EFFORT, "okl_commit": run_guard.commit(), "model": None,
-            "models": [], "prompt_sha256": None, "shown": len(cands), "right_shown": task["lesson"] in cands,
+    return {"id": task["id"], "variant": "final", "effort": EFFORT, "okl_commit": run_guard.commit(),
+            "input": wi.VERSION, "model": None, "models": [], "prompt_sha256": None, "shown": len(cands), "right_shown": task["lesson"] in cands,
             "raw": None, "picked": cands, "exact": None, "usd": 0.0, "error": None, "said": "", "no_call": True}
 
 
@@ -326,6 +328,8 @@ def run(limit: int | None) -> int:
     todo = [(c, None) for c in first_calls()
             if (c["id"], c["variant"]) not in done and used[(c["id"], c["variant"])] < TRIES][:limit]
     print(f"{len(todo)} first calls to run, of {len(first_calls())}", flush=True)
+    if todo:
+        wi.same_input(read_rows(), OUT)
     with tempfile.TemporaryDirectory(prefix="okl-4bn-") as room:
         if todo and not _batch(todo, by_id, Path(room)):
             return 2
@@ -339,6 +343,7 @@ def run(limit: int | None) -> int:
             open_pages = [p for p, got in enumerate(picks, 1) if got is None and used[(t["id"], f"page{p}")] < TRIES]
             if (t["id"], "final") in done or open_pages or used[(t["id"], "final")] >= TRIES:
                 continue
+            wi.same_input(read_rows(), OUT)
             cands = candidates(lf.lessons_section(t), picks)
             if len(cands) <= FINAL_N:
                 with OUT.open("a") as out:
@@ -471,6 +476,7 @@ def score(write: bool) -> int:
     spent = {k: [r["usd"] for r in rows if r["variant"] in v and not r.get("no_call")] for k, v in kinds.items()}
     out = {
         "section": "4bn", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "inputs": g.inputs(),
+        "read_through": wi.read_through(rows),
         "rows_written": len(rows), "planned": planned(), "calls_made": sum(not r.get("no_call") for r in rows),
         "pages": PAGES, "per_page": PER_PAGE, "final_n": FINAL_N, "bar": BAR, "level": LEVEL,
         "models": sorted({m for r in rows for m in r.get("models") or []}),

@@ -49,6 +49,7 @@ import plan_reach as pr
 import review_action as ra
 import run_guard
 import sandbox as sb
+import whole_input as wi
 from when_lines import last_object
 
 from okl import core
@@ -63,7 +64,7 @@ SCREEN = lr.PRIVATE / "pick-fix-screen-4bc.jsonl"
 HAIKU = ["claude", "-p", "--model", "haiku", "--output-format", "json", "--restricted", "--strict-mcp-config", "--tools", ""]
 SONNET = [*pr.SONNET, "--tools", ""]
 DATA = re.compile(r"(?:^(?:evals/results/|evals/bench/|evals/realwork/))|(?:\.(?:json|jsonl|txt|csv|svg|png|lock|db)$)")
-MAX_CHUNKS, CHUNK_CUT, PICK_CUT, PER_CHUNK, POOL, K, RRF = 20, 1500, 40_000, 10, 30, 10, 60
+PER_CHUNK, POOL, K, RRF = 10, 30, 10, 60
 GAIN, MAX_SET, MIN_COMPLETE = 0.15, 12, 52
 DESC_PROMPT = """Below are numbered parts of one code change, each a diff hunk (+ added, - removed lines) with its file.
 
@@ -100,7 +101,8 @@ def cases() -> list[tuple[str, dict, set[str]]]:
 
 
 def chunks(diff: str) -> list[dict]:
-    """The change's hunks outside result and data files, the MAX_CHUNKS largest, in diff order."""
+    """Every hunk of the change outside result and data files, whole, in diff order. §4bc's own run read the
+    twenty largest, each cut at 1,500 characters."""
     out = []
     for block in re.split(r"(?m)^diff --git ", diff)[1:]:
         path = block.split(" b/", 1)[-1].split("\n", 1)[0]
@@ -108,17 +110,16 @@ def chunks(diff: str) -> list[dict]:
             continue
         for hunk in re.split(r"(?m)^@@", block)[1:]:
             lines = [ln for ln in hunk.splitlines()[1:] if ln[:1] in "+-" and not ln.startswith(("+++", "---"))]
-            text = "\n".join(lines)[:CHUNK_CUT]
+            text = "\n".join(lines)
             if text.strip():
                 out.append({"file": path, "text": text})
-    keep = sorted(range(len(out)), key=lambda i: -len(out[i]["text"]))[:MAX_CHUNKS]
-    return [out[i] for i in sorted(keep)]
+    return out
 
 
 def view(diff: str) -> str:
-    """The change as the picker reads it: result and data files left out, cut at PICK_CUT."""
+    """The change as the picker reads it: result and data files left out, the rest code first."""
     blocks = [b for b in re.split(r"(?m)^(?=diff --git )", diff) if b and not DATA.search(b.split(" b/", 1)[-1].split("\n", 1)[0])]
-    return "".join(blocks)[:PICK_CUT]
+    return wi.change("".join(blocks), wi.PICK_ROOM)[0]
 
 
 def fuse(lists: list[list[str]]) -> list[str]:
@@ -188,8 +189,9 @@ def prep_one(half: str, task: dict) -> dict | None:
         changed = {b.split(" b/", 1)[-1].split("\n", 1)[0] for b in re.split(r"(?m)^diff --git ", diff)[1:]}
         governed = sorted(n.id for n in core.governing(nodes, "okl", changed))
         chunk_lists = [search(db, part["text"], lessons) for part in parts]
-        body = "\n\n".join(f"[{i + 1}] {part['file']}\n{part['text']}" for i, part in enumerate(parts))
-        raw = ask(HAIKU, DESC_PROMPT.format(parts=body), "haiku") if parts else "{}"
+        order = sorted(enumerate(parts, 1), key=lambda p: wi.rank(p[1]["file"]))
+        body, left = wi.fit([(f"part {i} in {p['file']}", f"[{i}] {p['file']}\n{p['text']}\n\n") for i, p in order], wi.PICK_ROOM)
+        raw = ask(HAIKU, DESC_PROMPT.format(parts=body + wi.named(left)), "haiku") if parts else "{}"
         obj = last_object(raw or "") or {}
         desc = {int(k): v for k, v in obj.items() if str(k).isdecimal()}
         if parts and not desc:
@@ -200,7 +202,7 @@ def prep_one(half: str, task: dict) -> dict | None:
     if not picked:
         return None
     known = {line.split(" | ", 1)[0] for line in lines}
-    return {"half": half, "pr": task["pr"], "instrument": INSTRUMENT, "commit": COMMIT, "chunks": len(parts), "files": sorted(changed - {""}),
+    return {"half": half, "pr": task["pr"], "instrument": INSTRUMENT, "input": wi.VERSION, "commit": COMMIT, "chunks": len(parts), "left_out": left, "files": sorted(changed - {""}),
             "sentences": [s for _, s in sorted(desc.items())], "pick": [i for i in picked if i in known][:K],
             "chunk": fuse(chunk_lists), "desc": fuse(desc_lists), "anchor": anchors(parts, texts, governed), "governed": governed}
 
@@ -249,13 +251,15 @@ def prep() -> int:
     have = kept(PREP, lambda r: (r["half"], r["pr"]))
     todo = [(h, t) for h, t, _ in cases() if (h, t["pr"]) not in have]
     print(f"{len(todo)} of {len(cases())} changes to prepare (instrument {INSTRUMENT})", file=sys.stderr, flush=True)
+    if todo:
+        wi.same_input(have.values(), PREP)
     return run_parallel(todo, prep_one, PREP)
 
 
 def screen_one(item: tuple[str, int, str, list[str], list[str], str]) -> dict | None:
     """One pooled lesson, asked on its own whether it bears on the change."""
     half, pr_, lesson, files, sentences, text = item
-    prompt = SCREEN_PROMPT.format(files=", ".join(files[:40]), sentences="\n".join(f"- {s}" for s in sentences), lesson=text)
+    prompt = SCREEN_PROMPT.format(files=", ".join(files), sentences="\n".join(f"- {s}" for s in sentences), lesson=text)
     raw = ask(HAIKU, prompt, "haiku")
     if raw is None:
         return None
@@ -270,7 +274,7 @@ def screen_one(item: tuple[str, int, str, list[str], list[str], str]) -> dict | 
                 got = obj
     if got is None:
         return None
-    return {"half": half, "pr": pr_, "lesson": lesson, "instrument": INSTRUMENT, "commit": COMMIT, "bears": got["bears"], "reason": got.get("reason")}
+    return {"half": half, "pr": pr_, "lesson": lesson, "instrument": INSTRUMENT, "input": wi.VERSION, "commit": COMMIT, "bears": got["bears"], "reason": got.get("reason")}
 
 
 def screen() -> int:
@@ -285,6 +289,9 @@ def screen() -> int:
         todo += [((half, pr_, lesson, row["files"], row["sentences"], texts.get(lesson, "")),)
                  for lesson in pool(row) if (half, pr_, lesson) not in have]
     print(f"{len(todo)} pooled lessons to screen", file=sys.stderr, flush=True)
+    read = [*rows.values(), *have.values()]     # a screen asks about the sentences a prepared row holds
+    if todo or len(wi.read_through(read)) > 1:
+        wi.same_input(read, SCREEN)
     return run_parallel(todo, screen_one, SCREEN)
 
 
@@ -329,7 +336,7 @@ def score(write: bool) -> int:
     draws.sort()
     interval = [round(draws[50], 3), round(draws[1949], 3)] if per else [0.0, 0.0]
     size = round(mean(p["screen_size"] for p in per), 1) if per else 0.0
-    out = {"section": "4bc", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "instrument": INSTRUMENT, "changes": len(per), "of": len(cases()),
+    out = {"section": "4bc", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "instrument": INSTRUMENT, "read_through": wi.read_through([*rows.values(), *verdicts.values()]), "changes": len(per), "of": len(cases()),
            "broken_lessons": sum(p["broken"] for p in per), "recall": rates,
            "mean_size": {a: round(mean(p["sizes"][a] for p in per), 2) for a in ("pick", "chunk", "desc", "anchor", "pool")} if per else {},
            "screens": sum(p["sizes"]["pool"] for p in per), "screen_yes": sum(p["screen_size"] for p in per),

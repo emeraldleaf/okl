@@ -38,9 +38,9 @@
       "title": "okl's docs are agent-neutral; Claude Code-only parts are labelled as such",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1797220554161,
-      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit 6f05be23b39b @ 2026-12-14T03:55Z",
-      "verified_commit": "6f05be23b39b4565b36fde57dd23fec940d315d2"
+      "verified_at": 1797340726007,
+      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit a24c39f6216f @ 2026-12-15T13:18Z",
+      "verified_commit": "a24c39f6216f8b7ec24df4ac5fd8f2b9158820e9"
     },
     {
       "id": "n_07faa4565128",
@@ -88,9 +88,9 @@
       "title": "Entered a crowded category deliberately: differentiate on verification-of-memory, compose with memory infra, never compete on recall",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1797220554508,
-      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit 6f05be23b39b @ 2026-12-14T03:55Z",
-      "verified_commit": "6f05be23b39b4565b36fde57dd23fec940d315d2"
+      "verified_at": 1797340726232,
+      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit a24c39f6216f @ 2026-12-15T13:18Z",
+      "verified_commit": "a24c39f6216f8b7ec24df4ac5fd8f2b9158820e9"
     },
     {
       "id": "n_ead8e0a2b43d",

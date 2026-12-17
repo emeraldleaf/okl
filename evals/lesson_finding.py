@@ -16,6 +16,9 @@ building, not a default: none of its figures says what a review session would do
     python3 evals/lesson_finding.py run [--limit N]     # again to give each unanswered call its one more try
     python3 evals/lesson_finding.py score [--receipt]
 
+The change goes in whole, code first, through evals/whole_input.py, and each row names what its prompt left out.
+§4bl's own run read it cut at 60,000 characters in git's order (#533): its receipt is scored at its commit.
+
 Each row carries the hash of the prompt its call sent. An answer counts, for a resume and for the score, only
 while that hash is the one its planned call's prompt has today: an answer read from a review since rebuilt, or
 for a call no longer planned, stays in the file and is never counted.
@@ -42,6 +45,7 @@ import review_graded as g
 import review_graded_diagnose as diag
 import run_guard
 import sandbox as sb
+import whole_input as wi
 
 from okl import core
 
@@ -51,7 +55,6 @@ PICKS = (10, 30)
 CHECKERS = {"sonnet-ask": ("sonnet", False), "sonnet-paths": ("sonnet", True), "haiku-paths": ("haiku", True)}
 EFFORT, WORKERS, TIMEOUT, STOP_AFTER_EMPTY, SEED = "medium", 3, 600, 3, 4651
 TRIES = 2     # a call with no answer it can read is run again once, and no more (evals/paid_calls.py)
-DIFF_CHARS, FILE_CHARS, FILES_CHARS = 60_000, 12_000, 40_000
 ARGV = ["claude", "-p", "--model", "{model}", "--output-format", "json", "--restricted", "--strict-mcp-config",
         "--tools", ""]
 
@@ -96,30 +99,50 @@ def tasks() -> list[dict[str, Any]]:
     return [t for t in g.tasks() if not t.get("needs_nothing")]
 
 
-def _cut(text: str, limit: int) -> str:
-    return text if len(text) <= limit else text[:limit] + f"\n[... {len(text) - limit} more characters cut]\n"
+def full(task: dict[str, Any]) -> str:
+    """The whole change, base to frozen commit, in git's order: for a reader that is not a prompt."""
+    return g.o.git("diff", task["base"], task["frozen"])
 
 
-def diff(task: dict[str, Any]) -> str:
-    """The change, base to frozen commit, cut to a size."""
-    return _cut(g.o.git("diff", task["base"], task["frozen"]), DIFF_CHARS)
+def diff(task: dict[str, Any], room: int = wi.PICK_ROOM) -> str:
+    """The change as a prompt carries it: code first, every file whole while it fits, those left out named."""
+    return wi.change(full(task), room)[0]
+
+
+def seen(task: dict[str, Any], kind: str = "pick") -> dict[str, Any]:
+    """What a row says of the input its prompt carried: the files left out for room, and whether a file holding
+    the defect went in whole (None: the change has no such file). For a check, the same of the files after the
+    change, which are longer than the change. #533 was found by asking this after the run."""
+    def read(parts: list[tuple[str, str]], left: list[str]) -> bool | None:
+        holding = {f for f, _ in parts} & set(task["fix_files"])
+        return bool(holding - set(left)) if holding else None
+    _, left = wi.change(full(task), wi.DIFF_ROOM if kind == "check" else wi.PICK_ROOM)
+    out = {"left_out": left, "defect_whole": read(wi.files_of(full(task)), left)}
+    if kind == "check":
+        after = after_parts(task)
+        _, gone = wi.files(after, wi.FILES_ROOM)
+        out |= {"after_left_out": gone, "defect_after_whole": read(after, gone)}
+    return out
+
+
+def after_parts(task: dict[str, Any]) -> list[tuple[str, str]]:
+    """Each changed file with its text at the frozen commit. One the change deleted, or that is not text, has
+    none; any other that git cannot read stops the run, since a prompt would lose it without naming it."""
+    there = set(g.o.git("ls-tree", "-r", "-z", "--name-only", task["frozen"]).split("\0"))
+    parts = []
+    for path in dr.changed_files(full(task)):
+        if path not in there:
+            continue
+        try:
+            parts.append((path, g.o.git("show", f"{task['frozen']}:{path}")))
+        except UnicodeDecodeError:      # an image: no text to show
+            continue
+    return parts
 
 
 def changed_after(task: dict[str, Any]) -> str:
-    """The changed files' text at the frozen commit, each and all cut to a size, deleted ones left out."""
-    out, size = [], 0
-    for path in dr.changed_files(g.o.git("diff", task["base"], task["frozen"])):
-        try:
-            text = g.o.git("show", f"{task['frozen']}:{path}")
-        except Exception:  # noqa: BLE001, S112  # the change deleted it: nothing to show after
-            continue
-        block = f"--- {path}\n{_cut(text, FILE_CHARS)}"
-        if size + len(block) > FILES_CHARS:
-            out.append(f"--- {path}\n[left out: the changed files passed {FILES_CHARS} characters]")
-            continue
-        out.append(block)
-        size += len(block)
-    return "\n".join(out) or "(none)"
+    """The changed files' text after the change, code first, each whole while it fits, those left out named."""
+    return wi.files(after_parts(task), wi.FILES_ROOM)[0] or "(none)"
 
 
 def lessons_section(task: dict[str, Any]) -> str:
@@ -184,7 +207,7 @@ def prompt(call: dict[str, Any], task: dict[str, Any]) -> str:
     if call["kind"] == "pick":
         return PICK.format(step1=core.REVIEW_STEPS[0], n=call["n"], diff=diff(task), lessons=lessons_section(task))
     return CHECK.format(paths=PATHS if CHECKERS[call["variant"]][1] else "", lesson=lesson_text(task, call["lesson"]),
-                        diff=diff(task), files=changed_after(task))
+                        diff=diff(task, wi.DIFF_ROOM), files=changed_after(task))
 
 
 def sha(text: str) -> str:
@@ -232,7 +255,8 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path) -> dict[str, Any
     text = prompt(call, task)
     got = sb.ask(argv, text, model=model, effort=EFFORT, timeout=TIMEOUT, cwd=room)
     row = {**call, "model": model, "effort": EFFORT, "prompt_sha256": sha(text), "models": got.get("models"),
-           "usd": got.get("cost_usd") or 0.0, "error": got.get("error")}
+           "usd": got.get("cost_usd") or 0.0, "error": got.get("error"),
+           **seen(task, call["kind"])}
     reply = got.get("result") or ""
     if call["kind"] == "pick":
         ids = picked(reply)

@@ -116,7 +116,7 @@ def code_fires(named: set[str], added: str) -> bool:
 def one(task: dict[str, Any]) -> dict[str, Any]:
     """For one task: under each arm, whether the right lesson fired and how many lessons fired."""
     ids, governing, text = pp.listed(task)
-    diff = lf.diff(task)
+    diff = lf.full(task)      # read by patterns and not by a model, so there is no room to run out of
     paths, added = changed_paths(diff), added_lines(diff)
     fired: dict[str, set[str]] = {"governs today": set(governing), "paths": set(), "code": set()}
     for i in ids:

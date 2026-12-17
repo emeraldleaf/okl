@@ -30,6 +30,7 @@ import briefing_arms as ba
 import realwork_label as rl
 import realwork_reach as rr
 import sandbox as sb
+import whole_input as wi
 
 REPO = rr.REPO
 PRIVATE = REPO / "evals" / "bench" / "private" / "realwork"
@@ -70,9 +71,8 @@ def load_tasks() -> tuple[list[dict], list[dict]]:
 
 
 def change_of(task: dict) -> str:
-    """The task's frozen change, built and cut as the judge's was."""
-    diff = rl.git("diff", f"{task['base']}..{task['commit']}")
-    return diff if len(diff) <= rl.CUT else diff[:rl.CUT] + f"\n[... cut: {len(diff) - rl.CUT} more characters]"
+    """The task's frozen change, as the judge is given it. §4ao's own run read it cut at `rl.CUT`."""
+    return wi.change(rl.git("diff", f"{task['base']}..{task['commit']}"), wi.PICK_ROOM)[0]
 
 
 def ask(prompt: str, room: Path) -> tuple[list | None, dict]:
@@ -117,7 +117,7 @@ def one(task: dict, ids: list[str], change: str, texts: dict[str, str], room: Pa
         if lesson in wanted:
             wanted.discard(lesson)
             rows.append({"pr": task["pr"], "lesson": lesson, "flag": item["flag"], "line": str(item.get("line") or "")[:LINE_CUT],
-                         "model": MODEL, "prompt": PROMPT_SHA})
+                         "model": MODEL, "prompt": PROMPT_SHA, "input": wi.VERSION})
     return rows, {"pr": task["pr"], "asked": len(ids), "answered": len(rows), "prompt": PROMPT_SHA, **use}
 
 
@@ -154,6 +154,7 @@ def run(pilot: bool) -> int:
                     jobs += [(t, todo[k:k + rl.BATCH]) for k in range(0, len(todo), rl.BATCH)]
                 if not jobs:
                     break
+                wi.same_input(done.values(), ANSWERS)
                 print(f"round {attempt + 1}: {len(jobs)} calls · {MODEL} prompt {PROMPT_SHA}", file=sys.stderr)
                 futures = [pool.submit(one, t, ids, changes[t["pr"]], texts, room) for t, ids in jobs]
                 for n, future in enumerate(as_completed(futures), 1):
@@ -233,7 +234,8 @@ def score(write: bool) -> int:
     head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO, capture_output=True, text=True, check=True).stdout.strip()
     out = {"section": "4ao", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "okl_commit": head,
            "status": "model-judged, not yet audited (#394)" if usable else f"INCOMPLETE: {len(missing)} pair(s) unanswered",
-           "usable": usable, "reviewer": {"model": MODEL, "prompt": PROMPT_SHA}, "missing": missing[:50],
+           "usable": usable, "reviewer": {"model": MODEL, "prompt": PROMPT_SHA, "read_through": wi.read_through(answers.values())},
+           "missing": missing[:50],
            "inputs": {"labels_sha256": ba.sha256(rr.LABELS), "tasks_sha256": ba.sha256(rr.TASKS), "store_sha256": ba.sha256(rr.SNAPSHOT)},
            "result": {"tasks": v["tasks"], "tasks_with_needed": v["tasks_with_needed"], "needed": v["needed"], "reach": v["reach"],
                       "reach_boot95": v["gain_boot95"], "tasks_missing": v["tasks_missing"], "failure_rate": v["failure_rate"],

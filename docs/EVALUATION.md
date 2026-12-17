@@ -204,6 +204,9 @@ for Building Rigorous Agentic Benchmarks*, 2025; Yu et al., ACL 2025.
   tree it runs in; a clean environment; a pinned,
   recorded effort; and a check of which model answered. A breaker that must work in a tree of the
   repository works with its git link hidden.
+- **What a prompt carries is built in `evals/whole_input.py`:** code first, each file whole or named as left out,
+  never cut at a size. A cut hid the file with the defect on 11 of 43 tasks (REPORT §4bo). A section says what its
+  prompts left out, and on how many tasks that held a file with the defect.
 
 Sources: Kapoor et al., *AI Agents That Matter*, TMLR 2025; Gelman and Loken, *The garden of forking
 paths*, 2013; Nosek et al., PNAS 2018.

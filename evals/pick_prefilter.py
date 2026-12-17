@@ -32,12 +32,14 @@ from typing import Any
 import lesson_finding as lf
 import review_graded as g
 import run_guard
+import whole_input as wi
 
 from okl import semantic, warm
 
 KS = (10, 30, 50, 100)
 MODEL_PICK_RECEIPT = "lesson-finding-20261117-0441.json"      # §4bl: the model's pick this is held against
-HUNK_CHARS = 4000        # a hunk past this is cut for the warm model, which reads tokens, not a bag of words
+ARMS = ("words", "meaning", "fused", "warm", "fused-warm")     # the last two only with --warm
+HUNK_CHARS = 4000        # the warm model's window: a longer hunk goes to it in pieces, none of it dropped
 _WARM: dict[str, list[float]] = {}
 RRF_K = 60
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}")
@@ -114,7 +116,7 @@ def warm_cosines(encode: Any, ids: list[str], text: dict[str, str], parts: list[
     encoded as documents once and the hunks as queries."""
     todo = [text[i] for i in ids if text[i] not in _WARM]
     _WARM.update(zip(todo, encode(todo, "doc"), strict=True))
-    change = encode([p[:HUNK_CHARS] for p in parts], "query")
+    change = encode([piece for p in parts for piece in wi.pieces(p, HUNK_CHARS)], "query")
     return {i: max(sum(a * b for a, b in zip(_WARM[text[i]], c, strict=True)) for c in change) for i in ids}
 
 
@@ -144,7 +146,7 @@ def one(task: dict[str, Any], model: Any, encode: Any = None) -> dict[str, Any]:
     right = task["lesson"]
     row: dict[str, Any] = {"id": task["id"], "okl_commit": run_guard.commit(), "lessons": len(ids),
                            "governing": len(governing),
-                           "right_governs": right in governing, "hunks": len(parts)}
+                           "right_governs": right in governing, "hunks": len(parts), **lf.seen(task)}
     for name, order in arms.items():
         row[name] = order.index(right) + 1
         row[name + "+governing"] = with_governing(order, governing).index(right) + 1
@@ -163,7 +165,7 @@ def main() -> int:
     for t in lf.tasks():
         rows.append(one(t, model, encode))
         print(f"{t['id']} done", file=sys.stderr, flush=True)
-    arms = [k for k in rows[0] if k not in ("id", "okl_commit", "lessons", "governing", "right_governs", "hunks")]
+    arms = [a + how for a in ARMS for how in ("", "+governing") if a in rows[0]]
     rates = {a: {f"top{k}": round(sum(r[a] <= k for r in rows) / len(rows), 3) for k in KS}
              | {"median_rank": median(r[a] for r in rows)} for a in arms}
     print(f"{len(rows)} tasks; lessons listed: median {median(r['lessons'] for r in rows)}; "
@@ -173,7 +175,8 @@ def main() -> int:
         print(f"{a:<20}" + "".join(f"{rates[a][f'top{k}']:<9}" for k in KS) + str(rates[a]["median_rank"]))
     was = json.loads((g.REPO / "evals" / "results" / MODEL_PICK_RECEIPT).read_text())["reach"]
     print(f"for comparison (REPORT §4bl, {MODEL_PICK_RECEIPT}): a model's ten from the full list "
-          f"{was['n10']['rate']}, its thirty {was['n30']['rate']}")
+          f"{was['n10']['rate']}, its thirty {was['n30']['rate']}. That model read each change cut at 60,000 "
+          "characters and these arms read it whole, so the two are not the same input (#572)")
     if args.receipt:
         out = g.REPO / "evals" / "results" / f"pick-prefilter-{datetime.now(UTC):%Y%m%d-%H%M}.json"
         out.write_text(json.dumps({"written_by": "evals/pick_prefilter.py", "at": g.o.git("rev-parse", "HEAD").strip(),

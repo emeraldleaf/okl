@@ -16,6 +16,8 @@ REFERS = re.compile(r"""["']results["']|evals/results|\bRESULTS\b""")
 USES_GUARD = re.compile(r"^\s*(?:import run_guard|from run_guard import)", re.M)
 GUARDED_OTHERWISE = {"evals/ab_harness.py": "its own start-and-end check (tree_state, head_moved), which run_guard lends out"}
 READ_ONLY: dict[str, str] = {   # a script that only reads receipts, with why
+    "evals/whole_input.py":
+        "text in, text out: it names the folder to put a change's receipts last in a prompt, and opens no file",
     "evals/results/review-repeats-20261213/measure.py":
         "prints counts to stdout and writes no file: it reads git, GitHub and the store, and calls no model",
 }

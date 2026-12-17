@@ -40,6 +40,7 @@ import replay_turn as rt
 import review_graded as g
 import run_guard
 import sandbox as sb
+from whole_input import HEADER, code_first, files_of
 
 from okl import core
 
@@ -60,26 +61,13 @@ EARLIER = {"4bl ten": ("lesson-finding-20261117-0441.json", "n10"),
            "4bn pages": ("pick-pages-20261129-2038.json", "final")}
 SESSIONS = "review-graded-20261116-0321.json"
 
-# What a path is, for the order alone: code a reviewer reads first, prose, then files nobody reads as a diff.
-DRAWN = re.compile(r"(?:\.(?:svg|excalidraw|json|jsonl|txt|png|lock|csv|html)$)|(?:^evals/results/)|(?:^seed/)")
-CODE = re.compile(r"(?:^(?:src|tests|ci|hooks|gates|\.github|\.claude)/)|(?:\.(?:py|sh|toml|ya?ml|cfg)$)")
-HEADER = re.compile(r"^diff --git a/(\S+)", re.M)
+# The cut §4bl's and §4bn's prompts were read through, kept here because it is what this script measures: no other
+# harness cuts its input (evals/whole_input.py).
+DIFF_CHARS, FILE_CHARS, FILES_CHARS = 60_000, 12_000, 40_000
 
 
-def rank(path: str) -> int:
-    """0 for code, 1 for prose, 2 for drawn files, receipts and snapshots."""
-    return 2 if DRAWN.search(path) else 0 if CODE.search(path) else 1
-
-
-def files_of(diff: str) -> list[tuple[str, str]]:
-    """Each file's part of a diff with its path, in the diff's order. Together they are the diff."""
-    parts = [p for p in re.split(r"(?m)^(?=diff --git a/)", diff) if p]
-    return [(m.group(1) if (m := HEADER.match(p)) else "", p) for p in parts]
-
-
-def code_first(diff: str) -> str:
-    """The same diff with code ahead of prose and drawn files last; git's order kept within each."""
-    return "".join(part for _, part in sorted(files_of(diff), key=lambda f: rank(f[0])))
+def _cut(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[:limit] + f"\n[... {len(text) - limit} more characters cut]\n"
 
 
 def full_diff(task: dict[str, Any]) -> str:
@@ -90,7 +78,7 @@ def full_diff(task: dict[str, Any]) -> str:
 def change(task: dict[str, Any], arm: str) -> str:
     """The change as an arm's prompt carries it: in git's order or code first, cut at the same size."""
     full = full_diff(task)
-    return lf._cut(full if arm == "as-cut" else code_first(full), lf.DIFF_CHARS)
+    return _cut(full if arm == "as-cut" else code_first(full), DIFF_CHARS)
 
 
 def shown(task: dict[str, Any], text: str) -> bool:
@@ -108,9 +96,9 @@ def whole(task: dict[str, Any], text: str) -> bool:
 def group(task: dict[str, Any]) -> str:
     """What §4bl's and §4bn's pick was shown of this task's change."""
     full = full_diff(task)
-    if len(full) <= lf.DIFF_CHARS:
+    if len(full) <= DIFF_CHARS:
         return "not cut"
-    return "cut, defect's file shown" if shown(task, full[:lf.DIFF_CHARS]) else "cut, defect's file not shown"
+    return "cut, defect's file shown" if shown(task, full[:DIFF_CHARS]) else "cut, defect's file not shown"
 
 
 # --- the table: no model call ----------------------------------------------------------------------------
@@ -168,8 +156,21 @@ def table() -> dict[str, Any]:
     return out
 
 
+def cut_after(task: dict[str, Any]) -> str:
+    """The changed files' text as §4bl's checks read it: each and all cut to a size, in git's order."""
+    out, size = [], 0
+    for path, text in lf.after_parts(task):
+        block = f"--- {path}\n{_cut(text, FILE_CHARS)}"
+        if size + len(block) > FILES_CHARS:
+            out.append(f"--- {path}\n[left out: the changed files passed {FILES_CHARS} characters]")
+            continue
+        out.append(block)
+        size += len(block)
+    return "\n".join(out) or "(none)"
+
+
 def whole_files(after: str) -> list[str]:
-    """The paths whose text `lf.changed_after` gave, leaving out those it named and left out for room."""
+    """The paths whose text `cut_after` gave, leaving out those it named and left out for room."""
     return re.findall(r"^--- (\S+)\n(?!\[left out)", after, re.M)
 
 
@@ -181,7 +182,7 @@ def check_prompts() -> dict[str, Any]:
             if r.get("kind") == "check" and r["variant"] == "sonnet-paths" and r["role"] == "right"}
     hidden, absent = [], []
     for t in lf.tasks():
-        if shown(t, change(t, "as-cut")) or any(f in whole_files(lf.changed_after(t)) for f in t["fix_files"]):
+        if shown(t, change(t, "as-cut")) or any(f in whole_files(cut_after(t)) for f in t["fix_files"]):
             continue
         hidden.append(t["id"])
         if not shown(t, full_diff(t)):

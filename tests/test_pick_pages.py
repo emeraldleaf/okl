@@ -161,9 +161,11 @@ def test_a_call_keeps_only_picks_from_what_it_was_shown_and_says_whether_the_rig
 
     monkeypatch.setattr(pp.lf, "lessons_section", lambda task: section)
     monkeypatch.setattr(pp.lf, "diff", lambda task: "+ the change")
+    monkeypatch.setattr(pp.lf, "seen", lambda task: {"left_out": ["docs/a.md"], "defect_whole": True})
     monkeypatch.setattr(pp.sb, "ask", ask)
     monkeypatch.setattr(pp.run_guard, "commit", lambda: "abc1234")
     row = pp.one({"id": "t1", "variant": "page2", "effort": "medium", "page": 2}, {"id": "t1", "lesson": on_two[1]}, tmp_path)
+    assert (row["input"], row["left_out"], row["defect_whole"]) == (pp.wi.VERSION, ["docs/a.md"], True)
     assert row["picked"] == [on_two[1]] and row["shown"] == len(on_two) and row["right_shown"] is True
     assert (row["okl_commit"], row["usd"], asked["effort"], asked["cwd"]) == ("abc1234", 0.5, "medium", tmp_path)
     assert "sonnet" in asked["argv"] and "{model}" not in asked["argv"]
@@ -213,6 +215,7 @@ def _a_run(monkeypatch, tmp_path, answers):
     monkeypatch.setattr(pp.lf, "tasks", lambda: [task])
     monkeypatch.setattr(pp.lf, "lessons_section", lambda t: section)
     monkeypatch.setattr(pp.lf, "diff", lambda t: "+ the change")
+    monkeypatch.setattr(pp.lf, "seen", lambda t: {"left_out": [], "defect_whole": True})
     monkeypatch.setattr(pp.sb, "ask", ask)
     monkeypatch.setattr(pp.run_guard, "commit", lambda: "abc1234")
     monkeypatch.setattr(pp, "WORKERS", 1)
@@ -350,7 +353,7 @@ def _saved(tmp_path, rows):
 
 def _row(variant, picked, raw=None, **more):
     return {"id": "t1", "variant": variant, "effort": "medium", "raw": picked if raw is None else raw, "picked": picked,
-            "ok": True, "error": None, "usd": 0.1, **more}
+            "ok": True, "error": None, "usd": 0.1, "input": pp.wi.VERSION, **more}
 
 
 def _legacy_page_one():

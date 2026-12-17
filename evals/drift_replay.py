@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TypeVar
 
 import sandbox as sb
+import whole_input as wi
 
 if TYPE_CHECKING:
     from okl.store import Node, Store
@@ -564,8 +565,8 @@ def judge(receipt: Path, db: Path) -> int:
             if e["c"] not in before_c:
                 before_c[e["c"]] = snapshot(f"{e['c']}^1")
             paths = governs(before_c[e["c"]].get(e["lesson"]) or {})
-        diff = git("log", "-p", "--reverse", "--format=commit %h %s", f"{e['p']}..{e['v']}", "--",
-                   *paths)[:12000] if paths else ""
+        diff, left = wi.history(git("log", "-p", "--reverse", "--format=commit %h %s", f"{e['p']}..{e['v']}", "--",
+                                    *paths), wi.DIFF_ROOM) if paths else ("", [])
         prompt = JUDGE_PROMPT.format(title=node.title if node else e["lesson"],
                                      symptom=(node and node.symptom) or "-", fix=(node and node.fix) or "-",
                                      diff=diff)
@@ -581,7 +582,7 @@ def judge(receipt: Path, db: Path) -> int:
             except subprocess.TimeoutExpired:   # no verdict for this one; the rest still count (review on #312)
                 said = {}
         out.append({"lesson": e["lesson"], "p": e["p"], "v": e["v"], "check": e["outcome"],
-                    "judge": said.get("broken"), "why": said.get("why", "")})
+                    "judge": said.get("broken"), "why": said.get("why", ""), "left_out": left})
     agree = sum((o["judge"] is True) == (o["check"] == "needed") for o in out if o["judge"] is not None)
     answered = sum(o["judge"] is not None for o in out)
     path, n = receipt.with_name(receipt.stem + "-judge.json"), 2
@@ -589,7 +590,7 @@ def judge(receipt: Path, db: Path) -> int:
         path, n = receipt.with_name(f"{receipt.stem}-judge-{n}.json"), n + 1
     path.write_text(json.dumps({"receipt": receipt.name, "code": git("rev-parse", "--short=12", "HEAD").strip(),
                                 "dirty": dirty(),
-                                "judge": "claude -p --model sonnet --restricted",
+                                "judge": "claude -p --model sonnet --restricted", "read_through": wi.VERSION,
                                 "agree": agree, "answered": answered, "wilson95": wilson(agree, answered),
                                 "judged": out}, indent=1) + "\n")
     print(f"judge agrees with the check on {agree} of {answered}; receipt: {path.relative_to(REPO)}")

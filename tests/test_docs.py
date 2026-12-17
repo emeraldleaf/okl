@@ -522,6 +522,8 @@ def _thesis_figures() -> dict[str, str]:
     uncapped = load("uncapped-pick-20261210-0937.json")
     reach_4bt = {arm: uncapped["reach"][arm]["rate"] for arm in ("ten", "relevant")}
     reads_4bt = uncapped["contrasts"]["reach: relevant minus ten"]["reads"]
+    catch_4bt = {arm: uncapped["catch"][arm]["rate"] for arm in ("ten", "relevant")}
+    catch_reads_4bt = uncapped["contrasts"]["catch: relevant minus ten"]["reads"]
     ep = load("drift-replay-20261101-0143.json")["summary"]["event_precision"]
     first, rerun = load("drift-mutate-20261031-1522.json"), load("drift-mutate-20261101-1935.json")
     m1, m2 = first["summary"], rerun["summary"]
@@ -572,9 +574,11 @@ def _thesis_figures() -> dict[str, str]:
         f"with the review, {graded['pass_rate']['review']} of sessions redoing past changes passed their graders, "
         f"against {graded['pass_rate']['none']} without, over {graded['done_per_arm']['review']} sessions an arm":
             "review-graded-20261116-0321.json (§4bj)",
-        f"one check catches {one_check} of the lessons a change broke": "lesson-finding-20261117-0441.json (§4bl)",
+        f"one check catching {one_check} of the lessons a change broke": "lesson-finding-20261117-0441.json (§4bl)",
         f"picking every lesson the change could break held the one it broke {reach_4bt['relevant']} of the time "
         f"against {reach_4bt['ten']} for ten, a gain that read {reads_4bt}": "uncapped-pick-20261210-0937.json (§4bt)",
+        f"the pick and its check together caught the broken lesson {catch_4bt['relevant']} of the time against "
+        f"{catch_4bt['ten']}, {catch_reads_4bt} too": "uncapped-pick-20261210-0937.json (§4bt)",
         f"{c2['watched']} / {c2['checked']} / {c2['unchecked']} of {n2}": "lesson-census-20261102-2119.json",
         f"{c['watched']} / {c['checked']} / {c['unchecked']} of {n}; all {census['checks_at_rev']['pass']} "
         f"CI-left checks pass at {census['rev'][:7]}": "lesson-census-20261031-1409.json",
