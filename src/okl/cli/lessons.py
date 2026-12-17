@@ -231,6 +231,8 @@ def _review_after_writing(client: Client, args: argparse.Namespace) -> int:
         governed = sorted(n.id for n in core.governing(nodes, repo, set(files)) if n.id in listed)
     result = {"repo": repo, "base": args.change or None, "merge_base": merge_base, "files": files,
               "governing": governed, "lessons": lessons, "pick": client.review_pick}
+    if files and args.format != "json" and _review_logged(client):
+        result |= {"logged": True, "diff": changes.diff_id(merge_base)}
     found = _branch_contract() if files else None
     contract = plan.for_review(found[1], found[0], {e["id"]: e for e in lessons}) if found else None
     if contract:
@@ -247,6 +249,15 @@ def _review_after_writing(client: Client, args: argparse.Namespace) -> int:
     else:
         print(text, end="")
     return 0
+
+
+def _review_logged(client: Client) -> bool:
+    """Whether the review log may write here, so the review asks for what it records (#605). A setting okl
+    cannot read is refused where the log is written, and here it only asks for nothing: the review runs."""
+    try:
+        return _log_skipped(client) is None
+    except ValueError:
+        return False
 
 
 def _branch_contract() -> tuple[Path, dict[str, Any]] | None:
@@ -918,6 +929,8 @@ def _recap_reviews(client: Client, repo_dir: str, args: argparse.Namespace) -> i
         if args.reviews:
             store = client._local_store()
             data = recap.reviews_report(store, client.repo, since_ms=since, top=args.limit)
+            data["same_diff"] = recap.same_diff_report(
+                store, client.repo, repo_dir, lambda base, head: changes.diff_id(base, head, repo_dir), since_ms=since)
             data["at_a_push"] = recap.push_reviews_report(store, repo_dir, since_ms=since, top=args.limit)
             print(json.dumps(data, indent=2) if args.format == "json" else
                   recap.render_reviews(data) + recap.render_push_reviews(data["at_a_push"]), end="")

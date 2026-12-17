@@ -8,7 +8,14 @@ names the main transcript's tool call that started it (`toolUseId`) and the mode
 
 That format is Claude Code's and undocumented, so every read here fails soft: what cannot be read
 is left out, and nothing raises into the Stop hook this rides on. A reading holds ids, paths, counts,
-model names and booleans only: no code, no command line and no text from the session.
+hashes, model names, booleans and the four words of VERDICTS only: no code, no command line and no text
+from the session.
+
+Which change a review read, and what it found for each lesson, are read from two fixed lines (#605). The
+review's own output names the change (core._diff_line). The verdicts are the line the agent that ran the
+checks ends its answer with (core.VERDICT_LINE), never a checker's reply, which has no set wording: read
+from one, "I found nothing that breaks it, but" could pass for held. So a verdict is the agent's report
+of what a check found. A lesson it does not name, or names under two words in one line, is unknown.
 
 A row describes one review (#129): each note the Stop hook printed asks for one, and gets a row of its
 own, and so does the first run before any note. A note's review is the first command that ran `okl
@@ -70,6 +77,14 @@ _LISTED = re.compile(r"This review lists (\d+) lesson\(s\)")
 # in a diff (each line led by +, - or a space) are no page.
 _PAGE_END = re.compile(r"^End of page (\d+) of (\d+)[.:]", re.M)
 _WHOLE = re.compile(r"^This review lists \d+ lesson\(s\) in about", re.M)   # an unpaged review's opening
+_DIFF = re.compile(r"^Diff id: ([0-9a-f]{32}), from ([0-9a-f]{40,64})$", re.M)       # core._diff_line
+# What a review can find for a lesson, and the line the agent reports it in (core.VERDICT_LINE asks for it).
+UNKNOWN = "unknown"
+VERDICTS = ("broken", "held", "no bearing", UNKNOWN)
+VERDICTS_MARK = "OKL VERDICTS"
+_WORD = r"(?<![\w:./@+-])(broken|held|no[ -]bearing|unknown)[ \t]*="
+# The line as asked for, or with each word's lessons on a line of its own below it; markdown around it or not.
+_SAID = re.compile(rf"^[ \t>*_`#-]*{VERDICTS_MARK}[*_`]*:(.*(?:\n[ \t>*_`-]*{_WORD}.*)*)", re.M)
 PREVIEW = "<persisted-output>"          # Claude Code's mark on a tool result cut to a preview
 # What Claude Code writes as a user line that no person typed.
 _NOT_A_PROMPT = ("<task-notification", "<agent-message", "<system-reminder", "Stop hook")
@@ -106,6 +121,9 @@ class ReviewReading:
     duration_s: int | None = None
     failed_launches: int = 0           # Agent calls that came back as an error: no check
     checks: list[dict[str, Any]] = field(default_factory=list)
+    base: str | None = None            # the commit the change was compared with, from the review's own output
+    diff: str | None = None            # which change the review read (changes.diff_id), likewise
+    verdicts: dict[str, str] | None = None   # lesson id -> one of VERDICTS; None: the agent reported none
 
     @property
     def loggable(self) -> bool:
@@ -131,6 +149,8 @@ class _Window:
     failed: int = 0
     agents: dict[str, dict[str, Any]] = field(default_factory=dict)
     tally: _Tally | None = None
+    change: tuple[str, str] | None = None          # the diff's id and the commit it was compared with
+    verdicts: dict[str, str] = field(default_factory=dict)
 
 
 # --- small readers ---------------------------------------------------------------------------------
@@ -184,6 +204,45 @@ def _model(*candidates: Any) -> str | None:
     """The first candidate that names a model. `inherit` is what a sub-agent says when it takes its
     parent's model, and names none."""
     return next((c for c in candidates if isinstance(c, str) and c != "inherit" and _MODEL.fullmatch(c)), None)
+
+
+def read_verdicts(text: str) -> dict[str, str]:
+    """The verdicts a message of the agent's reports, by lesson id; empty where it has no such line. A
+    lesson named under two words in one line is unknown: which it meant cannot be told."""
+    out: dict[str, str] = {}
+    for m in _SAID.finditer(text):
+        line: dict[str, str] = {}
+        parts = re.split(_WORD, m.group(1))          # what came before the first word, then word, ids, word, ids
+        for word, ids in zip(parts[1::2], parts[2::2], strict=True):
+            for raw in re.split(r"[,;\s]+", ids):
+                lesson = raw.strip("`*[]().")
+                if _ID.fullmatch(lesson) and lesson.lower() != "none":
+                    said = word.replace("-", " ")
+                    line[lesson] = said if line.get(lesson, said) == said else UNKNOWN
+        _merge(out, line)
+    return out
+
+
+def _merge(known: dict[str, str], later: dict[str, str]) -> None:
+    """Fold a later report into `known`. The later one stands, but what a check found broken stays broken:
+    an agent that fixed it and reports again may call it held, and the question is what the check found."""
+    for lesson, said in later.items():
+        if known.get(lesson) != "broken":
+            known[lesson] = said
+
+
+def _in_store(said: dict[str, str], known_ids: set[str] | None) -> dict[str, str]:
+    """The verdicts whose lesson the store holds: an id as written, or else the one id that ends in ":" and
+    it, since a model repeating `seed:pack:key` often drops the namespace. One that fits none, or several, is
+    left out (the lesson has no verdict), which is unknown."""
+    if known_ids is None:
+        return said
+    out: dict[str, str] = {}
+    for lesson, word in said.items():
+        fits = [lesson] if lesson in known_ids else [k for k in known_ids if k.endswith(":" + lesson)]
+        if len(fits) == 1:
+            _merge(out, {fits[0]: word})
+    return out
 
 
 class _Tally:
@@ -487,6 +546,8 @@ class _Main:
         self.agents: dict[str, dict[str, Any]] = {}     # Agent tool_use id -> its input and result
         self.pending: set[str] = set()                  # Agent calls not yet reported back
         self.awaiting: dict[str, Any] = {}              # a pending call's id -> the agent id it launched
+        self.change: tuple[str, str] | None = None      # the diff's id and its base, from the review's output
+        self.verdicts: dict[str, str] = {}              # what the agent reported, lesson by lesson
         self.tally = _Tally()
 
     def _maybe_prompt(self, line: bytes) -> bool:
@@ -558,7 +619,8 @@ class _Main:
             self.windows.append(_Window(
                 key=key, asked=self.request is not None, ran=True, start=self.start, end_ts=self.end_ts,
                 files=self.files, listed=self.listed, pages_total=self.pages_total, pages_read=self.pages_read,
-                failed=self.failed, agents=self.agents, tally=self.tally))
+                failed=self.failed, agents=self.agents, tally=self.tally, change=self.change,
+                verdicts=self.verdicts))
         elif self.request is not None:
             self.windows.append(_Window(key=self.request[0], asked=True, ran=False, start=self.request[1]))
         self.request = None
@@ -603,6 +665,10 @@ class _Main:
         self.tally.add(d)
         blocks = _blocks(d)
         results = [b for b in blocks if b.get("type") == "tool_result"]
+        if d.get("type") == "assistant":          # its own words only: a tool result can quote the line
+            for b in blocks:
+                if b.get("type") == "text" and isinstance(b.get("text"), str) and VERDICTS_MARK in b["text"]:
+                    _merge(self.verdicts, read_verdicts(b["text"]))
         for b in blocks:
             inp = b.get("input")
             if (b.get("type") == "tool_use" and b.get("name") == "Bash" and isinstance(inp, dict)
@@ -686,6 +752,8 @@ class _Main:
             self.files = 0
         if (m := _LISTED.search(text)):
             self.listed = int(m.group(1))
+        if (m := _DIFF.search(text)):
+            self.change = (m.group(1), m.group(2))
 
 
 def read_reviews(transcript: str | Path, *, repo_dir: str | None = None,
@@ -741,6 +809,9 @@ def _reading(session: str, w: _Window, sub_dir: Path, metas: dict[str, tuple[str
         reading.pages_total = w.pages_total
         reading.pages_read = len({p for p in w.pages_read if 1 <= p <= w.pages_total})
     reading.failed_launches = w.failed
+    if w.change:
+        reading.diff, reading.base = w.change
+    reading.verdicts = _in_store(w.verdicts, known_ids) or None
     tokens, cache, seen_tokens, last = w.tally.tokens, w.tally.cache_read, w.tally.seen, w.tally.last
     for check, read in _checks(w, metas, sub_dir, repo_dir, known_ids):
         reading.checks.append(check)

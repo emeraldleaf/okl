@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:0bb969a2a38e17f8063436341ed1255fd39892ea2bf065c6fa7c7a87a7b8c9fe
+# okl-fingerprint: sha256:5222707354767fda8588e9f4041716deacc62d6be970e6dc11d29fb827bff970
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
@@ -134,7 +134,7 @@ transcript=$(printf '%s\n' "$parsed" | sed -n 3p)
 
 # What the session's review after writing did (#464): at a stop after the first, the transcript
 # holds the whole review, so okl reads it and keeps a row per review in the local store (ids,
-# paths, counts and model names; nothing the session said). Never part of the stop: it prints
+# paths, counts, hashes, model names and a verdict word per lesson; nothing the session said). Never part of the stop: it prints
 # nothing, it cannot change the exit code, and it is cut off after a few seconds, so a slow
 # transcript or a store that will not open costs a missed row and never a held stop. An okl too
 # old to know `--log-review` refuses it, and the refusal goes nowhere. okl itself writes nothing

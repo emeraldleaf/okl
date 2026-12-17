@@ -17,6 +17,7 @@ import statistics
 import subprocess
 import time
 from collections import Counter
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -352,7 +353,8 @@ def log_review(store: Store, repo: str, transcript: str | Path, repo_dir: str | 
         asked=r.asked, ran=r.ran, review=r.review, files_changed=r.files_changed,
         lessons_listed=r.lessons_listed, tokens=r.tokens, cache_read_tokens=r.cache_read_tokens,
         duration_s=r.duration_s, failed_launches=r.failed_launches, checks=tuple(r.checks),
-        pages_total=r.pages_total, pages_read=r.pages_read) for r in logged])
+        pages_total=r.pages_total, pages_read=r.pages_read, base=r.base, diff=r.diff,
+        verdicts=r.verdicts) for r in logged])
     return readings, True
 
 
@@ -364,6 +366,39 @@ def _checks_of(rows: list[ReviewRun]) -> list[dict[str, Any]]:
 def _spread(values: list[int]) -> dict[str, float] | None:
     return ({"median": statistics.median(values), "mean": round(statistics.fmean(values), 1),
              "max": max(values)} if values else None)
+
+
+def verdict_of(run: ReviewRun, lesson: str) -> str:
+    """What the review found for `lesson`: "unknown" where it did not say, never held (#605)."""
+    return (run.verdicts or {}).get(lesson, reviewlog.UNKNOWN)
+
+
+def _recorded(ran: list[ReviewRun]) -> dict[str, Any]:
+    """What the reviews that ran say of the change they read and of what they found (#605). Verdicts are
+    counted over the reviews that reported any: each lesson one of those checked, the ones it gave no
+    verdict for as unknown. A review that reported none is counted as that and adds no lesson, held least
+    of all: rows from before the log kept these hold neither."""
+    told = [r for r in ran if r.verdicts]
+    counts = Counter(verdict_of(r, i) for r in told
+                     for i in {*(r.verdicts or {}), *(i for c in r.checks for i in c.get("lessons", []))})
+    return {"with_diff": sum(r.diff is not None for r in ran), "with_verdicts": len(told),
+            "with_both": sum(r.diff is not None for r in told),
+            "verdicts": {word: counts[word] for word in reviewlog.VERDICTS}}
+
+
+def same_diff_report(store: Store, repo: str, repo_dir: str, identify: Callable[[str, str], str | None], *,
+                     since_ms: int = 0) -> dict[str, int] | None:
+    """How many reviews at a push read a change that a logged review after writing had read (#605), by the
+    id `identify` gives the push's base and head. `unidentified` are those whose commits git no longer has,
+    or that changed nothing to compare: not known to match, and not counted as no match. None where no
+    review after writing says what it read, or the review at a push keeps no runs here: there is nothing to
+    compare, which is not an overlap of none. What the matching reviews found is left to a measurement."""
+    read = {r.diff for r in store.reviews(repo) if r.ran and r.diff is not None and r.at >= since_ms}
+    runs = [r for r in push_runs(repo_dir) or [] if (_run_at(r) or 0) >= since_ms]
+    if not read or not runs:
+        return None
+    ids = [identify(str(r.get("base")), str(r.get("head"))) for r in runs]
+    return {"push_runs": len(runs), "matched": sum(i in read for i in ids), "unidentified": sum(i is None for i in ids)}
 
 
 def reviews_report(store: Store, repo: str, *, since_ms: int = 0, top: int = 5) -> dict[str, Any]:
@@ -406,6 +441,7 @@ def reviews_report(store: Store, repo: str, *, since_ms: int = 0, top: int = 5) 
         "lessons": [{"id": i, "title": titles.get(i, "(no longer in the store)"), **t}
                     for i, t in ranked[:top]],
         "lessons_total": len(ranked),
+        "recorded": _recorded(ran),
     }
 
 
@@ -637,6 +673,25 @@ def _n(count: int, word: str) -> str:
     return f"{count} {word}" + ("" if count == 1 else "s")
 
 
+def _recorded_line(got: dict[str, Any], ran: int, same: dict[str, int] | None) -> str:
+    """How much of the log can be set beside the review at a push: the changes named, the verdicts kept."""
+    out = f"**Change and verdicts:** {got['with_diff']} of the {_n(ran, 'review')} run kept which change was read"
+    if got["with_verdicts"]:
+        found = ", ".join(f"{n} {word}" for word, n in got["verdicts"].items())
+        out += (f", and {got['with_verdicts']} what the checks found, lesson by lesson: {found}. These are the "
+                "agent's own report of its checks; unknown is a lesson it checked and gave no verdict for.")
+    else:
+        out += ", and none what its checks found."
+    if got["with_both"] < ran:
+        out += (f" The {_n(ran - got['with_both'], 'review')} without both (every row from before okl kept them) "
+                "cannot be compared with the review at a push, and say nothing on whether the two agree.")
+    if same:
+        out += (f" Of the {_n(same['push_runs'], 'run')} of the review at a push, {same['matched']} read a change one "
+                "of these had read")
+        out += f", and {same['unidentified']} could not be identified." if same["unidentified"] else "."
+    return out
+
+
 def render_reviews(r: dict[str, Any]) -> str:
     """The review log as Markdown, for a terminal or a pull request."""
     out = [f"## okl review log · {r['repo']} · {_n(r['reviews'], 'review')} logged, from "
@@ -681,6 +736,8 @@ def render_reviews(r: dict[str, Any]) -> str:
     if r.get("paged"):
         out.append(f"**Pages:** {_n(r['paged'], 'review')} came in pages; {r['paged_read_every_page']} "
                    f"({_pct(r['paged_read_every_page'], r['paged'])}) read every page.")
+    if r.get("recorded") and r["ran"]:
+        out.append(_recorded_line(r["recorded"], r["ran"], r.get("same_diff")))
     if r["lessons"]:
         out += ["", f"**Per lesson**, most checked first ({_n(r['lessons_total'], 'lesson')} checked):"]
         out += [f"- [{x['id']}] {x['title']}: checked {x['checked']}×, {x['edited']} of the {x['read']} "

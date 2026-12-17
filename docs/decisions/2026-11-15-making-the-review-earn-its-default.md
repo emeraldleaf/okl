@@ -116,10 +116,14 @@ the last, and the session's rows are replaced together when it is logged again. 
   (a runner name, paths that exist in the repository, and the outcome), and its tokens;
 - the review's tokens and duration, and how many Agent calls came back as an error. Tokens are the
   work (input, output and cache creation); the cache reads, which dwarf it and cost far less, are
-  kept apart in the row and in each check, and the report says so.
+  kept apart in the row and in each check, and the report says so;
+- *added by #605 (2026-12-16):* which change the review read, as the commit it was compared with and an id
+  that is the same once the work is committed, and the verdict the agent reported for each lesson: broken,
+  held, no bearing or unknown. A lesson with no verdict is unknown, never held, and a row from before has
+  neither.
 
-No code, command line or text from the session is stored: only ids, paths, counts and model names. The
-row goes where the store is: `.okl/okl.db` by default, and a shared database if `OKL_DATABASE_URL`
+No code, command line or text from the session is stored: only ids, paths, counts, hashes, model names and
+those four words. The row goes where the store is: `.okl/okl.db` by default, and a shared database if `OKL_DATABASE_URL`
 names one. A shared service refuses the log. Nothing is sent to a model, and the row leaves the
 machine only if the store is elsewhere.
 

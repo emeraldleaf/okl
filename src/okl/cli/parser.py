@@ -372,7 +372,9 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                           "note the Stop hook printed, run or skipped, and one for the first run before any "
                           "note; each says whether it was asked for and ran, how many of its pages "
                           "came back whole, the sub-agents it started with their model, the lessons each opened, what each edited, the tests "
-                          "run, and the tokens and time it took. Ids, paths, counts and model names only. "
+                          "run, the tokens and time it took, which change it read and the verdict the agent "
+                          "reported for each lesson (#605). Ids, paths, counts, hashes, model names and those "
+                          "verdict words only. "
                           "The Stop hook runs this at a later stop. It writes nothing, and exits 0, where "
                           "the directory was never set up with `okl init`, the review after writing is off, "
                           "or the log is off (OKL_REVIEW_LOG=0, or review_log false in .okl/config.json); "
@@ -380,7 +382,8 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     prc.add_argument("--reviews", action="store_true",
                      help="the review log: how often the review was asked for and run, how many paged "
                           "reviews read every page, lessons checked per review, how often a check was followed by an edit, what it cost, and per lesson "
-                          "how often it was checked and acted on. Claude Code sessions only; --since limits "
+                          "how often it was checked and acted on; how many kept which change they read and what "
+                          "they found (#605). Claude Code sessions only; --since limits "
                           "it, --limit sets how many lessons are listed (#464). It ends with the review at a "
                           "push: the changes it reviewed in this clone and the lessons it reported broken most "
                           "often, from the records that review keeps (#537)")

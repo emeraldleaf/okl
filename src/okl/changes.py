@@ -14,10 +14,13 @@ language.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shlex
+import shutil
 import subprocess
+import tempfile
 import time
 from collections import defaultdict
 from dataclasses import asdict, dataclass, field
@@ -25,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from .core import governing
+from .drift import SNAPSHOT_FILE
 from .store import RETIRED_STATUSES, Node, path_matches
 
 WINDOW = 3            # consecutive lines that must match for a block to count as moved
@@ -78,10 +82,11 @@ class Proposal:
     files: str | None
 
 
-def _git(repo_dir: str, *args: str, ok: tuple[int, ...] = (0,)) -> str:
+def _git(repo_dir: str, *args: str, ok: tuple[int, ...] = (0,), env: dict[str, str] | None = None,
+         timeout: int = 120) -> str:
     try:
         p = subprocess.run(["git", "-C", repo_dir, "-c", "core.quotePath=false", *args],
-                           capture_output=True, timeout=120)
+                           capture_output=True, timeout=timeout, env=env)
     except (FileNotFoundError, subprocess.TimeoutExpired) as e:
         raise ChangesError(f"git could not run: {e}") from e
     if p.returncode not in ok:
@@ -135,6 +140,66 @@ def touched(base: str | None, repo_dir: str = ".") -> tuple[str, list[str]]:
     paths |= {p for p in _git(repo_dir, "ls-files", "--others", "--exclude-standard", "--full-name", "-z",
                               "--", ":/").split("\0") if p}
     return merge_base, sorted(paths)
+
+
+DIFF_ID_TIMEOUT = 20   # seconds for one git step of `diff_id`: a review waits for it, and can do without it
+
+
+def _raw_diff(repo_dir: str, base: str, tree: str, env: dict[str, str] | None = None) -> str:
+    """What differs between two commits or trees, as git's raw records: each path's mode and content id on
+    both sides, full length, a rename as a deletion and an addition. Plumbing, so no user setting alters it."""
+    return _git(repo_dir, "diff-tree", "-r", "-z", "--raw", "--no-abbrev", "--no-renames", "--ignore-submodules=none",
+                base, tree, "--", env=env, timeout=DIFF_ID_TIMEOUT)
+
+
+def _raw_work(repo_dir: str, base: str) -> str:
+    """`_raw_diff` from `base` to the working tree as `git add -A` would commit it: edits not committed and
+    untracked files in, ignored files out, git's own filters applied, so the same work once committed reads
+    the same. git does the adding, in a copy of the index and an object folder that are thrown away: the
+    repository's own index is not touched and no content is written to it."""
+    top = _git(repo_dir, "rev-parse", "--show-toplevel").removesuffix("\n")
+    index, objects = (Path(top, _git(top, "rev-parse", "--git-path", name).removesuffix("\n"))
+                      for name in ("index", "objects"))
+    with tempfile.TemporaryDirectory(prefix="okl-diff-") as tmp:
+        if index.exists():
+            # copy2 keeps the index's own time: git re-reads a file modified since that time, and a copy
+            # dated now would take an edit made in the same instant as the last `git add` for unchanged.
+            shutil.copy2(index, Path(tmp, "index"))
+        Path(tmp, "objects").mkdir()
+        quoted = '"' + str(objects).replace("\\", "\\\\").replace('"', '\\"') + '"'     # a path may hold the separator
+        known = os.environ.get("GIT_ALTERNATE_OBJECT_DIRECTORIES")
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp, "index")),
+               "GIT_OBJECT_DIRECTORY": str(Path(tmp, "objects")),
+               "GIT_ALTERNATE_OBJECT_DIRECTORIES": os.pathsep.join([quoted, *([known] if known else [])])}
+        # A repository's hook runs when an index is written, this copy too; and a file monitor answers for
+        # the real index, not for the copy.
+        quiet = ("-c", f"core.hooksPath={os.devnull}", "-c", "core.fsmonitor=false")
+        _git(top, *quiet, "add", "-A", "--", ":/", env=env, timeout=DIFF_ID_TIMEOUT)
+        tree = _git(top, *quiet, "write-tree", env=env, timeout=DIFF_ID_TIMEOUT).strip()
+        return _raw_diff(top, base, tree, env)
+
+
+def diff_id(base: str, head: str | None = None, repo_dir: str = ".") -> str | None:
+    """An id for what changed from `base` to the commit `head`, or, with none, to the working tree, committed
+    or not. The same files left the same way get the same id, whether the work is committed yet or not, so a
+    review in a session and the review at a push can be told to have read one diff (#605). It is a hash of each
+    changed path with its mode and content on both sides, so it says nothing of the code.
+
+    okl's own drift snapshot is left out: okl rewrites it each time a lesson is verified, which comes after
+    the review, and no lesson is checked against it. None where nothing else changed, or where git could not
+    say (a commit that is gone, a file it cannot read, too slow): not known, which matches nothing."""
+    if base.startswith("-") or (head or "").startswith("-"):     # git would read it as an option, `--output=` say
+        return None
+    try:
+        raw = _raw_work(repo_dir, base) if head is None else _raw_diff(repo_dir, base, head)
+    except (ChangesError, OSError, shutil.Error):
+        return None
+    parts = raw.split("\0")[:-1]
+    entries = sorted((path, meta) for meta, path in zip(parts[::2], parts[1::2], strict=False) if path != SNAPSHOT_FILE)
+    if not entries:
+        return None
+    text = "\0".join(f"{path}\0{meta}" for path, meta in entries)
+    return hashlib.sha256(text.encode("utf-8", "surrogateescape")).hexdigest()[:32]
 
 
 def worktrees_with_recent_work(base: str | None, window: int = 3600, repo_dir: str = ".",

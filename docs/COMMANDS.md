@@ -209,7 +209,15 @@ okl check --change [BASE]
                      #   measured with) with one question (does this change break
                      #   it?), asked to list every path the lesson's rule covers first,
                      #   fix only what breaks one and run its tests again. okl calls no model;
-                     #   the agent does the review. A step under measurement (REPORT §4at to §4bg). --format json for a script; it
+                     #   the agent does the review. A step under measurement (REPORT §4at to §4bg).
+                     #   Where the review log may write (below), page 1 also names the change by an id
+                     #   (`Diff id:`) and asks the agent to end its answer with one line,
+                     #   `OKL VERDICTS: broken=<ids>; held=<ids>; no bearing=<ids>; unknown=<ids>`,
+                     #   what the checks found, which the log reads back (#605). The question each
+                     #   check is asked is unchanged, and the line is not for a checker. The id is a
+                     #   hash of each changed path with its mode and content on both sides, the same
+                     #   before and after the work is committed, with okl-drift.json left out, since okl
+                     #   rewrites it after the review. --format json for a script; it
                      #   lists the lessons even when nothing changed, so `files` can be empty with `lessons` full. --format hook
                      #   prints only the Stop hook's one-line note, unless `okl init
                      #   --no-review-after-writing` turned it off (OKL_REVIEW_AFTER_WRITING=1 or 0 for
@@ -277,8 +285,13 @@ okl recap --transcript <path> --log-review
                      #   one of its sub-agents is still running then: that note asks for the review
                      #   already running, which goes on, now asked for (#607). Before any note,
                      #   the first run is a row, asked for by nobody. An Agent call that returned an
-                     #   error started no sub-agent and is no check (the row does not count it). Ids, paths,
-                     #   counts and model names only: no code, no command
+                     #   error started no sub-agent and is no check (the row does not count it). The row
+                     #   also keeps which change the review read (its id and the commit it was compared
+                     #   with) and the verdict the agent reported for each lesson, from the line `okl check
+                     #   --change` asks for: a lesson named under two words is unknown, one left out has
+                     #   no verdict and is never counted as held, and broken stands when a later line calls
+                     #   it held. Ids, paths, counts, hashes, model names and those four words only: no
+                     #   code, no command
                      #   line, no text from the session. The Stop hook runs it at a later stop, silently
                      #   and cut off after about five seconds.
                      #   It writes nothing, and exits 0, where the directory was never set up with
@@ -298,7 +311,12 @@ okl recap --reviews  # the review log, from those rows, a row per review and the
                      #   that was followed by an edit. An edit after a check means the review acted on
                      #   that lesson, not that it caught a break: the log cannot tell whether the edit
                      #   fixed a real one, and only an edit in the repository counts. Claude Code sessions only, since other agents leave no
-                     #   transcript okl can read. --since limits it, --limit sets how many lessons are
+                     #   transcript okl can read. It also says how many reviews kept which change they
+                     #   read and what they found, the lessons under each verdict, and how many runs of
+                     #   the review at a push in this clone read a change one of them had read (in JSON
+                     #   `recorded` and `same_diff`, null where there is nothing to compare). A row from
+                     #   before okl kept these has neither: it is counted as not known, not as held or as
+                     #   no match (#605). --since limits it, --limit sets how many lessons are
                      #   listed (default 5), --format json for a script; beside --log-review it still prints only
                      #   the report on stdout. Exit 2: --report given beside it, a service, or no store.
                      #   It ends with the review at a push, read from the records ci/lesson-review.sh

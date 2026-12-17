@@ -279,10 +279,12 @@ sub-agents' (under `~/.claude/projects`), silently and for no more than about fi
 a row for each review to your store, one per time the hook asked for it and one for a review run before it asked:
 whether it was asked for and ran, how many of its pages came
 back when it came in pages, which lessons each sub-agent
-checked, whether it edited anything in the repository and which files, the tests it ran, and the tokens
+checked, whether it edited anything in the repository and which files, the tests it ran, which change the
+review read (a hash), the verdict your agent reported for each lesson, and the tokens
 and time it took, counted from the review's command to the next prompt you typed, or the stop after the
 last of its sub-agents has reported. No code, no command line
-and no text from the session is stored, only ids, paths, counts and model names. The store is your
+and no text from the session is stored, only ids, paths, counts, hashes, model names and a verdict word for
+each lesson. The store is your
 local file unless `OKL_DATABASE_URL` names a shared database, and then the rows go there.
 `okl recap --reviews` reads the rows back, and ends with the review at a push where that runs: the changes it
 reviewed in this clone and the lessons it reported broken most often, from the records it keeps in the git
