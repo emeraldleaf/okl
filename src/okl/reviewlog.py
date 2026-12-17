@@ -79,10 +79,10 @@ _PAGE_END = re.compile(r"^End of page (\d+) of (\d+)[.:]", re.M)
 _WHOLE = re.compile(r"^This review lists \d+ lesson\(s\) in about", re.M)   # an unpaged review's opening
 _DIFF = re.compile(r"^Diff id: ([0-9a-f]{32}), from ([0-9a-f]{40,64})$", re.M)       # core._diff_line
 # What a review can find for a lesson, and the line the agent reports it in (core.VERDICT_LINE asks for it).
-UNKNOWN = "unknown"
-VERDICTS = ("broken", "held", "no bearing", UNKNOWN)
+BROKEN, UNKNOWN = "broken", "unknown"
+VERDICTS = (BROKEN, "held", "no bearing", UNKNOWN)
 VERDICTS_MARK = "OKL VERDICTS"
-_WORD = r"(?<![\w:./@+-])(broken|held|no[ -]bearing|unknown)[ \t]*="
+_WORD = r"(?<![\w:./@+-])(" + "|".join(w.replace(" ", "[ -]") for w in VERDICTS) + r")[ \t]*="
 # The line as asked for, or with each word's lessons on a line of its own below it; markdown around it or not.
 _SAID = re.compile(rf"^[ \t>*_`#-]*{VERDICTS_MARK}[*_`]*:(.*(?:\n[ \t>*_`-]*{_WORD}.*)*)", re.M)
 PREVIEW = "<persisted-output>"          # Claude Code's mark on a tool result cut to a preview
@@ -227,7 +227,7 @@ def _merge(known: dict[str, str], later: dict[str, str]) -> None:
     """Fold a later report into `known`. The later one stands, but what a check found broken stays broken:
     an agent that fixed it and reports again may call it held, and the question is what the check found."""
     for lesson, said in later.items():
-        if known.get(lesson) != "broken":
+        if known.get(lesson) != BROKEN:
             known[lesson] = said
 
 

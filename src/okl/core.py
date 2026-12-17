@@ -2266,7 +2266,7 @@ REVIEW_STEPS = (
 # the agent that ran the checks, never to a checker: a checker's question is the one §4ay and §4bl measured,
 # and its reply has no set wording to read a verdict from. A lesson it leaves out is logged as unknown.
 # It asks for the last message by name: on this change's own trial the line went out between two tool calls,
-# and the transcript never held it, while 1,417 of 1,441 past stops had their last message saved as text.
+# and the session's transcript never held it. The messages past turns stopped on were there.
 VERDICT_LINE = (
     "Then end your last message, the one you stop on, with one line for okl's review log (a message sent "
     f"between tool calls may not be kept): `{VERDICTS_MARK}: "

@@ -365,6 +365,25 @@ def test_the_row_keeps_the_change_and_the_verdicts_and_nothing_the_session_said(
         assert "SECRET" not in repr(c.execute("SELECT * FROM review_log").fetchall())
 
 
+def test_every_place_that_says_what_the_log_keeps_names_all_of_it():
+    """What the log keeps is a privacy statement, written out in SECURITY.md, the docs, the hook and the help.
+    This change widened it, and the sweep for the old wording missed SECURITY.md (CI's lesson review on #611):
+    each committed passage that says it keeps model names and no code also names the hashes and the verdicts."""
+    root = Path(__file__).resolve().parent.parent
+    files = _git(root, "ls-files", "--", "*.md", "*.sh", "src/*.py", ":!CHANGELOG.md", ":!evals", ":!tests").split("\n")
+    said, short = 0, []
+    for name in filter(None, files):
+        text = re.sub(r'[\s#"]+', " ", (root / name).read_text(encoding="utf-8"))
+        for m in re.finditer(r"model names", text):
+            near = text[max(0, m.start() - 200):m.end() + 200]
+            if not re.search(r"no (code|text)|nothing the session said|verdict words only", near, re.I):
+                continue             # some other sentence about models
+            said += 1
+            if not ("hash" in near and re.search("verdict|four words", near, re.I)):
+                short.append(name)
+    assert said >= 10 and not short, f"{said} passages; these leave out the hashes or the verdicts: {short}"
+
+
 def _older_table(path):
     """A store whose review log is as okl wrote it before #605, with one row in it."""
     s = Store(f"sqlite:///{path}")
