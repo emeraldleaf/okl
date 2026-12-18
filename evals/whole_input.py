@@ -40,6 +40,9 @@ QUOTED = r'"(?:[^"\\]|\\.)*"'
 QUOTED_NEW = re.compile(rf"({QUOTED}|a/.*) ({QUOTED})")
 SIDES = re.compile(rf"({QUOTED}|a/.*?) ({QUOTED}|b/.*)")
 CUT_BEFORE_NEW = re.compile(rf"({QUOTED}|a/.*?)(?: (?:\"(?:b/.*)?|b)?)?")
+# Where git's lines about a file (mode, rename, index) end and its text starts; and the line that says it is gone.
+AFTER_HEAD = re.compile(r"(?m)^(?:@@ |--- |\+\+\+ |Binary files |GIT binary patch)")
+DELETED = re.compile(r"(?m)^deleted file mode ")
 ESCAPED = {"a": b"\a", "b": b"\b", "t": b"\t", "n": b"\n", "v": b"\v", "f": b"\f", "r": b"\r", '"': b'"', "\\": b"\\"}
 COMMIT = re.compile(r"(?m)^(?=commit [0-9a-f]{7,40}\b)")
 
@@ -60,12 +63,12 @@ def paths_in(text: str, *, after: bool = False) -> list[str]:
 
 
 def kept(diff: str) -> list[str]:
-    """The files a diff changes and keeps, as the file system names them after the change: each +++ line's path,
-    git's quoting undone and the tab it ends a path holding a space with dropped; a deleted file's is /dev/null.
-    Two readers took the text after "+++ b/" themselves, so they missed every path git quoted and kept that tab
-    (found while fixing #613)."""
-    names = (line[4:].rstrip("\t") for line in diff.splitlines() if line.startswith("+++ "))
-    return sorted({side(name, "b/") for name in names if name != "/dev/null"})
+    """The files a diff changes and keeps, as the file system names them after the change: each file's path after
+    it, from its header, unless git's lines before its text say it was deleted. Two readers took the text after
+    "+++ b/" themselves and missed every path git quoted (found while fixing #613); a +++ line alone also misses a
+    changed binary file and a rename with no edit, which have none (found with #614)."""
+    out = {path_of(part, after=True) for part in FILE_START.split(diff) if not DELETED.search(AFTER_HEAD.split(part, maxsplit=1)[0])}
+    return sorted(out - {""})
 
 
 def path_of(part: str, *, after: bool = False) -> str:

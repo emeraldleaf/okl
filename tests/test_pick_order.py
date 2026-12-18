@@ -212,10 +212,14 @@ def test_a_usage_limit_between_answers_stops_the_run_and_uses_no_try(monkeypatch
     assert po.run(None) == 0 and len(asked) == 7 and len(po.read_rows()) == 6     # the refused pick runs again
 
 
-def test_a_file_named_and_left_out_for_room_is_not_a_file_the_check_was_shown():
-    """`changed_after` names every changed file, and gives only some their text."""
-    after = "--- a.py\nx = 1\n--- big.py\n[left out: the changed files passed 40000 characters]\n--- c.py\ny = 2\n"
-    assert po.whole_files(after) == ["a.py", "c.py"]
+def test_a_file_named_and_left_out_for_room_is_not_a_file_the_check_was_shown(monkeypatch):
+    """`cut_after` names every changed file, and gives only some their text. Read back from that text with `(\\S+)`,
+    a path holding a space was never a file the check was shown (found with #614)."""
+    parts = [("a.py", "x = 1\n"), ("big.py", "y" * 50), ("docs/my notes.md", "--- not a path\n")]
+    monkeypatch.setattr(po.lf, "after_parts", lambda task: parts)
+    monkeypatch.setattr(po, "FILES_CHARS", 55)
+    assert po.whole_files({}) == ["a.py", "docs/my notes.md"]
+    assert po.cut_after({}) == "--- a.py\nx = 1\n\n--- big.py\n[left out: the changed files passed 55 characters]\n--- docs/my notes.md\n--- not a path\n"
 
 
 def test_the_controls_reading_is_the_rule_stated_before_any_call():

@@ -403,14 +403,24 @@ def test_every_reader_of_a_diff_header_names_a_quoted_path_as_the_file_system_do
     assert [e["file"] for e in radj.excerpts(diff, [f"+changed in {path}" for path in kept])] == kept
 
 
-# Where a diff's header is read for a path: the eval scripts' helper, okl's own parser, and the CI lesson review's
-# reader, a script with no okl to import that undoes git's quoting itself.
-HEADER_READERS = {"evals/whole_input.py", "src/okl/changes.py", "ci/lesson-review.sh", "src/okl/scaffold/ci/lesson-review.sh"}
-# Read by hand and known to be wrong, each with what it gets wrong, until it is fixed.
-HEADER_MISREAD = {
-    "ci/review-agent.sh": "names a path git quoted '?' in its list of files past the review's parts (found with #614)",
-    "src/okl/scaffold/ci/review-agent.sh": "the same, as the scaffold ships it",
-}
+def test_a_file_kept_with_no_plus_line_is_still_kept(tmp_path):
+    """A +++ line alone missed a changed binary file and a rename with no edit, which have none, though the change
+    keeps both (found with #614). A deleted file still is not kept."""
+    _git(tmp_path, ["status"])                                  # the repo, with QUOTED_PATHS written
+    (tmp_path / "logo.png").write_bytes(b"\x00\x01")
+    _git(tmp_path, ["add", "--", *QUOTED_PATHS, "logo.png"], ["commit", "-q", "-m", "files"])
+    (tmp_path / "logo.png").write_bytes(b"\x00\x02")
+    renamed = 'src/renamed q"uote.py'
+    diff = _git(tmp_path, ["mv", "--", 'src/q"uote.py', renamed], ["rm", "-q", "--", "src/a.py"], ["add", "--", "logo.png"],
+                ["diff", "--cached", "-M"])
+    assert "Binary files" in diff and "rename to" in diff and "+++ b/logo.png" not in diff      # git wrote no +++ line
+    assert wi.kept(diff) == sorted(["logo.png", renamed])
+
+
+# Where a diff's header is read for a path: the eval scripts' helper, okl's own parser, and the two CI review scripts,
+# which have no okl to import and undo git's quoting themselves (each in both its copies).
+HEADER_READERS = {"evals/whole_input.py", "src/okl/changes.py"} | {
+    f"{folder}/{name}" for folder in ("ci", "src/okl/scaffold/ci") for name in ("lesson-review.sh", "review-agent.sh")}
 # A path taken off a diff header by hand: the text after "+++ b/", "--- a/" or " b/", a capture after a/ or b/, a
 # split at "diff --git a/", or a +++ or --- line sliced. Each missed a path git quoted or kept the tab git ends a path
 # holding a space with (#613).
@@ -437,10 +447,10 @@ def test_no_script_reads_a_diff_header_by_hand():
     comes from whole_input's sides, path_of, paths_in or kept, or from okl.changes."""
     names = subprocess.run(["git", "ls-files", "--", "evals", "src/okl", "ci"], cwd=REPO, capture_output=True, text=True, check=True).stdout.split("\n")
     code = {n: (REPO / n).read_text() for n in names if n.endswith((".py", ".sh")) and not n.startswith("evals/results/")}
-    assert len(code) > 100 and all(hand_read(code[n], n) for n in HEADER_READERS)     # it read the repo and sees a reader
+    assert len(code) > 100 and HEADER_READERS <= set(code)          # it read the repo, and each reader is still there
+    assert hand_read(code["src/okl/changes.py"], "src/okl/changes.py")      # and it sees one reading a header
     found = {n for n, text in code.items() if n not in HEADER_READERS and hand_read(text, n)}
-    assert found - set(HEADER_MISREAD) == set(), "take a path off a diff header through evals/whole_input.py or okl.changes"
-    assert set(HEADER_MISREAD) - found == set(), "a misread header is fixed: take it off HEADER_MISREAD"
+    assert found == set(), "take a path off a diff header through evals/whole_input.py or okl.changes"
 
 
 @pytest.mark.parametrize("code, seen", [
