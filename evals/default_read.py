@@ -37,6 +37,7 @@ import lesson_review as lr
 import realwork_label as rl
 import review_action as ra
 import review_repo as rp
+import whole_input as wi
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from okl import core
@@ -102,11 +103,13 @@ def review_text(task: dict, db: Path, files: list[str]) -> str:
 
 
 def changed_files(diff: str) -> list[str]:
-    """The paths a unified diff changes, as `okl check --change` lists them."""
+    """The paths a unified diff changes, after the change, as `okl check --change` lists them. It took the text
+    after " b/" for the path, so a path git quoted kept its quotes and escapes, and `lesson_finding.after_parts`
+    left that file out of a prompt as deleted, unnamed (found while fixing #613)."""
     out = []
     for line in diff.splitlines():
         if line.startswith("diff --git "):
-            path = line.split(" b/", 1)[-1]
+            path = wi.sides(line)[1]
             if path not in out:
                 out.append(path)
     return sorted(out)

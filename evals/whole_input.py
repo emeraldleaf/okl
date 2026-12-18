@@ -34,7 +34,8 @@ CODE = re.compile(r"(?:^(?:src|tests|ci|hooks|gates|\.github|\.claude)/)|(?:\.(?
 # backslash, a control character or a byte past ASCII; split at "diff --git a/", a quoted header joined its file to
 # the one before (the CodeRabbit sweep before 0.24.0, #613).
 FILE_START = re.compile(r"(?m)^(?=diff --git )")
-QUOTED_OLD = re.compile(r'"a/((?:[^"\\]|\\.)*)"')
+QUOTED = r'"(?:[^"\\]|\\.)*"'
+SIDES = re.compile(rf"({QUOTED}|a/.*?) ({QUOTED}|b/.*)$")     # git quotes each side alone: a/old.py "b/new\"name.py"
 ESCAPED = {"a": b"\a", "b": b"\b", "t": b"\t", "n": b"\n", "v": b"\v", "f": b"\f", "r": b"\r", '"': b'"', "\\": b"\\"}
 COMMIT = re.compile(r"(?m)^(?=commit [0-9a-f]{7,40}\b)")
 
@@ -55,19 +56,27 @@ def paths_in(text: str) -> list[str]:
 
 
 def path_of(part: str) -> str:
-    """The path a file's part of a diff changes, as the file system names it: the one before the change where a
-    rename gives two, or where the text was cut inside the header, as git's header names it first. "" for text
-    before any file's header."""
+    """The path a file's part of a diff changes, before the change: as git's header names it first, so a header cut
+    partway still names its file. "" for text before any file's header."""
     line = part.split("\n", 1)[0]
-    if not line.startswith("diff --git "):
-        return ""
-    pair = line[len("diff --git "):]
-    same = (len(pair) - len("a/ b/")) // 2               # "a/<path> b/<path>": the path twice, spaces and all
+    return sides(line)[0] if line.startswith("diff --git ") else ""
+
+
+def sides(header: str) -> tuple[str, str]:
+    """A "diff --git" line's paths before and after the change, as the file system names them: git's quoting
+    undone, spaces kept. A line cut inside its first path gives that much of it, and no path after."""
+    pair = header[len("diff --git "):]
+    same = (len(pair) - len("a/ b/")) // 2               # "a/<path> b/<path>": unless renamed, the path twice
     if pair == f"a/{pair[2:2 + same]} b/{pair[2:2 + same]}":
-        return pair[2:2 + same]
-    if m := QUOTED_OLD.match(pair):
-        return unquote(m.group(1))
-    return re.split(r' "?b/', pair[2:], maxsplit=1)[0]   # git quotes each side alone: a/old.py "b/new\"name.py"
+        return pair[2:2 + same], pair[2:2 + same]
+    if m := SIDES.match(pair):
+        return _side(m.group(1), "a/"), _side(m.group(2), "b/")
+    return pair[2:], ""
+
+
+def _side(name: str, prefix: str) -> str:
+    """One side of a header without its a/ or b/, unquoted when git quoted it."""
+    return (unquote(name[1:-1]) if name.startswith('"') else name).removeprefix(prefix)
 
 
 def unquote(quoted: str) -> str:
