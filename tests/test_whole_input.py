@@ -12,10 +12,13 @@ import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "evals"))
+import briefing_arms as ba  # noqa: E402
+import drift_mutate as dm  # noqa: E402
 import lesson_finding as lf  # noqa: E402
 import pick_fix as pf  # noqa: E402
 import pick_pages as pg  # noqa: E402
 import pick_prefilter as pp  # noqa: E402
+import realwork_adjudicate as radj  # noqa: E402
 import realwork_suggest as rs  # noqa: E402
 import review_repo as rp  # noqa: E402
 import whole_input as wi  # noqa: E402
@@ -296,18 +299,30 @@ def test_the_prefilter_encodes_each_hunk_and_lesson_with_no_length_limit():
     assert pp.embed(Model(), ["a", "b"]) == [[1.0, 0.0], [1.0, 0.0]] and asked == {"normalize": True, "max_length": None}
 
 
+QUOTED_PATHS = ["src/a.py", "src/\u00fcn\u00ef.py", 'src/q"uote.py', "docs/with space.md"]
+
+
+def _git(repo, *steps):
+    """Each git step in `repo` (made with QUOTED_PATHS on first use), with the user's git config shut out; the
+    last step's output. Git's own diffs, so a header is quoted where git quotes it."""
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    git = ["git", "-C", str(repo), "-c", "core.quotePath=true", "-c", "user.name=t", "-c", "user.email=t@t"]
+    if not (repo / ".git").exists():
+        for path in QUOTED_PATHS:
+            (repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (repo / path).write_text(f"{path}\n")
+        subprocess.run([*git, "init", "-q"], check=True, env=env)
+    out = ""
+    for step in steps:
+        out = subprocess.run([*git, *step], check=True, env=env, capture_output=True, text=True).stdout
+    return out
+
+
 def test_a_header_git_quoted_starts_its_own_file_and_names_its_path(tmp_path):
     """The split looked for "diff --git a/", so a header git quoted joined its file to the one before, and a path
     with a space was named by its first word (the CodeRabbit sweep before 0.24.0, #613). The diff is git's own."""
-    paths = ["src/a.py", "src/\u00fcn\u00ef.py", 'src/q"uote.py', "docs/with space.md"]
-    for path in paths:
-        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
-        (tmp_path / path).write_text(f"{path}\n")
-    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
-    git = ["git", "-C", str(tmp_path), "-c", "core.quotePath=true"]
-    subprocess.run([*git, "init", "-q"], check=True, env=env)
-    subprocess.run([*git, "add", "--", *paths], check=True, env=env)
-    diff = subprocess.run([*git, "diff", "--cached"], check=True, env=env, capture_output=True, text=True).stdout
+    paths = QUOTED_PATHS
+    diff = _git(tmp_path, ["add", "--", *paths], ["diff", "--cached"])
     assert '"b/src/\\303\\274n' in diff and '"b/src/q\\"uote.py"' in diff     # git quoted both
     got = wi.files_of(diff)
     assert sorted(path for path, _ in got) == sorted(paths) == sorted(wi.paths_in(diff))
@@ -355,3 +370,23 @@ def test_suggestions_from_another_input_are_not_written_out_again_with_nothing_t
     assert stopped.value.code == 2 and not (tmp_path / "audit-suggestions.json").exists()
     rs.RAW.write_text(json.dumps({"p1": {**said, "input": wi.VERSION}}))
     assert rs.main() == 0 and (tmp_path / "audit-suggestions.json").exists()
+
+
+def test_every_reader_of_a_diff_header_names_a_quoted_path_as_the_file_system_does(tmp_path, monkeypatch):
+    """Seven readers took the text after " b/", or `a/(\\S+)`, so a path git quoted kept its quotes or was missed,
+    and a path with a space lost its end or kept git's tab (found while fixing #613). One change: every file edited
+    and one deleted, which a +++ reader leaves out."""
+    _git(tmp_path, ["add", "--", *QUOTED_PATHS], ["commit", "-q", "-m", "files"])
+    for path in QUOTED_PATHS[1:]:
+        (tmp_path / path).write_text(f"{path}\nchanged in {path}\n")
+    (tmp_path / "src/a.py").unlink()
+    diff = _git(tmp_path, ["diff"])
+    kept = sorted(QUOTED_PATHS[1:])
+    assert sorted(wi.paths_in(diff, after=True)) == sorted(QUOTED_PATHS) and dm.changed_files(diff) == kept
+    assert sorted({c["file"] for c in pf.chunks(diff)}) == sorted(QUOTED_PATHS)
+    assert all(f"diff --git {h}" in pf.view(diff) for h in ("a/src/a.py", '"a/src/q', "a/docs/with space.md"))
+    monkeypatch.setattr(ba.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, diff, ""))
+    texts = ba.file_texts({"base": "b", "commit": "c", "paths": kept})
+    assert all(texts[path].endswith(f"changed in {path}") for path in kept)
+    monkeypatch.setattr(radj, "CONTEXT", 0)                      # an excerpt names the header above where it starts
+    assert [e["file"] for e in radj.excerpts(diff, [f"+changed in {path}" for path in kept])] == kept

@@ -31,6 +31,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import realwork_reach as rr
+import whole_input as wi
 
 REPO = rr.REPO
 BASE_RECEIPT = REPO / "evals" / "results" / "realwork-reach-20261108-1548.json"
@@ -71,7 +72,7 @@ def file_texts(task: dict) -> dict[str, str]:
     current = None
     for line in diff.splitlines():
         if line.startswith("diff --git "):
-            current = line.split(" b/", 1)[-1]
+            current = wi.sides(line)[1]     # the text after " b/" kept a quoted path's quotes (#613)
             added.setdefault(current, [])
         elif current and line.startswith("+") and not line.startswith("+++"):
             added[current].append(line[1:])

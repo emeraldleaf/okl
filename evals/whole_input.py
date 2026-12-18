@@ -50,16 +50,17 @@ def files_of(diff: str) -> list[tuple[str, str]]:
     return [(path_of(p), p) for p in FILE_START.split(diff) if p]
 
 
-def paths_in(text: str) -> list[str]:
-    """The path of every file whose part of a diff starts in `text`."""
-    return [path_of(p) for p in FILE_START.split(text) if p.startswith("diff --git ")]
+def paths_in(text: str, *, after: bool = False) -> list[str]:
+    """The path of every file whose part of a diff starts in `text`: before the change, or `after` it."""
+    return [path_of(p, after=after) for p in FILE_START.split(text) if p.startswith("diff --git ")]
 
 
-def path_of(part: str) -> str:
-    """The path a file's part of a diff changes, before the change: as git's header names it first, so a header cut
-    partway still names its file. "" for text before any file's header."""
+def path_of(part: str, *, after: bool = False) -> str:
+    """The path a file's part of a diff changes: before the change, as git's header names it first, so a header cut
+    partway still names its file; or `after` it, the path a reader of the changed code asks for. "" for text before
+    any file's header."""
     line = part.split("\n", 1)[0]
-    return sides(line)[0] if line.startswith("diff --git ") else ""
+    return sides(line)[1 if after else 0] if line.startswith("diff --git ") else ""
 
 
 def sides(header: str) -> tuple[str, str]:
@@ -70,12 +71,12 @@ def sides(header: str) -> tuple[str, str]:
     if pair == f"a/{pair[2:2 + same]} b/{pair[2:2 + same]}":
         return pair[2:2 + same], pair[2:2 + same]
     if m := SIDES.match(pair):
-        return _side(m.group(1), "a/"), _side(m.group(2), "b/")
+        return side(m.group(1), "a/"), side(m.group(2), "b/")
     return pair[2:], ""
 
 
-def _side(name: str, prefix: str) -> str:
-    """One side of a header without its a/ or b/, unquoted when git quoted it."""
+def side(name: str, prefix: str) -> str:
+    """One path of a header, or of a ---/+++ line, without its a/ or b/, unquoted when git quoted it."""
     return (unquote(name[1:-1]) if name.startswith('"') else name).removeprefix(prefix)
 
 
