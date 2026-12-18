@@ -44,7 +44,8 @@ TASKS = REPO / "evals" / "realwork" / "tasks.jsonl"
 LABELS = REPO / "evals" / "realwork" / "labels.jsonl"
 CALLS = REPO / "evals" / "bench" / "private" / "realwork" / "label-calls.jsonl"   # a row a call: cost, models, answered
 STORE = REPO / "evals" / "bench" / "private" / "realwork" / "store.db"
-MODEL, EFFORT = "opus", "medium"   # medium, as every harness that pins one; the CLI's default was never recorded
+MODEL, EFFORT = "opus", "medium"
+PIN = f"{MODEL}@{EFFORT}"   # the judge each planned call names, and so each row a stop or an answer writes   # medium, as every harness that pins one; the CLI's default was never recorded
 JUDGE = ["claude", "-p", "--model", MODEL, "--restricted", "--strict-mcp-config", "--output-format", "json",
          "--tools", ""]
 BATCH, TIMEOUT, STOP_AFTER_EMPTY = 20, 600, 3
@@ -126,6 +127,18 @@ def prompt_for(task: dict, ids: list[str], texts: dict[str, str], change: str) -
     return PROMPT.format(title=task["title"], issues=issues, change=change, lessons="\n\n".join(texts[i] for i in ids))
 
 
+def own_id(given: Any, ids: list[str]) -> str | None:
+    """The lesson of this call that `given` names: as written, or the one id that ends with it. Asked to echo
+    `seed:pack:key`, a model can answer `pack:key` or `key`, and an exact match read its whole reply as unanswered
+    (lesson model-echoed-ids-get-shortened, §4ao); an id that could name two is left unanswered."""
+    if not isinstance(given, str):
+        return None
+    if given in ids:
+        return given
+    ends = [i for i in ids if i.endswith(f":{given}")]   # a dropped prefix ends at a colon
+    return ends[0] if len(ends) == 1 else None
+
+
 def answer(prompt: str, ids: list[str], room: Path) -> tuple[dict[str, dict], dict[str, Any]]:
     """One call: the labels its reply gives for `ids`, and what it spent (its cost, the models that answered, the
     effort), with the sandbox's error when the call failed. A failed call, a usage limit or another model among
@@ -135,9 +148,11 @@ def answer(prompt: str, ids: list[str], room: Path) -> tuple[dict[str, dict], di
              "error": got.get("error")}
     if spent["error"]:
         return {}, spent
-    out = {item["id"]: {"verdict": item["verdict"], "evidence": str(item.get("evidence") or "")[:400]}
-           for item in last_array(got.get("result") or "") or []
-           if item.get("id") in ids and item.get("verdict") in VERDICTS}
+    out = {}
+    for item in last_array(got.get("result") or "") or []:
+        lesson = own_id(item.get("id"), ids)
+        if lesson and item.get("verdict") in VERDICTS:
+            out[lesson] = {"verdict": item["verdict"], "evidence": str(item.get("evidence") or "")[:400]}
     return out, spent
 
 
@@ -156,10 +171,11 @@ def label_batch(task: dict, ids: list[str], texts: dict[str, str], change: str, 
         error = spent["error"] or ""
         pending = [i for i in pending if i not in out]
         if paid.limited(spent):
-            # A usage limit is the account's answer, not the judge's. A batch it refused outright gives no rows,
-            # so a caller's loop sees a run of empty calls and stops (review_repo's pump counted a row with no
-            # verdict as an answer and went on through every round; CodeRabbit on this change).
-            if not out:
+            # A usage limit is the account's answer, not the judge's. A batch it refused outright, with nothing
+            # paid, gives no rows, so a caller's loop sees a run of empty calls and stops (review_repo's pump
+            # counted a row with no verdict as an answer and went on through every round; CodeRabbit on this
+            # change). A batch that paid for a try before the limit keeps its rows, and with them that cost.
+            if not out and not any(usd.values()):
                 return []
             break
         if not pending:
@@ -176,9 +192,10 @@ def sha(text: str) -> str:
 
 
 def ident(call: dict) -> tuple:
-    """What makes a call one: its task, its round, the lessons it asks about and the prompt it sends. A row read
-    from another prompt (another change, input or lesson text) answers no call planned today."""
-    return call["pr"], call["round"], tuple(call["ids"]), call["prompt_sha256"]
+    """What makes a call one: its task, its round, the lessons it asks about, the judge it asks and the prompt it
+    sends. A row read from another prompt (another change, input or lesson text), or answered by a judge since
+    changed (another model, another effort), answers no call planned today (lesson n_473aec369b25)."""
+    return call["pr"], call["round"], tuple(call["ids"]), call.get("judge_pin"), call["prompt_sha256"]
 
 
 def first_calls(tasks: list[dict], texts: dict[str, str], changes: dict[int, str]) -> list[dict]:
@@ -188,7 +205,7 @@ def first_calls(tasks: list[dict], texts: dict[str, str], changes: dict[int, str
         ids = [i for i in sorted(t["lessons"]) if i in texts]
         for k in range(0, len(ids), BATCH):
             batch = ids[k:k + BATCH]
-            out.append({"pr": t["pr"], "round": 1, "ids": batch, "input": wi.VERSION,
+            out.append({"pr": t["pr"], "round": 1, "ids": batch, "input": wi.VERSION, "judge_pin": PIN,
                         "prompt_sha256": sha(prompt_for(t, batch, texts, changes[t["pr"]]))})
     return out
 
@@ -206,7 +223,7 @@ def second_calls(first: list[dict], by_pr: dict[int, dict], texts: dict[str, str
     for c in first:
         left = [i for i in c["ids"] if (c["pr"], i) not in done]
         if left:
-            out.append({"pr": c["pr"], "round": 2, "ids": left, "input": wi.VERSION,
+            out.append({"pr": c["pr"], "round": 2, "ids": left, "input": wi.VERSION, "judge_pin": PIN,
                         "prompt_sha256": sha(prompt_for(by_pr[c["pr"]], left, texts, changes[c["pr"]]))})
     return out
 
@@ -256,10 +273,12 @@ def label(tasks: list[dict], texts: dict[str, str], workers: int) -> int:
     rows = [r for r in paid.lines(CALLS) if ident(r) in want]
     pairs = {(c["pr"], i) for c in first for i in c["ids"]}
     # Only a label a planned call made counts: one from an earlier prompt (a lesson's text, or the task, since
-    # changed) is no answer to today's, though the template and input are the same (CodeRabbit on this change).
+    # changed) is no answer to today's, though the template and input are the same (CodeRabbit on this change),
+    # and nor is one from a judge at another model or effort.
     asked = {(c["pr"], c["prompt_sha256"]) for c in plan}
     verdicts = {(r["pr"], r["lesson"]): r["verdict"] for r in paid.lines(LABELS)
-                if r.get("verdict") and (r["pr"], r.get("call")) in asked and r.get("input") == wi.VERSION}
+                if r.get("verdict") and (r["pr"], r.get("call")) in asked and r.get("input") == wi.VERSION
+                and (r.get("model"), r.get("effort")) == (MODEL, EFFORT)}
     receipt = {"section": "4al", "step": "labels", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"),
                "judge": shlex.join(sb.with_effort(JUDGE, EFFORT)), "model": MODEL, "effort": EFFORT,
                "models": sorted({m for r in rows for m in r.get("models") or []}), "prompt_sha": PROMPT_SHA,

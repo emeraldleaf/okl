@@ -3,7 +3,6 @@ what it cost and which model answered, a usage limit stops the run, and a lesson
 more on its own. Until 2026-12-18 its calls went straight to the CLI and kept neither (found pricing the #572 re-runs)."""
 import importlib.util
 import json
-import sys
 from pathlib import Path
 
 import pytest
@@ -19,7 +18,7 @@ LIMIT = {"error": "You've hit your usage limit", "effort": "medium", "models": [
 @pytest.fixture
 def rl(monkeypatch, tmp_path):
     """The script as a module, its labels and call rows in tmp_path, and every change one small diff."""
-    sys.path.insert(0, str(REPO / "evals"))
+    monkeypatch.syspath_prepend(str(REPO / "evals"))   # undone after each test, so no other test leans on it
     spec = importlib.util.spec_from_file_location("realwork_label", REPO / "evals" / "realwork_label.py")
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
@@ -142,3 +141,42 @@ def test_a_batch_a_usage_limit_refused_gives_no_rows_so_a_callers_loop_can_stop(
     got = rl.label_batch(TASK, IDS[:3], TEXTS, "the change", tmp_path)
     assert [(r["lesson"], r["verdict"], r.get("error")) for r in got] == \
         [("L00", "no", None), ("L01", None, LIMIT["error"]), ("L02", "no", None)]
+
+
+def test_a_lesson_id_the_judge_shortened_is_read_as_the_one_it_names_in_its_own_call(rl, monkeypatch, tmp_path):
+    """Asked to echo `seed:pack:key`, a model can answer `pack:key` or `key`; read exactly, its whole reply was
+    unanswered (lesson model-echoed-ids-get-shortened). An id that could name two lessons names neither."""
+    ids = ["seed:p:a", "seed:p:b", "seed:q:b"]
+    said = [{"id": "a", "verdict": "needed"}, {"id": "p:b", "verdict": "no"}, {"id": "b", "verdict": "needed"}]
+    replies = iter([{"result": json.dumps(said), "models": ["claude-opus-5-5"], "cost_usd": 0.25, "effort": "medium"},
+                    {"result": "[]", "models": ["claude-opus-5-5"], "cost_usd": 0.25, "effort": "medium"}])
+    monkeypatch.setattr(rl.sb, "ask", lambda *_a, **_k: next(replies))
+    got = rl.label_batch(TASK, ids, {i: f"[{i}]" for i in ids}, "the change", tmp_path)
+    assert [(r["lesson"], r["verdict"]) for r in got] == [("seed:p:a", "needed"), ("seed:p:b", "no"), ("seed:q:b", None)]
+
+
+def test_a_try_paid_for_before_a_usage_limit_keeps_its_rows_and_its_cost(rl, monkeypatch, tmp_path):
+    """A batch the limit refused with nothing paid gives no rows; one whose first try was paid for and gave nothing
+    it could read keeps a row per lesson, and the cost of that try is on them."""
+    replies = iter([{"result": "no array here", "models": ["claude-opus-5-5"], "cost_usd": 0.25, "effort": "medium"},
+                    LIMIT])
+    monkeypatch.setattr(rl.sb, "ask", lambda *_a, **_k: next(replies))
+    got = rl.label_batch(TASK, IDS[:2], TEXTS, "the change", tmp_path)
+    assert [(r["verdict"], r["error"]) for r in got] == [(None, LIMIT["error"])] * 2
+    assert sum(r["usd"] for r in got) == pytest.approx(0.25, abs=1e-5)
+
+
+def test_labels_from_a_judge_at_another_effort_are_not_todays_answers(rl, monkeypatch, capsys):
+    """A run stopped and resumed after the judge's effort changed asks every call again, and the receipt counts
+    only the labels of the judge it names (lesson n_473aec369b25)."""
+    monkeypatch.setattr(rl.sb, "ask", lambda _argv, prompt, **_k: reply(asked_about(prompt)))
+    assert rl.label([TASK], TEXTS, workers=1) == 0
+    capsys.readouterr()
+    monkeypatch.setattr(rl, "EFFORT", "high")
+    monkeypatch.setattr(rl, "PIN", "opus@high")
+    asked: list[list[str]] = []
+    monkeypatch.setattr(rl.sb, "ask", lambda _argv, prompt, **_k: asked.append(asked_about(prompt))
+                        or reply(asked_about(prompt), leave_out=("L00",)))
+    assert rl.label([TASK], TEXTS, workers=1) == 0
+    assert asked == [IDS[:20], IDS[20:], ["L00"]]
+    assert json.loads(capsys.readouterr().out)["labels"] == {"no": 21, "unanswered": 1}

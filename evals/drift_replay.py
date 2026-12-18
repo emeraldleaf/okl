@@ -65,6 +65,7 @@ TIMEOUT = 300
 JUDGE_ARGV = ["claude", "-p", "--model", "sonnet", "--output-format", "json", "--restricted", "--strict-mcp-config",
               "--tools", ""]
 JUDGE_MODEL, JUDGE_EFFORT, JUDGE_WORKERS, JUDGE_TRIES, JUDGE_STOP_AFTER = "sonnet", "medium", 3, 2, 3
+JUDGE_PIN = f"{JUDGE_MODEL}@{JUDGE_EFFORT}"   # the judge each planned call names, and so each row it writes
 JUDGE_ROWS = REPO / "evals" / "bench" / "private" / "drift-replay"   # each judged receipt's call rows, kept to resume
 # The check as a stamp records it; older stamps end "@ <date>" instead of "on commit <sha>".
 CHECK = re.compile(r"`(.*)` exit (\d+), matched '(.*?)' (?:on commit|@)", re.S)
@@ -554,12 +555,14 @@ Did any of these changes, at any point, make the project break this rule, or mak
 advice wrong for the project? Answer with JSON only: {{"broken": true or false, "why": "<one sentence>"}}"""
 
 
-def judge_ident(call: dict[str, Any]) -> tuple[str, str, str, str, str]:
-    """What makes a judge call one: its event and the prompt it sends. The event is its lesson and the snapshot
-    commit c, not p..v alone: a verification is an event on its branch and again at its merge, with the same p..v
-    and the same prompt, and each is judged (13 of run 3's 40 share their p..v with another). A row read from another prompt (the diff read
-    through another input, or the lesson as it was then) answers no call planned today."""
-    return call["lesson"], call["c"], call["p"], call["v"], call["prompt_sha256"]
+def judge_ident(call: dict[str, Any]) -> tuple[str, str, str, str, str | None, str]:
+    """What makes a judge call one: its event, the judge it asks and the prompt it sends. The event is its lesson
+    and the snapshot commit c, not p..v alone: a verification is an event on its branch and again at its merge,
+    with the same p..v and the same prompt, and each is judged (13 of run 3's 40 share their p..v with another).
+    A row read from another prompt (the diff read through another input, or the lesson as it was then), or
+    answered by a judge since changed (another model or effort), answers no call planned today (lesson
+    n_473aec369b25)."""
+    return call["lesson"], call["c"], call["p"], call["v"], call.get("judge_pin"), call["prompt_sha256"]
 
 
 def event_paths(e: dict, before_c: dict[str, dict]) -> list[str]:
@@ -586,7 +589,8 @@ def judge_calls(chosen: list[dict], nodes: dict[str, Node | None]) -> tuple[list
                                      diff=diff)
         # The input goes in the call, so a row a stop writes, which keeps only the call's own fields, says it too.
         call = {"lesson": e["lesson"], "c": e["c"], "p": e["p"], "v": e["v"], "check": e["outcome"], "left_out": left,
-                "input": wi.VERSION, "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest()[:16]}
+                "input": wi.VERSION, "judge_pin": JUDGE_PIN,
+                "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest()[:16]}
         calls.append(call)
         prompts[judge_ident(call)] = prompt
     return calls, prompts
@@ -611,8 +615,10 @@ def judge(receipt: Path, db: Path) -> int:
     Its calls run in evals/paid_calls.py's loop, from an empty directory: in the checkout, a session reads its
     git status (the branch, the last commit subjects, untracked file names), and the judge must see only the
     lesson and the diffs. A call with no verdict gets one more try, and one still without is no verdict while the
-    rest still count (review on #312). A usage limit stops the run with no receipt; run it again to judge the
-    rest. 0 with a receipt written, 2 when it stopped."""
+    rest still count (review on #312), but the run is not usable until every event has one: an agreement over
+    the events that happened to answer is not the sample's (lesson qz_judge_crash). A usage limit stops the run
+    with no receipt; run it again to judge the rest. 0 with a usable receipt written, 2 when it stopped or an
+    event has no verdict; a judge unlike an earlier run's on the same receipt is said, and kept in the receipt."""
     receipt = receipt.resolve()
     data = json.loads(receipt.read_text())
     evs = [e for e in data["events"] if e["outcome"] in ("needed", "unneeded")]
@@ -651,19 +657,32 @@ def judge(receipt: Path, db: Path) -> int:
                     "okl_commit": r.get("okl_commit")})
     agree = sum((o["judge"] is True) == (o["check"] == "needed") for o in out if o["judge"] is not None)
     answered = sum(o["judge"] is not None for o in out)
+    usable = answered == len(out)
+    this_judge = shlex.join(sb.with_effort(JUDGE_ARGV, JUDGE_EFFORT))
+    # Runs on one receipt form a series: say when this judge is not the one an earlier run used, as the first
+    # two (at the CLI's default effort, unrecorded) are not (lesson n_473aec369b25).
+    earlier = sorted(receipt.parent.glob(f"{receipt.stem}-judge*.json"))
+    differs = {p.name: j for p in earlier if (j := json.loads(p.read_text()).get("judge")) != this_judge}
+    if differs:
+        print(f"this judge is not the one {', '.join(differs)} used: compare its agreement with theirs only as a "
+              f"change of judge", file=sys.stderr)
     path, n = receipt.with_name(receipt.stem + "-judge.json"), 2
     while path.exists():   # a judge run never overwrites an earlier one's receipt
         path, n = receipt.with_name(f"{receipt.stem}-judge-{n}.json"), n + 1
     result = {"receipt": receipt.name, "code": git("rev-parse", "--short=12", "HEAD").strip(), "dirty": dirty(),
-              "judge": shlex.join(sb.with_effort(JUDGE_ARGV, JUDGE_EFFORT)), "effort": JUDGE_EFFORT,
+              "usable": usable, "judge_differs_from": differs, "judge": this_judge, "effort": JUDGE_EFFORT,
               "models": sorted({m for r in mine for m in r.get("models") or []}), "read_through": wi.VERSION,
               "api_priced_usd": round(sum(r.get("usd") or 0.0 for r in mine), 2),
               "events_with_no_verdict": len(out) - answered,
               "tries_with_no_answer": sum(bool(r.get("unanswered")) for r in mine),
               "agree": agree, "answered": answered, "wilson95": wilson(agree, answered), "judged": out}
     path.write_text(json.dumps(guard.stamp(result), indent=1) + "\n")
-    print(f"judge agrees with the check on {agree} of {answered}; receipt: {path.relative_to(REPO)}")
-    return 0
+    if not usable:
+        # Said before any figure (lesson qz_judge_crash): run it again to give each its try.
+        print(f"RESULTS NOT USABLE: {len(out) - answered} of {len(out)} events have no verdict", file=sys.stderr)
+    print(f"{answered} of {len(out)} events judged; the judge agrees with the check on {agree} of them; "
+          f"receipt: {path.relative_to(REPO)}")
+    return 0 if usable else 2
 
 
 if __name__ == "__main__":

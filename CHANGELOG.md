@@ -26,6 +26,10 @@
   receipt counts only labels its planned calls made, so a label from before a lesson's text changed is not
   read as today's answer. The batch §4ap's and §4aq's keys label with gives each row its share of the calls'
   cost, and gives no rows when a usage limit refused the batch, so §4aq's loop stops instead of going on.
+  The labeller reads a lesson id the judge shortened (`key` for `seed:pack:key`) as the one it names in its
+  own call. A call's identity names the judge's model and effort, so a run resumed after either changed asks
+  again. The drift replay's judge is not usable, and exits 2, while any event has no verdict, and it says
+  when its judge is not the one an earlier run on the same receipt used.
 
 ## 0.24.0
 
