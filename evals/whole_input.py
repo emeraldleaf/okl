@@ -30,7 +30,12 @@ PICK_ROOM, DIFF_ROOM, FILES_ROOM = 300_000, 160_000, 120_000
 # What a path is, for the order alone: code a reviewer reads first, prose, then files nobody reads as a diff.
 DRAWN = re.compile(r"(?:\.(?:svg|excalidraw|json|jsonl|txt|png|lock|csv|html)$)|(?:^evals/results/)|(?:^seed/)")
 CODE = re.compile(r"(?:^(?:src|tests|ci|hooks|gates|\.github|\.claude)/)|(?:\.(?:py|sh|toml|ya?ml|cfg)$)")
-HEADER = re.compile(r"^diff --git a/(\S+)", re.M)
+# A file's part of a diff starts at "diff --git ". Git quotes a path in that line, C-style, when it holds a quote, a
+# backslash, a control character or a byte past ASCII; split at "diff --git a/", a quoted header joined its file to
+# the one before (the CodeRabbit sweep before 0.24.0, #613).
+FILE_START = re.compile(r"(?m)^(?=diff --git )")
+QUOTED_OLD = re.compile(r'"a/((?:[^"\\]|\\.)*)"')
+ESCAPED = {"a": b"\a", "b": b"\b", "t": b"\t", "n": b"\n", "v": b"\v", "f": b"\f", "r": b"\r", '"': b'"', "\\": b"\\"}
 COMMIT = re.compile(r"(?m)^(?=commit [0-9a-f]{7,40}\b)")
 
 
@@ -41,8 +46,41 @@ def rank(path: str) -> int:
 
 def files_of(diff: str) -> list[tuple[str, str]]:
     """Each file's part of a diff with its path, in the diff's order. Together they are the diff."""
-    parts = [p for p in re.split(r"(?m)^(?=diff --git a/)", diff) if p]
-    return [(m.group(1) if (m := HEADER.match(p)) else "", p) for p in parts]
+    return [(path_of(p), p) for p in FILE_START.split(diff) if p]
+
+
+def paths_in(text: str) -> list[str]:
+    """The path of every file whose part of a diff starts in `text`."""
+    return [path_of(p) for p in FILE_START.split(text) if p.startswith("diff --git ")]
+
+
+def path_of(part: str) -> str:
+    """The path a file's part of a diff changes, as the file system names it: the one before the change where a
+    rename gives two, or where the text was cut inside the header, as git's header names it first. "" for text
+    before any file's header."""
+    line = part.split("\n", 1)[0]
+    if not line.startswith("diff --git "):
+        return ""
+    pair = line[len("diff --git "):]
+    same = (len(pair) - len("a/ b/")) // 2               # "a/<path> b/<path>": the path twice, spaces and all
+    if pair == f"a/{pair[2:2 + same]} b/{pair[2:2 + same]}":
+        return pair[2:2 + same]
+    if m := QUOTED_OLD.match(pair):
+        return unquote(m.group(1))
+    return pair[2:].split(" b/", 1)[0]
+
+
+def unquote(quoted: str) -> str:
+    """A path git quoted, as text: its escapes undone, and its octal bytes read as UTF-8."""
+    raw = bytearray()
+    for m in re.finditer(r"\\([0-7]{3}|.)|([^\\]+)", quoted, re.S):
+        if m.group(2) is not None:
+            raw += m.group(2).encode()
+        elif len(m.group(1)) == 3:
+            raw.append(int(m.group(1), 8))
+        else:
+            raw += ESCAPED.get(m.group(1), m.group(1).encode())
+    return raw.decode("utf-8", "replace")
 
 
 def code_first(diff: str) -> str:

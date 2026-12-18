@@ -2,6 +2,7 @@
 no-arbitrary-cap-on-decision-data). Reads committed code and made-up values only."""
 import ast
 import json
+import os
 import re
 import subprocess
 import sys
@@ -13,7 +14,9 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "evals"))
 import lesson_finding as lf  # noqa: E402
 import pick_fix as pf  # noqa: E402
+import pick_pages as pg  # noqa: E402
 import pick_prefilter as pp  # noqa: E402
+import realwork_suggest as rs  # noqa: E402
 import review_repo as rp  # noqa: E402
 import whole_input as wi  # noqa: E402
 
@@ -234,7 +237,8 @@ def test_the_prefilter_reports_its_arms_and_not_what_a_row_says_of_its_input(mon
     """It took every key of a row it did not know for an arm, so the files left out stopped the report after every
     task had run (CodeRabbit's review of #572's branch)."""
     monkeypatch.setattr(pp.semantic, "load_model", object)
-    monkeypatch.setattr(pp.semantic, "encode", lambda model, texts: [[float("retry" in t), 1.0] for t in texts])
+    monkeypatch.setattr(pp, "embed", lambda model, texts: [[float("retry" in t), 1.0] for t in texts])
+    monkeypatch.setattr(pp.lf, "diff", lambda task, room=10: wi.change(pp.lf.full(task), room)[0])  # a prompt's room: the file left out (#613)
     monkeypatch.setattr(pp.lf, "tasks", lambda: [{"id": "t1", "lesson": "L2", "fix_files": ["src/a.py"]}])
     monkeypatch.setattr(pp, "listed", lambda task: (["L1", "L2"], {"L1"}, {"L1": "a sheet", "L2": "a retry needs a deadline"}))
     monkeypatch.setattr(pp.lf, "full", lambda task: SRC + "+retry until the deadline\n")
@@ -278,3 +282,72 @@ def test_a_row_says_whether_a_file_holding_the_defect_went_in_whole(monkeypatch)
     assert lf.seen({"fix_files": ["src/other.py"]})["defect_whole"] is None
     monkeypatch.setattr(lf.wi, "FILES_ROOM", 50)                # a check carries the files after the change too
     assert lf.seen(task, "check") == {"left_out": [], "defect_whole": True, "after_left_out": ["src/a.py"], "defect_after_whole": False}
+
+
+def test_the_prefilter_encodes_each_hunk_and_lesson_with_no_length_limit():
+    """okl's encoder stops at 512 tokens unless told otherwise, so the meaning arm lost a long hunk's tail while
+    the comparison line said it read the change whole (the CodeRabbit sweep before 0.24.0, #613)."""
+    asked = {}
+
+    class Model:
+        def encode(self, texts, **how):
+            asked.update(how)
+            return [[1.0, 0.0] for _ in texts]
+    assert pp.embed(Model(), ["a", "b"]) == [[1.0, 0.0], [1.0, 0.0]] and asked == {"normalize": True, "max_length": None}
+
+
+def test_a_header_git_quoted_starts_its_own_file_and_names_its_path(tmp_path):
+    """The split looked for "diff --git a/", so a header git quoted joined its file to the one before, and a path
+    with a space was named by its first word (the CodeRabbit sweep before 0.24.0, #613). The diff is git's own."""
+    paths = ["src/a.py", "src/\u00fcn\u00ef.py", 'src/q"uote.py', "docs/with space.md"]
+    for path in paths:
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / path).write_text(f"{path}\n")
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    git = ["git", "-C", str(tmp_path), "-c", "core.quotePath=true"]
+    subprocess.run([*git, "init", "-q"], check=True, env=env)
+    subprocess.run([*git, "add", "--", *paths], check=True, env=env)
+    diff = subprocess.run([*git, "diff", "--cached"], check=True, env=env, capture_output=True, text=True).stdout
+    assert '"b/src/\\303\\274n' in diff and '"b/src/q\\"uote.py"' in diff     # git quoted both
+    got = wi.files_of(diff)
+    assert sorted(path for path, _ in got) == sorted(paths) == sorted(wi.paths_in(diff))
+    assert "".join(text for _, text in got) == diff and all(text.count("diff --git ") == 1 for _, text in got)
+    assert wi.path_of("diff --git a/old.py b/new.py\n") == "old.py" and wi.path_of("+x\n") == ""
+    assert wi.path_of("diff --git a/src/okl/core.py b/src/okl/c") == "src/okl/core.py"      # a header cut partway
+
+
+def test_a_resume_refuses_a_try_used_through_another_input(monkeypatch, tmp_path):
+    """Tries were counted whatever input they were read through, and the check read answers only, so another
+    input's two tries left a page with none and it was settled as no pick without a call (the CodeRabbit sweep
+    before 0.24.0, #613). This input's own try, which keeps only the call's fields, still resumes."""
+    monkeypatch.setattr(pg, "OUT", tmp_path / "rows.jsonl")
+    monkeypatch.setattr(pg.g, "built_as_recorded", list)
+    monkeypatch.setattr(pg.lf, "tasks", lambda: [{"id": "t1", "lesson": "L1"}])
+    monkeypatch.setattr(pg.lf, "lessons_section", lambda task: "### Lessons\n- [L1] one\n")
+    monkeypatch.setattr(pg, "_batch", lambda todo, by_id, room: pytest.fail("no call is made"))
+    tried = {"id": "t1", "variant": "page1", "effort": "medium", "page": 1, "usd": 0.1, "error": "x", "unanswered": True}
+    pg.OUT.write_text(json.dumps(tried) + "\n" + json.dumps(tried) + "\n")
+    with pytest.raises(SystemExit) as stopped:
+        pg.run(None)
+    assert stopped.value.code == 2
+    assert {c["input"] for c in pg.first_calls()} == {wi.VERSION}      # so this input's tries say so
+    pg.OUT.write_text(json.dumps({**tried, "input": wi.VERSION}) + "\n")
+    monkeypatch.setattr(pg, "_batch", lambda todo, by_id, room: False)
+    assert pg.run(None) == 2                                            # it got as far as asking
+
+
+def test_suggestions_from_another_input_are_not_written_out_again_with_nothing_to_ask(monkeypatch, tmp_path):
+    """With every pair already suggested no call was left, the check ran only before calls, and the old
+    suggestions were written out again as this run's (the CodeRabbit sweep before 0.24.0, #613)."""
+    monkeypatch.setattr(rs, "PRIVATE", tmp_path)
+    monkeypatch.setattr(rs, "RAW", tmp_path / "raw.json")
+    monkeypatch.setattr(rs, "DECOYS", 1)
+    (tmp_path / "audit-pairs.json").write_text(json.dumps({"pairs": [{"id": "p1", "pr": 1}], "tasks": {}}))
+    (tmp_path / "audit-key.json").write_text(json.dumps({"p1": {}}))
+    said = {"answer": "no", "reason": "r", "line": "", "other": {"answer": "needed", "reason": "o", "line": ""}}
+    rs.RAW.write_text(json.dumps({"p1": said}))
+    with pytest.raises(SystemExit) as stopped:
+        rs.main()
+    assert stopped.value.code == 2 and not (tmp_path / "audit-suggestions.json").exists()
+    rs.RAW.write_text(json.dumps({"p1": {**said, "input": wi.VERSION}}))
+    assert rs.main() == 0 and (tmp_path / "audit-suggestions.json").exists()

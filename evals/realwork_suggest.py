@@ -115,13 +115,15 @@ def main() -> int:
     # Kept between runs, so a re-run asks only for what is missing; asked ten pairs at a time,
     # since a task with 32 pairs on one long diff came back with some left out.
     best: dict[str, dict] = json.loads(RAW.read_text()) if RAW.exists() else {}
+    # Before anything is asked or written: with every pair kept there is no call to make, and a check made only
+    # before calls let suggestions read through an older input be written out again as this run's (the
+    # CodeRabbit sweep before 0.24.0, #613).
+    wi.same_input(best.values(), RAW)
     by_task: dict[int, list[dict]] = defaultdict(list)
     for p in data["pairs"]:
         if p["id"] not in best:
             by_task[p["pr"]].append(p)
     jobs = [(pr, ps[k:k + CHUNK]) for pr, ps in sorted(by_task.items()) for k in range(0, len(ps), CHUNK)]
-    if jobs:
-        wi.same_input(best.values(), RAW)
     with tempfile.TemporaryDirectory(prefix="okl-4al-suggest-") as room:
         def one(job: tuple[int, list[dict]]) -> dict[str, dict]:
             pr, chunk = job

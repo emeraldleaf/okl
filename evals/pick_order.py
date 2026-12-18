@@ -40,7 +40,7 @@ import replay_turn as rt
 import review_graded as g
 import run_guard
 import sandbox as sb
-from whole_input import HEADER, code_first, files_of
+from whole_input import code_first, files_of, paths_in
 
 from okl import core
 
@@ -83,7 +83,7 @@ def change(task: dict[str, Any], arm: str) -> str:
 
 def shown(task: dict[str, Any], text: str) -> bool:
     """Whether any file holding the defect starts inside `text`."""
-    return any(f in HEADER.findall(text) for f in task["fix_files"])
+    return any(f in paths_in(text) for f in task["fix_files"])
 
 
 def whole(task: dict[str, Any], text: str) -> bool:
