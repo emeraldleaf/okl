@@ -116,8 +116,9 @@ def judged(result: str) -> str | None:
 
 
 def changed_files(diff: str) -> list[str]:
-    """The files a unified diff changes."""
-    return sorted(set(re.findall(r"^\+\+\+ b/(.+)$", diff, re.M)))
+    """The files a unified diff changes and keeps. Its regex missed a path git quoted and kept the tab git ends a
+    path holding a space with (found while fixing #613)."""
+    return wi.kept(diff)
 
 
 def summarize(patches: list[dict]) -> dict:

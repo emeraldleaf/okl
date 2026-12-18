@@ -1127,6 +1127,16 @@ def test_review_agent_names_what_it_did_not_review_past_its_parts(tmp_path):
     assert "could not check: not reviewed, past REVIEW_MAX_PARTS: c.py" in r.stdout
 
 
+def test_review_agent_names_a_file_git_quoted_past_its_parts(tmp_path):
+    """The files past the last part were named by a pattern over each header line, so a path git quoted came
+    out "?" and nobody could tell which file went unreviewed (found with okl #614)."""
+    big = "".join(f"line {i}\n" for i in range(12))
+    base = _review_repo(tmp_path, {"a.py": big, "b.py": big, "caf\u00e9.py": big})
+    r, prompts = _run_review(tmp_path, base, [_verdict(None)], REVIEW_MAX_LINES="20", REVIEW_MAX_PARTS="2")
+    assert len(prompts) == 2 and r.returncode == 0
+    assert "not reviewed, past 2 part(s) of 20 lines: caf\u00e9.py" in r.stdout, r.stdout
+
+
 def test_review_agent_reviews_a_diff_that_is_not_utf8(tmp_path):
     """A changed file in another encoding ended the split into parts with a traceback: no part was
     written, and the loop ran on the unmatched pattern (CodeRabbit's sweep before 0.20.0). The bytes

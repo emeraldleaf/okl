@@ -25,6 +25,8 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+import whole_input as wi
+
 REPO = Path(__file__).resolve().parent.parent
 PRIVATE = REPO / "evals" / "bench" / "private" / "realwork"
 LABELS = REPO / "evals" / "realwork" / "labels.jsonl"
@@ -58,7 +60,7 @@ def excerpts(diff: str, cited: list[str]) -> list[dict]:
             merged.append([a, b])
     out = []
     for a, b in merged:
-        file = next((line.split(" b/", 1)[-1] for line in reversed(lines[:a + 1]) if line.startswith("diff --git")), "")
+        file = next((wi.sides(line)[1] for line in reversed(lines[:a + 1]) if line.startswith("diff --git ")), "")
         out.append({"file": file, "text": "\n".join(lines[a:b])})
     return out
 

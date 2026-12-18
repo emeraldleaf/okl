@@ -2,6 +2,7 @@
 no-arbitrary-cap-on-decision-data). Reads committed code and made-up values only."""
 import ast
 import json
+import os
 import re
 import subprocess
 import sys
@@ -11,9 +12,16 @@ import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "evals"))
+import audit_sample as aus  # noqa: E402
+import briefing_arms as ba  # noqa: E402
+import drift_mutate as dm  # noqa: E402
+import event_replay as er  # noqa: E402
 import lesson_finding as lf  # noqa: E402
 import pick_fix as pf  # noqa: E402
+import pick_pages as pg  # noqa: E402
 import pick_prefilter as pp  # noqa: E402
+import realwork_adjudicate as radj  # noqa: E402
+import realwork_suggest as rs  # noqa: E402
 import review_repo as rp  # noqa: E402
 import whole_input as wi  # noqa: E402
 
@@ -234,7 +242,8 @@ def test_the_prefilter_reports_its_arms_and_not_what_a_row_says_of_its_input(mon
     """It took every key of a row it did not know for an arm, so the files left out stopped the report after every
     task had run (CodeRabbit's review of #572's branch)."""
     monkeypatch.setattr(pp.semantic, "load_model", object)
-    monkeypatch.setattr(pp.semantic, "encode", lambda model, texts: [[float("retry" in t), 1.0] for t in texts])
+    monkeypatch.setattr(pp, "embed", lambda model, texts: [[float("retry" in t), 1.0] for t in texts])
+    monkeypatch.setattr(pp.lf, "diff", lambda task, room=10: wi.change(pp.lf.full(task), room)[0])  # a prompt's room: the file left out (#613)
     monkeypatch.setattr(pp.lf, "tasks", lambda: [{"id": "t1", "lesson": "L2", "fix_files": ["src/a.py"]}])
     monkeypatch.setattr(pp, "listed", lambda task: (["L1", "L2"], {"L1"}, {"L1": "a sheet", "L2": "a retry needs a deadline"}))
     monkeypatch.setattr(pp.lf, "full", lambda task: SRC + "+retry until the deadline\n")
@@ -278,3 +287,209 @@ def test_a_row_says_whether_a_file_holding_the_defect_went_in_whole(monkeypatch)
     assert lf.seen({"fix_files": ["src/other.py"]})["defect_whole"] is None
     monkeypatch.setattr(lf.wi, "FILES_ROOM", 50)                # a check carries the files after the change too
     assert lf.seen(task, "check") == {"left_out": [], "defect_whole": True, "after_left_out": ["src/a.py"], "defect_after_whole": False}
+
+
+def test_the_prefilter_encodes_each_hunk_and_lesson_with_no_length_limit():
+    """okl's encoder stops at 512 tokens unless told otherwise, so the meaning arm lost a long hunk's tail while
+    the comparison line said it read the change whole (the CodeRabbit sweep before 0.24.0, #613).
+
+    The model is a fake on purpose. model2vec is an optional extra that CI does not install, so a test of the real
+    library would skip there and hold nothing. In model2vec 0.10.0, StaticModel.encode takes max_length as an int,
+    None or unset, and None is its own "no limit"; unset falls back to 512 (the CI lesson review of #614 asked)."""
+    asked = {}
+
+    class Model:
+        def encode(self, texts, **how):
+            asked.update(how)
+            return [[1.0, 0.0] for _ in texts]
+    assert pp.embed(Model(), ["a", "b"]) == [[1.0, 0.0], [1.0, 0.0]] and asked == {"normalize": True, "max_length": None}
+
+
+QUOTED_PATHS = ["src/a.py", "src/\u00fcn\u00ef.py", 'src/q"uote.py', "docs/with space.md"]
+
+
+def _git(repo, *steps):
+    """Each git step in `repo` (made with QUOTED_PATHS on first use), with the user's git config shut out; the
+    last step's output. Git's own diffs, so a header is quoted where git quotes it."""
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+    git = ["git", "-C", str(repo), "-c", "core.quotePath=true", "-c", "user.name=t", "-c", "user.email=t@t"]
+    if not (repo / ".git").exists():
+        for path in QUOTED_PATHS:
+            (repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (repo / path).write_text(f"{path}\n")
+        subprocess.run([*git, "init", "-q"], check=True, env=env)
+    out = ""
+    for step in steps:
+        out = subprocess.run([*git, *step], check=True, env=env, capture_output=True, text=True).stdout
+    return out
+
+
+def test_a_header_git_quoted_starts_its_own_file_and_names_its_path(tmp_path):
+    """The split looked for "diff --git a/", so a header git quoted joined its file to the one before, and a path
+    with a space was named by its first word (the CodeRabbit sweep before 0.24.0, #613). The diff is git's own."""
+    paths = QUOTED_PATHS
+    diff = _git(tmp_path, ["add", "--", *paths], ["diff", "--cached"])
+    assert '"b/src/\\303\\274n' in diff and '"b/src/q\\"uote.py"' in diff     # git quoted both
+    got = wi.files_of(diff)
+    assert sorted(path for path, _ in got) == sorted(paths) == sorted(wi.paths_in(diff))
+    assert "".join(text for _, text in got) == diff and all(text.count("diff --git ") == 1 for _, text in got)
+    assert wi.path_of("diff --git a/old.py b/new.py\n") == "old.py" and wi.path_of("+x\n") == ""
+    assert wi.path_of("diff --git a/src/okl/core.py b/src/okl/c") == "src/okl/core.py"      # a header cut partway
+    assert wi.path_of('diff --git a/src/old.py "b/src/new\\"name.py"\n') == "src/old.py"       # one side quoted
+    assert wi.sides('diff --git a/src/old.py "b/src/new\\"name.py"') == ("src/old.py", 'src/new"name.py')
+    assert wi.sides("diff --git a/old name.py b/new.py") == ("old name.py", "new.py")
+    assert wi.sides('diff --git a/old b/name.py "b/new\\"name.py"') == ("old b/name.py", 'new"name.py')
+    for cut, first in (("a/src/okl/core.py b", "src/okl/core.py"), ('a/src/x.py "b/s', "src/x.py"),
+                       ('"a/src/\\303\\274n.py" "b/sr', "src/\u00fcn.py"), ("a/src/ok", "src/ok")):
+        assert wi.sides(f"diff --git {cut}") == (first, "")       # a header cut before or inside its second path
+    assert lf.dr.changed_files(diff) == sorted(paths)          # the paths `after_parts` asks git for
+
+
+def test_a_resume_refuses_a_try_used_through_another_input(monkeypatch, tmp_path):
+    """Tries were counted whatever input they were read through, and the check read answers only, so another
+    input's two tries left a page with none and it was settled as no pick without a call (the CodeRabbit sweep
+    before 0.24.0, #613). This input's own try, which keeps only the call's fields, still resumes."""
+    monkeypatch.setattr(pg, "OUT", tmp_path / "rows.jsonl")
+    monkeypatch.setattr(pg.g, "built_as_recorded", list)
+    monkeypatch.setattr(pg.lf, "tasks", lambda: [{"id": "t1", "lesson": "L1"}])
+    monkeypatch.setattr(pg.lf, "lessons_section", lambda task: "### Lessons\n- [L1] one\n")
+    monkeypatch.setattr(pg, "_batch", lambda todo, by_id, room: pytest.fail("no call is made"))
+    tried = {"id": "t1", "variant": "page1", "effort": "medium", "page": 1, "usd": 0.1, "error": "x", "unanswered": True}
+    pg.OUT.write_text(json.dumps(tried) + "\n" + json.dumps(tried) + "\n")
+    with pytest.raises(SystemExit) as stopped:
+        pg.run(None)
+    assert stopped.value.code == 2
+    assert {c["input"] for c in pg.first_calls()} == {wi.VERSION}      # so this input's tries say so
+    pg.OUT.write_text(json.dumps({**tried, "input": wi.VERSION}) + "\n")
+    monkeypatch.setattr(pg, "_batch", lambda todo, by_id, room: False)
+    assert pg.run(None) == 2                                            # it got as far as asking
+
+
+def test_suggestions_from_another_input_are_not_written_out_again_with_nothing_to_ask(monkeypatch, tmp_path):
+    """With every pair already suggested no call was left, the check ran only before calls, and the old
+    suggestions were written out again as this run's (the CodeRabbit sweep before 0.24.0, #613)."""
+    monkeypatch.setattr(rs, "PRIVATE", tmp_path)
+    monkeypatch.setattr(rs, "RAW", tmp_path / "raw.json")
+    monkeypatch.setattr(rs, "DECOYS", 1)
+    (tmp_path / "audit-pairs.json").write_text(json.dumps({"pairs": [{"id": "p1", "pr": 1}], "tasks": {}}))
+    (tmp_path / "audit-key.json").write_text(json.dumps({"p1": {}}))
+    said = {"answer": "no", "reason": "r", "line": "", "other": {"answer": "needed", "reason": "o", "line": ""}}
+    rs.RAW.write_text(json.dumps({"p1": said}))
+    with pytest.raises(SystemExit) as stopped:
+        rs.main()
+    assert stopped.value.code == 2 and not (tmp_path / "audit-suggestions.json").exists()
+    rs.RAW.write_text(json.dumps({"p1": {**said, "input": wi.VERSION}}))
+    assert rs.main() == 0 and (tmp_path / "audit-suggestions.json").exists()
+
+
+def test_every_reader_of_a_diff_header_names_a_quoted_path_as_the_file_system_does(tmp_path, monkeypatch):
+    """Nine readers took the text after " b/" or "+++ b/", or `a/(\\S+)`, so a path git quoted kept its quotes or was
+    missed, and a path with a space lost its end or kept git's tab (found while fixing #613, the last two by the CI
+    lesson review of #614). One change: every file edited and one deleted, which a +++ reader leaves out."""
+    _git(tmp_path, ["add", "--", *QUOTED_PATHS], ["commit", "-q", "-m", "files"])
+    for path in QUOTED_PATHS[1:]:
+        (tmp_path / path).write_text(f"{path}\nchanged in {path}\n")
+    (tmp_path / "src/a.py").unlink()
+    diff = _git(tmp_path, ["diff"])
+    kept = sorted(QUOTED_PATHS[1:])
+    assert sorted(wi.paths_in(diff, after=True)) == sorted(QUOTED_PATHS)
+    assert wi.kept(diff) == dm.changed_files(diff) == er.changed_paths(diff) == aus.dm_files(diff) == kept
+    assert sorted({c["file"] for c in pf.chunks(diff)}) == sorted(QUOTED_PATHS)
+    assert all(f"diff --git {h}" in pf.view(diff) for h in ("a/src/a.py", '"a/src/q', "a/docs/with space.md"))
+    monkeypatch.setattr(ba.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, diff, ""))
+    texts = ba.file_texts({"base": "b", "commit": "c", "paths": kept})
+    assert all(texts[path].endswith(f"changed in {path}") for path in kept)
+    monkeypatch.setattr(radj, "CONTEXT", 0)                      # an excerpt names the header above where it starts
+    assert [e["file"] for e in radj.excerpts(diff, [f"+changed in {path}" for path in kept])] == kept
+
+
+def test_every_reader_of_a_changed_file_names_it_after_the_change(tmp_path, monkeypatch):
+    """A reader asked for the file a change leaves takes the header's second path. With no rename in a test, taking
+    the first passed every test in four readers (the lesson review of #614's push, then a swap of each). One file
+    renamed and edited, both names quoted by git."""
+    old, new = 'src/q"uote.py', 'src/re named q"uote.py'
+    _git(tmp_path, ["status"])                                  # the repo, with QUOTED_PATHS written
+    (tmp_path / old).write_text("".join(f"line {i}\n" for i in range(20)))
+    _git(tmp_path, ["add", "--", *QUOTED_PATHS], ["commit", "-q", "-m", "files"], ["mv", "--", old, new])
+    (tmp_path / new).write_text((tmp_path / new).read_text() + "added after the rename\n")
+    diff = _git(tmp_path, ["add", "--", new], ["diff", "--cached", "-M"])
+    assert "rename from" in diff and '"b/src/re named q\\"uote.py"' in diff      # git renamed it and quoted both
+    assert wi.paths_in(diff) == [old] and wi.paths_in(diff, after=True) == wi.kept(diff) == [new]
+    assert lf.dr.changed_files(diff) == [new]
+    assert [c["file"] for c in pf.chunks(diff)] == [new]
+    monkeypatch.setattr(ba.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, diff, ""))
+    assert ba.file_texts({"base": "b", "commit": "c", "paths": [new]})[new].endswith("added after the rename")
+    monkeypatch.setattr(radj, "CONTEXT", 0)
+    assert [e["file"] for e in radj.excerpts(diff, ["+added after the rename"])] == [new]
+
+
+def test_a_file_kept_with_no_plus_line_is_still_kept(tmp_path):
+    """A +++ line alone missed a changed binary file and a rename with no edit, which have none, though the change
+    keeps both (found with #614). A deleted file still is not kept."""
+    _git(tmp_path, ["status"])                                  # the repo, with QUOTED_PATHS written
+    (tmp_path / "logo.png").write_bytes(b"\x00\x01")
+    _git(tmp_path, ["add", "--", *QUOTED_PATHS, "logo.png"], ["commit", "-q", "-m", "files"])
+    (tmp_path / "logo.png").write_bytes(b"\x00\x02")
+    renamed = 'src/renamed q"uote.py'
+    diff = _git(tmp_path, ["mv", "--", 'src/q"uote.py', renamed], ["rm", "-q", "--", "src/a.py"], ["add", "--", "logo.png"],
+                ["diff", "--cached", "-M"])
+    assert "Binary files" in diff and "rename to" in diff and "+++ b/logo.png" not in diff      # git wrote no +++ line
+    assert wi.kept(diff) == sorted(["logo.png", renamed])
+
+
+# Where a diff's header is read for a path: the eval scripts' helper, okl's own parser, and the two CI review scripts,
+# which have no okl to import and undo git's quoting themselves (each in both its copies).
+HEADER_READERS = {"evals/whole_input.py", "src/okl/changes.py"} | {
+    f"{folder}/{name}" for folder in ("ci", "src/okl/scaffold/ci") for name in ("lesson-review.sh", "review-agent.sh")}
+# A path taken off a diff header by hand: the text after "+++ b/", "--- a/" or " b/", a capture after a/ or b/, a
+# split at "diff --git a/", or a +++ or --- line sliced. Each missed a path git quoted or kept the tab git ends a path
+# holding a space with (#613).
+HAND_READ = re.compile(r"\+\+\+ b/|--- a/|\\\+\\\+\\\+ b/|(?<![\w.-])[ab]/\((?:\\S|\.)|^diff --git a/|^ b/$|^(?:\+\+\+|---) $")
+
+
+def hand_read(text: str, path: str) -> list[str]:
+    """Each string in a script that takes a path off a diff header by hand: in Python each string in the code, not a
+    docstring, which may say how a header was misread, nor a piece of an f-string, which writes text and reads none;
+    in a shell script each quoted string on a line."""
+    if not path.endswith(".py"):
+        return [m.group(2) for m in re.finditer(r"""(["'])((?:(?!\1).)*)\1""", text) if HAND_READ.search(m.group(2))]
+    tree = ast.parse(text)
+    docs = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and n.body and isinstance(n.body[0], ast.Expr)}
+    docs |= {id(v) for n in ast.walk(tree) if isinstance(n, ast.JoinedStr) for v in n.values}
+    return [n.value for n in ast.walk(tree)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs and HAND_READ.search(n.value)]
+
+
+def test_no_script_reads_a_diff_header_by_hand():
+    """Nine eval readers each took a path off a diff header their own way, and each missed a path git quoted or kept
+    the tab git ends a path holding a space with (#613; the CI lesson review of #614 asked for this check). A path
+    comes from whole_input's sides, path_of, paths_in or kept, or from okl.changes."""
+    names = subprocess.run(["git", "ls-files", "--", "evals", "src/okl", "ci"], cwd=REPO, capture_output=True, text=True, check=True).stdout.split("\n")
+    code = {n: (REPO / n).read_text() for n in names if n.endswith((".py", ".sh")) and not n.startswith("evals/results/")}
+    assert len(code) > 100 and set(code) >= HEADER_READERS          # it read the repo, and each reader is still there
+    assert hand_read(code["src/okl/changes.py"], "src/okl/changes.py")      # and it sees one reading a header
+    found = {n for n, text in code.items() if n not in HEADER_READERS and hand_read(text, n)}
+    assert found == set(), "take a path off a diff header through evals/whole_input.py or okl.changes"
+
+
+@pytest.mark.parametrize("code, seen", [
+    ('x = [ln[6:] for ln in d.splitlines() if ln.startswith("+++ b/")]', True),        # audit_sample's, before
+    ('x = re.findall(r"(?m)^\\+\\+\\+ b/(.+)$", d)', True),                             # event_replay's, before
+    ('x = [ln[4:] for ln in d.splitlines() if ln.startswith("+++ ")]', True),
+    ('x = line.split(" b/", 1)[1]', True),
+    ('x = re.search(r"a/(\\S+)", line)', True),
+    ('x = re.split("diff --git a/", d)', True),
+    ('x = re.match(r"diff --git a/(.*) b/(.*)", line)', True),
+    ('x = [ln for ln in d.splitlines() if ln.startswith("+") and not ln.startswith("+++")]', False),   # added lines
+    ('x = wi.side(name, "b/")', False),
+    ('x = f"--- {path}\\n{text}"', False),                                            # pick_order writes its own
+    ('x = re.findall(r"^--- (\\S+)\\n(?!\\[left out)", after, re.M)', False),          # and reads it back
+    ('x = re.compile(r"src/sub/(.*)")', False),
+    ('def f(d):\n    """It took the text after " b/"."""\n    return wi.kept(d)', False),
+    ('# the text after "+++ b/"\nx = 1', False),
+])
+def test_the_check_sees_each_way_a_reader_took_a_path_off_a_header(code, seen):
+    """Each way the nine readers did it is caught; reading a header through the helper, or saying how one was
+    misread, is not."""
+    assert bool(hand_read(code, "x.py")) is seen

@@ -172,11 +172,14 @@ def lines_of(section: str, ids: list[str]) -> str:
 # --- the calls ---------------------------------------------------------------------------------------
 
 def first_calls() -> list[dict[str, Any]]:
-    """Per task: the whole list at medium and at high effort, and each page; seeded order."""
+    """Per task: the whole list at medium and at high effort, and each page; seeded order. Each call names its
+    input, so the row of a try used, which keeps only the call's own fields, says what it was read through."""
     out = []
     for t in lf.tasks():
-        out += [{"id": t["id"], "variant": "whole", "effort": EFFORT}, {"id": t["id"], "variant": "whole-high", "effort": HIGH}]
-        out += [{"id": t["id"], "variant": f"page{p}", "effort": EFFORT, "page": p} for p in range(1, PAGES + 1)]
+        out += [{"id": t["id"], "variant": "whole", "effort": EFFORT, "input": wi.VERSION},
+                {"id": t["id"], "variant": "whole-high", "effort": HIGH, "input": wi.VERSION}]
+        out += [{"id": t["id"], "variant": f"page{p}", "effort": EFFORT, "page": p, "input": wi.VERSION}
+                for p in range(1, PAGES + 1)]
     random.Random(SEED).shuffle(out)  # noqa: S311  # NOSONAR - seeded, reproducible on purpose
     return out
 
@@ -235,7 +238,8 @@ def read_rows() -> list[dict[str, Any]]:
 
 
 def tries_used() -> Counter[tuple[str, str]]:
-    """How many times each call came back with no pick it could read."""
+    """How many times each call came back with no pick it could read. `run` refuses a file holding any row read
+    through another input, so these are this input's tries."""
     return Counter((r["id"], r["variant"]) for r in saved(OUT) if r.get("unanswered"))
 
 
@@ -312,7 +316,12 @@ def _batch(todo: list[tuple[dict[str, Any], list[str] | None]], by_id: dict[str,
 def run(limit: int | None) -> int:
     """Every first call not yet answered that has a try left, then the last pick of each task whose pages
     are settled: answered, or out of tries and counted as no pick. A page out of tries is never run again,
-    so a last pick is made once, from picks that can no longer change."""
+    so a last pick is made once, from picks that can no longer change.
+
+    It refuses, before any call, a file holding any row read through another input: an answer, a try used or a
+    call caught in a stop. It looked at answers only, and only with calls to run, so another input's tries left
+    a page with none under this one, and it was settled as no pick without a call (the CodeRabbit sweep before
+    0.24.0, #613)."""
     wrong = g.built_as_recorded()
     if wrong:
         print(f"the reviews are not the ones the manifest records: {wrong[:3]}", file=sys.stderr)
@@ -324,12 +333,11 @@ def run(limit: int | None) -> int:
             print(f"{t['id']}: the pages do not hold the list", file=sys.stderr)
             return 2
     OUT.parent.mkdir(parents=True, exist_ok=True)
+    wi.same_input(_lines(), OUT)
     done, used = {(r["id"], r["variant"]) for r in read_rows()}, tries_used()
     todo = [(c, None) for c in first_calls()
             if (c["id"], c["variant"]) not in done and used[(c["id"], c["variant"])] < TRIES][:limit]
     print(f"{len(todo)} first calls to run, of {len(first_calls())}", flush=True)
-    if todo:
-        wi.same_input(read_rows(), OUT)
     with tempfile.TemporaryDirectory(prefix="okl-4bn-") as room:
         if todo and not _batch(todo, by_id, Path(room)):
             return 2
@@ -343,13 +351,12 @@ def run(limit: int | None) -> int:
             open_pages = [p for p, got in enumerate(picks, 1) if got is None and used[(t["id"], f"page{p}")] < TRIES]
             if (t["id"], "final") in done or open_pages or used[(t["id"], "final")] >= TRIES:
                 continue
-            wi.same_input(read_rows(), OUT)
             cands = candidates(lf.lessons_section(t), picks)
             if len(cands) <= FINAL_N:
                 with OUT.open("a") as out:
                     out.write(json.dumps(skipped_final(t, cands)) + "\n")
             else:
-                last.append(({"id": t["id"], "variant": "final", "effort": EFFORT}, cands))
+                last.append(({"id": t["id"], "variant": "final", "effort": EFFORT, "input": wi.VERSION}, cands))
         print(f"{len(last)} last picks to run", flush=True)
         if last and not _batch(last, by_id, Path(room)):
             return 2

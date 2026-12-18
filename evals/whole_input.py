@@ -30,7 +30,20 @@ PICK_ROOM, DIFF_ROOM, FILES_ROOM = 300_000, 160_000, 120_000
 # What a path is, for the order alone: code a reviewer reads first, prose, then files nobody reads as a diff.
 DRAWN = re.compile(r"(?:\.(?:svg|excalidraw|json|jsonl|txt|png|lock|csv|html)$)|(?:^evals/results/)|(?:^seed/)")
 CODE = re.compile(r"(?:^(?:src|tests|ci|hooks|gates|\.github|\.claude)/)|(?:\.(?:py|sh|toml|ya?ml|cfg)$)")
-HEADER = re.compile(r"^diff --git a/(\S+)", re.M)
+# A file's part of a diff starts at "diff --git ". Git quotes a path in that line, C-style, when it holds a quote, a
+# backslash, a control character or a byte past ASCII; split at "diff --git a/", a quoted header joined its file to
+# the one before (the CodeRabbit sweep before 0.24.0, #613).
+FILE_START = re.compile(r"(?m)^(?=diff --git )")
+QUOTED = r'"(?:[^"\\]|\\.)*"'
+# Git quotes each side alone (a/old.py "b/new\"name.py"), and an unquoted side can hold " b/": a quoted new path is
+# matched first, then the first " b/", then a header cut before its second path (the CodeRabbit review of #613's branch).
+QUOTED_NEW = re.compile(rf"({QUOTED}|a/.*) ({QUOTED})")
+SIDES = re.compile(rf"({QUOTED}|a/.*?) ({QUOTED}|b/.*)")
+CUT_BEFORE_NEW = re.compile(rf"({QUOTED}|a/.*?)(?: (?:\"(?:b/.*)?|b)?)?")
+# Where git's lines about a file (mode, rename, index) end and its text starts; and the line that says it is gone.
+AFTER_HEAD = re.compile(r"(?m)^(?:@@ |--- |\+\+\+ |Binary files |GIT binary patch)")
+DELETED = re.compile(r"(?m)^deleted file mode ")
+ESCAPED = {"a": b"\a", "b": b"\b", "t": b"\t", "n": b"\n", "v": b"\v", "f": b"\f", "r": b"\r", '"': b'"', "\\": b"\\"}
 COMMIT = re.compile(r"(?m)^(?=commit [0-9a-f]{7,40}\b)")
 
 
@@ -41,8 +54,69 @@ def rank(path: str) -> int:
 
 def files_of(diff: str) -> list[tuple[str, str]]:
     """Each file's part of a diff with its path, in the diff's order. Together they are the diff."""
-    parts = [p for p in re.split(r"(?m)^(?=diff --git a/)", diff) if p]
-    return [(m.group(1) if (m := HEADER.match(p)) else "", p) for p in parts]
+    return [(path_of(p), p) for p in FILE_START.split(diff) if p]
+
+
+def paths_in(text: str, *, after: bool = False) -> list[str]:
+    """The path of every file whose part of a diff starts in `text`: before the change, or `after` it."""
+    return [path_of(p, after=after) for p in FILE_START.split(text) if p.startswith("diff --git ")]
+
+
+def kept(diff: str) -> list[str]:
+    """The files a diff changes and keeps, as the file system names them after the change: each file's path after
+    it, from its header, unless git's lines before its text say it was deleted; in text with no git header, each
+    +++ line's path (a deleted file's is /dev/null). Two readers took the text after "+++ b/" themselves and missed
+    every path git quoted (found while fixing #613); a +++ line alone also misses a changed binary file and a
+    rename with no edit, which have none (found with #614)."""
+    out = set()
+    for part in FILE_START.split(diff):
+        if path := path_of(part, after=True):
+            if not DELETED.search(AFTER_HEAD.split(part, maxsplit=1)[0]):
+                out.add(path)
+        else:
+            names = (line[4:].rstrip("\t") for line in part.splitlines() if line.startswith("+++ "))
+            out |= {side(name, "b/") for name in names if name != "/dev/null"}
+    return sorted(out)
+
+
+def path_of(part: str, *, after: bool = False) -> str:
+    """The path a file's part of a diff changes: before the change, as git's header names it first, so a header cut
+    partway still names its file; or `after` it, the path a reader of the changed code asks for. "" for text before
+    any file's header."""
+    line = part.split("\n", 1)[0]
+    return sides(line)[1 if after else 0] if line.startswith("diff --git ") else ""
+
+
+def sides(header: str) -> tuple[str, str]:
+    """A "diff --git" line's paths before and after the change, as the file system names them: git's quoting
+    undone, spaces kept. A line cut inside its first path gives that much of it, and no path after."""
+    pair = header[len("diff --git "):]
+    same = (len(pair) - len("a/ b/")) // 2               # "a/<path> b/<path>": unless renamed, the path twice
+    if pair == f"a/{pair[2:2 + same]} b/{pair[2:2 + same]}":
+        return pair[2:2 + same], pair[2:2 + same]
+    if m := QUOTED_NEW.fullmatch(pair) or SIDES.fullmatch(pair):
+        return side(m.group(1), "a/"), side(m.group(2), "b/")
+    if m := CUT_BEFORE_NEW.fullmatch(pair):
+        return side(m.group(1), "a/"), ""
+    return pair.removeprefix('"').removeprefix("a/"), ""     # cut inside a quoted first path
+
+
+def side(name: str, prefix: str) -> str:
+    """One path of a header, or of a ---/+++ line, without its a/ or b/, unquoted when git quoted it."""
+    return (unquote(name[1:-1]) if name.startswith('"') else name).removeprefix(prefix)
+
+
+def unquote(quoted: str) -> str:
+    """A path git quoted, as text: its escapes undone, and its octal bytes read as UTF-8."""
+    raw = bytearray()
+    for m in re.finditer(r"\\([0-7]{3}|.)|([^\\]+)", quoted, re.S):
+        if m.group(2) is not None:
+            raw += m.group(2).encode()
+        elif len(m.group(1)) == 3:
+            raw.append(int(m.group(1), 8))
+        else:
+            raw += ESCAPED.get(m.group(1), m.group(1).encode())
+    return raw.decode("utf-8", "replace")
 
 
 def code_first(diff: str) -> str:

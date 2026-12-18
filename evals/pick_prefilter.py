@@ -8,12 +8,13 @@ ranked against the change:
 
 - **words**: BM25 of the lesson's full text against the change's words;
 - **meaning**: the cosine of the lesson's embedding with the change's, the highest over the change's
-  hunks, using okl's own model (`semantic.MODEL_ID`);
+  hunks, using okl's own model (`semantic.MODEL_ID`) on each hunk and lesson whole;
 - **fused**: reciprocal rank fusion of the two.
 
 Lessons that govern a changed file are kept whatever their rank, as the review lists them first; they
 take places in the K. It decides whether a pre-filter is worth building, and says nothing of what a
-review session then does with the shorter list.
+review session then does with the shorter list. No arm is a prompt, so each reads the whole change: no file is
+left out for a model's room, and no text is cut at an encoder's length.
 
     python3 evals/pick_prefilter.py [--receipt]
 """
@@ -40,6 +41,7 @@ KS = (10, 30, 50, 100)
 MODEL_PICK_RECEIPT = "lesson-finding-20261117-0441.json"      # §4bl: the model's pick this is held against
 ARMS = ("words", "meaning", "fused", "warm", "fused-warm")     # the last two only with --warm
 HUNK_CHARS = 4000        # the warm model's window: a longer hunk goes to it in pieces, none of it dropped
+INPUT = "the whole change, each hunk and lesson whole"
 _WARM: dict[str, list[float]] = {}
 RRF_K = 60
 WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}")
@@ -111,6 +113,13 @@ def with_governing(order: list[str], governing: set[str]) -> list[str]:
     return [i for i in order if i in governing] + [i for i in order if i not in governing]
 
 
+def embed(model: Any, texts: list[str]) -> list[list[float]]:
+    """okl's model on each text whole, as unit vectors. Its encoder stops at 512 tokens unless told otherwise (the
+    model's config names no length, and model2vec falls back to 512), so a long hunk or lesson lost its tail and
+    the arm did not read what the comparison line says it read (the CodeRabbit sweep before 0.24.0, #613)."""
+    return [[float(x) for x in row] for row in model.encode(texts, normalize=True, max_length=None)]
+
+
 def warm_cosines(encode: Any, ids: list[str], text: dict[str, str], parts: list[str]) -> dict[str, float]:
     """Each lesson's highest cosine with a hunk under the warm model (EmbeddingGemma), the lessons
     encoded as documents once and the hunks as queries."""
@@ -132,11 +141,11 @@ def fuse(orders: list[list[str]], ids: list[str]) -> list[str]:
 def one(task: dict[str, Any], model: Any, encode: Any = None) -> dict[str, Any]:
     """The right lesson's place under each arm for one task, with and without governing lessons first."""
     ids, governing, text = listed(task)
-    diff = lf.diff(task)
+    diff = lf.full(task)      # not `lf.diff`, which leaves out for a prompt's room a file these arms can read
     by_words = ranked(bm25(words(diff), {i: words(text[i]) for i in ids}), ids)
     parts = hunks(diff)
-    change = semantic.encode(model, parts)
-    lessons = semantic.encode(model, [text[i] for i in ids])
+    change = embed(model, parts)
+    lessons = embed(model, [text[i] for i in ids])
     cosine = {i: max(sum(a * b for a, b in zip(v, c, strict=True)) for c in change) for i, v in zip(ids, lessons, strict=True)}
     by_meaning = ranked(cosine, ids)
     arms = {"words": by_words, "meaning": by_meaning, "fused": fuse([by_words, by_meaning], ids)}
@@ -146,7 +155,7 @@ def one(task: dict[str, Any], model: Any, encode: Any = None) -> dict[str, Any]:
     right = task["lesson"]
     row: dict[str, Any] = {"id": task["id"], "okl_commit": run_guard.commit(), "lessons": len(ids),
                            "governing": len(governing),
-                           "right_governs": right in governing, "hunks": len(parts), **lf.seen(task)}
+                           "right_governs": right in governing, "hunks": len(parts)}
     for name, order in arms.items():
         row[name] = order.index(right) + 1
         row[name + "+governing"] = with_governing(order, governing).index(right) + 1
@@ -176,11 +185,11 @@ def main() -> int:
     was = json.loads((g.REPO / "evals" / "results" / MODEL_PICK_RECEIPT).read_text())["reach"]
     print(f"for comparison (REPORT §4bl, {MODEL_PICK_RECEIPT}): a model's ten from the full list "
           f"{was['n10']['rate']}, its thirty {was['n30']['rate']}. That model read each change cut at 60,000 "
-          "characters and these arms read it whole, so the two are not the same input (#572)")
+          "characters and these arms read it whole, so the two are not the same input (#572, #613)")
     if args.receipt:
         out = g.REPO / "evals" / "results" / f"pick-prefilter-{datetime.now(UTC):%Y%m%d-%H%M}.json"
         out.write_text(json.dumps({"written_by": "evals/pick_prefilter.py", "at": g.o.git("rev-parse", "HEAD").strip(),
-                                   "model": semantic.MODEL_ID, "warm_model": warm.MODEL_ID if args.warm else None,
+                                   "model": semantic.MODEL_ID, "input": INPUT, "warm_model": warm.MODEL_ID if args.warm else None,
                                    "run_commits": sorted({r["okl_commit"] for r in rows}), "rates": rates, "rows": rows}, indent=1) + "\n")
         print(f"wrote {out.relative_to(g.REPO)}")
     return 0

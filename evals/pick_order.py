@@ -25,7 +25,6 @@ import argparse
 import hashlib
 import json
 import random
-import re
 import sys
 import tempfile
 from datetime import UTC, datetime
@@ -40,7 +39,7 @@ import replay_turn as rt
 import review_graded as g
 import run_guard
 import sandbox as sb
-from whole_input import HEADER, code_first, files_of
+from whole_input import code_first, files_of, paths_in
 
 from okl import core
 
@@ -83,7 +82,7 @@ def change(task: dict[str, Any], arm: str) -> str:
 
 def shown(task: dict[str, Any], text: str) -> bool:
     """Whether any file holding the defect starts inside `text`."""
-    return any(f in HEADER.findall(text) for f in task["fix_files"])
+    return any(f in paths_in(text) for f in task["fix_files"])
 
 
 def whole(task: dict[str, Any], text: str) -> bool:
@@ -156,22 +155,30 @@ def table() -> dict[str, Any]:
     return out
 
 
-def cut_after(task: dict[str, Any]) -> str:
-    """The changed files' text as §4bl's checks read it: each and all cut to a size, in git's order."""
+def after_blocks(task: dict[str, Any]) -> list[tuple[str, str, bool]]:
+    """Each changed file as §4bl's checks read it, in git's order: its path, its block, and whether its text went
+    in. Each file's text and all of them together are cut to a size, and a file past the second is named only."""
     out, size = [], 0
     for path, text in lf.after_parts(task):
         block = f"--- {path}\n{_cut(text, FILE_CHARS)}"
         if size + len(block) > FILES_CHARS:
-            out.append(f"--- {path}\n[left out: the changed files passed {FILES_CHARS} characters]")
+            out.append((path, f"--- {path}\n[left out: the changed files passed {FILES_CHARS} characters]", False))
             continue
-        out.append(block)
+        out.append((path, block, True))
         size += len(block)
-    return "\n".join(out) or "(none)"
+    return out
 
 
-def whole_files(after: str) -> list[str]:
-    """The paths whose text `cut_after` gave, leaving out those it named and left out for room."""
-    return re.findall(r"^--- (\S+)\n(?!\[left out)", after, re.M)
+def cut_after(task: dict[str, Any]) -> str:
+    """The changed files' text as §4bl's checks read it: each and all cut to a size, in git's order."""
+    return "\n".join(block for _, block, _ in after_blocks(task)) or "(none)"
+
+
+def whole_files(task: dict[str, Any]) -> list[str]:
+    """The paths whose text `cut_after` gave, leaving out those it named and left out for room. Read back from its
+    text with `(\\S+)`, a path holding a space was never one, and a line of a file's text could pass for a path
+    (found with #614)."""
+    return [path for path, _, shown in after_blocks(task) if shown]
 
 
 def check_prompts() -> dict[str, Any]:
@@ -182,7 +189,7 @@ def check_prompts() -> dict[str, Any]:
             if r.get("kind") == "check" and r["variant"] == "sonnet-paths" and r["role"] == "right"}
     hidden, absent = [], []
     for t in lf.tasks():
-        if shown(t, change(t, "as-cut")) or any(f in whole_files(cut_after(t)) for f in t["fix_files"]):
+        if shown(t, change(t, "as-cut")) or any(f in whole_files(t) for f in t["fix_files"]):
             continue
         hidden.append(t["id"])
         if not shown(t, full_diff(t)):

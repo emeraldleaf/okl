@@ -105,7 +105,7 @@ def chunks(diff: str) -> list[dict]:
     twenty largest, each cut at 1,500 characters."""
     out = []
     for block in re.split(r"(?m)^diff --git ", diff)[1:]:
-        path = block.split(" b/", 1)[-1].split("\n", 1)[0]
+        path = wi.path_of("diff --git " + block, after=True)     # " b/" kept a quoted path's quotes (#613)
         if DATA.search(path):
             continue
         for hunk in re.split(r"(?m)^@@", block)[1:]:
@@ -118,7 +118,7 @@ def chunks(diff: str) -> list[dict]:
 
 def view(diff: str) -> str:
     """The change as the picker reads it: result and data files left out, the rest code first."""
-    blocks = [b for b in re.split(r"(?m)^(?=diff --git )", diff) if b and not DATA.search(b.split(" b/", 1)[-1].split("\n", 1)[0])]
+    blocks = [b for b in re.split(r"(?m)^(?=diff --git )", diff) if b and not DATA.search(wi.path_of(b, after=True))]
     return wi.change("".join(blocks), wi.PICK_ROOM)[0]
 
 
@@ -186,7 +186,7 @@ def prep_one(half: str, task: dict) -> dict | None:
         lessons = set(task["lessons"])
         texts = {i: t for i, t in dr.full_text(db).items() if i in lessons}
         nodes = [n for n in Store(f"sqlite:///{db}").all_nodes() if n.id in lessons]
-        changed = {b.split(" b/", 1)[-1].split("\n", 1)[0] for b in re.split(r"(?m)^diff --git ", diff)[1:]}
+        changed = set(wi.paths_in(diff, after=True))
         governed = sorted(n.id for n in core.governing(nodes, "okl", changed))
         chunk_lists = [search(db, part["text"], lessons) for part in parts]
         order = sorted(enumerate(parts, 1), key=lambda p: wi.rank(p[1]["file"]))

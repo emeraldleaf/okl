@@ -97,15 +97,55 @@ parts_dir="$(mktemp -d)"
 not_reviewed="$(printf '%s\n' "$diff_text" | python3 -c '
 import os, re, sys
 out, max_lines, max_parts = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
-files, cur = [], None
+
+
+def unquote(name):
+    """A name as git writes it: bare, or in quotes with C escapes, which git uses for a name holding a
+    quote, a backslash, a control character or (by default) any byte past ASCII."""
+    if len(name) > 1 and name[0] == name[-1] == "\"":
+        return name[1:-1].encode("ascii", "replace").decode("unicode_escape").encode("latin-1").decode("utf-8", "replace")
+    return name
+
+
+def part_path(lines):
+    """The path one file of a diff is about, read by git grammar as lesson-review.sh reads it. A pattern
+    over its first line named a path git quoted "?", so the files past the last part were not named."""
+    first, rest = lines[0], lines[1:]
+    if not first.startswith("diff --git "):
+        return "?"
+    old = ""
+    for x in rest:
+        if x.startswith(("@@", "Binary files ", "GIT binary patch")):
+            break                                        # past the header: what follows is the file text
+        if x.startswith(("rename to ", "copy to ")):
+            return unquote(x.split(" ", 2)[2])
+        # git ends a name holding a space with a tab here, and quotes any name holding a tab itself
+        name = unquote(x[4:].split("\t", 1)[0]) if x.startswith(("+++ ", "--- ")) else ""
+        if x.startswith("+++ ") and name.startswith("b/"):
+            return name[2:]
+        if x.startswith("--- ") and name.startswith("a/"):
+            old = name[2:]                               # a deleted file has only this name
+    if old:
+        return old
+    names = first[len("diff --git "):]
+    for opened, middle, closed in (("a/", " b/", ""), ("\"a/", "\" \"b/", "\"")):
+        half = (len(names) - len(opened) - len(middle) - len(closed)) // 2
+        same = names[len(opened):len(opened) + half]
+        if names == opened + same + middle + same + closed:
+            return unquote("\"%s\"" % same) if closed else same
+    m = re.match(r"a/.* b/(.*)", names)                  # a name the grammar cannot settle
+    return m.group(1) if m else "?"
+
+
+files = []
 # Bytes that are not UTF-8 are replaced, not raised on: a changed file in another encoding ended this
 # split with a traceback, no part was written, and the loop below ran on the unmatched pattern.
 for line in sys.stdin.buffer.read().decode("utf-8", "replace").splitlines():
-    if line.startswith("diff --git ") or cur is None:
-        m = re.match(r"diff --git a/(.*) b/(.*)", line)
-        cur = [m.group(2) if m else "?", []]
-        files.append(cur)
-    cur[1].append(line)
+    if line.startswith("diff --git ") or not files:
+        files.append([None, []])
+    files[-1][1].append(line)
+for f in files:
+    f[0] = part_path(f[1])
 parts, part, size = [], [], 0
 for path, lines in files:
     if len(lines) > max_lines:

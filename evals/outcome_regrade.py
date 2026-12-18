@@ -20,6 +20,7 @@ from statistics import mean
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import outcome_replay as o
 import run_guard
+import whole_input as wi
 
 GRADERS = o.REPO / "tests" / "replay_graders_4aw.py"
 CHECK = o.REPO / "evals" / "results" / "outcome-regrade-check-4aw.json"
@@ -75,7 +76,7 @@ def regrade(row: dict, task: dict, before: set[str]) -> dict:
             applied = p.returncode == 0
         harm = [b for b in o.run_tests(room, task)["bad"] if b not in before]
         got = grade(room, task)
-    in_patch = set(re.findall(r"^diff --git a/(\S+) ", row["patch"], re.M))
+    in_patch = set(wi.paths_in(row["patch"]))      # its regex missed a quoted header and cut a path at a space (#613)
     return {"pr": row["pr"], "arm": row["arm"], "rep": row["rep"], "edited": bool(row["patch"]), "applied": applied, "passed": got["passed"] and applied,
             "harm": harm, "not_in_patch": [c for c in row["changed"] if c not in in_patch], "truncated": row["patch_chars"] > len(row["patch"]), "summary": got["summary"]}
 

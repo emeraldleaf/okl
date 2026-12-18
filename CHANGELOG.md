@@ -9,6 +9,12 @@
   and one was first named only in passing. `okl scaffold` writes each file only where it is missing
   (unless `--force`), so a `CLAUDE.md` or `AGENTS.md` a repo already has keeps its own text.
 
+- **The architecture review names a file it did not reach even when git quoted its path.** `ci/review-agent.sh`
+  read each file's path from its `diff --git` line with a pattern that fails on a quoted path, so a file whose
+  name holds a quote, a backslash or a byte past ASCII was listed as `?` among the files past
+  `REVIEW_MAX_PARTS`, on the PR and in the log. It now reads the path by git's grammar, as
+  `ci/lesson-review.sh` does (#614).
+
 ## 0.24.0
 
 - **okl's hooks reach the agent under GitHub Copilot CLI.** Copilot CLI runs the hooks okl installs in
