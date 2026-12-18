@@ -3538,6 +3538,19 @@ gate read.
   `formats undocumented: ['json', 'hook']`.
 - So on this kind of break the judge is the weaker instrument. It does not show that a check
   passed on a lesson that had gone wrong.
+- **Read again on whole input (2026-12-18, #572).** Every pass above gave the judge each commit's
+  diff cut to 12,000 characters, and 11 events were longer, holding 6 of the 8 dissents. A fourth
+  pass read every diff whole (no event left anything out): receipt
+  `drift-replay-20261101-0143-judge-3.json`, from a31360b, through `evals/sandbox.ask` at effort
+  medium. The earlier passes ran at the CLI's default effort, which they did not record, so this
+  is a change of judge as well as of input, and its receipt says so. It agrees on 36 of 40
+  (77%–96%): all 36 unneeded events, and none of the 4 needed ones. The 4 verdicts that moved are
+  the 4 unneeded dissents above, the one the cut hid among them. On the needed side, reading the
+  whole README, it still says the README names the formats, while at 198fc81 the check prints
+  them undocumented: the cut did not cause that miss. The judge moves 2 or 3 verdicts a pass on
+  the same prompts, so the rise is one or two verdicts beyond its noise. Nothing above changes:
+  precision is the check's verdict, and on this kind of break the judge is the weaker instrument.
+  The 40 calls cost $1.16 at API prices.
 
 **Context: catches before a commit.** On this machine, since the check log began (okl review R3),
 the 12 lessons logged 4 failed runs among 1,332 (run 3's copy of the log). These are the catches
