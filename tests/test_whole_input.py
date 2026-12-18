@@ -332,6 +332,10 @@ def test_a_header_git_quoted_starts_its_own_file_and_names_its_path(tmp_path):
     assert wi.path_of('diff --git a/src/old.py "b/src/new\\"name.py"\n') == "src/old.py"       # one side quoted
     assert wi.sides('diff --git a/src/old.py "b/src/new\\"name.py"') == ("src/old.py", 'src/new"name.py')
     assert wi.sides("diff --git a/old name.py b/new.py") == ("old name.py", "new.py")
+    assert wi.sides('diff --git a/old b/name.py "b/new\\"name.py"') == ("old b/name.py", 'new"name.py')
+    for cut, first in (("a/src/okl/core.py b", "src/okl/core.py"), ('a/src/x.py "b/s', "src/x.py"),
+                       ('"a/src/\\303\\274n.py" "b/sr', "src/\u00fcn.py"), ("a/src/ok", "src/ok")):
+        assert wi.sides(f"diff --git {cut}") == (first, "")       # a header cut before or inside its second path
     assert lf.dr.changed_files(diff) == sorted(paths)          # the paths `after_parts` asks git for
 
 

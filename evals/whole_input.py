@@ -35,7 +35,11 @@ CODE = re.compile(r"(?:^(?:src|tests|ci|hooks|gates|\.github|\.claude)/)|(?:\.(?
 # the one before (the CodeRabbit sweep before 0.24.0, #613).
 FILE_START = re.compile(r"(?m)^(?=diff --git )")
 QUOTED = r'"(?:[^"\\]|\\.)*"'
-SIDES = re.compile(rf"({QUOTED}|a/.*?) ({QUOTED}|b/.*)$")     # git quotes each side alone: a/old.py "b/new\"name.py"
+# Git quotes each side alone (a/old.py "b/new\"name.py"), and an unquoted side can hold " b/": a quoted new path is
+# matched first, then the first " b/", then a header cut before its second path (the CodeRabbit review of #613's branch).
+QUOTED_NEW = re.compile(rf"({QUOTED}|a/.*) ({QUOTED})")
+SIDES = re.compile(rf"({QUOTED}|a/.*?) ({QUOTED}|b/.*)")
+CUT_BEFORE_NEW = re.compile(rf"({QUOTED}|a/.*?)(?: (?:\"(?:b/.*)?|b)?)?")
 ESCAPED = {"a": b"\a", "b": b"\b", "t": b"\t", "n": b"\n", "v": b"\v", "f": b"\f", "r": b"\r", '"': b'"', "\\": b"\\"}
 COMMIT = re.compile(r"(?m)^(?=commit [0-9a-f]{7,40}\b)")
 
@@ -70,9 +74,11 @@ def sides(header: str) -> tuple[str, str]:
     same = (len(pair) - len("a/ b/")) // 2               # "a/<path> b/<path>": unless renamed, the path twice
     if pair == f"a/{pair[2:2 + same]} b/{pair[2:2 + same]}":
         return pair[2:2 + same], pair[2:2 + same]
-    if m := SIDES.match(pair):
+    if m := QUOTED_NEW.fullmatch(pair) or SIDES.fullmatch(pair):
         return side(m.group(1), "a/"), side(m.group(2), "b/")
-    return pair[2:], ""
+    if m := CUT_BEFORE_NEW.fullmatch(pair):
+        return side(m.group(1), "a/"), ""
+    return pair.removeprefix('"').removeprefix("a/"), ""     # cut inside a quoted first path
 
 
 def side(name: str, prefix: str) -> str:
