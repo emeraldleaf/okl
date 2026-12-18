@@ -67,7 +67,7 @@ def path_of(part: str) -> str:
         return pair[2:2 + same]
     if m := QUOTED_OLD.match(pair):
         return unquote(m.group(1))
-    return pair[2:].split(" b/", 1)[0]
+    return re.split(r' "?b/', pair[2:], maxsplit=1)[0]   # git quotes each side alone: a/old.py "b/new\"name.py"
 
 
 def unquote(quoted: str) -> str:

@@ -314,6 +314,7 @@ def test_a_header_git_quoted_starts_its_own_file_and_names_its_path(tmp_path):
     assert "".join(text for _, text in got) == diff and all(text.count("diff --git ") == 1 for _, text in got)
     assert wi.path_of("diff --git a/old.py b/new.py\n") == "old.py" and wi.path_of("+x\n") == ""
     assert wi.path_of("diff --git a/src/okl/core.py b/src/okl/c") == "src/okl/core.py"      # a header cut partway
+    assert wi.path_of('diff --git a/src/old.py "b/src/new\\"name.py"\n') == "src/old.py"       # one side quoted
 
 
 def test_a_resume_refuses_a_try_used_through_another_input(monkeypatch, tmp_path):
