@@ -17,6 +17,10 @@ output), in one scratch worktree checked out at the commit under test, with that
 first on PYTHONPATH and no OKL_ or git-location variable set, so no check reaches a real store or
 another repository. A verdict counts only when the same check also passes, here and now, at the
 commits history says it passed at; one that does not is not reproducible and is counted apart.
+
+The judge (--judge) asks Sonnet through evals/sandbox.ask, in evals/paid_calls.py's loop. Each call's
+row, kept in `JUDGE_ROWS`, says what it cost and which model answered; a usage limit stops the run,
+and running it again judges only the rest.
 """
 from __future__ import annotations
 
@@ -26,6 +30,7 @@ import hashlib
 import json
 import math
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -34,8 +39,10 @@ from collections.abc import Callable, Iterator
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
+import paid_calls as paid
+import run_guard
 import sandbox as sb
 import whole_input as wi
 
@@ -52,6 +59,14 @@ SEED = 264
 SAMPLE = 300
 JUDGED = 40
 TIMEOUT = 300
+# The second judge (step 3), through evals/sandbox.ask: the effort is pinned, and each call's row says what it cost
+# and which model answered. Its calls went straight to the CLI until 2026-12-18, at the CLI's default effort, so
+# the judge receipts before then say neither. Medium is what every harness that pins an effort uses.
+JUDGE_ARGV = ["claude", "-p", "--model", "sonnet", "--output-format", "json", "--restricted", "--strict-mcp-config",
+              "--tools", ""]
+JUDGE_MODEL, JUDGE_EFFORT, JUDGE_WORKERS, JUDGE_TRIES, JUDGE_STOP_AFTER = "sonnet", "medium", 3, 2, 3
+JUDGE_PIN = f"{JUDGE_MODEL}@{JUDGE_EFFORT}"   # the judge each planned call names, and so each row it writes
+JUDGE_ROWS = REPO / "evals" / "bench" / "private" / "drift-replay"   # each judged receipt's call rows, kept to resume
 # The check as a stamp records it; older stamps end "@ <date>" instead of "on commit <sha>".
 CHECK = re.compile(r"`(.*)` exit (\d+), matched '(.*?)' (?:on commit|@)", re.S)
 # Checks whose answer comes from outside the commit under test, so a replay would ask today.
@@ -490,6 +505,7 @@ def main() -> int:
     print(f"sampled: red {len(red)}, green {len(green)} (seed {SEED})")
     if args.dry_run:
         return 0
+    guard = run_guard.start()
     started = time.time()
     with tempfile.TemporaryDirectory(prefix="okl-drift-replay-") as d:
         r = Replayer(Path(d))
@@ -519,7 +535,7 @@ def main() -> int:
     }
     RESULTS.mkdir(parents=True, exist_ok=True)
     path = RESULTS / f"drift-replay-{datetime.now(UTC).strftime('%Y%m%d-%H%M')}.json"
-    path.write_text(json.dumps(result, indent=1) + "\n")
+    path.write_text(json.dumps(guard.stamp(result), indent=1) + "\n")
     print(json.dumps(result["summary"], indent=1))
     print(f"receipt: {path.relative_to(REPO)}")
     return 0
@@ -539,9 +555,70 @@ Did any of these changes, at any point, make the project break this rule, or mak
 advice wrong for the project? Answer with JSON only: {{"broken": true or false, "why": "<one sentence>"}}"""
 
 
+def judge_ident(call: dict[str, Any]) -> tuple[str, str, str, str, str | None, str]:
+    """What makes a judge call one: its event, the judge it asks and the prompt it sends. The event is its lesson
+    and the snapshot commit c, not p..v alone: a verification is an event on its branch and again at its merge,
+    with the same p..v and the same prompt, and each is judged (13 of run 3's 40 share their p..v with another).
+    A row read from another prompt (the diff read through another input, or the lesson as it was then), or
+    answered by a judge since changed (another model or effort), answers no call planned today (lesson
+    n_473aec369b25)."""
+    return call["lesson"], call["c"], call["p"], call["v"], call.get("judge_pin"), call["prompt_sha256"]
+
+
+def event_paths(e: dict, before_c: dict[str, dict]) -> list[str]:
+    """The paths the gate read across p..v, as the event recorded them. A receipt from before events
+    recorded them gets them from the snapshot before c, as events() reads them, never from the lesson's
+    final paths, which differ for four lessons in §4ae's window (review on #312)."""
+    if "files" in e:
+        return list(e["files"])
+    if e["c"] not in before_c:
+        before_c[e["c"]] = snapshot(f"{e['c']}^1")
+    return governs(before_c[e["c"]].get(e["lesson"]) or {})
+
+
+def judge_calls(chosen: list[dict], nodes: dict[str, Node | None]) -> tuple[list[dict[str, Any]], dict[tuple, str]]:
+    """Each chosen event's call, with what its prompt left out, and the prompt each sends."""
+    calls, prompts, before_c = [], {}, {}
+    for e in chosen:
+        node = nodes[e["lesson"]]
+        paths = event_paths(e, before_c)
+        diff, left = wi.history(git("log", "-p", "--reverse", "--format=commit %h %s", f"{e['p']}..{e['v']}", "--",
+                                    *paths), wi.DIFF_ROOM) if paths else ("", [])
+        prompt = JUDGE_PROMPT.format(title=node.title if node else e["lesson"],
+                                     symptom=(node and node.symptom) or "-", fix=(node and node.fix) or "-",
+                                     diff=diff)
+        # The input goes in the call, so a row a stop writes, which keeps only the call's own fields, says it too.
+        call = {"lesson": e["lesson"], "c": e["c"], "p": e["p"], "v": e["v"], "check": e["outcome"], "left_out": left,
+                "input": wi.VERSION, "judge_pin": JUDGE_PIN,
+                "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest()[:16]}
+        calls.append(call)
+        prompts[judge_ident(call)] = prompt
+    return calls, prompts
+
+
+def judged(call: dict[str, Any], prompt: str, room: Path) -> dict[str, Any]:
+    """One event's call, and its row: the verdict if it gave one, what it cost, and which model answered. A call
+    the sandbox calls failed (a time-out, a usage limit, another model) gives no verdict."""
+    got = sb.ask(JUDGE_ARGV, prompt, model=JUDGE_MODEL, effort=JUDGE_EFFORT, timeout=TIMEOUT, cwd=room)
+    said = {} if got.get("error") else (last_object(got.get("result") or "", lambda o: "broken" in o) or {})
+    ok = isinstance(said.get("broken"), bool)
+    return {**call, "judge": said["broken"] if ok else None, "why": str(said.get("why", "")), "ok": ok,
+            "error": got.get("error") or (None if ok else "no verdict it could read in the reply"),
+            "usd": got.get("cost_usd") or 0.0, "models": got.get("models") or [], "effort": got.get("effort"),
+            "okl_commit": run_guard.commit()}
+
+
 def judge(receipt: Path, db: Path) -> int:
     """§4ae step 3: a second judge, not the check, on a seeded sample of the replayed events,
-    half needed and half unneeded where there are enough, blind to the check's verdict."""
+    half needed and half unneeded where there are enough, blind to the check's verdict.
+
+    Its calls run in evals/paid_calls.py's loop, from an empty directory: in the checkout, a session reads its
+    git status (the branch, the last commit subjects, untracked file names), and the judge must see only the
+    lesson and the diffs. A call with no verdict gets one more try, and one still without is no verdict while the
+    rest still count (review on #312), but the run is not usable until every event has one: an agreement over
+    the events that happened to answer is not the sample's (lesson qz_judge_crash). A usage limit stops the run
+    with no receipt; run it again to judge the rest. 0 with a usable receipt written, 2 when it stopped or an
+    event has no verdict; a judge unlike an earlier run's on the same receipt is said, and kept in the receipt."""
     receipt = receipt.resolve()
     data = json.loads(receipt.read_text())
     evs = [e for e in data["events"] if e["outcome"] in ("needed", "unneeded")]
@@ -553,48 +630,59 @@ def judge(receipt: Path, db: Path) -> int:
     with store_copy(db) as s:
         nodes = {e["lesson"]: s.get_node(e["lesson"]) for e in chosen}
     as_recorded(nodes, data.get("lesson_sha"))
-    out, before_c = [], {}
-    for e in chosen:
-        node = nodes[e["lesson"]]
-        # The paths the gate read across p..v, as the event recorded them; a receipt from before
-        # events recorded them gets them from the snapshot before c, as events() reads them. The
-        # lesson's final paths differ for four lessons in §4ae's window (review on #312).
-        if "files" in e:
-            paths = e["files"]
-        else:
-            if e["c"] not in before_c:
-                before_c[e["c"]] = snapshot(f"{e['c']}^1")
-            paths = governs(before_c[e["c"]].get(e["lesson"]) or {})
-        diff, left = wi.history(git("log", "-p", "--reverse", "--format=commit %h %s", f"{e['p']}..{e['v']}", "--",
-                                    *paths), wi.DIFF_ROOM) if paths else ("", [])
-        prompt = JUDGE_PROMPT.format(title=node.title if node else e["lesson"],
-                                     symptom=(node and node.symptom) or "-", fix=(node and node.fix) or "-",
-                                     diff=diff)
-        # From an empty directory: run in the checkout, a session reads its git status (the branch, the
-        # last commit subjects, untracked file names), and the judge must see only the lesson and the
-        # diffs. --restricted skips CLAUDE.md, as a saved session showed (#446), but not the git status.
-        with tempfile.TemporaryDirectory(prefix="okl-judge-") as room:
-            try:
-                r = subprocess.run(["claude", "-p", "--model", "sonnet", "--restricted", "--tools", ""],
-                                   input=prompt, capture_output=True, text=True, timeout=TIMEOUT, cwd=room,
-                                   env=sb.clean_env())
-                said = last_object(r.stdout, lambda o: "broken" in o) or {}
-            except subprocess.TimeoutExpired:   # no verdict for this one; the rest still count (review on #312)
-                said = {}
-        out.append({"lesson": e["lesson"], "p": e["p"], "v": e["v"], "check": e["outcome"],
-                    "judge": said.get("broken"), "why": said.get("why", ""), "left_out": left})
+    guard = run_guard.start()
+    calls, prompts = judge_calls(chosen, nodes)
+    rows_path = JUDGE_ROWS / f"{receipt.stem}-judge.jsonl"
+    if paid.left(calls, rows_path, judge_ident, JUDGE_TRIES):
+        wi.same_input(paid.lines(rows_path), rows_path)
+    with sb.empty_room() as room:
+        for _ in range(JUDGE_TRIES):   # paid_calls makes each call once a pass: a call with no verdict tries again here
+            code = paid.run(calls, lambda c: judged(c, prompts[judge_ident(c)], room), rows_path, judge_ident,
+                            workers=JUDGE_WORKERS, tries=JUDGE_TRIES, stop_after=JUDGE_STOP_AFTER,
+                            say=lambda s: print(s, file=sys.stderr, flush=True))
+            if code or not paid.left(calls, rows_path, judge_ident, JUDGE_TRIES):
+                break
+    if code:
+        print(f"stopped before every event was judged, and no receipt is written: run it again to judge the rest "
+              f"({rows_path.relative_to(REPO) if rows_path.is_relative_to(REPO) else rows_path})", file=sys.stderr)
+        return code
+    want = {judge_ident(c) for c in calls}
+    mine = [r for r in paid.lines(rows_path) if judge_ident(r) in want]
+    got = {judge_ident(r): r for r in paid.answered(rows_path) if judge_ident(r) in want}
+    out = []
+    for c in calls:
+        r = got.get(judge_ident(c), {})
+        out.append({"lesson": c["lesson"], "p": c["p"], "v": c["v"], "check": c["check"], "judge": r.get("judge"),
+                    "why": r.get("why", ""), "left_out": c["left_out"], "models": r.get("models"),
+                    "okl_commit": r.get("okl_commit")})
     agree = sum((o["judge"] is True) == (o["check"] == "needed") for o in out if o["judge"] is not None)
     answered = sum(o["judge"] is not None for o in out)
+    usable = answered == len(out)
+    this_judge = shlex.join(sb.with_effort(JUDGE_ARGV, JUDGE_EFFORT))
+    # Runs on one receipt form a series: say when this judge is not the one an earlier run used, as the first
+    # two (at the CLI's default effort, unrecorded) are not (lesson n_473aec369b25).
+    earlier = sorted(receipt.parent.glob(f"{receipt.stem}-judge*.json"))
+    differs = {p.name: j for p in earlier if (j := json.loads(p.read_text()).get("judge")) != this_judge}
+    if differs:
+        print(f"this judge is not the one {', '.join(differs)} used: compare its agreement with theirs only as a "
+              f"change of judge", file=sys.stderr)
     path, n = receipt.with_name(receipt.stem + "-judge.json"), 2
     while path.exists():   # a judge run never overwrites an earlier one's receipt
         path, n = receipt.with_name(f"{receipt.stem}-judge-{n}.json"), n + 1
-    path.write_text(json.dumps({"receipt": receipt.name, "code": git("rev-parse", "--short=12", "HEAD").strip(),
-                                "dirty": dirty(),
-                                "judge": "claude -p --model sonnet --restricted", "read_through": wi.VERSION,
-                                "agree": agree, "answered": answered, "wilson95": wilson(agree, answered),
-                                "judged": out}, indent=1) + "\n")
-    print(f"judge agrees with the check on {agree} of {answered}; receipt: {path.relative_to(REPO)}")
-    return 0
+    result = {"receipt": receipt.name, "code": git("rev-parse", "--short=12", "HEAD").strip(), "dirty": dirty(),
+              "usable": usable, "judge_differs_from": differs, "judge": this_judge, "effort": JUDGE_EFFORT,
+              "models": sorted({m for r in mine for m in r.get("models") or []}), "read_through": wi.VERSION,
+              "api_priced_usd": round(sum(r.get("usd") or 0.0 for r in mine), 2),
+              "events_with_no_verdict": len(out) - answered,
+              "tries_with_no_answer": sum(bool(r.get("unanswered")) for r in mine),
+              "agree": agree, "answered": answered, "wilson95": wilson(agree, answered), "judged": out}
+    path.write_text(json.dumps(guard.stamp(result), indent=1) + "\n")
+    if not usable:
+        # Said before any figure (lesson qz_judge_crash): run it again to give each its try.
+        print(f"RESULTS NOT USABLE: {len(out) - answered} of {len(out)} events have no verdict", file=sys.stderr)
+    print(f"{answered} of {len(out)} events judged; the judge agrees with the check on {agree} of them; "
+          f"receipt: {path.relative_to(REPO)}")
+    return 0 if usable else 2
 
 
 if __name__ == "__main__":

@@ -15,6 +15,23 @@
   `REVIEW_MAX_PARTS`, on the PR and in the log. It now reads the path by git's grammar, as
   `ci/lesson-review.sh` does (#614).
 
+- **Two eval harnesses keep what each model call cost and which model answered.** `evals/realwork_label.py`
+  (REPORT §4al's judge, which §4ap's and §4aq's keys also label with) and `evals/drift_replay.py --judge`
+  (§4ae's second judge) called the CLI directly, at its default effort. No row kept a call's cost or the
+  model that answered, so neither re-run could be priced from its own receipt, and a usage limit did not stop
+  either: the labeller marked every remaining lesson unanswered, and the judge counted a refused call as no
+  verdict. Both now go through `evals/sandbox.ask` at effort medium and `evals/paid_calls.run`. Each call's
+  row keeps its cost and the model that answered, a usage limit stops the run, and running it again asks only
+  what has no answer. The replay's own receipt is now stamped by `evals/run_guard.py` too. The labeller's
+  receipt counts only labels its planned calls made, so a label from before a lesson's text changed is not
+  read as today's answer. The batch §4ap's and §4aq's keys label with gives each row its share of the calls'
+  cost, and gives no rows when a usage limit refused the batch, so §4aq's loop stops instead of going on.
+  The labeller reads a lesson id the judge shortened (`key` for `seed:pack:key`) as the one it names in its
+  own call. A call's identity names the judge's model and effort, so a run resumed after either changed asks
+  again. The drift replay's judge is not usable, and exits 2, while any event has no verdict, and it says
+  when its judge is not the one an earlier run on the same receipt used. When §4aq's loop stops after a run of
+  empty calls, it keeps the rows of calls already running, which were paid for, and exits 2.
+
 ## 0.24.0
 
 - **okl's hooks reach the agent under GitHub Copilot CLI.** Copilot CLI runs the hooks okl installs in

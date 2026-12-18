@@ -15,7 +15,9 @@ CHECK = "grep -q ok a.txt && echo FINE"
 @pytest.fixture
 def dr(monkeypatch):
     """evals/drift_replay.py as a module (it is a script, not part of the package), registered
-    first: its dataclasses resolve their annotations through sys.modules."""
+    first: its dataclasses resolve their annotations through sys.modules. Its sibling modules come from
+    evals/, put on the path here: run alone, this file found them only if another test file had."""
+    monkeypatch.syspath_prepend(str(HERE / "evals"))
     spec = importlib.util.spec_from_file_location("drift_replay", HERE / "evals" / "drift_replay.py")
     mod = importlib.util.module_from_spec(spec)
     monkeypatch.setitem(sys.modules, "drift_replay", mod)
@@ -417,16 +419,16 @@ def test_a_judge_reads_each_lesson_as_its_receipt_recorded_it(dr):
         dr.as_recorded({"L": node}, recorded)
 
 
-def test_a_judge_that_times_out_gives_no_verdict_and_the_rest_still_count(dr, tmp_path, monkeypatch):
-    """One time-out raised out of the replay's judge and lost every judgment made before it
-    (review on #312)."""
+def _judged_receipt(dr, tmp_path, monkeypatch, outcomes):
+    """A receipt of events on lesson L, each governing a.py, with the store, git and the judge's rows faked or kept
+    in tmp_path; and the list git's calls go to. git's log of an event is its range, so each prompt names its own."""
     import contextlib
 
     from okl.store import Node
     node = Node(type="Rule", title="t", scope="org", symptom="s", fix="f")
     receipt = tmp_path / "drift-replay-x.json"
     events = [{"lesson": "L", "p": f"p{i}", "v": f"v{i}", "c": f"c{i}", "files": ["a.py"], "outcome": o}
-              for i, o in enumerate(("needed", "unneeded"))]
+              for i, o in enumerate(outcomes)]
     receipt.write_text(json.dumps({"until": "u", "events": events, "lesson_sha": {"L": dr.text_sha(node)}}))
 
     class Copy:
@@ -434,24 +436,125 @@ def test_a_judge_that_times_out_gives_no_verdict_and_the_rest_still_count(dr, tm
             return node
     monkeypatch.setattr(dr, "store_copy", lambda _db: contextlib.nullcontext(Copy()))
     logged: list[tuple] = []
-    monkeypatch.setattr(dr, "git", lambda *a, **_k: logged.append(a) or "diff")
+    monkeypatch.setattr(dr, "git", lambda *a, **_k: logged.append(a) or (f"range {a[4]}" if a[0] == "log" else "abc"))
     monkeypatch.setattr(dr, "REPO", tmp_path)
-    calls = iter([subprocess.TimeoutExpired("claude", 1),
-                  subprocess.CompletedProcess([], 0, stdout='a {b} then {"broken": true, "why": "w"}')])
+    monkeypatch.setattr(dr, "JUDGE_ROWS", tmp_path / "rows")
+    return receipt, logged
 
-    def run(*_a, **_k):
-        got = next(calls)
-        if isinstance(got, Exception):
-            raise got
-        return got
-    monkeypatch.setattr(dr.subprocess, "run", run)
-    assert dr.judge(receipt, tmp_path / "okl.db") == 0
+
+def _answer(verdict: str = "true") -> dict:
+    """What evals/sandbox.ask returns for a judge that answered."""
+    return {"result": f'a {{b}} then {{"broken": {verdict}, "why": "w"}}', "models": ["claude-sonnet-5-5"],
+            "cost_usd": 0.02, "effort": "medium"}
+
+
+def test_a_judge_that_times_out_gives_no_verdict_and_the_rest_still_count_but_not_as_a_usable_run(dr, tmp_path,
+                                                                                                    monkeypatch, capsys):
+    """One time-out raised out of the replay's judge and lost every judgment made before it
+    (review on #312). Each call goes through evals/sandbox.ask at a pinned effort, from a room outside the checkout,
+    and the receipt says what the calls cost and which model answered: until 2026-12-18 they went straight to the
+    CLI and kept neither."""
+    receipt, logged = _judged_receipt(dr, tmp_path, monkeypatch, ("needed", "unneeded"))
+    asked: list[tuple] = []
+
+    def ask(argv, prompt, *, model, effort, timeout, cwd):
+        asked.append((model, effort, dr.sb.inside_repo(cwd), "p0..v0" in prompt))
+        return {"error": f"timed out after {timeout}s", "effort": effort, "models": [], "cost_usd": 0.0} \
+            if "p0..v0" in prompt else _answer()
+    monkeypatch.setattr(dr.sb, "ask", ask)
+    assert dr.judge(receipt, tmp_path / "okl.db") == 2       # an event with no verdict leaves the run not usable
     out = json.loads((tmp_path / "drift-replay-x-judge.json").read_text())
     assert sorted(o["judge"] is None for o in out["judged"]) == [False, True]
-    assert out["answered"] == 1
+    assert out["answered"] == 1 and out["usable"] is False
+    assert sorted(asked) == [("sonnet", "medium", False, False)] + [("sonnet", "medium", False, True)] * 2  # one more try
+    assert (out["api_priced_usd"], out["models"], out["effort"]) == (0.02, ["claude-sonnet-5-5"], "medium")
+    assert (out["events_with_no_verdict"], out["tries_with_no_answer"]) == (1, 2)
+    assert "--effort medium" in out["judge"] and out["okl_commit_at_start"]
     # Each diff by the paths the event recorded, not the lesson's final ones (review on #312).
     logs = [a for a in logged if a[0] == "log"]
     assert len(logs) == 2 and all(a[-1] == "a.py" for a in logs)
+    # The failure is said before the figure (lesson qz_judge_crash), and the figure says what it is over.
+    said = capsys.readouterr()
+    assert "RESULTS NOT USABLE: 1 of 2 events have no verdict" in said.err and "1 of 2 events judged" in said.out
+
+
+def test_a_judge_stopped_by_a_usage_limit_writes_no_receipt_and_the_next_run_judges_the_rest(dr, tmp_path, monkeypatch):
+    """A usage limit is the account's answer, not the judge's: the run stops with no receipt and uses no try, and
+    running it again asks only the events with no verdict, keeping the answers already paid for."""
+    receipt, _ = _judged_receipt(dr, tmp_path, monkeypatch, ("needed", "unneeded", "unneeded"))
+    monkeypatch.setattr(dr, "JUDGE_WORKERS", 1)
+    replies = iter([_answer(), {"error": "You've hit your usage limit", "effort": "medium", "models": [],
+                                "cost_usd": 0.0}])
+    monkeypatch.setattr(dr.sb, "ask", lambda *_a, **_k: next(replies))
+    assert dr.judge(receipt, tmp_path / "okl.db") == 2
+    assert not list(tmp_path.glob("*-judge*.json"))
+    asked: list[str] = []
+    monkeypatch.setattr(dr.sb, "ask", lambda _argv, prompt, **_k: asked.append(prompt) or _answer("false"))
+    assert dr.judge(receipt, tmp_path / "okl.db") == 0
+    out = json.loads((tmp_path / "drift-replay-x-judge.json").read_text())
+    assert len(asked) == 2 and out["answered"] == 3
+    assert sorted(o["judge"] for o in out["judged"]) == [False, False, True]
+    assert out["api_priced_usd"] == 0.06 and (out["events_with_no_verdict"], out["tries_with_no_answer"]) == (0, 0)
+
+
+def test_an_event_counted_on_its_branch_and_at_its_merge_is_judged_twice(dr, tmp_path, monkeypatch):
+    """One verification is an event on its branch and again at its merge: the same p..v, the same prompt. Each is
+    judged, as the judge always did; keyed by p..v alone, the two were one call and shared one verdict."""
+    receipt, _ = _judged_receipt(dr, tmp_path, monkeypatch, ("unneeded", "unneeded"))
+    data = json.loads(receipt.read_text())
+    data["events"][1].update(p="p0", v="v0")                     # c1, the merge, replays c0's p..v
+    receipt.write_text(json.dumps(data))
+    replies = iter([_answer("false"), _answer("true")])
+    monkeypatch.setattr(dr.sb, "ask", lambda *_a, **_k: next(replies))
+    assert dr.judge(receipt, tmp_path / "okl.db") == 0
+    out = json.loads((tmp_path / "drift-replay-x-judge.json").read_text())
+    assert out["answered"] == 2 and sorted(o["judge"] for o in out["judged"]) == [False, True]
+
+
+def test_a_judge_unlike_an_earlier_runs_on_the_same_receipt_is_said_and_kept(dr, tmp_path, monkeypatch, capsys):
+    """The first two judge runs on run 3 used the CLI's default effort; a run at a pinned effort is a change of
+    judge, and the receipt and the run say so (lesson n_473aec369b25). The same judge again is no change."""
+    receipt, _ = _judged_receipt(dr, tmp_path, monkeypatch, ("needed",))
+    (tmp_path / "drift-replay-x-judge.json").write_text(json.dumps({"judge": "claude -p --model sonnet"}))
+    monkeypatch.setattr(dr.sb, "ask", lambda *_a, **_k: _answer())
+    assert dr.judge(receipt, tmp_path / "okl.db") == 0
+    out = json.loads((tmp_path / "drift-replay-x-judge-2.json").read_text())
+    assert out["judge_differs_from"] == {"drift-replay-x-judge.json": "claude -p --model sonnet"}
+    assert "is not the one drift-replay-x-judge.json used" in capsys.readouterr().err
+    (tmp_path / "drift-replay-x-judge.json").unlink()
+    assert dr.judge(receipt, tmp_path / "okl.db") == 0
+    assert json.loads((tmp_path / "drift-replay-x-judge.json").read_text())["judge_differs_from"] == {}
+
+
+def test_a_replay_past_its_dry_run_writes_a_receipt_stamped_by_the_run_guard(dr, tmp_path, monkeypatch):
+    """main() starts the guard and stamps the receipt only after --dry-run returns, where no dry-run test reaches
+    (lesson n_8a6e1abce5cc): drive it there with the history, the replay and the store faked."""
+    e = dr.Event(lesson="L", kind="drift-red", c="c1", p="p1", v="v1", touched=["t1"], files=["a.py"])
+    monkeypatch.setattr(dr, "git", lambda *a, **_k: "u" * 40 if a[0] == "rev-parse" else "")
+    monkeypatch.setattr(dr, "snapshot", lambda *_a, **_k: {"L": {}})
+    monkeypatch.setattr(dr, "events", lambda *_a, **_k: [e])
+    monkeypatch.setattr(dr, "pairs", lambda *_a, **_k: ([], {}))
+    monkeypatch.setattr(dr, "dirty", lambda: False)
+
+    class Replayer:
+        runs = 0
+
+        def __init__(self, _room):
+            pass
+
+        def close(self):
+            pass
+    monkeypatch.setattr(dr, "Replayer", Replayer)
+    monkeypatch.setattr(dr, "replay_event", lambda _r, ev: setattr(ev, "outcome", "needed"))
+    monkeypatch.setattr(dr, "check_log", lambda *_a: {})
+    monkeypatch.setattr(dr, "lesson_sha", lambda *_a: {})
+    monkeypatch.setattr(dr, "RESULTS", tmp_path / "results")
+    monkeypatch.setattr(dr, "REPO", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["drift_replay.py", "--store", str(tmp_path / "okl.db")])
+    assert dr.main() == 0
+    [path] = (tmp_path / "results").glob("drift-replay-*.json")
+    out = json.loads(path.read_text())
+    assert out["okl_commit_at_start"] and out["okl_commit"] and out["summary"]["event_precision"]["needed"] == 1
 
 
 def test_an_older_receipt_is_judged_by_the_paths_before_each_snapshot(dr, tmp_path, monkeypatch):
@@ -487,13 +590,8 @@ def test_an_older_receipt_is_judged_by_the_paths_before_each_snapshot(dr, tmp_pa
     monkeypatch.setattr(dr, "snapshot", lambda rev, *_a, **_k: real_snapshot(rev, repo))
     monkeypatch.setattr(dr, "store_copy", lambda _db: contextlib.nullcontext(Copy()))
     monkeypatch.setattr(dr, "REPO", tmp_path)
-    real_run = subprocess.run
-
-    def run(cmd, *a, **k):   # the judge's model call answers; git runs as it is
-        if cmd[0] == "claude":
-            return subprocess.CompletedProcess(cmd, 0, stdout='{"broken": false, "why": "w"}')
-        return real_run(cmd, *a, **k)
-    monkeypatch.setattr(dr.subprocess, "run", run)
+    monkeypatch.setattr(dr, "JUDGE_ROWS", tmp_path / "rows")
+    monkeypatch.setattr(dr.sb, "ask", lambda *_a, **_k: _answer("false"))   # the judge answers; git runs as it is
     assert evs and dr.judge(receipt, tmp_path / "okl.db") == 0
     logs = [a for a in logged if a[0] == "log"]
     assert len(logs) == len(evs) == 1 and logs[0][logs[0].index("--") + 1:] == ("old.txt",)
@@ -532,3 +630,18 @@ def test_each_side_of_an_event_reads_the_paths_its_snapshot_named(dr, tmp_path):
     assert kinds[(b0, b2)] == "no governed paths"
     got, left = dr.pairs(dr.snapshot("HEAD", bare), "HEAD", bare)
     assert not got and b3 and left["no governed paths"] >= 1
+
+
+def test_what_the_evals_readme_says_of_the_drift_replay_is_in_the_script():
+    """evals/README.md names the replay's flags and says its judge calls go through evals/sandbox.ask; a flag
+    renamed, or the judge sent another way, left it wrong with every check green (lesson
+    doc-claim-governs-doc-and-code, on #616)."""
+    import re
+    readme = (HERE / "evals" / "README.md").read_text()
+    start = readme.index("`evals/drift_replay.py` measures drift")
+    para = readme[start:readme.index("`evals/lesson_census.py`", start)]
+    source = (HERE / "evals" / "drift_replay.py").read_text()
+    flags = set(re.findall(r"`(--[a-z-]+)", para))
+    assert flags >= {"--dry-run", "--judge"}
+    assert all(f'add_argument("{f}"' in source for f in flags), flags
+    assert "evals/sandbox.ask" in para and "sb.ask(JUDGE_ARGV" in source

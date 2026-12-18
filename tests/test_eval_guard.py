@@ -40,7 +40,6 @@ BEFORE_THE_GUARD = frozenset({
     "evals/default_read.py",
     "evals/doc_claim_coverage.py",
     "evals/drift_mutate.py",
-    "evals/drift_replay.py",
     "evals/drift_widen_cost.py",
     "evals/e2e_read_briefing.py",
     "evals/embedder_select.py",
