@@ -32,7 +32,7 @@ import threading
 import time
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import Future, ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -320,23 +320,36 @@ def pump(name: str, todo: Callable[[], list[tuple]], work: Callable[..., list[di
     path = W.home / name
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as sink, ThreadPoolExecutor(max_workers=WORKERS) as pool:
+
+        def keep(future: Future, read: set[Future]) -> list[dict]:
+            rows = future.result()
+            read.add(future)
+            for row in rows:
+                sink.write(json.dumps({**row, "input": wi.VERSION}, ensure_ascii=False) + "\n")
+            sink.flush()
+            return rows
         for attempt in range(lr.ROUNDS):
             jobs = todo()
             if not jobs:
                 return
             wi.same_input(rows_of(name), path)
             print(f"{name} round {attempt + 1}: {len(jobs)} calls", file=sys.stderr, flush=True)
-            futures, empty = [pool.submit(work, *j) for j in jobs], 0
+            futures, empty, read = [pool.submit(work, *j) for j in jobs], 0, set[Future]()
             for n, future in enumerate(as_completed(futures), 1):
-                rows = future.result()
-                for row in rows:
-                    sink.write(json.dumps({**row, "input": wi.VERSION}, ensure_ascii=False) + "\n")
-                sink.flush()
-                empty = 0 if rows else empty + 1
+                empty = 0 if keep(future, read) else empty + 1
                 if empty >= STOP_AFTER_EMPTY:
+                    # Cancel what has not started; a call already running, or finished and not yet read, was paid
+                    # for, so its rows are kept before the stop (lesson paid-call-cost-and-answer-kept). A label
+                    # batch a usage limit refused gives no rows since #616, which made this stop reachable for
+                    # labels. A stop is a refusal, so it exits 2, not the 1 a message to sys.exit gives.
                     for waiting in futures:
                         waiting.cancel()
-                    sys.exit(f"{name}: {empty} calls in a row returned nothing, which is what a usage limit looks like. Stopping; rerun this step to resume.")
+                    for paid_for in futures:
+                        if paid_for not in read and not paid_for.cancelled():
+                            keep(paid_for, read)
+                    print(f"{name}: {empty} calls in a row returned nothing, which is what a usage limit looks like. "
+                          "Stopping; rerun this step to resume.", file=sys.stderr)
+                    sys.exit(2)
                 if n % 50 == 0:
                     print(f"  {n}/{len(jobs)}", file=sys.stderr, flush=True)
 

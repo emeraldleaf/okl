@@ -29,7 +29,8 @@
   The labeller reads a lesson id the judge shortened (`key` for `seed:pack:key`) as the one it names in its
   own call. A call's identity names the judge's model and effort, so a run resumed after either changed asks
   again. The drift replay's judge is not usable, and exits 2, while any event has no verdict, and it says
-  when its judge is not the one an earlier run on the same receipt used.
+  when its judge is not the one an earlier run on the same receipt used. When §4aq's loop stops after a run of
+  empty calls, it keeps the rows of calls already running, which were paid for, and exits 2.
 
 ## 0.24.0
 

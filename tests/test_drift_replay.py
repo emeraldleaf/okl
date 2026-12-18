@@ -630,3 +630,18 @@ def test_each_side_of_an_event_reads_the_paths_its_snapshot_named(dr, tmp_path):
     assert kinds[(b0, b2)] == "no governed paths"
     got, left = dr.pairs(dr.snapshot("HEAD", bare), "HEAD", bare)
     assert not got and b3 and left["no governed paths"] >= 1
+
+
+def test_what_the_evals_readme_says_of_the_drift_replay_is_in_the_script():
+    """evals/README.md names the replay's flags and says its judge calls go through evals/sandbox.ask; a flag
+    renamed, or the judge sent another way, left it wrong with every check green (lesson
+    doc-claim-governs-doc-and-code, on #616)."""
+    import re
+    readme = (HERE / "evals" / "README.md").read_text()
+    start = readme.index("`evals/drift_replay.py` measures drift")
+    para = readme[start:readme.index("`evals/lesson_census.py`", start)]
+    source = (HERE / "evals" / "drift_replay.py").read_text()
+    flags = set(re.findall(r"`(--[a-z-]+)", para))
+    assert flags >= {"--dry-run", "--judge"}
+    assert all(f'add_argument("{f}"' in source for f in flags), flags
+    assert "evals/sandbox.ask" in para and "sb.ask(JUDGE_ARGV" in source

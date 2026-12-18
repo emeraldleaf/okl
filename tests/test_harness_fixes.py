@@ -587,3 +587,29 @@ def test_the_pre_filters_comparison_figures_are_the_receipts():
     assert f"its ten held the right lesson on {reach['n10']['rate']} of" in doc
     assert f"its thirty on {reach['n30']['rate']} (REPORT §4bl)" in doc
 
+
+
+def test_a_stopped_pump_keeps_the_rows_of_calls_already_running_and_exits_2(tmp_path, monkeypatch, capsys):
+    """review_repo.pump stopped after calls in a row with no rows by cancelling the rest, which cannot stop a call
+    already running, and exiting: that call's paid rows were never written, and the next run paid again (lesson
+    paid-call-cost-and-answer-kept). #616 made the stop reachable for label batches. It now keeps them, and exits
+    2, a refusal, not the 1 that a message given to sys.exit gives."""
+    import json
+    import threading
+    rr = _load("review_repo")
+    monkeypatch.setattr(rr.W, "home", tmp_path)
+    monkeypatch.setattr(rr, "WORKERS", 2)
+    monkeypatch.setattr(rr, "STOP_AFTER_EMPTY", 1)
+    refused = threading.Event()
+
+    def work(job):
+        if job == "refused":
+            refused.set()
+            return []
+        refused.wait(5)              # still running when the refusal stops the pump
+        return [{"job": job}]
+    with pytest.raises(SystemExit) as stop:
+        rr.pump("rows.jsonl", lambda: [("running",), ("refused",)], work)
+    assert stop.value.code == 2 and "usage limit" in capsys.readouterr().err
+    kept = [json.loads(line) for line in (tmp_path / "rows.jsonl").read_text().splitlines() if line]
+    assert [r["job"] for r in kept] == ["running"]
