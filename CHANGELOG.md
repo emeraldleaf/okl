@@ -22,7 +22,10 @@
   either: the labeller marked every remaining lesson unanswered, and the judge counted a refused call as no
   verdict. Both now go through `evals/sandbox.ask` at effort medium and `evals/paid_calls.run`. Each call's
   row keeps its cost and the model that answered, a usage limit stops the run, and running it again asks only
-  what has no answer. The replay's own receipt is now stamped by `evals/run_guard.py` too.
+  what has no answer. The replay's own receipt is now stamped by `evals/run_guard.py` too. The labeller's
+  receipt counts only labels its planned calls made, so a label from before a lesson's text changed is not
+  read as today's answer. The batch §4ap's and §4aq's keys label with gives each row its share of the calls'
+  cost, and gives no rows when a usage limit refused the batch, so §4aq's loop stops instead of going on.
 
 ## 0.24.0
 

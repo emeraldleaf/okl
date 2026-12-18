@@ -143,20 +143,31 @@ def answer(prompt: str, ids: list[str], room: Path) -> tuple[dict[str, dict], di
 
 def label_batch(task: dict, ids: list[str], texts: dict[str, str], change: str, room: Path) -> list[dict]:
     """Labels for `ids` on `task`: one per id, asking once more for any the first reply left out. For the scripts
-    that label in a loop of their own (§4ap's and §4aq's keys); this script's own run is `label`."""
+    that label in a loop of their own (§4ap's and §4aq's keys); this script's own run is `label`. Each row's `usd`
+    is its share of the calls that asked about it, so the rows of a batch add up to what it cost."""
     out: dict[str, dict] = {}
+    usd = dict.fromkeys(ids, 0.0)
     pending, error = list(ids), ""
     for _ in range(2):
         got, spent = answer(prompt_for(task, pending, texts, change), pending, room)
+        for i in pending:
+            usd[i] += spent["usd"] / len(pending)
         out.update({i: v | {"models": spent["models"]} for i, v in got.items()})
         error = spent["error"] or ""
         pending = [i for i in pending if i not in out]
+        if paid.limited(spent):
+            # A usage limit is the account's answer, not the judge's. A batch it refused outright gives no rows,
+            # so a caller's loop sees a run of empty calls and stops (review_repo's pump counted a row with no
+            # verdict as an answer and went on through every round; CodeRabbit on this change).
+            if not out:
+                return []
+            break
         if not pending:
             break
     for i in pending:
         out[i] = {"verdict": None, "evidence": "", "error": error or "not answered after a second ask"}
-    return [{"pr": task["pr"], "lesson": i, **out[i], "model": MODEL, "effort": EFFORT, "prompt": PROMPT_SHA,
-             "input": wi.VERSION} for i in ids]
+    return [{"pr": task["pr"], "lesson": i, **out[i], "model": MODEL, "effort": EFFORT, "usd": round(usd[i], 6),
+             "prompt": PROMPT_SHA, "input": wi.VERSION} for i in ids]
 
 
 def sha(text: str) -> str:
@@ -208,8 +219,8 @@ def one(call: dict, task: dict, texts: dict[str, str], change: str, room: Path) 
         with _lock, LABELS.open("a") as f:
             for i, v in got.items():
                 f.write(json.dumps({"pr": task["pr"], "lesson": i, **v, "model": MODEL, "models": spent["models"],
-                                    "effort": EFFORT, "prompt": PROMPT_SHA, "input": wi.VERSION, "okl_commit": commit},
-                                   ensure_ascii=False) + "\n")
+                                    "effort": EFFORT, "prompt": PROMPT_SHA, "input": wi.VERSION,
+                                    "call": call["prompt_sha256"], "okl_commit": commit}, ensure_ascii=False) + "\n")
     return {**call, **spent, "error": spent["error"] or (None if got else "no label it could read in the reply"),
             "answered": sorted(got), "ok": bool(got), "okl_commit": commit}
 
@@ -244,8 +255,11 @@ def label(tasks: list[dict], texts: dict[str, str], workers: int) -> int:
     want = {ident(c) for c in plan}
     rows = [r for r in paid.lines(CALLS) if ident(r) in want]
     pairs = {(c["pr"], i) for c in first for i in c["ids"]}
+    # Only a label a planned call made counts: one from an earlier prompt (a lesson's text, or the task, since
+    # changed) is no answer to today's, though the template and input are the same (CodeRabbit on this change).
+    asked = {(c["pr"], c["prompt_sha256"]) for c in plan}
     verdicts = {(r["pr"], r["lesson"]): r["verdict"] for r in paid.lines(LABELS)
-                if r.get("verdict") and r.get("prompt") == PROMPT_SHA and r.get("input") == wi.VERSION}
+                if r.get("verdict") and (r["pr"], r.get("call")) in asked and r.get("input") == wi.VERSION}
     receipt = {"section": "4al", "step": "labels", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"),
                "judge": shlex.join(sb.with_effort(JUDGE, EFFORT)), "model": MODEL, "effort": EFFORT,
                "models": sorted({m for r in rows for m in r.get("models") or []}), "prompt_sha": PROMPT_SHA,

@@ -109,3 +109,36 @@ def test_label_batch_asks_a_left_out_lesson_once_more_through_the_sandbox(rl, mo
     assert [(r["lesson"], r["verdict"], r.get("error")) for r in got] == \
         [("L00", "no", None), ("L01", None, "not answered after a second ask"), ("L02", "no", None)]
     assert {r["effort"] for r in got} == {"medium"} and got[0]["models"] == ["claude-opus-5-5"]
+    # each row's share of the calls that asked about it, so the batch's rows add up to what it cost
+    assert [r["usd"] for r in got] == pytest.approx([0.25 / 3, 0.25 / 3 + 0.25, 0.25 / 3], abs=1e-6)
+    assert sum(r["usd"] for r in got) == pytest.approx(0.5, abs=1e-5)
+
+
+def test_a_label_from_an_earlier_prompt_is_not_counted_as_an_answer_to_todays(rl, monkeypatch, capsys):
+    """A lesson's text changed since its label: the new call is asked, and when it leaves that lesson out both times
+    the receipt says unanswered, not the old verdict. The other call, its prompt unchanged, is not asked again."""
+    monkeypatch.setattr(rl.sb, "ask", lambda _argv, prompt, **_k: reply(asked_about(prompt)))
+    assert rl.label([TASK], TEXTS, workers=1) == 0
+    capsys.readouterr()
+    asked: list[list[str]] = []
+
+    def ask(_argv, prompt, **_k):
+        asked.append(asked_about(prompt))
+        return reply(asked_about(prompt), leave_out=("L00",))
+    monkeypatch.setattr(rl.sb, "ask", ask)
+    assert rl.label([TASK], {**TEXTS, "L00": "[L00] (Rule) lesson L00, reworded"}, workers=1) == 0
+    assert asked == [IDS[:20], ["L00"]]
+    assert json.loads(capsys.readouterr().out)["labels"] == {"no": 21, "unanswered": 1}
+
+
+def test_a_batch_a_usage_limit_refused_gives_no_rows_so_a_callers_loop_can_stop(rl, monkeypatch, tmp_path):
+    """review_repo's pump stops after calls in a row that return nothing; a row per lesson with no verdict kept it
+    going through every round. A limit is not asked again, and a partial answer before one keeps its rows."""
+    asked: list[list[str]] = []
+    monkeypatch.setattr(rl.sb, "ask", lambda _argv, prompt, **_k: asked.append(asked_about(prompt)) or LIMIT)
+    assert rl.label_batch(TASK, IDS[:3], TEXTS, "the change", tmp_path) == [] and asked == [IDS[:3]]
+    replies = iter([reply(IDS[:3], leave_out=("L01",)), LIMIT])
+    monkeypatch.setattr(rl.sb, "ask", lambda *_a, **_k: next(replies))
+    got = rl.label_batch(TASK, IDS[:3], TEXTS, "the change", tmp_path)
+    assert [(r["lesson"], r["verdict"], r.get("error")) for r in got] == \
+        [("L00", "no", None), ("L01", None, LIMIT["error"]), ("L02", "no", None)]
