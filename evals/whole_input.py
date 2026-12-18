@@ -64,11 +64,19 @@ def paths_in(text: str, *, after: bool = False) -> list[str]:
 
 def kept(diff: str) -> list[str]:
     """The files a diff changes and keeps, as the file system names them after the change: each file's path after
-    it, from its header, unless git's lines before its text say it was deleted. Two readers took the text after
-    "+++ b/" themselves and missed every path git quoted (found while fixing #613); a +++ line alone also misses a
-    changed binary file and a rename with no edit, which have none (found with #614)."""
-    out = {path_of(part, after=True) for part in FILE_START.split(diff) if not DELETED.search(AFTER_HEAD.split(part, maxsplit=1)[0])}
-    return sorted(out - {""})
+    it, from its header, unless git's lines before its text say it was deleted; in text with no git header, each
+    +++ line's path (a deleted file's is /dev/null). Two readers took the text after "+++ b/" themselves and missed
+    every path git quoted (found while fixing #613); a +++ line alone also misses a changed binary file and a
+    rename with no edit, which have none (found with #614)."""
+    out = set()
+    for part in FILE_START.split(diff):
+        if path := path_of(part, after=True):
+            if not DELETED.search(AFTER_HEAD.split(part, maxsplit=1)[0]):
+                out.add(path)
+        else:
+            names = (line[4:].rstrip("\t") for line in part.splitlines() if line.startswith("+++ "))
+            out |= {side(name, "b/") for name in names if name != "/dev/null"}
+    return sorted(out)
 
 
 def path_of(part: str, *, after: bool = False) -> str:

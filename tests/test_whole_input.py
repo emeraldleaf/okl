@@ -447,7 +447,7 @@ def test_no_script_reads_a_diff_header_by_hand():
     comes from whole_input's sides, path_of, paths_in or kept, or from okl.changes."""
     names = subprocess.run(["git", "ls-files", "--", "evals", "src/okl", "ci"], cwd=REPO, capture_output=True, text=True, check=True).stdout.split("\n")
     code = {n: (REPO / n).read_text() for n in names if n.endswith((".py", ".sh")) and not n.startswith("evals/results/")}
-    assert len(code) > 100 and HEADER_READERS <= set(code)          # it read the repo, and each reader is still there
+    assert len(code) > 100 and set(code) >= HEADER_READERS          # it read the repo, and each reader is still there
     assert hand_read(code["src/okl/changes.py"], "src/okl/changes.py")      # and it sees one reading a header
     found = {n for n, text in code.items() if n not in HEADER_READERS and hand_read(text, n)}
     assert found == set(), "take a path off a diff header through evals/whole_input.py or okl.changes"
