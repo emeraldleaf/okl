@@ -37,6 +37,7 @@ import realwork_adjudicate as adj
 import review_action as ra
 import review_repo as rp
 import run_guard
+import whole_input as wi
 
 REPO = dr.REPO
 RESULTS = dr.RESULTS
@@ -134,8 +135,9 @@ def draw_judge(rng: random.Random, nodes: dict) -> tuple[list[dict], dict, dict]
 
 
 def dm_files(diff: str) -> list[str]:
-    """The files a unified diff changes, new ones included."""
-    return [line[6:] for line in diff.splitlines() if line.startswith("+++ b/")]
+    """The files a unified diff changes and keeps, new ones included. It took the text after "+++ b/", so it missed
+    a path git quoted and kept the tab git ends a path holding a space with (found while fixing #613)."""
+    return wi.kept(diff)
 
 
 def build(_args: argparse.Namespace) -> int:

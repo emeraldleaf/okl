@@ -40,6 +40,7 @@ import lesson_finding as lf
 import pick_prefilter as pp
 import review_graded as g
 import run_guard
+import whole_input as wi
 
 EXT = r"(?:py|sh|md|json|jsonl|ya?ml|toml|html|svg|txt|cfg|ini|lock)"
 FILE = rf"[\w-]+(?:\.[\w-]+)*\.{EXT}"         # a file name, whatever dots it holds before its extension
@@ -80,8 +81,10 @@ def named_code(text: str) -> set[str]:
 
 
 def changed_paths(diff: str) -> list[str]:
-    """Each file the change leaves in place, from the diff's own headers."""
-    return sorted(set(re.findall(r"(?m)^\+\+\+ b/(.+)$", diff)))
+    """Each file the change leaves in place, from the diff's own headers. Its regex missed a path git quoted and
+    kept the tab git ends a path holding a space with, so a lesson naming that file did not fire (found while
+    fixing #613)."""
+    return wi.kept(diff)
 
 
 def added_lines(diff: str) -> str:

@@ -12,8 +12,10 @@ import pytest
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "evals"))
+import audit_sample as aus  # noqa: E402
 import briefing_arms as ba  # noqa: E402
 import drift_mutate as dm  # noqa: E402
+import event_replay as er  # noqa: E402
 import lesson_finding as lf  # noqa: E402
 import pick_fix as pf  # noqa: E402
 import pick_pages as pg  # noqa: E402
@@ -289,7 +291,11 @@ def test_a_row_says_whether_a_file_holding_the_defect_went_in_whole(monkeypatch)
 
 def test_the_prefilter_encodes_each_hunk_and_lesson_with_no_length_limit():
     """okl's encoder stops at 512 tokens unless told otherwise, so the meaning arm lost a long hunk's tail while
-    the comparison line said it read the change whole (the CodeRabbit sweep before 0.24.0, #613)."""
+    the comparison line said it read the change whole (the CodeRabbit sweep before 0.24.0, #613).
+
+    The model is a fake on purpose. model2vec is an optional extra that CI does not install, so a test of the real
+    library would skip there and hold nothing. In model2vec 0.10.0, StaticModel.encode takes max_length as an int,
+    None or unset, and None is its own "no limit"; unset falls back to 512 (the CI lesson review of #614 asked)."""
     asked = {}
 
     class Model:
@@ -377,16 +383,17 @@ def test_suggestions_from_another_input_are_not_written_out_again_with_nothing_t
 
 
 def test_every_reader_of_a_diff_header_names_a_quoted_path_as_the_file_system_does(tmp_path, monkeypatch):
-    """Seven readers took the text after " b/", or `a/(\\S+)`, so a path git quoted kept its quotes or was missed,
-    and a path with a space lost its end or kept git's tab (found while fixing #613). One change: every file edited
-    and one deleted, which a +++ reader leaves out."""
+    """Nine readers took the text after " b/" or "+++ b/", or `a/(\\S+)`, so a path git quoted kept its quotes or was
+    missed, and a path with a space lost its end or kept git's tab (found while fixing #613, the last two by the CI
+    lesson review of #614). One change: every file edited and one deleted, which a +++ reader leaves out."""
     _git(tmp_path, ["add", "--", *QUOTED_PATHS], ["commit", "-q", "-m", "files"])
     for path in QUOTED_PATHS[1:]:
         (tmp_path / path).write_text(f"{path}\nchanged in {path}\n")
     (tmp_path / "src/a.py").unlink()
     diff = _git(tmp_path, ["diff"])
     kept = sorted(QUOTED_PATHS[1:])
-    assert sorted(wi.paths_in(diff, after=True)) == sorted(QUOTED_PATHS) and dm.changed_files(diff) == kept
+    assert sorted(wi.paths_in(diff, after=True)) == sorted(QUOTED_PATHS)
+    assert wi.kept(diff) == dm.changed_files(diff) == er.changed_paths(diff) == aus.dm_files(diff) == kept
     assert sorted({c["file"] for c in pf.chunks(diff)}) == sorted(QUOTED_PATHS)
     assert all(f"diff --git {h}" in pf.view(diff) for h in ("a/src/a.py", '"a/src/q', "a/docs/with space.md"))
     monkeypatch.setattr(ba.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, diff, ""))
@@ -394,3 +401,65 @@ def test_every_reader_of_a_diff_header_names_a_quoted_path_as_the_file_system_do
     assert all(texts[path].endswith(f"changed in {path}") for path in kept)
     monkeypatch.setattr(radj, "CONTEXT", 0)                      # an excerpt names the header above where it starts
     assert [e["file"] for e in radj.excerpts(diff, [f"+changed in {path}" for path in kept])] == kept
+
+
+# Where a diff's header is read for a path: the eval scripts' helper, okl's own parser, and the CI lesson review's
+# reader, a script with no okl to import that undoes git's quoting itself.
+HEADER_READERS = {"evals/whole_input.py", "src/okl/changes.py", "ci/lesson-review.sh", "src/okl/scaffold/ci/lesson-review.sh"}
+# Read by hand and known to be wrong, each with what it gets wrong, until it is fixed.
+HEADER_MISREAD = {
+    "ci/review-agent.sh": "names a path git quoted '?' in its list of files past the review's parts (found with #614)",
+    "src/okl/scaffold/ci/review-agent.sh": "the same, as the scaffold ships it",
+}
+# A path taken off a diff header by hand: the text after "+++ b/", "--- a/" or " b/", a capture after a/ or b/, a
+# split at "diff --git a/", or a +++ or --- line sliced. Each missed a path git quoted or kept the tab git ends a path
+# holding a space with (#613).
+HAND_READ = re.compile(r"\+\+\+ b/|--- a/|\\\+\\\+\\\+ b/|(?<![\w.-])[ab]/\((?:\\S|\.)|^diff --git a/|^ b/$|^(?:\+\+\+|---) $")
+
+
+def hand_read(text: str, path: str) -> list[str]:
+    """Each string in a script that takes a path off a diff header by hand: in Python each string in the code, not a
+    docstring, which may say how a header was misread, nor a piece of an f-string, which writes text and reads none;
+    in a shell script each quoted string on a line."""
+    if not path.endswith(".py"):
+        return [m.group(2) for m in re.finditer(r"""(["'])((?:(?!\1).)*)\1""", text) if HAND_READ.search(m.group(2))]
+    tree = ast.parse(text)
+    docs = {id(n.body[0].value) for n in ast.walk(tree) if isinstance(n, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+            and n.body and isinstance(n.body[0], ast.Expr)}
+    docs |= {id(v) for n in ast.walk(tree) if isinstance(n, ast.JoinedStr) for v in n.values}
+    return [n.value for n in ast.walk(tree)
+            if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs and HAND_READ.search(n.value)]
+
+
+def test_no_script_reads_a_diff_header_by_hand():
+    """Nine eval readers each took a path off a diff header their own way, and each missed a path git quoted or kept
+    the tab git ends a path holding a space with (#613; the CI lesson review of #614 asked for this check). A path
+    comes from whole_input's sides, path_of, paths_in or kept, or from okl.changes."""
+    names = subprocess.run(["git", "ls-files", "--", "evals", "src/okl", "ci"], cwd=REPO, capture_output=True, text=True, check=True).stdout.split("\n")
+    code = {n: (REPO / n).read_text() for n in names if n.endswith((".py", ".sh")) and not n.startswith("evals/results/")}
+    assert len(code) > 100 and all(hand_read(code[n], n) for n in HEADER_READERS)     # it read the repo and sees a reader
+    found = {n for n, text in code.items() if n not in HEADER_READERS and hand_read(text, n)}
+    assert found - set(HEADER_MISREAD) == set(), "take a path off a diff header through evals/whole_input.py or okl.changes"
+    assert set(HEADER_MISREAD) - found == set(), "a misread header is fixed: take it off HEADER_MISREAD"
+
+
+@pytest.mark.parametrize("code, seen", [
+    ('x = [ln[6:] for ln in d.splitlines() if ln.startswith("+++ b/")]', True),        # audit_sample's, before
+    ('x = re.findall(r"(?m)^\\+\\+\\+ b/(.+)$", d)', True),                             # event_replay's, before
+    ('x = [ln[4:] for ln in d.splitlines() if ln.startswith("+++ ")]', True),
+    ('x = line.split(" b/", 1)[1]', True),
+    ('x = re.search(r"a/(\\S+)", line)', True),
+    ('x = re.split("diff --git a/", d)', True),
+    ('x = re.match(r"diff --git a/(.*) b/(.*)", line)', True),
+    ('x = [ln for ln in d.splitlines() if ln.startswith("+") and not ln.startswith("+++")]', False),   # added lines
+    ('x = wi.side(name, "b/")', False),
+    ('x = f"--- {path}\\n{text}"', False),                                            # pick_order writes its own
+    ('x = re.findall(r"^--- (\\S+)\\n(?!\\[left out)", after, re.M)', False),          # and reads it back
+    ('x = re.compile(r"src/sub/(.*)")', False),
+    ('def f(d):\n    """It took the text after " b/"."""\n    return wi.kept(d)', False),
+    ('# the text after "+++ b/"\nx = 1', False),
+])
+def test_the_check_sees_each_way_a_reader_took_a_path_off_a_header(code, seen):
+    """Each way the nine readers did it is caught; reading a header through the helper, or saying how one was
+    misread, is not."""
+    assert bool(hand_read(code, "x.py")) is seen

@@ -59,6 +59,15 @@ def paths_in(text: str, *, after: bool = False) -> list[str]:
     return [path_of(p, after=after) for p in FILE_START.split(text) if p.startswith("diff --git ")]
 
 
+def kept(diff: str) -> list[str]:
+    """The files a diff changes and keeps, as the file system names them after the change: each +++ line's path,
+    git's quoting undone and the tab it ends a path holding a space with dropped; a deleted file's is /dev/null.
+    Two readers took the text after "+++ b/" themselves, so they missed every path git quoted and kept that tab
+    (found while fixing #613)."""
+    names = (line[4:].rstrip("\t") for line in diff.splitlines() if line.startswith("+++ "))
+    return sorted({side(name, "b/") for name in names if name != "/dev/null"})
+
+
 def path_of(part: str, *, after: bool = False) -> str:
     """The path a file's part of a diff changes: before the change, as git's header names it first, so a header cut
     partway still names its file; or `after` it, the path a reader of the changed code asks for. "" for text before
