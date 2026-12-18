@@ -252,10 +252,11 @@ def _review_after_writing(client: Client, args: argparse.Namespace) -> int:
 
 
 def _review_logged(client: Client) -> bool:
-    """Whether the review log may write here, so the review asks for what it records (#605). A setting okl
-    cannot read is refused where the log is written, and here it only asks for nothing: the review runs."""
+    """Whether the review log may write here, so the review asks for what it records (#605): not for a shared
+    service, since only the local store keeps the log (`_review_plan`). A setting okl cannot read is refused
+    where the log is written, and here it only asks for nothing: the review runs."""
     try:
-        return _log_skipped(client) is None
+        return client.mode == "local" and _log_skipped(client) is None
     except ValueError:
         return False
 
