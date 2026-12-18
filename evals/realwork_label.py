@@ -6,12 +6,15 @@ written is shown to the judge, twenty at a time, with the change (its diff, rebu
 recorded shas, through evals/whole_input.py; §4al's own run read it cut at `CUT`), the issues it closes and its title. The judge answers
 each lesson needed, related, no or unsure, with the line it rests on. Every lesson must get exactly
 one answer: the ones a reply leaves out are asked once more on their own, and any still unanswered
-are recorded as such and reported.
+are counted in the receipt, their calls' rows saying why.
 
-The judge is pinned: the model and the sha256 of the prompt go in every label and in the receipt, so
-a later comparison can refuse a different judge. It runs text-only from an empty folder, with
---restricted (no settings file, so no hook) and no tools. Labels are written as each batch lands,
-and a re-run skips the batches already labelled.
+The judge is pinned: the model, the effort and the sha256 of the prompt go in every label and in the receipt,
+so a later comparison can refuse a different judge. It runs text-only from an empty folder through
+evals/sandbox.ask: --restricted (no settings file, so no hook), no tools, a clean environment, and a check of
+which model answered. Each call runs in evals/paid_calls.py's loop and keeps a row in `CALLS` with what it cost:
+a usage limit stops the run, and running it again asks only what has no answer. Labels are written as each call
+lands. §4al's own labels were made before this, at the CLI's default effort, and no row kept a call's cost or
+the model that answered (found pricing the #572 re-runs, 2026-12-18).
 
     python3 evals/realwork_label.py [--workers 3] [--limit-tasks N]
 """
@@ -21,26 +24,30 @@ import argparse
 import hashlib
 import json
 import re
+import shlex
 import sqlite3
 import subprocess
 import sys
-import tempfile
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
+import paid_calls as paid
+import run_guard
 import sandbox as sb
 import whole_input as wi
 
 REPO = Path(__file__).resolve().parent.parent
 TASKS = REPO / "evals" / "realwork" / "tasks.jsonl"
 LABELS = REPO / "evals" / "realwork" / "labels.jsonl"
+CALLS = REPO / "evals" / "bench" / "private" / "realwork" / "label-calls.jsonl"   # a row a call: cost, models, answered
 STORE = REPO / "evals" / "bench" / "private" / "realwork" / "store.db"
-MODEL = "opus"
+MODEL, EFFORT = "opus", "medium"   # medium, as every harness that pins one; the CLI's default was never recorded
 JUDGE = ["claude", "-p", "--model", MODEL, "--restricted", "--strict-mcp-config", "--output-format", "json",
          "--tools", ""]
-BATCH, TIMEOUT = 20, 600
+BATCH, TIMEOUT, STOP_AFTER_EMPTY = 20, 600, 3
 CUT = 60_000     # where §4al's run cut a change, git's order first: what its labels on a longer one were read through
 VERDICTS = ("needed", "related", "no", "unsure")
 PROMPT = """You are labelling which lessons a software change needed. A team keeps lessons: rules, past
@@ -113,79 +120,153 @@ def last_array(text: str) -> list | None:
     return found
 
 
-def ask(prompt: str, room: Path) -> tuple[list | None, str]:
-    """The judge's array for `prompt`, and an error when there is none."""
-    try:
-        p = subprocess.run(JUDGE, input=prompt, capture_output=True, text=True, timeout=TIMEOUT, cwd=room, env=sb.clean_env())
-    except subprocess.TimeoutExpired:
-        return None, f"no answer in {TIMEOUT} s"
-    try:
-        result = json.loads(p.stdout).get("result") or ""
-    except ValueError:
-        result = p.stdout
-    got = last_array(result)
-    return (got, "") if got is not None else (None, f"no array (exit {p.returncode}): {p.stderr.strip()[-160:]}")
+def prompt_for(task: dict, ids: list[str], texts: dict[str, str], change: str) -> str:
+    """The one prompt that asks the judge about `ids` on `task`."""
+    issues = "\n\n".join(f"#{i['number']} {i['title']}\n{i['body']}" for i in task["issues"]) or "(none)"
+    return PROMPT.format(title=task["title"], issues=issues, change=change, lessons="\n\n".join(texts[i] for i in ids))
+
+
+def answer(prompt: str, ids: list[str], room: Path) -> tuple[dict[str, dict], dict[str, Any]]:
+    """One call: the labels its reply gives for `ids`, and what it spent (its cost, the models that answered, the
+    effort), with the sandbox's error when the call failed. A failed call, a usage limit or another model among
+    them, gives no labels: its text is not the pinned judge's answer."""
+    got = sb.ask(JUDGE, prompt, model=MODEL, effort=EFFORT, timeout=TIMEOUT, cwd=room)
+    spent = {"usd": got.get("cost_usd") or 0.0, "models": got.get("models") or [], "effort": got.get("effort"),
+             "error": got.get("error")}
+    if spent["error"]:
+        return {}, spent
+    out = {item["id"]: {"verdict": item["verdict"], "evidence": str(item.get("evidence") or "")[:400]}
+           for item in last_array(got.get("result") or "") or []
+           if item.get("id") in ids and item.get("verdict") in VERDICTS}
+    return out, spent
 
 
 def label_batch(task: dict, ids: list[str], texts: dict[str, str], change: str, room: Path) -> list[dict]:
-    """Labels for `ids` on `task`: one per id, asking once more for any the first reply left out."""
-    issues = "\n\n".join(f"#{i['number']} {i['title']}\n{i['body']}" for i in task["issues"]) or "(none)"
+    """Labels for `ids` on `task`: one per id, asking once more for any the first reply left out. For the scripts
+    that label in a loop of their own (§4ap's and §4aq's keys); this script's own run is `label`."""
     out: dict[str, dict] = {}
-    pending, tries = list(ids), 0
-    while pending and tries < 2:
-        tries += 1
-        prompt = PROMPT.format(title=task["title"], issues=issues, change=change,
-                               lessons="\n\n".join(texts[i] for i in pending))
-        got, err = ask(prompt, room)
-        for item in got or []:
-            if isinstance(item, dict) and item.get("id") in pending and item.get("verdict") in VERDICTS:
-                out[item["id"]] = {"verdict": item["verdict"], "evidence": str(item.get("evidence") or "")[:400]}
+    pending, error = list(ids), ""
+    for _ in range(2):
+        got, spent = answer(prompt_for(task, pending, texts, change), pending, room)
+        out.update({i: v | {"models": spent["models"]} for i, v in got.items()})
+        error = spent["error"] or ""
         pending = [i for i in pending if i not in out]
-        if err and not got:
-            for i in pending:
-                out.setdefault(i, {"verdict": None, "evidence": "", "error": err})
+        if not pending:
+            break
     for i in pending:
-        out.setdefault(i, {"verdict": None, "evidence": "", "error": "not answered after a second ask"})
-    return [{"pr": task["pr"], "lesson": i, **out[i], "model": MODEL, "prompt": PROMPT_SHA, "input": wi.VERSION} for i in ids]
+        out[i] = {"verdict": None, "evidence": "", "error": error or "not answered after a second ask"}
+    return [{"pr": task["pr"], "lesson": i, **out[i], "model": MODEL, "effort": EFFORT, "prompt": PROMPT_SHA,
+             "input": wi.VERSION} for i in ids]
+
+
+def sha(text: str) -> str:
+    """A prompt's hash, as a call's row records it."""
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def ident(call: dict) -> tuple:
+    """What makes a call one: its task, its round, the lessons it asks about and the prompt it sends. A row read
+    from another prompt (another change, input or lesson text) answers no call planned today."""
+    return call["pr"], call["round"], tuple(call["ids"]), call["prompt_sha256"]
+
+
+def first_calls(tasks: list[dict], texts: dict[str, str], changes: dict[int, str]) -> list[dict]:
+    """Every lesson of every task, twenty a call, in a fixed order: the first round."""
+    out = []
+    for t in tasks:
+        ids = [i for i in sorted(t["lessons"]) if i in texts]
+        for k in range(0, len(ids), BATCH):
+            batch = ids[k:k + BATCH]
+            out.append({"pr": t["pr"], "round": 1, "ids": batch, "input": wi.VERSION,
+                        "prompt_sha256": sha(prompt_for(t, batch, texts, changes[t["pr"]]))})
+    return out
+
+
+def answered_pairs(calls: list[dict]) -> set[tuple[int, str]]:
+    """The (task, lesson) pairs a planned call has answered."""
+    want = {ident(c) for c in calls}
+    return {(r["pr"], i) for r in paid.answered(CALLS) if ident(r) in want for i in r.get("answered") or []}
+
+
+def second_calls(first: list[dict], by_pr: dict[int, dict], texts: dict[str, str], changes: dict[int, str]) -> list[dict]:
+    """For each first-round call, the lessons its reply left out, asked once more on their own: all of them when it
+    gave no answer."""
+    done, out = answered_pairs(first), []
+    for c in first:
+        left = [i for i in c["ids"] if (c["pr"], i) not in done]
+        if left:
+            out.append({"pr": c["pr"], "round": 2, "ids": left, "input": wi.VERSION,
+                        "prompt_sha256": sha(prompt_for(by_pr[c["pr"]], left, texts, changes[c["pr"]]))})
+    return out
+
+
+def one(call: dict, task: dict, texts: dict[str, str], change: str, room: Path) -> dict:
+    """One call, its labels written as it lands, and its row: what it cost, who answered and which lessons."""
+    got, spent = answer(prompt_for(task, call["ids"], texts, change), call["ids"], room)
+    commit = run_guard.commit()
+    if got:
+        with _lock, LABELS.open("a") as f:
+            for i, v in got.items():
+                f.write(json.dumps({"pr": task["pr"], "lesson": i, **v, "model": MODEL, "models": spent["models"],
+                                    "effort": EFFORT, "prompt": PROMPT_SHA, "input": wi.VERSION, "okl_commit": commit},
+                                   ensure_ascii=False) + "\n")
+    return {**call, **spent, "error": spent["error"] or (None if got else "no label it could read in the reply"),
+            "answered": sorted(got), "ok": bool(got), "okl_commit": commit}
+
+
+def run_round(calls: list[dict], by_pr: dict[int, dict], texts: dict[str, str], changes: dict[int, str],
+              workers: int) -> int:
+    """One round's calls in evals/paid_calls.py's loop, one try each: 0 when every call ran, 2 when it stopped."""
+    if paid.left(calls, CALLS, ident, 1):
+        for path in (LABELS, CALLS):
+            wi.same_input(paid.lines(path), path)
+    LABELS.parent.mkdir(parents=True, exist_ok=True)
+    with sb.empty_room() as room:
+        return paid.run(calls, lambda c: one(c, by_pr[c["pr"]], texts, changes[c["pr"]], room), CALLS, ident,
+                        workers=max(1, workers), tries=1, stop_after=STOP_AFTER_EMPTY,
+                        say=lambda s: print(s, file=sys.stderr, flush=True))
+
+
+def label(tasks: list[dict], texts: dict[str, str], workers: int) -> int:
+    """Label every lesson of every task, the first round and then what its replies left out; print the receipt.
+    0 when both rounds ran to the end, 2 when a usage limit, or calls in a row with no answer, stopped it."""
+    guard = run_guard.start()
+    by_pr = {t["pr"]: t for t in tasks}
+    changes = {t["pr"]: wi.change(git("diff", f"{t['base']}..{t['commit']}"), wi.PICK_ROOM)[0] for t in tasks}
+    first = first_calls(tasks, texts, changes)
+    print(f"{len(tasks)} tasks · {len(first)} calls in the first round · judge {MODEL} at {EFFORT}, prompt {PROMPT_SHA}",
+          file=sys.stderr)
+    code = run_round(first, by_pr, texts, changes, workers)
+    second = [] if code else second_calls(first, by_pr, texts, changes)
+    if second:
+        code = run_round(second, by_pr, texts, changes, workers)
+    plan = first + second
+    want = {ident(c) for c in plan}
+    rows = [r for r in paid.lines(CALLS) if ident(r) in want]
+    pairs = {(c["pr"], i) for c in first for i in c["ids"]}
+    verdicts = {(r["pr"], r["lesson"]): r["verdict"] for r in paid.lines(LABELS)
+                if r.get("verdict") and r.get("prompt") == PROMPT_SHA and r.get("input") == wi.VERSION}
+    receipt = {"section": "4al", "step": "labels", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"),
+               "judge": shlex.join(sb.with_effort(JUDGE, EFFORT)), "model": MODEL, "effort": EFFORT,
+               "models": sorted({m for r in rows for m in r.get("models") or []}), "prompt_sha": PROMPT_SHA,
+               "input": wi.VERSION, "tasks": len(tasks), "pairs": len(pairs), "stopped": bool(code),
+               "calls": {"first": len(first), "second": len(second),
+                         "no_answer_used_a_try": sum(bool(r.get("unanswered")) for r in rows),
+                         "no_answer_in_a_stop": sum(bool(r.get("stopped")) for r in rows)},
+               "labels": dict(Counter(verdicts.get(p) or "unanswered" for p in sorted(pairs))),
+               "api_priced_usd": round(sum(r.get("usd") or 0.0 for r in rows), 2)}
+    print(json.dumps(guard.stamp(receipt), indent=1))
+    return code
 
 
 def main() -> int:
-    """Label every pending batch; print the receipt."""
+    """Label every lesson not yet answered; print the receipt."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--workers", type=int, default=3)
     ap.add_argument("--limit-tasks", type=int, default=None, help="label only the first N tasks (a pilot)")
     args = ap.parse_args()
     tasks = [json.loads(line) for line in TASKS.read_text().splitlines() if line.strip()][: args.limit_tasks]
-    texts = lesson_text(STORE)
-    labelled = [json.loads(line) for line in LABELS.read_text().splitlines()] if LABELS.exists() else []
-    done = {(r["pr"], r["lesson"]) for r in labelled if r.get("verdict") and r.get("prompt") == PROMPT_SHA}
-    jobs = []
-    for t in tasks:
-        diff = git("diff", f"{t['base']}..{t['commit']}")
-        change = wi.change(diff, wi.PICK_ROOM)[0]
-        todo = [i for i in sorted(t["lessons"]) if (t["pr"], i) not in done and i in texts]
-        jobs += [(t, todo[k:k + BATCH], change) for k in range(0, len(todo), BATCH)]
-    print(f"{len(tasks)} tasks · {len(jobs)} batches to label · judge {MODEL} prompt {PROMPT_SHA}", file=sys.stderr)
-    if jobs:
-        wi.same_input(labelled, LABELS)
-    LABELS.parent.mkdir(parents=True, exist_ok=True)
-    counts: dict[str, int] = {}
-    with tempfile.TemporaryDirectory(prefix="okl-4al-judge-") as room:
-        def run(job: tuple) -> None:
-            t, ids, change = job
-            rows = label_batch(t, ids, texts, change, Path(room))
-            with _lock, LABELS.open("a") as f:
-                for r in rows:
-                    f.write(json.dumps(r, ensure_ascii=False) + "\n")
-                    counts[str(r["verdict"])] = counts.get(str(r["verdict"]), 0) + 1
-            print(f"  #{t['pr']} {len(ids)} labelled · totals {counts}", file=sys.stderr)
-        with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
-            list(pool.map(run, jobs))
-    receipt = {"section": "4al", "step": "labels", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"),
-               "judge": JUDGE, "prompt_sha": PROMPT_SHA, "tasks": len(tasks), "batches": len(jobs),
-               "this_run": counts}
-    print(json.dumps(receipt, indent=1))
-    return 0
+    return label(tasks, lesson_text(STORE), args.workers)
 
 
 if __name__ == "__main__":

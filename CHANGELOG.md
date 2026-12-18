@@ -15,6 +15,15 @@
   `REVIEW_MAX_PARTS`, on the PR and in the log. It now reads the path by git's grammar, as
   `ci/lesson-review.sh` does (#614).
 
+- **Two eval harnesses keep what each model call cost and which model answered.** `evals/realwork_label.py`
+  (REPORT §4al's judge, which §4ap's and §4aq's keys also label with) and `evals/drift_replay.py --judge`
+  (§4ae's second judge) called the CLI directly, at its default effort. No row kept a call's cost or the
+  model that answered, so neither re-run could be priced from its own receipt, and a usage limit did not stop
+  either: the labeller marked every remaining lesson unanswered, and the judge counted a refused call as no
+  verdict. Both now go through `evals/sandbox.ask` at effort medium and `evals/paid_calls.run`. Each call's
+  row keeps its cost and the model that answered, a usage limit stops the run, and running it again asks only
+  what has no answer. The replay's own receipt is now stamped by `evals/run_guard.py` too.
+
 ## 0.24.0
 
 - **okl's hooks reach the agent under GitHub Copilot CLI.** Copilot CLI runs the hooks okl installs in
