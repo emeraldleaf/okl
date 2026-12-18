@@ -6,8 +6,8 @@
   the way:** report it with its evidence (where it is, what breaks, how you know), neither fixing it
   silently, which widens the change, nor leaving it in a closing summary; whoever owns the work decides
   whether it is fixed now or tracked. While one bug was being fixed, eight more of its kind turned up,
-  and one was first named only in passing. `okl scaffold` still skips a file that exists, so this
-  reaches new scaffolds only.
+  and one was first named only in passing. `okl scaffold` writes each file only where it is missing
+  (unless `--force`), so a `CLAUDE.md` or `AGENTS.md` a repo already has keeps its own text.
 
 ## 0.24.0
 
