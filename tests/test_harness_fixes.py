@@ -546,11 +546,18 @@ def test_the_import_check_finds_what_it_is_for():
     assert _import_time_work(bad) == [3, 4, 5] and _import_time_work(good) == []
 
 
+def _status_but_caches() -> str:
+    """The checkout's status, ignored files included, without __pycache__ folders. Imports in the check below
+    cannot write one (PYTHONDONTWRITEBYTECODE), but a test running beside it under pytest -n auto can: on 3.14's
+    CI for #614, tests/test_bench.py's evals/bench/__pycache__ appeared mid-check and failed it."""
+    out = subprocess.run(["git", "status", "--porcelain", "--ignored"], cwd=REPO, capture_output=True, text=True).stdout
+    return "".join(line for line in out.splitlines(keepends=True) if not line.rstrip().endswith("__pycache__/"))
+
+
 def test_importing_every_eval_module_does_nothing():
     """Imported in a fresh interpreter, every eval module loads without running, printing or writing, and
     leaves the clean_env mark unset. A module whose optional dependency is not installed is skipped by name."""
-    before = subprocess.run(["git", "status", "--porcelain", "--ignored"], cwd=REPO, capture_output=True,
-                            text=True).stdout
+    before = _status_but_caches()
     code = ("import sys, io, json, importlib, contextlib; sys.path[:0] = ['evals', 'src']; out = io.StringIO()\n"
             "bad, missing = {}, []\n"
             "for p in sorted(__import__('pathlib').Path('evals').glob('*.py')):\n"
@@ -565,9 +572,7 @@ def test_importing_every_eval_module_does_nothing():
     got = subprocess.run([sys.executable, "-c", code], cwd=REPO, capture_output=True, text=True, timeout=300, env=env)
     result = __import__("json").loads(got.stdout.strip().splitlines()[-1])
     assert result == {"used": False, "bad": {}, "printed": ""}, got.stderr[-600:]
-    after = subprocess.run(["git", "status", "--porcelain", "--ignored"], cwd=REPO, capture_output=True,
-                           text=True).stdout
-    assert after == before
+    assert _status_but_caches() == before
 
 
 def test_the_pre_filters_comparison_figures_are_the_receipts():

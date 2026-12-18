@@ -403,6 +403,26 @@ def test_every_reader_of_a_diff_header_names_a_quoted_path_as_the_file_system_do
     assert [e["file"] for e in radj.excerpts(diff, [f"+changed in {path}" for path in kept])] == kept
 
 
+def test_every_reader_of_a_changed_file_names_it_after_the_change(tmp_path, monkeypatch):
+    """A reader asked for the file a change leaves takes the header's second path. With no rename in a test, taking
+    the first passed every test in four readers (the lesson review of #614's push, then a swap of each). One file
+    renamed and edited, both names quoted by git."""
+    old, new = 'src/q"uote.py', 'src/re named q"uote.py'
+    _git(tmp_path, ["status"])                                  # the repo, with QUOTED_PATHS written
+    (tmp_path / old).write_text("".join(f"line {i}\n" for i in range(20)))
+    _git(tmp_path, ["add", "--", *QUOTED_PATHS], ["commit", "-q", "-m", "files"], ["mv", "--", old, new])
+    (tmp_path / new).write_text((tmp_path / new).read_text() + "added after the rename\n")
+    diff = _git(tmp_path, ["add", "--", new], ["diff", "--cached", "-M"])
+    assert "rename from" in diff and '"b/src/re named q\\"uote.py"' in diff      # git renamed it and quoted both
+    assert wi.paths_in(diff) == [old] and wi.paths_in(diff, after=True) == wi.kept(diff) == [new]
+    assert lf.dr.changed_files(diff) == [new]
+    assert [c["file"] for c in pf.chunks(diff)] == [new]
+    monkeypatch.setattr(ba.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, diff, ""))
+    assert ba.file_texts({"base": "b", "commit": "c", "paths": [new]})[new].endswith("added after the rename")
+    monkeypatch.setattr(radj, "CONTEXT", 0)
+    assert [e["file"] for e in radj.excerpts(diff, ["+added after the rename"])] == [new]
+
+
 def test_a_file_kept_with_no_plus_line_is_still_kept(tmp_path):
     """A +++ line alone missed a changed binary file and a rename with no edit, which have none, though the change
     keeps both (found with #614). A deleted file still is not kept."""
