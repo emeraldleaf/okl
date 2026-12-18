@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **The `CLAUDE.md` and `AGENTS.md` that `okl scaffold` writes say what to do with a bug found along
+  the way:** report it with its evidence (where it is, what breaks, how you know), neither fixing it
+  silently, which widens the change, nor leaving it in a closing summary; whoever owns the work decides
+  whether it is fixed now or tracked. While one bug was being fixed, eight more of its kind turned up,
+  and one was first named only in passing. `okl scaffold` still skips a file that exists, so this
+  reaches new scaffolds only.
+
 ## 0.24.0
 
 - **okl's hooks reach the agent under GitHub Copilot CLI.** Copilot CLI runs the hooks okl installs in

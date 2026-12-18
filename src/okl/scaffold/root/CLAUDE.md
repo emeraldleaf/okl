@@ -27,6 +27,10 @@ encode it the same session at the smallest sufficient surface, and `okl record` 
 if it is a fact about the world (prior art, an API contract, a data gotcha), `scope=repo` if it is
 a quirk of this codebase only. A merged fix without the encoded rule is a half-finished job.
 
+**When you find a bug the task did not ask about**, report it with its evidence: where it is, what
+breaks, and how you know. Don't fix it silently and widen the change, and don't leave it in a closing
+summary. Whoever owns the work decides whether it is fixed now or tracked.
+
 ## Always-on rules (keep few; most rules belong in `.claude/rules/` or skills)
 
 - Never commit secrets, `.env` files, or credentials.
