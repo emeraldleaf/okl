@@ -121,7 +121,7 @@ def test_every_prompt_carries_each_comment_whole():
 
 def _mined(tmp_path, monkeypatch):
     monkeypatch.setattr(pr, "PRIVATE", tmp_path)
-    monkeypatch.setattr(pr, "BUILT", tmp_path / "none")
+    monkeypatch.setattr(pr.g, "built_as_recorded", lambda: ["not built here"])
     safety = "this unsafe block needs a safety comment explaining why the pointer stays valid"
     mined = {"repo": "o/n", "windows": [{"created": "w", "found": 3, "read": 2}], "prs": [
         _pr(1, "2026-01-01T00:00:00Z", [_comment(body=safety, at="2026-01-02T00:00:00Z", login="secret-login")]),
@@ -176,3 +176,16 @@ def test_files_after_stand_in_at_their_size_and_leave_out_what_has_no_file(monke
     monkeypatch.setattr(pr, "sizes_at", lambda repo, commit, paths: {"a.py": 10, "gone.py": None})
     text = pr.files_after("o/n", "c", ["a.py", "gone.py"])
     assert text == "--- a.py\n" + "x" * 10 + "\n" and pr.files_after("o/n", "c", []) == "(none)"
+
+
+def test_the_lesson_line_is_read_only_from_reviews_the_manifest_records(monkeypatch, tmp_path):
+    """A reader that goes round review_graded's check to the built folder is #542's defect: the line length is read
+    through `built`, and not at all when the reviews are not the ones recorded."""
+    monkeypatch.setattr(pr.g, "built_as_recorded", lambda: ["t01: REVIEW.md differs"])
+    monkeypatch.setattr(pr.g, "built", lambda task_id: pytest.fail("no read of a review not as recorded"))
+    assert pr.line_length() == (None, "not measured: §4bj's built reviews are not the ones its manifest records, or not here")
+    (tmp_path / "REVIEW.md").write_text("### Every lesson\n- [a] " + "x" * 10 + "\n- [b] " + "x" * 30 + "\nnot a lesson\n")
+    monkeypatch.setattr(pr.g, "built_as_recorded", list)
+    monkeypatch.setattr(pr.g, "tasks", lambda: [{"id": "t01"}])
+    monkeypatch.setattr(pr.g, "built", lambda task_id: tmp_path)
+    assert pr.line_length() == (26, "median of 2 lesson lines in §4bj's built reviews")

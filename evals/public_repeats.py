@@ -37,11 +37,11 @@ from typing import Any
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "evals"))
 sys.path.insert(0, str(REPO / "src"))
+import review_graded as g  # noqa: E402
 import run_guard  # noqa: E402
 import whole_input as wi  # noqa: E402
 
 PRIVATE = REPO / "evals" / "bench" / "private" / "public-repeats"
-BUILT = REPO / "evals" / "bench" / "private" / "realwork" / "review-graded-4bj"
 # The pricing pass of 2026-12-19 chose these three, of seven sampled: each has enough human inline review, and
 # they differ in shape (Rust and strictly code; Go; Python with docs). Any other can be mined by name.
 REPOS = ("tokio-rs/tokio", "prometheus/prometheus", "django/django")
@@ -301,11 +301,14 @@ def files_after(repo: str, commit: str, paths: list[str]) -> str:
 
 def line_length() -> tuple[int | None, str]:
     """A lesson's line in the pick's list, in characters: the median of the lines §4bj's built reviews list, okl's own
-    format, which the paid filter's one-line lessons stand in for. None when those reviews are not on this machine."""
-    lines = [len(x) for f in sorted(BUILT.glob("*/REVIEW.md")) for x in f.read_text().splitlines()
+    format, which the paid filter's one-line lessons stand in for. Read through review_graded's check that they are
+    the reviews its manifest records (#542); None when they are not, or are not on this machine."""
+    if g.built_as_recorded():
+        return None, "not measured: §4bj's built reviews are not the ones its manifest records, or not here"
+    lines = [len(x) for t in g.tasks() for x in (g.built(t["id"]) / "REVIEW.md").read_text().splitlines()
              if x.startswith("- ")]
     return (round(statistics.median(lines)), f"median of {len(lines)} lesson lines in §4bj's built reviews") \
-        if lines else (None, "not measured: §4bj's built reviews are not on this machine")
+        if lines else (None, "not measured: §4bj's built reviews list no lesson")
 
 
 def spread(xs: list[int]) -> dict[str, int]:
@@ -352,7 +355,8 @@ def dry_run(repos: list[str], *, fetch: bool = True) -> dict[str, Any]:
     kept comment, the judge's for every later addressed comment with a candidate at each number of candidates it may
     be shown, and, with `fetch`, the pick's and the check's from each reviewed change."""
     per_line, per_line_from = line_length()
-    out: dict[str, Any] = {"since": str(SINCE), "split": str(SPLIT), "until": str(UNTIL), "lesson_line": per_line,
+    out: dict[str, Any] = {"since": str(SINCE), "split": str(SPLIT), "until": str(UNTIL), "read_through": wi.VERSION,
+                           "lesson_line": per_line,
                            "lesson_line_from": per_line_from, "repos": {}}
     for repo in repos:
         mined = json.loads((PRIVATE / f"{repo.replace('/', '__')}.json").read_text())
