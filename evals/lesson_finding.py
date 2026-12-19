@@ -259,10 +259,11 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path) -> dict[str, Any
     """One call, and its row: the ids picked or the answer given."""
     model = "sonnet" if call["kind"] == "pick" else CHECKERS[call["variant"]][0]
     argv = [a.replace("{model}", model) for a in ARGV]
+    commit = run_guard.commit()   # before the prompt is built, so the row names the code its prompt came from
     text = prompt(call, task)
     got = sb.ask(argv, text, model=model, effort=EFFORT, timeout=TIMEOUT, cwd=room)
     row = {**call, "model": model, "effort": EFFORT, "prompt_sha256": sha(text), "models": got.get("models"),
-           "usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "okl_commit": run_guard.commit(),
+           "usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "okl_commit": commit,
            **seen(task, call["kind"])}
     reply = got.get("result") or ""
     if call["kind"] == "pick":
