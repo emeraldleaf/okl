@@ -9057,6 +9057,27 @@ run this read the review without interests. Sessions run on Sonnet; this repo's 
 review log, which is not a receipt, shows those starting more sub-agents than ten since the change, so this says
 nothing about a review in an Opus session.
 
+*Power, ledger and decision, 2026-12-19* (receipt `review-pick-power-20261219-1147.json`, run at c00d5f4).
+docs/EVALUATION.md asks every pre-registration for power from a committed simulation that resamples earlier
+receipts, the smallest effect worth acting on, and a ledger of what earlier sections have seen. This section had
+none of the three when it was written; the lesson review of #618 found it before any call. The simulation
+(`power`) draws `ten`'s chance of handing the right lesson to a sub-agent, per task, from its reach in §4bj's two
+sessions (a pick of ten under November's third step: 0.43 on average, and never in 20 of the 43 tasks), and
+`every`'s from the screen (0.2 for every task), and reads each of 300 simulated runs by the rule above, without
+its seed and leave-one-out conditions, so its power is an upper bound. At one session a task in each arm, as
+planned, the rule calls *ten reaches more* in 0.31 of runs; at two, three and five sessions a task, in 0.427,
+0.51 and 0.623. Over the screen's rate, a flat gap of 0.25 is called in 0.437 and one of 0.15 in 0.133; with no
+gap, in 0.003. The gap sits in a few lessons, so the interval that resamples lessons stays wide however many
+sessions a task gets. The ledger: §4bi built the 43 tasks, and §4bj, §4bk, §4bl, §4bm, §4bn, §4bo, §4br, §4bs,
+§4bt, §4bu's pilot and §4bv have read them since, while EVALUATION.md asks that a confirmatory set be unseen.
+Below a power of 0.8 a section is a pilot and may make no call on a default, so any run of this design on these
+tasks would be one, at $125 to $140 for one session a task.
+
+*Decision, 2026-12-19:* the maintainer chose not to run it, and today's pick stays. The screen's lead, that Sonnet
+sessions given today's review start 3 sub-agents at the median and hand the right lesson to one in 2 of 10, stays
+an open question, for a design that does not leave the pick to the session or for tasks no section has read.
+`run --pick` and `--pick-pilot` refuse, as `run` does for §4bu.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every

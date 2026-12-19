@@ -14,8 +14,11 @@
   its cost. The screen: the sessions started 3 sub-agents at the median (four started none), and the
   right lesson reached one in 2 of 10, so by its rule the paired test is worth running. A session whose grading
   fails after it was paid for now keeps its cost, as a try with no answer.
-- **REPORT §4bw pre-registered, with a pilot and an independent reader before any call: the review's pick in
-  sessions.** `evals/review_model.py --pick` runs every broken task once in arms `every` (today's review word for
+- **REPORT §4bw pre-registered, then not run: the review's pick in sessions.** Its power simulation
+  (`evals/review_model.py power`, resampling §4bj's and §4bv's receipts) found the rule would call a gain in 0.31
+  of runs at the gap those receipts suggest, and every earlier section from §4bj on had read its 43 tasks, so by
+  docs/EVALUATION.md it could only be a pilot; the maintainer chose not to run it, today's pick stays, and `run`
+  refuses it and §4bu's full run. As written before that: `evals/review_model.py --pick` runs every broken task once in arms `every` (today's review word for
   word) and `ten` (the second step asks for the ten most likely, nothing else changed), beside a floor with no
   review and a ceiling whose pick names the right lesson. Its reviews are rendered (`build --pick`) with the
   interests this repo's config sets, as `okl check --change` passes them, which §4bj's builder never did (#619;
