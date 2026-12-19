@@ -9,8 +9,8 @@ writing in sessions, as §4bj did, in two arms that differ only in the model tha
 sub-agents. The session itself runs on Sonnet in both.
 
     python3 evals/review_model.py build [--store PATH] [--write]   # each task's review as okl prints it today
-    python3 evals/review_model.py run [--pilot] [--limit N]
-    python3 evals/review_model.py score [--pilot] [--receipt]
+    python3 evals/review_model.py run [--pilot | --screen] [--limit N]
+    python3 evals/review_model.py score [--pilot | --screen] [--receipt]
 
 `build` renders each task's review into its own private folder and records each one's hash in
 evals/review-model-4bu.json. §4bj's recorded reviews, which §4bl and others read, are left as they are: they
@@ -18,7 +18,10 @@ hold November's steps (a pick of ten, no path question). Without --write it inst
 manifest records, so it can restore the folder and never replace it with another.
 
 `--pilot` runs two tasks once in each arm, into its own rows file, to price a session and see each arm run as
-written; the pre-registration reads none of it. Each row carries the hash of the review its session read and
+written; the pre-registration reads none of it. `--screen` is REPORT §4bv's: ten tasks once each, given today's
+review as okl prints it, to see whether its pick, every lesson a change could break with no set number, hands
+sessions' checks few lessons; it decides only whether a paired test of the pick (arms `every` and `ten`) is worth
+its cost. Each row carries the hash of the review its session read and
 of the inputs, and a row counts only while both are what its planned session is given now.
 """
 from __future__ import annotations
@@ -50,6 +53,8 @@ import review_graded as g
 import run_guard
 import sandbox as sb
 
+from okl import core
+
 REPO = g.REPO
 MANIFEST = REPO / "evals" / "review-model-4bu.json"
 # §4bu's own rendered reviews. Not §4bj's folder, which only `review_graded.built` may read (#542): this one is
@@ -57,11 +62,12 @@ MANIFEST = REPO / "evals" / "review-model-4bu.json"
 RENDERED = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bu"
 OUT = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bu.jsonl"
 PILOT_OUT = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bu-pilot.jsonl"
+SCREEN_OUT = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bv-screen.jsonl"
 
 # The arm, the name the step gives the model, and the value of the Agent tool's `model`.
 ARMS = {"sonnet": ("Sonnet", "sonnet"), "haiku": ("Haiku", "haiku")}
 EFFORT, REPEATS, SEED, WORKERS, TRIES, STOP_AFTER_EMPTY = "medium", 2, 4840, 3, 2, 3
-PILOT_TASKS = 2
+PILOT_TASKS, SCREEN_TASKS, SCREEN_SEED = 2, 10, 4841
 REVIEW = "REVIEW.md"          # the rendered review's file name in RENDERED/<id>, as §4bj's builder writes it
 MARGIN, EXTRA_HARM, FOLLOWED, MIN_SHARE, ON_MODEL, CHEAPER = 0.10, 2, 0.5, 0.9, 0.9, 0.5
 # The third step's sentence on the sub-agents' model, as `okl check --change` prints it today. Each arm puts one
@@ -72,13 +78,23 @@ SENTENCE = ("In Claude Code, run each on Sonnet (the Agent tool's model: sonnet)
             "larger one, and a smaller one was never tested.")
 
 
+# REPORT §4bv's arms: the second step's pick as okl prints it today, every lesson the change could break with no
+# set number (§4bt), against the pick of ten it replaced. "every" is today's review as printed, word for word.
+PICK_TODAY = core.pick_step("relevant")
+PICK_ARMS = {"every": PICK_TODAY, "ten": core.pick_step(10)}
+# Each arm: the sentence of today's review it replaces, and what it puts there.
+ARM_TEXT = {**{a: (SENTENCE, f"In Claude Code, run each on {name} (the Agent tool's model: {model}).")
+               for a, (name, model) in ARMS.items()},
+            **{a: (PICK_TODAY, step) for a, step in PICK_ARMS.items()}}
+
+
 def arm_review(text: str, arm: str) -> str:
-    """The review a session in `arm` is given: today's, with the third step's model sentence naming the arm's
-    model. A review that does not hold that sentence exactly once is refused, never sent half-changed."""
-    if text.count(SENTENCE) != 1:
-        raise ValueError(f"the review holds the third step's model sentence {text.count(SENTENCE)} times, not once")
-    name, model = ARMS[arm]
-    return text.replace(SENTENCE, f"In Claude Code, run each on {name} (the Agent tool's model: {model}).")
+    """The review a session in `arm` is given: today's, with the one sentence the arm changes. A review that does
+    not hold that sentence exactly once is refused, never sent half-changed."""
+    old, new = ARM_TEXT[arm]
+    if text.count(old) != 1:
+        raise ValueError(f"the review holds the sentence arm {arm} replaces {text.count(old)} times, not once")
+    return text.replace(old, new)
 
 
 def sha(text: str) -> str:
@@ -91,7 +107,7 @@ def inputs() -> dict[str, str]:
     graders, this manifest, and the request's words."""
     files = {f"{kind}_{name}": rc.set_paths(name)[kind] for name in g.SETS for kind in ("tasks", "graders")}
     files["manifest"] = MANIFEST
-    words = sha(json.dumps([o.PROMPT, g.ASK, g.AGENT, SENTENCE, list(ARMS.items())]))
+    words = sha(json.dumps([o.PROMPT, g.ASK, g.AGENT, sorted(ARM_TEXT.items())]))
     return {k: o.sha(p) for k, p in files.items()} | {"words": words}
 
 
@@ -187,6 +203,21 @@ def pilot_calls() -> list[dict[str, Any]]:
     return [_call(by_id[i], a, 0, rows, stamp) for i in picked for a in ARMS]
 
 
+def screen_calls() -> list[dict[str, Any]]:
+    """REPORT §4bv's screen: ten broken tasks drawn by its own seed, once each, given today's review as printed."""
+    rows, stamp = recorded() or {}, inputs_sha()
+    broken = sorted(t["id"] for t in g.tasks() if not t.get("needs_nothing"))
+    picked = random.Random(SCREEN_SEED).sample(broken, SCREEN_TASKS)  # noqa: S311  # NOSONAR - seeded on purpose
+    by_id = {t["id"]: t for t in g.tasks()}
+    return [_call(by_id[i], "every", 0, rows, stamp) for i in picked]
+
+
+def step_of(step: str) -> tuple[Path, Any, str]:
+    """A step's rows file, the function that plans its sessions, and the section its receipt is for."""
+    return {"run": (OUT, calls, "4bu"), "pilot": (PILOT_OUT, pilot_calls, "4bu"),
+            "screen": (SCREEN_OUT, screen_calls, "4bv")}[step]
+
+
 def ident(row: dict[str, Any]) -> tuple[Any, ...]:
     """A session, bound to the review it read and the inputs it ran under: one that read another counts as none."""
     return (row["id"], row["arm"], row["rep"], row.get("review_sha"), row.get("inputs_sha"))
@@ -241,7 +272,7 @@ def preflight() -> list[str]:
     return problems
 
 
-def run(pilot: bool, limit: int | None) -> int:
+def run(step: str, limit: int | None) -> int:
     """Every planned session with no answer yet and a try left, three at a time, in evals/paid_calls.py's loop:
     each row written as it comes with what it cost, a usage limit stops the run at the first refusal and uses no
     try, and sessions caught in a stop keep their rows. 0 when all ran, 2 when it stopped or could not start."""
@@ -249,11 +280,12 @@ def run(pilot: bool, limit: int | None) -> int:
     if problems:
         print("not starting:\n  " + "\n  ".join(problems), file=sys.stderr)
         return 2
-    plan = pilot_calls() if pilot else calls()
+    out_file, planned, _ = step_of(step)
+    plan = planned()
     by_id = {t["id"]: t for t in g.tasks()}
-    todo = {c["id"] for c in paid.left(plan, PILOT_OUT if pilot else OUT, ident, TRIES)}
+    todo = {c["id"] for c in paid.left(plan, out_file, ident, TRIES)}
     before = {i: rt.frozen_failures(by_id[i]) for i in sorted(todo)}
-    return paid.run(plan, lambda c: one(c, by_id[c["id"]], before[c["id"]]), PILOT_OUT if pilot else OUT, ident,
+    return paid.run(plan, lambda c: one(c, by_id[c["id"]], before[c["id"]]), out_file, ident,
                     workers=WORKERS, tries=TRIES, stop_after=STOP_AFTER_EMPTY, limit=limit,
                     say=lambda s: print(s, flush=True))
 
@@ -306,8 +338,9 @@ def proposes(read: str, usd: dict[str, float]) -> str:
 
 
 def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """What sessions cost, how long they took and what they started, by arm."""
-    by = {a: [r for r in rows if r["arm"] == a] for a in ARMS}
+    """What sessions cost, how long they took, what they started and whether the right lesson reached a check, by
+    arm. A pass is reported here, never read."""
+    by = {a: [r for r in rows if r["arm"] == a] for a in ARM_TEXT if any(r["arm"] == a for r in rows)}
     model_usd: dict[str, dict[str, float]] = {}
     for a, rs in by.items():
         part: Counter[str] = Counter()
@@ -319,7 +352,11 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "usd_per_session_by_model": model_usd,
             "median_seconds": {a: median(r["seconds"] for r in rs) for a, rs in by.items() if rs},
             "sub_agents_median": {a: median(r["sub_agents"] for r in rs) for a, rs in by.items() if rs},
-            "sub_agents_on_the_arms_model": {a: on_model(rows, a) for a in ARMS},
+            "sub_agents": {a: sorted(r["sub_agents"] for r in rs) for a, rs in by.items()},
+            "right_lesson_handed_to_a_sub_agent": {a: round(mean(bool(r.get("right_checked")) for r in rs), 3)
+                                                   for a, rs in by.items() if rs},
+            "passed_not_read": {a: round(mean(bool(r.get("passed")) for r in rs), 3) for a, rs in by.items() if rs},
+            "sub_agents_on_the_arms_model": {a: on_model(rows, a) for a in by if a in ARMS},
             "started_a_sub_agent": {a: round(mean(r["sub_agents"] > 0 for r in rs), 3) for a, rs in by.items() if rs}}
 
 
@@ -329,7 +366,7 @@ def per_session(out_file: Path, plan: list[dict[str, Any]]) -> dict[str, float]:
     the rule compares (the CodeRabbit review of §4bu's harness)."""
     billed = paid.of_calls(out_file, plan, ident)
     out = {}
-    for a in ARMS:
+    for a in ARM_TEXT:
         rs = [r for r in billed if r["arm"] == a]
         tried = {(r["id"], r["rep"]) for r in rs}
         if tried:
@@ -337,19 +374,21 @@ def per_session(out_file: Path, plan: list[dict[str, Any]]) -> dict[str, float]:
     return out
 
 
-def score(pilot: bool, write: bool) -> int:
-    """The pilot's prices, or the full run's pass rates, contrast and reading; a receipt with --receipt."""
+def score(step: str, write: bool) -> int:
+    """The pilot's or the screen's figures, or the full run's pass rates, contrast and reading; a receipt with
+    --receipt."""
     guard = run_guard.start()
-    out_file, plan = (PILOT_OUT, pilot_calls()) if pilot else (OUT, calls())
+    out_file, planned_calls, section = step_of(step)
+    plan = planned_calls()
     want = {ident(c) for c in plan}
     rows = [r for r in paid.answered(out_file) if ident(r) in want]
     receipt: dict[str, Any] = {
-        "section": "4bu", "step": "pilot" if pilot else "run", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"),
+        "section": section, "step": step, "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"),
         "inputs": inputs(), "session_model": g.MODEL, "effort": EFFORT, "sessions": len(rows), "of": len(plan),
         **summary(rows), "usd_per_session": per_session(out_file, plan),
         "api_priced_usd": paid.cost(out_file, plan, ident), "api_priced_usd_beside": paid.cost_beside(out_file, plan, ident),
         "calls_with_no_answer": paid.no_answer(out_file, plan, ident)}
-    if not pilot:
+    if step == "run":
         ts = g.tasks()
         broken = [t["id"] for t in ts if not t.get("needs_nothing")]
         controls = [t["id"] for t in ts if t.get("needs_nothing")]
@@ -381,7 +420,7 @@ def score(pilot: bool, write: bool) -> int:
     receipt = guard.stamp(receipt)
     print(json.dumps({k: v for k, v in receipt.items() if k != "rows"}, indent=1))
     if write:
-        name = "review-model-pilot" if pilot else "review-model"
+        name = {"run": "review-model", "pilot": "review-model-pilot", "screen": "review-model-screen"}[step]
         dest = REPO / "evals" / "results" / f"{name}-{datetime.now(UTC):%Y%m%d-%H%M}.json"
         dest.write_text(json.dumps(receipt, indent=1) + "\n")
         print(f"receipt: {dest.relative_to(REPO)}")
@@ -394,13 +433,16 @@ def main() -> int:
     ap.add_argument("step", choices=["build", "run", "score"])
     ap.add_argument("--store", type=Path, default=g.STORE, help="the store to copy for build (default: this checkout's)")
     ap.add_argument("--write", action="store_true")
-    ap.add_argument("--pilot", action="store_true", help="two tasks once in each arm, read by nothing")
+    which = ap.add_mutually_exclusive_group()
+    which.add_argument("--pilot", action="store_true", help="§4bu's pilot: two tasks once in each arm, read by nothing")
+    which.add_argument("--screen", action="store_true", help="§4bv's screen: ten tasks once, today's review as printed")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--receipt", action="store_true")
     a = ap.parse_args()
     if a.step == "build":
         return build(a.store, a.write)
-    return run(a.pilot, a.limit) if a.step == "run" else score(a.pilot, a.receipt)
+    step = next((name for name, on in (("pilot", a.pilot), ("screen", a.screen)) if on), "run")
+    return run(step, a.limit) if a.step == "run" else score(step, a.receipt)
 
 
 if __name__ == "__main__":

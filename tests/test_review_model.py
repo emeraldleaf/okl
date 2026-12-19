@@ -173,7 +173,7 @@ def test_the_pilots_receipt_prices_each_arm_and_says_what_each_model_cost(monkey
     out.write_text("".join(json.dumps(r) + "\n" for r in rows))
     monkeypatch.setattr(rm, "PILOT_OUT", out)
     monkeypatch.setattr(rm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
-    assert rm.score(True, False) == 0
+    assert rm.score("pilot", False) == 0
     said = capsys.readouterr().out
     got = json.loads(said[said.index("{"):])
     assert got["usd_per_session"] == {"sonnet": 1.5, "haiku": 0.5} and got["api_priced_usd"] == 4.0
@@ -212,7 +212,44 @@ def test_a_sessions_price_counts_a_failed_try(monkeypatch, tmp_path, capsys):
     assert rm.per_session(out, plan) == {plan[0]["arm"]: 1.05, plan[1]["arm"]: 0.6}
     monkeypatch.setattr(rm, "PILOT_OUT", out)
     monkeypatch.setattr(rm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
-    rm.score(True, False)
+    rm.score("pilot", False)
     said = capsys.readouterr().out
     got = json.loads(said[said.index("{"):])
     assert got["usd_per_session"][plan[0]["arm"]] == 1.05 and got["usd_per_answered_session"][plan[0]["arm"]] == 0.6
+
+
+def test_the_pick_arms_differ_only_by_the_second_step_and_every_is_todays_review_as_printed():
+    """REPORT §4bv: the pick okl prints today against the pick of ten it replaced, the rest of the review alike."""
+    text = f"2. {core.pick_step('relevant')}\n3. Check each one. {rm.SENTENCE}\n"
+    assert rm.arm_review(text, "every") == text
+    ten = rm.arm_review(text, "ten")
+    assert core.pick_step(10) in ten and core.pick_step("relevant") not in ten and rm.SENTENCE in ten
+    with pytest.raises(ValueError, match="not once"):
+        rm.arm_review(REVIEW, "ten")                   # a review without today's pick step
+
+
+def test_the_screen_is_ten_broken_tasks_once_given_todays_review():
+    """The screen draws its own ten by its own seed, runs no control, and gives every session today's review."""
+    plan = rm.screen_calls()
+    assert len(plan) == 10 == len({c["id"] for c in plan}) and plan == rm.screen_calls()
+    assert {c["arm"] for c in plan} == {"every"} and not any(c["control"] for c in plan) and {c["rep"] for c in plan} == {0}
+
+
+def test_the_screens_receipt_says_how_many_checks_each_session_started_and_whether_the_right_lesson_reached_one(
+        monkeypatch, tmp_path, capsys):
+    """What the screen decides on: the sub-agents each session started and whether the right lesson was handed to
+    one. A pass is reported, never read."""
+    plan = rm.screen_calls()
+    out = tmp_path / "screen.jsonl"
+    rows = [{**c, "ok": True, "passed": n == 0, "harm": [], "edited": True, "seconds": 300.0, "okl_commit": "abc1234",
+             "usd": 0.9, "sub_agents": n, "agent_models": {"sonnet": n}, "right_checked": n >= 8, "model_usd": {}}
+            for n, c in enumerate(plan)]
+    out.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    monkeypatch.setattr(rm, "SCREEN_OUT", out)
+    monkeypatch.setattr(rm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
+    assert rm.score("screen", False) == 0
+    said = capsys.readouterr().out
+    got = json.loads(said[said.index("{"):])
+    assert got["section"] == "4bv" and got["sub_agents"] == {"every": list(range(10))}
+    assert got["right_lesson_handed_to_a_sub_agent"] == {"every": 0.2} and got["passed_not_read"] == {"every": 0.1}
+    assert "reading" not in got and got["usd_per_session"] == {"every": 0.9}

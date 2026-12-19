@@ -8,6 +8,10 @@
   (`evals/review-model-4bu.json`), so §4bj's are left as they were. Each row keeps the model each sub-agent
   was started on and what each model cost: `evals/sandbox.ask` now returns `model_usd` beside
   `output_tokens`. A pilot of four sessions prices it first; the run waits for the maintainer.
+- **REPORT §4bv, a screen stated before any call: does today's pick hand Sonnet sessions' checks few lessons?**
+  `evals/review_model.py` gains the pick's arms (`every`, today's review as printed, and `ten`, the pick it
+  replaced) and `--screen`: ten broken tasks once each, deciding only whether a paired test of the pick is worth
+  its cost.
 - **The `CLAUDE.md` and `AGENTS.md` that `okl scaffold` writes say what to do with a bug found along
   the way:** report it with its evidence (where it is, what breaks, how you know), neither fixing it
   silently, which widens the change, nor leaving it in a closing summary; whoever owns the work decides

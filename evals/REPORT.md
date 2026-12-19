@@ -8923,6 +8923,26 @@ design is made here.
 whatever the pass rates, so the run could not change the default. The pilot's lead on how many lessons a session
 checks is a question of its own, for a test of the pick in sessions.
 
+## 4bv. A SCREEN, STATED BEFORE ANY CALL: does today's pick hand a Sonnet session's checks few lessons? (2026-12-19)
+
+§4bu's pilot gave four Sonnet sessions today's review, whose pick is every lesson the change could break with no
+set number (§4bt; the default since 2026-12-10). They started 1 to 6 sub-agents, and none handed the right lesson
+to one. In §4bj's sessions, whose review asked for the ten most likely, the median session started 9.5 and 0.43
+of them handed the right lesson to one (`review-graded-20261116-0321.json`). §4bt's 19 lessons at the median were
+picked in single prompts, not sessions. This repo's own review log, whose sessions run on Opus and which is not a
+receipt, shows reviews since the change starting more sub-agents than ten, so the question here is about Sonnet
+sessions.
+
+- *What runs.* Ten of the 43 broken tasks drawn by seed 4841 (`evals/review_model.py run --screen`), one session
+  each, as §4bu's sessions run: Sonnet at effort medium, given today's review exactly as `okl check --change`
+  prints it (the renderings `evals/review-model-4bu.json` records). About $9 at the pilot's price a session.
+- *What it decides, fixed now.* Only whether a paired test of the pick is worth its cost: arms `every` (today's)
+  and `ten` (the pick it replaced), the rest of the review alike, one session a broken task in each, 86 sessions
+  and about $70 to $95. Yes when the right lesson reaches a sub-agent in 3 or fewer of the 10 sessions, or the
+  median session starts fewer than 5; otherwise the pilot's four were likely its two tasks, and the paired test
+  waits. Nothing else is read: ten sessions in one arm are a screen, not a measure, and set beside §4bj's they
+  compare two sittings and two reviews.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
