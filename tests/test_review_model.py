@@ -475,3 +475,29 @@ def test_a_run_stopped_before_any_haiku_session_answered_still_writes_its_receip
     assert rm.score("run", False) == 2
     said = capsys.readouterr().out
     assert json.loads(said[said.index("{"):])["reading"] == "not complete"
+
+
+@pytest.mark.parametrize("step", ["run", "pick", "pick-pilot"])
+def test_a_run_the_maintainer_chose_not_to_make_refuses_to_start(step, monkeypatch, capsys):
+    """§4bu's run and §4bw's are not made; the command says why instead of spending (the lesson review of #618)."""
+    monkeypatch.setattr(rm, "preflight", lambda r="4bu": pytest.fail("a refused run reached its preflight"))
+    assert rm.run(step, None) == 2 and "not starting: REPORT §4b" in capsys.readouterr().err
+
+
+def test_power_is_the_share_of_simulated_runs_the_reading_calls_more():
+    """Every task reached in `ten` and none in `every` is always read as more; no gap is never read as more."""
+    ids = [t["id"] for t in rm.g.tasks() if not t.get("needs_nothing")]
+    assert rm.power_of(dict.fromkeys(ids, 1.0), dict.fromkeys(ids, 0.0), 1, 5, "s") == 1.0
+    assert rm.power_of(dict.fromkeys(ids, 0.3), dict.fromkeys(ids, 0.3), 1, 20, "s") == 0.0
+
+
+def test_the_power_receipt_resamples_the_receipts_it_names(monkeypatch, capsys):
+    """It reads `ten`'s reach per task from §4bj's receipt and `every`'s from the screen's, and records both files."""
+    monkeypatch.setattr(rm, "POWER_SIMS", 3)
+    monkeypatch.setattr(rm, "POWER_BOOT", 50)
+    monkeypatch.setattr(rm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
+    assert rm.power(False) == 0
+    got = json.loads(capsys.readouterr().out)
+    assert got["every_rate"] == 0.2 and got["ten_mean"] == 0.43 and got["tasks"] == 43
+    assert set(got["from"]) == {rm.GRADED_RECEIPT.name, rm.SCREEN_RECEIPT.name}
+    assert set(got["power_at_the_receipts_gap_by_sessions_a_task"]) == {"1", "2", "3", "5"}

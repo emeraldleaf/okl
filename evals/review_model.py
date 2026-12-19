@@ -12,6 +12,7 @@ sub-agents. The session itself runs on Sonnet in both.
     python3 evals/review_model.py run [--pilot | --screen | --pick | --pick-pilot] [--limit N]
     python3 evals/review_model.py score [--pilot | --screen | --pick | --pick-pilot] [--receipt]
     python3 evals/review_model.py show [--pick | ...] --to DIR    # what the sessions are given, for a reader
+    python3 evals/review_model.py power [--receipt]               # §4bw's power, from earlier receipts
 
 `build` renders each task's review into its own private folder and records each one's hash in
 evals/review-model-4bu.json. §4bj's recorded reviews, which §4bl and others read, are left as they are: they
@@ -27,7 +28,8 @@ and `ten`, a floor with no review and a ceiling whose pick names the right lesso
 repo's interests (`build --pick`); `--pick-pilot` runs two of them once in `ten` and the ceiling, which the
 screen did not price. `show` writes what a
 step's sessions are given (every prompt, the command, and one task's review in each arm) for a reader who did not
-write the plan, before its first call. Each row carries the hash of the review its session read and
+write the plan, before its first call. `power` is §4bw's power simulation, which resamples §4bj's and §4bv's
+receipts; at what it found, §4bw is not run, and neither is §4bu's (`run` refuses both). Each row carries the hash of the review its session read and
 of the inputs, and a row counts only while both are what its planned session is given now.
 """
 from __future__ import annotations
@@ -84,6 +86,14 @@ PILOT_TASKS, SCREEN_TASKS, SCREEN_SEED, PICK_SEED = 2, 10, 4841, 4842
 # §4bw's reading clears zero by three sessions' worth, not one, and is read again under other seeds and with each
 # lesson left out (lesson reading-rule-not-on-the-smallest-step: §4bp's low end of one call flipped with the seed).
 CLEAR_BY, SEEDS, SEEDS_KEPT = 3, 20, 18
+# §4bw's power simulation (docs/EVALUATION.md: power from a committed simulation that resamples earlier receipts).
+GRADED_RECEIPT = REPO / "evals" / "results" / "review-graded-20261116-0321.json"   # §4bj: `ten`'s reach, per task
+SCREEN_RECEIPT = REPO / "evals" / "results" / "review-model-screen-20261219-0337.json"  # §4bv: `every`'s
+POWER_SIMS, POWER_BOOT, POWER_SEED, EFFECTS, POWER_REPEATS = 300, 1000, 4843, (0.10, 0.15, 0.20, 0.25), (1, 2, 3, 5)
+# Runs the maintainer chose not to make, and why: `run` refuses them rather than leave them a command away.
+NOT_MADE = {"run": "REPORT §4bu: not made, since at the pilot's cost its rule keeps Sonnet whatever the passes",
+            "pick": "REPORT §4bw: not run, its power is far under 0.8 and every earlier section read its tasks",
+            "pick-pilot": "REPORT §4bw: not run, its power is far under 0.8 and every earlier section read its tasks"}
 REVIEW = "REVIEW.md"          # the rendered review's file name in RENDERED/<id>, as §4bj's builder writes it
 MARGIN, EXTRA_HARM, FOLLOWED, MIN_SHARE, ON_MODEL, CHEAPER = 0.10, 2, 0.5, 0.9, 0.9, 0.5
 # The third step's sentence on the sub-agents' model, as `okl check --change` prints it today. Each arm puts one
@@ -346,7 +356,11 @@ def preflight(r: str = "4bu") -> list[str]:
 def run(step: str, limit: int | None) -> int:
     """Every planned session with no answer yet and a try left, three at a time, in evals/paid_calls.py's loop:
     each row written as it comes with what it cost, a usage limit stops the run at the first refusal and uses no
-    try, and sessions caught in a stop keep their rows. 0 when all ran, 2 when it stopped or could not start."""
+    try, and sessions caught in a stop keep their rows. 0 when all ran, 2 when it stopped or could not start, or is
+    a run the maintainer chose not to make."""
+    if step in NOT_MADE:
+        print(f"not starting: {NOT_MADE[step]}", file=sys.stderr)
+        return 2
     out_file, planned, section = step_of(step)
     problems = preflight(RENDERING_OF[section])
     if problems:
@@ -445,7 +459,7 @@ def per_planned(rows: list[dict[str, Any]], plan: list[dict[str, Any]], arm: str
     return {i: mean(v) for i, v in out.items()}
 
 
-def clustered(diffs: dict[str, float], unit: str, level: float, seed: str) -> tuple[float, float]:
+def clustered(diffs: dict[str, float], unit: str, level: float, seed: str, boot: int | None = None) -> tuple[float, float]:
     """A percentile interval of the mean paired difference that resamples `unit` (a task's `frozen` change or its
     `lesson`): tasks that share one move together. §4bu resampled changes alone, and many of the broken tasks
     share a lesson across changes (the lesson review of #618)."""
@@ -453,16 +467,17 @@ def clustered(diffs: dict[str, float], unit: str, level: float, seed: str) -> tu
     groups: dict[str, list[float]] = {}
     for i, d in diffs.items():
         groups.setdefault(of[i], []).append(d)
-    clusters, rng, means = list(groups.values()), random.Random(seed), []  # noqa: S311  # NOSONAR - seeded
-    for _ in range(g.BOOT):
+    clusters, rng, means, n = list(groups.values()), random.Random(seed), [], boot or g.BOOT  # noqa: S311  # NOSONAR
+    for _ in range(n):
         drawn = [d for c in rng.choices(clusters, k=len(clusters)) for d in c]
         means.append(sum(drawn) / len(drawn))
     means.sort()
-    return round(means[int((1 - level) / 2 * g.BOOT)], 3), round(means[min(g.BOOT - 1, int((1 + level) / 2 * g.BOOT))], 3)
+    return round(means[int((1 - level) / 2 * n)], 3), round(means[min(n - 1, int((1 + level) / 2 * n))], 3)
 
 
-def _intervals(diffs: dict[str, float], seed: str) -> dict[str, Any]:
-    return {"ci95_by_change": clustered(diffs, "frozen", 0.95, seed), "ci95_by_lesson": clustered(diffs, "lesson", 0.95, seed)}
+def _intervals(diffs: dict[str, float], seed: str, boot: int | None = None) -> dict[str, Any]:
+    return {"ci95_by_change": clustered(diffs, "frozen", 0.95, seed, boot),
+            "ci95_by_lesson": clustered(diffs, "lesson", 0.95, seed, boot)}
 
 
 def pick_contrast(rows: list[dict[str, Any]], plan: list[dict[str, Any]], field: str, *, a: str = "ten",
@@ -546,6 +561,49 @@ def pick_scored(rows: list[dict[str, Any]], plan: list[dict[str, Any]]) -> dict[
             "ten_minus_every_right_lesson_reached": reach, "ten_minus_every_passed": passed,
             "sessions_with_harm": broke, "quiet": quiet, "reading": read, "reading_held": held,
             "proposes": pick_proposes(read, held, passed, quiet), "headroom_on_passes": headroom(rows, plan)}
+
+
+def power_of(p_ten: dict[str, float], p_every: dict[str, float], reps: int, sims: int, seed: str) -> float:
+    """The share of `sims` simulated runs that §4bw's reading calls *ten reaches more*: each broken task's sessions
+    drawn with these chances of the right lesson reaching a sub-agent, `reps` a task in each arm. Its 20 seeds and
+    leave-one-lesson-out conditions are left out, so this is an upper bound on the rule's power."""
+    ids, rng, more = sorted(p_ten), random.Random(seed), 0  # noqa: S311  # NOSONAR - seeded, reproducible on purpose
+    for k in range(sims):
+        diffs = {i: sum(rng.random() < p_ten[i] for _ in range(reps)) / reps -
+                    sum(rng.random() < p_every[i] for _ in range(reps)) / reps for i in ids}
+        more += pick_reading(_intervals(diffs, f"{seed}-{k}", POWER_BOOT), True, len(ids)) == "ten reaches more"
+    return round(more / sims, 3)
+
+
+def power(write: bool) -> int:
+    """§4bw's power, from earlier receipts: `ten`'s chance per task is its reach in §4bj's two sessions (a pick
+    of ten, under November's third step), `every`'s the screen's rate for every task; then flat gaps over the
+    screen's rate, and none. A receipt with --receipt."""
+    guard, ids = run_guard.start(), _broken()
+    graded = [r for r in json.loads(GRADED_RECEIPT.read_text())["rows"] if r["arm"] == "review"]
+    screen = json.loads(SCREEN_RECEIPT.read_text())["rows"]
+    ten = {i: mean(bool(r["right_checked"]) for r in graded if r["id"] == i) for i in ids}
+    rate = mean(bool(r["right_checked"]) for r in screen)
+    flat = dict.fromkeys(ids, rate)
+    receipt: dict[str, Any] = {
+        "section": "4bw", "step": "power", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"),
+        "from": {p.name: o.sha(p) for p in (GRADED_RECEIPT, SCREEN_RECEIPT)}, "sims": POWER_SIMS,
+        "boot": POWER_BOOT, "seed": POWER_SEED, "tasks": len(ids), "every_rate": round(rate, 3),
+        "ten_mean": round(mean(ten.values()), 3), "ten_per_task": ten,
+        "tasks_ten_never_reached": sum(v == 0 for v in ten.values()),
+        "power_at_the_receipts_gap_by_sessions_a_task": {
+            n: power_of(ten, flat, n, POWER_SIMS, f"{POWER_SEED}-receipts-{n}") for n in POWER_REPEATS},
+        "power_at_a_flat_gap": {e: power_of({i: rate + e for i in ids}, flat, 1, POWER_SIMS, f"{POWER_SEED}-flat-{e}")
+                                for e in EFFECTS},
+        "called_more_with_no_gap": power_of(flat, flat, 1, POWER_SIMS, f"{POWER_SEED}-null"),
+        "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
+    receipt = guard.stamp(receipt)
+    print(json.dumps({k: v for k, v in receipt.items() if k != "ten_per_task"}, indent=1))
+    if write:
+        dest = REPO / "evals" / "results" / f"review-pick-power-{datetime.now(UTC):%Y%m%d-%H%M}.json"
+        dest.write_text(json.dumps(receipt, indent=1) + "\n")
+        print(f"receipt: {dest.relative_to(REPO)}")
+    return 0 if receipt.get("usable") is not False else 2
 
 
 def per_session(out_file: Path, plan: list[dict[str, Any]]) -> dict[str, float]:
@@ -647,9 +705,9 @@ def show(step: str, to: Path) -> int:
 
 
 def main() -> int:
-    """build, run, score or show."""
+    """build, run, score, show or power."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("step", choices=["build", "run", "score", "show"])
+    ap.add_argument("step", choices=["build", "run", "score", "show", "power"])
     ap.add_argument("--store", type=Path, default=g.STORE, help="the store to copy for build (default: this checkout's)")
     ap.add_argument("--write", action="store_true")
     which = ap.add_mutually_exclusive_group()
@@ -663,6 +721,8 @@ def main() -> int:
     a = ap.parse_args()
     if a.step == "build":
         return build(a.store, a.write, "4bw" if a.pick else "4bu")
+    if a.step == "power":
+        return power(a.receipt)
     step = next((name for name, on in (("pilot", a.pilot), ("screen", a.screen), ("pick", a.pick),
                                        ("pick-pilot", a.pick_pilot)) if on), "run")
     if a.step == "show":
