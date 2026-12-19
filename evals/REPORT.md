@@ -7562,6 +7562,43 @@ tasks neither holds a file with the defect: 9 of the eleven above (on t01 and t4
 the file) and t22 and t29, whose defect file is not in the change at all. Sonnet's path question said "breaks"
 on the right lesson on 16 of the other 32 tasks, and on 2 of the 10 it answered among these 11.
 
+*Re-run on the whole change, 2026-12-18 (#572).* The same 344 calls on the same 43 tasks, with each change
+given whole, code first, through `evals/whole_input.py`: no source or doc file was left out of any prompt
+(76 of the 348 rows left out a committed receipt, a diagram's `.svg` or `.excalidraw`, or a lockfile).
+Sonnet and Haiku at effort medium, as before. Receipt `lesson-finding-20261219-0010.json`, 344 of 344
+answered, usable. The calls ran at 8f4c992 in a worktree that never moved, and each row's commit was filled in
+from it after the run, marked so: the script stamped none until then (#479). Four pick prompts had not changed,
+and their cut-run answers, whose commit nobody recorded, were asked again at 8cdd668 and reached the same
+lessons. Scored at 8cdd668, after a fix to how receipts total cost: the first score had added the cut run's
+rows. It cost $79.53 at API prices, against $42.75 for the cut run.
+
+| | cut (above) | whole |
+|---|---|---|
+| pick 10 holds the right lesson | 0.628 | 0.698 |
+| pick 30 holds it | 0.791 | 0.860 |
+| Sonnet, today's question: right / decoy | 0.279 / 0.047 | 0.326 / 0.023 |
+| Sonnet, listing every path first: right / decoy | 0.429 / 0.07 | 0.465 / 0.023 |
+| Haiku, listing every path first: right / decoy | 0.535 / 0.256 | 0.558 / 0.023 |
+| pick 10, Sonnet with today's question | 0.256 | 0.279 |
+| pick 10, Sonnet listing every path | 0.333 | 0.395 |
+| pick 30, Sonnet listing every path | 0.333 | 0.442 |
+| pick 30, Haiku listing every path | 0.465 | 0.512 |
+| pick 30, Haiku screens, Sonnet confirms | 0.31 | 0.442 |
+
+- **The path question holds.** It found the break on 0.14 more of the right lessons than today's question
+  (0.047 to 0.256, against 0.167 cut), and said "breaks" on one decoy of 43, as today's question did.
+- **Haiku's false alarms were the cut's.** On the whole change it flags 1 decoy of 43, as Sonnet does, not 11,
+  and finds 0.093 more of the right lessons than Sonnet listing paths (0.0 to 0.209). The bullet above that
+  Haiku is not ready to check 30 lessons alone rested on its decoy rate, so on this run it no longer holds;
+  whether a Haiku check does as well in a review session is untested.
+- **A wider pick now adds where Sonnet checks it**: 0.442 against 0.395, where cut it added nothing.
+- **The pick reaches more with the whole change** (0.698 and 0.860), as §4bo's eleven tasks suggested, and
+  thirty still adds 0.163 over ten (0.07 to 0.279).
+- These are two sittings a month apart as well as two inputs, and the same model names answered both: a
+  difference between the columns is not the input's alone. Within the whole column, every figure is one sitting.
+  §4bt's 0.535 for the path question on whole changes is another harness's, with another pick.
+- README and the review's instructions (`core.REVIEW_STEPS`) quote the whole-change figures from this run.
+
 ## 4bm. EXPLORATORY, NOT PRE-REGISTERED: can a lesson's own text say when it applies? (2026-11-25)
 
 §4bk found that the review's pick loses most of what the review loses. A rule that says by itself when

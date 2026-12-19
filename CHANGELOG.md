@@ -15,6 +15,11 @@
   `REVIEW_MAX_PARTS`, on the PR and in the log. It now reads the path by git's grammar, as
   `ci/lesson-review.sh` does (#614).
 
+- **The review's instructions quote the path question's figures from whole changes.** The third step said a
+  checker asked to list every path found the break 0.429 of the time against 0.279, from §4bl's run on changes
+  cut to 60,000 characters. Run again with each change whole (#572), it found 0.465 against 0.326, with no more
+  false alarms; README and REPORT §4bl say so too. The step's words changed, so the review's fingerprint did,
+  and a session reviewed before the upgrade is asked once more.
 - **An eval receipt's cost is its own run's.** Seven harnesses totalled the cost of every row in their rows
   file, which keeps every run's rows, so a re-run over an earlier run's file reported both: §4bl's re-run on
   whole input said $121.92 for a run that cost $79.17, the rest being the November run's. `evals/paid_calls.py`'s

@@ -53,8 +53,6 @@ NUMBER = re.compile(r"(?<![\w.])-?\d+(?:\.\d+)?(?!\w|\.\d)")
 PINNED = {
     (README, "0.40"): "a setting the generated pipeline diagram draws (docs/render_pipeline_diagram.py), "
                            "not a measurement",
-    (README, "0.429"): "REPORT §4bl, receipt lesson-finding-20261117-0441.json, not named in its paragraph",
-    (README, "0.279"): "REPORT §4bl, receipt lesson-finding-20261117-0441.json, not named in its paragraph",
     (COSTS, "0.7"): "okl's release 0.7 (files installed before it), not a measurement",
     (COSTS, "0.8"): "REPORT §4q: the static model's load, per prompt",
     (COSTS, "0.5"): "REPORT §4t: a rerank check with the model loaded",
