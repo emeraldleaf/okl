@@ -187,7 +187,9 @@ def test_a_harness_that_keeps_answers_says_what_they_were_read_through():
     """One whose rows hold no hash of the whole prompt writes the input's version in them and refuses to add to
     answers read through another; nothing else would stop a resume from mixing the two."""
     builds = {n: t for n, t in _harnesses().items() if n != "evals/whole_input.py" and re.search(r"\bwi\.(?:change|files|history)\(", t)}
-    once = {"evals/drift_replay.py": "a judge run writes a receipt of its own, with the version, and never resumes one"}
+    once = {"evals/drift_replay.py": "a judge run writes a receipt of its own, with the version, and never resumes one",
+            "evals/public_repeats.py": "calls no model: its dry run keeps no answer, writes a receipt of its own with the "
+                                       "version, and never resumes one"}
     unsaid = [n for n, t in builds.items() if "prompt_sha256" not in t and not ("wi.VERSION" in t and ("wi.same_input(" in t or n in once))]
     assert len(builds) >= 8 and unsaid == []
 
