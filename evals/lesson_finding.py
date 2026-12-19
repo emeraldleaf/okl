@@ -447,7 +447,9 @@ def table(receipts: list[tuple[str, dict[str, Any]]]) -> str:
     most = max(c["tasks"] for _, r in receipts for _, cells in TABLE for k, v in cells for c in [r[k][v]])
 
     def cell(c: dict[str, Any]) -> str:
-        return f"{c['rate']:.3f}" + ("" if c["tasks"] == most else f" ({c['tasks']} tasks)")
+        # A receipt scored before every call answered holds no rate for a group with no answer yet.
+        rate = "no answer" if c["rate"] is None else f"{c['rate']:.3f}"
+        return rate + ("" if c["tasks"] == most else f" ({c['tasks']} tasks)")
 
     lines = ["| | " + " | ".join(f"`{name}`" for name, _ in receipts) + " |",
              "|---|" + "---|" * len(receipts)]

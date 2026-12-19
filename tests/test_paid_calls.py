@@ -345,3 +345,9 @@ def test_cost_and_calls_with_no_answer_count_only_the_rows_of_the_calls_planned_
     billed = round(sum(r["usd"] for r in paid.lines(out)), 2)
     assert round(paid.cost(out, CALLS, ident, read) + paid.cost_beside(out, CALLS, ident, read), 2) == billed
     assert len(paid.lines(out)) == len(CALLS) + 2                                   # the earlier rows stay in the file
+
+    def appending(o):                       # a run still writing appends a planned call's row between two reads
+        with out.open("a") as f:
+            f.write(json.dumps({"id": "t2", "arm": "a", "usd": 5.0}) + "\n")
+        return paid.lines(o)
+    assert paid.cost_beside(out, CALLS, ident, appending) == 1.0     # one copy read: never below zero

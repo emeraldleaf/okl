@@ -777,3 +777,14 @@ def test_every_4bl_table_of_runs_side_by_side_is_the_one_its_receipts_generate()
         names = re.findall(r"`(lesson-finding-[\d-]+\.json)`", header)
         got = lf.table([(n, json.loads((REPO / "evals" / "results" / n).read_text())) for n in names])
         assert got in report, f"REPORT's table of {names} is not the one they generate:\n{got}"
+
+
+def test_a_table_of_a_receipt_scored_before_every_call_answered_says_which_cells_have_no_answer():
+    """The CodeRabbit review of #617: `score --receipt` after `run --limit 1` writes a receipt whose groups with no
+    answer hold no rate, and the table formatted that as a number and crashed."""
+    lf = _load("lesson_finding")
+    full = json.loads((REPO / "evals" / "results" / "lesson-finding-20261219-0050.json").read_text())
+    part = json.loads(json.dumps(full))
+    part["said_breaks"]["haiku-paths decoy"] = {"tasks": 0, "rate": None}
+    got = lf.table([("part.json", part), ("full.json", full)])
+    assert "| Haiku, listing every path first: right / decoy | 0.558 / no answer (0 tasks) | 0.558 / 0.023 |" in got

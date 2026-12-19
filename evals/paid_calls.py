@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import tempfile
 from collections import Counter, deque
 from collections.abc import Callable, Hashable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
@@ -61,8 +62,14 @@ def cost_beside(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],
     hides any of it (the lesson review of the fix above). Counted over the rows `read` keeps, evals/lesson_finding.py's
     receipt reported neither the cut run's $42.75, whose rows its reader leaves out, nor where it went (the lesson
     review of #617)."""
-    billed = sum(r.get("usd") or 0.0 for r in lines(out))
-    return round(billed - sum(r.get("usd") or 0.0 for r in of_calls(out, calls, ident, read)), 2)
+    with tempfile.TemporaryDirectory(prefix="okl-rows-") as room:
+        # Both sums read one copy of the file: read twice, a row a run appended between the two reads was in the
+        # planned calls' sum only, and the rest came out below zero (the CodeRabbit review of #617).
+        rows = Path(room) / out.name
+        if out.exists():
+            rows.write_bytes(out.read_bytes())
+        billed = sum(r.get("usd") or 0.0 for r in lines(rows))
+        return round(billed - sum(r.get("usd") or 0.0 for r in of_calls(rows, calls, ident, read)), 2)
 
 
 def no_answer(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],
