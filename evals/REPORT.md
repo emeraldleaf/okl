@@ -8919,6 +8919,10 @@ said it picked its four from the lessons' titles without reading the rest. At th
 about $150. Four sessions measure neither the cost nor the pick, and nothing reads their passes; no change to the
 design is made here.
 
+*Decision, 2026-12-19:* the maintainer chose not to make the run. At the pilot's cost the rule above keeps Sonnet
+whatever the pass rates, so the run could not change the default. The pilot's lead on how many lessons a session
+checks is a question of its own, for a test of the pick in sessions.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
