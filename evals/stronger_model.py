@@ -312,9 +312,10 @@ def score(write_receipt: bool) -> int:
         "answered_share": {k: round(v, 3) for k, v in share.items()}, "same_prompts": same_prompts,
         "answers_whose_prompt_is_not_the_one_sent_now": len(old),
         "left_out_of_the_reading": LEAKY, "counts_on_the_clean_tasks": table(clean), "counts_on_all_tasks": table(ids),
-        "api_priced_usd": {m: {k: round(sum(r.get("usd") or 0.0 for r in paid.lines(OUT) if r["model"] == m and r["kind"] == k), 2)
+        "api_priced_usd": {m: {k: round(sum(r.get("usd") or 0.0 for r in paid.of_calls(OUT, planned, ident)
+                                            if r["model"] == m and r["kind"] == k), 2)
                                for k in ("pick", "check")} for m in MODELS},
-        "calls_with_no_answer": paid.no_answer(OUT),
+        "calls_with_no_answer": paid.no_answer(OUT, planned, ident),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "run_commits": sorted({r["okl_commit"] for r in rows}),
         "rows": [{k: r.get(k) for k in ("id", "model", "kind", "role", "lesson", "okl_commit", "models", "output_tokens",

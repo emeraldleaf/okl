@@ -499,7 +499,8 @@ def score(write: bool) -> int:
                          "pages": round((sum(spent["page"]) + sum(spent["final"])) / max(1, stages["tasks"]), 4)},
         # Every row's cost: a try used and a call caught in a stop were paid for too, and summing the answered
         # rows alone left them out (the review of the follow-ups to #555).
-        "api_priced_usd": paid.cost(OUT),
+        "api_priced_usd": paid.cost(OUT, [*first_calls(), *({"id": t["id"], "variant": "final"} for t in lf.tasks())],
+                                    ident),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "run_commits": sorted({r["okl_commit"] for r in rows}),
         "rows": [{k: r.get(k) for k in ("id", "variant", "effort", "page", "okl_commit", "model", "models", "prompt_sha256",

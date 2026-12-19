@@ -1,6 +1,7 @@
 """The loop every paid eval run shares: one more try, a stop that uses none, and nothing paid for lost."""
 import importlib.util
 import itertools
+import json
 import sys
 import threading
 from pathlib import Path
@@ -56,8 +57,8 @@ def test_an_unanswered_call_gets_one_more_try_and_no_more_and_keeps_what_it_cost
     assert _run(lost, out) == 0 and len(paid.answered(out)) == 5
     assert [ident(c) for c in paid.left(CALLS, out, ident, 2)] == [("t2", "a")]
     assert _run(lost, out) == 0 and paid.left(CALLS, out, ident, 2) == []          # its second try also failed
-    assert paid.no_answer(out) == {"used_a_try": 2, "in_a_stop": 0}
-    assert paid.cost(out) == 0.7 and len(paid.answered(out)) == 5                # five answers and two failed tries
+    assert paid.no_answer(out, CALLS, ident) == {"used_a_try": 2, "in_a_stop": 0}
+    assert paid.cost(out, CALLS, ident) == 0.7 and len(paid.answered(out)) == 5                # five answers and two failed tries
 
 
 def test_a_limit_runs_only_that_many(tmp_path):
@@ -82,7 +83,7 @@ def test_three_unanswered_calls_in_a_row_stop_the_run_and_use_no_try(tmp_path):
     """A usage limit looks like three calls in a row with no answer: no row, and nothing held against a call."""
     out = tmp_path / "rows.jsonl"
     assert _run(_one(lambda n, c: False), out) == 2 and paid.answered(out) == []
-    assert paid.no_answer(out)["used_a_try"] == 0 and paid.no_answer(out)["in_a_stop"] >= 3
+    assert paid.no_answer(out, CALLS, ident)["used_a_try"] == 0 and paid.no_answer(out, CALLS, ident)["in_a_stop"] >= 3
     assert len(paid.left(CALLS, out, ident, 2)) == 6                              # every call still has both tries
 
 
@@ -106,8 +107,8 @@ def test_a_stop_keeps_the_answers_of_calls_it_could_not_cancel(tmp_path):
 
     assert paid.run(CALLS, one, out, ident, workers=3, tries=2, stop_after=3, say=say) == 2
     assert len(paid.answered(out)) == 1                                           # the held call's answer, kept
-    assert paid.no_answer(out) == {"used_a_try": 0, "in_a_stop": len(started) - 1}
-    assert paid.cost(out) == round(0.1 * len(started), 2)                         # every call that ran
+    assert paid.no_answer(out, CALLS, ident) == {"used_a_try": 0, "in_a_stop": len(started) - 1}
+    assert paid.cost(out, CALLS, ident) == round(0.1 * len(started), 2)                         # every call that ran
 
 
 def test_an_error_is_no_answer_even_with_a_reply():
@@ -159,7 +160,7 @@ def test_an_interrupt_keeps_every_row_that_was_paid_for_and_runs_nothing_more(tm
         paid.run(CALLS, one, out, ident, workers=1, tries=2, stop_after=3, say=say)
     assert 2 <= len(started) <= 3                                                 # the queue did not run on the way down
     assert sorted(r["id"] for r in paid.answered(out)) == sorted(started)         # one row for each call that ran
-    assert paid.cost(out) == round(0.1 * len(started), 2) and paid.no_answer(out) == {"used_a_try": 0, "in_a_stop": 0}
+    assert paid.cost(out, CALLS, ident) == round(0.1 * len(started), 2) and paid.no_answer(out, CALLS, ident) == {"used_a_try": 0, "in_a_stop": 0}
 
 
 def test_a_usage_limit_stops_the_run_at_once_and_uses_no_try_even_between_answers(tmp_path):
@@ -177,7 +178,7 @@ def test_a_usage_limit_stops_the_run_at_once_and_uses_no_try_even_between_answer
     assert _run(one, out) == 2
     # Calls that finished before the stop was read keep their answers (they were paid for); the limited call
     # and the one waiting for a try are kept as part of the stop, so neither has used a try.
-    assert paid.no_answer(out)["used_a_try"] == 0 and paid.no_answer(out)["in_a_stop"] == 2
+    assert paid.no_answer(out, CALLS, ident)["used_a_try"] == 0 and paid.no_answer(out, CALLS, ident)["in_a_stop"] == 2
     answered = {ident(r) for r in paid.answered(out)}
     assert ("t2", "a") not in answered and ("t3", "a") not in answered and ("t1", "a") in answered
     assert [ident(c) for c in paid.left(CALLS, out, ident, 2)] == [ident(c) for c in CALLS if ident(c) not in answered]
@@ -207,7 +208,7 @@ def test_a_call_is_handed_to_the_pool_only_after_the_results_before_it_were_read
     monkeypatch.setattr(paid, "ThreadPoolExecutor", _pool(lambda call: submitted.append(call["id"])))
     assert paid.run(CALLS, one, out, ident, workers=1, tries=2, stop_after=3, say=lambda s: None) == 2
     assert submitted == ["t1"] and started == ["t1"]
-    assert paid.no_answer(out) == {"used_a_try": 0, "in_a_stop": 1} and paid.cost(out) == 0.1
+    assert paid.no_answer(out, CALLS, ident) == {"used_a_try": 0, "in_a_stop": 1} and paid.cost(out, CALLS, ident) == 0.1
     assert len(paid.left(CALLS, out, ident, 2)) == 6                              # the refused call too keeps both tries
 
 
@@ -256,7 +257,7 @@ def test_an_interrupt_while_calls_are_handed_over_keeps_the_rows_of_those_alread
     with pytest.raises(KeyboardInterrupt):
         paid.run(CALLS, one, out, ident, workers=3, tries=2, stop_after=3, say=lambda s: None)
     assert sorted(started) == ["t1", "t2"]
-    assert sorted(r["id"] for r in paid.answered(out)) == ["t1", "t2"] and paid.cost(out) == 0.2
+    assert sorted(r["id"] for r in paid.answered(out)) == ["t1", "t2"] and paid.cost(out, CALLS, ident) == 0.2
     assert [ident(c) for c in paid.left(CALLS, out, ident, 2)] == [(f"t{n}", "a") for n in range(3, 7)]
 
 
@@ -285,7 +286,7 @@ def test_an_interrupt_between_two_steps_of_the_loop_keeps_each_paid_row_and_writ
         monkeypatch.setattr(paid, "_write", write)
     with pytest.raises(KeyboardInterrupt):
         _run(_one(lambda n, c: True), out)
-    assert [ident(r) for r in paid.lines(out)] == [("t1", "a")] and paid.cost(out) == 0.1
+    assert [ident(r) for r in paid.lines(out)] == [("t1", "a")] and paid.cost(out, CALLS, ident) == 0.1
     assert [ident(c) for c in paid.left(CALLS, out, ident, 2)] == [(f"t{n}", "a") for n in range(2, 7)]
 
 
@@ -325,3 +326,15 @@ def test_finished_calls_are_read_in_the_order_they_finished_so_a_success_breaks_
     monkeypatch.setattr(paid, "wait", every_one_finished)
     assert paid.run(CALLS[:4], one, out, ident, workers=2, tries=2, stop_after=3, say=lambda s: None) == 0
     assert [r["id"] for r in paid.lines(out) if paid.usable(r)] == ["t3"]
+
+
+def test_cost_and_calls_with_no_answer_count_only_the_rows_of_the_calls_planned_now(tmp_path):
+    """A rows file keeps every run's rows. §4bl's re-run on whole input reported $121.92: its own $79.17 and the
+    cut run's $42.75, whose prompts no call planned now sends (2026-12-18). A row's call identity says its run."""
+    out = tmp_path / "rows.jsonl"
+    earlier = [{"id": "t1", "arm": "old", "usd": 0.5, "stopped": True}, {"id": "t9", "arm": "a", "usd": 0.5, "unanswered": True}]
+    out.write_text("".join(json.dumps(r) + "\n" for r in earlier))
+    assert _run(_one(lambda n, c: 1), out) == 0
+    assert paid.cost(out, CALLS, ident) == round(0.1 * len(CALLS), 2)
+    assert paid.no_answer(out, CALLS, ident) == {"used_a_try": 0, "in_a_stop": 0}
+    assert len(paid.lines(out)) == len(CALLS) + 2                                   # the earlier rows stay in the file

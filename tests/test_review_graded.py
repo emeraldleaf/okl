@@ -679,11 +679,14 @@ def test_a_run_whose_reviews_change_under_it_keeps_every_answer_and_neither_a_re
         (here / p).write_text(text)
     code, got = _scored(lf, capsys)
     assert code == 2 and got["usable"] is False and (got["calls"], got["of"], got["answers_left_out"]) == (1, 2, 1)
-    assert got["api_priced_usd"] == 0.2
+    # The check that read the damaged review was paid for and is kept, beside the figures' cost, not in it: an
+    # earlier run's rows for an older prompt are told apart the same way (§4bl's re-run, 2026-12-18).
+    assert (got["api_priced_usd"], got["api_priced_usd_read_from_other_prompts"]) == (0.1, 0.1)
     assert lf.run(None) == 0 and asked == ["pick", "check", "check"]         # the resume asks the check again, only
     code, got = _scored(lf, capsys)
     assert code == 0 and got["usable"] is True and (got["calls"], got["of"], got["answers_left_out"]) == (2, 2, 1)
-    assert len(lf.paid.lines(lf.OUT)) == 3 and got["api_priced_usd"] == 0.3      # the answer left out stays, and its cost
+    assert len(lf.paid.lines(lf.OUT)) == 3                                    # the answer left out stays, and its cost
+    assert (got["api_priced_usd"], got["api_priced_usd_read_from_other_prompts"]) == (0.2, 0.1)
 
 
 def test_a_run_whose_review_and_manifest_row_are_both_replaced_under_it_exits_2_and_counts_only_answers_that_read_the_new_review(

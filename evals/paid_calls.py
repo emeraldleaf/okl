@@ -37,14 +37,24 @@ def answered(out: Path, read: Callable[[Path], list[Row]] = lines) -> list[Row]:
     return [r for r in read(out) if not r.get("unanswered") and not r.get("stopped")]
 
 
-def cost(out: Path) -> float:
-    """What every call cost at API prices, the ones with no answer too: a try that failed was still paid for."""
-    return round(sum(r.get("usd") or 0.0 for r in lines(out)), 2)
+def of_calls(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],
+             read: Callable[[Path], list[Row]] = lines) -> list[Row]:
+    """The rows in `out` of the calls planned now, answered or not. A rows file keeps every run's rows, and a run
+    whose prompts changed since leaves the earlier run's there: §4bl's re-run on whole input reported $121.92,
+    its own $79.17 and the cut run's $42.75 (2026-12-18). Which run a row is of, its call's identity says."""
+    want = {ident(c) for c in calls}
+    return [r for r in read(out) if ident(r) in want]
 
 
-def no_answer(out: Path) -> dict[str, int]:
-    """How many calls gave no answer, by whether they used a try."""
-    got = lines(out)
+def cost(out: Path, calls: list[Row], ident: Callable[[Row], Hashable]) -> float:
+    """What the planned `calls` cost at API prices, the ones with no answer too: a try that failed was still paid
+    for. A row of a call not planned now, an earlier run's for another prompt, is not this run's cost."""
+    return round(sum(r.get("usd") or 0.0 for r in of_calls(out, calls, ident)), 2)
+
+
+def no_answer(out: Path, calls: list[Row], ident: Callable[[Row], Hashable]) -> dict[str, int]:
+    """How many of the planned `calls` gave no answer, by whether they used a try."""
+    got = of_calls(out, calls, ident)
     return {"used_a_try": sum(bool(r.get("unanswered")) for r in got), "in_a_stop": sum(bool(r.get("stopped")) for r in got)}
 
 

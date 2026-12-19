@@ -15,6 +15,11 @@
   `REVIEW_MAX_PARTS`, on the PR and in the log. It now reads the path by git's grammar, as
   `ci/lesson-review.sh` does (#614).
 
+- **An eval receipt's cost is its own run's.** Seven harnesses totalled the cost of every row in their rows
+  file, which keeps every run's rows, so a re-run over an earlier run's file reported both: §4bl's re-run on
+  whole input said $121.92 for a run that cost $79.17, the rest being the November run's. `evals/paid_calls.py`'s
+  `cost` and `no_answer` now take the calls planned now and count only their rows, and §4bl's receipt keeps what
+  was paid for answers read from another prompt beside the figures' cost, not in it.
 - **Two eval harnesses keep what each model call cost and which model answered.** `evals/realwork_label.py`
   (REPORT §4al's judge, which §4ap's and §4aq's keys also label with) and `evals/drift_replay.py --judge`
   (§4ae's second judge) called the CLI directly, at its default effort. No row kept a call's cost or the

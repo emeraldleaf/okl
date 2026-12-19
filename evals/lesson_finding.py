@@ -371,8 +371,13 @@ def score(write: bool) -> int:
                          {**{f"pick {v}": rs for v, rs in pick.items()},
                           **{f"check {v}": [r for (vv, _), rr in check.items() if vv == v for r in rr]
                              for v in CHECKERS}}.items() if rs},
-        "api_priced_usd": paid.cost(OUT),            # every row's: a try used, a stopped call and one left out were paid for
-        "calls_with_no_answer": paid.no_answer(OUT),
+        # What the figures cost: each planned call's rows for the prompt it sends now, a try used and a stop too.
+        "api_priced_usd": paid.cost(OUT, plan, bound),
+        # Paid for and kept, but read from another prompt: an earlier run's (§4bl's cut run, $42.75, under the
+        # whole-input re-run of 2026-12-18) or a review changed mid-run. Summed with the rest, it made a re-run's
+        # receipt say $121.92 for a run that cost $79.17.
+        "api_priced_usd_read_from_other_prompts": round(paid.cost(OUT, plan, ident) - paid.cost(OUT, plan, bound), 2),
+        "calls_with_no_answer": paid.no_answer(OUT, plan, bound),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "rows": [{k: r.get(k) for k in ("id", "kind", "variant", "role", "lesson", "n", "model", "models", "effort",
                                         "prompt_sha256", "picked", "reached", "breaks", "usd")} for r in rows],

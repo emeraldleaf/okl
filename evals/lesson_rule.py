@@ -196,8 +196,8 @@ def write(limit: int | None) -> int:
     lines = {i: {r["arm"]: r["line"] for r in rows if r["id"] == i} for i in sorted(PAIRS)}
     LINES.write_text(json.dumps({
         "section": "4bp", "asked_characters": ASKED, "cap": CAP, "model": MODEL, "effort": EFFORT,
-        "written_at_commit": sorted({r["okl_commit"] for r in rows}), "api_priced_usd": paid.cost(WRITTEN),
-        "calls_with_no_answer": paid.no_answer(WRITTEN), "lines": lines}, indent=1) + "\n")
+        "written_at_commit": sorted({r["okl_commit"] for r in rows}), "api_priced_usd": paid.cost(WRITTEN, write_calls(), ident),
+        "calls_with_no_answer": paid.no_answer(WRITTEN, write_calls(), ident), "lines": lines}, indent=1) + "\n")
     print(f"lines: {LINES.relative_to(REPO)} (commit it before any pick)")
     return 0
 
@@ -424,8 +424,8 @@ def score(write_receipt: bool) -> int:
                         "calls_reached": sum(bool(r["reached"]) for r in rows if r["arm"] == arm),
                         "calls": sum(r["arm"] == arm for r in rows)} for arm in ARMS},
         "per_task": {i: {arm: reach[arm][i] for arm in ARMS} for i in ids},
-        "api_priced_usd": {"picks": paid.cost(OUT), "lines": paid.cost(WRITTEN)},
-        "calls_with_no_answer": paid.no_answer(OUT),
+        "api_priced_usd": {"picks": paid.cost(OUT, calls(), ident), "lines": paid.cost(WRITTEN, write_calls(), ident)},
+        "calls_with_no_answer": paid.no_answer(OUT, calls(), ident),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "run_commits": sorted({r["okl_commit"] for r in rows}),
         "rows": [{k: r.get(k) for k in ("id", "arm", "repeat", "okl_commit", "model", "models", "effort", "prompt_sha256",
