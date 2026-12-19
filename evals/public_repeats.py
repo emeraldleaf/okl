@@ -51,10 +51,11 @@ SINCE, SPLIT, UNTIL = date(2025, 12, 19), date(2026, 6, 19), date(2026, 12, 19)
 JUDGE_READS = (1, 2, 3)        # how many earlier candidates the judge is shown: the paid pilot chooses, so all are sized
 PAGE, TRIES = 50, 3
 
-# Accounts that are not a person reviewing: GitHub's bots, and AI review services that comment as a user.
-AI = re.compile(r"\[bot\]$|^(?:copilot|coderabbit|gemini-code-assist|sourcery|codecov|github-actions|greptile|ellipsis"
-                r"|qodo|cursor|chatgpt-codex|graphite|devin|sweep|deepsource|sonarqube|claude|github-advanced-security)",
-                re.I)
+# Accounts that are not a person reviewing, matched whole: GitHub's bots (type Bot, or a login ending [bot]) and AI
+# review services' own logins. Never a prefix: one names people too (`^claude` dropped a person, django's claudep).
+AI = re.compile(r".*\[bot\]|copilot|copilot-pull-request-reviewer|copilot-swe-agent|coderabbitai|gemini-code-assist"
+                r"|sourcery-ai|codecov|github-actions|greptile-apps|ellipsis-dev|qodo-merge-pro|chatgpt-codex-connector"
+                r"|graphite-app|devin-ai-integration|deepsource-io|sonarqubecloud|github-advanced-security", re.I)
 TRIVIAL = re.compile(r"^\s*(?:lgtm|thanks?(?: you)?|nice|\+1|done|same(?: here)?|ditto|good catch)[.! ]*$", re.I)
 SUGGESTION = re.compile(r"```suggestion.*?```", re.S)
 URL = re.compile(r"https?://[^\s)>\]\"'`]+")
@@ -186,7 +187,7 @@ def clean(mined: dict[str, Any]) -> tuple[list[dict[str, Any]], collections.Coun
     kept, dropped = [], collections.Counter[str]()
     for pr in mined["prs"]:
         author = pr.get("author") or {}
-        if author.get("__typename") == "Bot" or AI.search(author.get("login") or ""):
+        if author.get("__typename") == "Bot" or AI.fullmatch(author.get("login") or ""):
             dropped["a bot's or an AI's pull request"] += len(pr["threads"])
             continue
         for t in pr["threads"]:
@@ -196,7 +197,7 @@ def clean(mined: dict[str, Any]) -> tuple[list[dict[str, Any]], collections.Coun
                 continue
             who = first.get("author") or {}
             login, body = who.get("login") or "", first.get("body") or ""
-            if who.get("__typename") == "Bot" or AI.search(login):
+            if who.get("__typename") == "Bot" or AI.fullmatch(login):
                 dropped["a bot or an AI reviewer"] += 1
             elif login and login == author.get("login"):
                 dropped["the PR's own author"] += 1
@@ -252,8 +253,10 @@ def candidates(comments: list[dict[str, Any]], *, split: date = SPLIT, until: da
                  if s > 0 and j not in shared]                  # a word in every comment weighs 0
         picked: list[dict[str, Any]] = [{"at": j, "by": "link", "score": None} for j in sorted(shared, key=lambda j: comments[j]["at"])]
         picked += [{"at": j, "by": "words", "score": round(s, 3)} for j, s in alike]
+        # The best match by words over every earlier comment, those listed for a link too: a comment that shares a
+        # link and every word is still a strong word match.
         out.append({"later": i, "earlier": picked[:k], "pool": sum(1 for j in range(n) if before(j)),
-                    "best": round(alike[0][1], 3) if alike else 0.0, "by_link": len(shared)})
+                    "best": round(max(score.values(), default=0.0), 3), "by_link": len(shared)})
     return out
 
 
@@ -290,6 +293,21 @@ def sizes_at(repo: str, commit: str, paths: list[str]) -> dict[str, int | None]:
     return {p: (got.get(f"f{i}") or {}).get("byteSize") for i, p in enumerate(paths)}
 
 
+def last_base_change(repo: str, numbers: list[int]) -> dict[int, str | None]:
+    """When each PR's base branch was last changed, None for one never changed; PAGE PRs a query. Read from the event
+    itself: timelineItems' totalCount counts every event of the PR whatever itemTypes asks for."""
+    owner, name = repo.split("/")
+    out: dict[int, str | None] = {}
+    for i in range(0, len(numbers), PAGE):
+        part = numbers[i:i + PAGE]
+        fields = " ".join(f"p{n}: pullRequest(number: {n}) {{ timelineItems(last: 1, itemTypes: [BASE_REF_CHANGED_EVENT])"
+                          " { nodes { ... on BaseRefChangedEvent { createdAt } } } }" for n in part)
+        got = graphql(f"query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{fields}}}}}",
+                      owner=owner, name=name)["repository"]
+        out |= {n: next((e["createdAt"] for e in got[f"p{n}"]["timelineItems"]["nodes"]), None) for n in part}
+    return out
+
+
 def files_after(repo: str, commit: str, paths: list[str]) -> str:
     """Text the length of the changed files' text after the change as the check's prompt carries it (whole_input's
     `files`, by its rule): each file stands in at its size in bytes, which is its length for ASCII text. A path with no
@@ -324,17 +342,28 @@ def pick_and_check(repo: str, comments: list[dict[str, Any]], pairs: list[dict[s
                    per_line: int | None) -> dict[str, Any]:
     """The pick's and the right lesson's check's prompt sizes for each reviewed commit a later comment with a
     candidate was left on, built with lesson_finding's words and whole_input's rooms. The change is fetched whole;
-    the files after it are counted by size, their text not fetched."""
+    the files after it are counted by size, their text not fetched.
+
+    The PR's base is the one it had when merged, so a commit whose PR's base branch was changed after its first
+    comment was reviewed against another base: it is counted and left out, as the paid pilot must leave it out."""
     import lesson_finding as lf  # its import reads the graded set's modules; only this step needs it
 
     from okl import core
-    picks, checks, lessons, gone = [], [], [], 0
-    seen: set[tuple[int, str]] = set()
+    first: dict[tuple[int, str], dict[str, Any]] = {}
+    reviewed: dict[tuple[int, str], str] = {}
     for p in pairs:
         c = comments[p["later"]]
-        if not p["earlier"] or not c["commit"] or not c["base"] or (c["pr"], c["commit"]) in seen:
+        if p["earlier"] and c["commit"] and c["base"]:
+            key = (c["pr"], c["commit"])
+            first.setdefault(key, p)
+            reviewed[key] = min(reviewed.get(key, c["at"]), c["at"])
+    moved = last_base_change(repo, sorted({key[0] for key in first})) if first else {}
+    picks, checks, lessons, gone, retargeted = [], [], [], 0, 0
+    for key, p in first.items():
+        c = comments[p["later"]]
+        if (moved.get(c["pr"]) or "") > reviewed[key]:
+            retargeted += 1
             continue
-        seen.add((c["pr"], c["commit"]))
         diff = change(repo, c["base"], c["commit"])
         if diff is None:
             gone += 1
@@ -347,7 +376,8 @@ def pick_and_check(repo: str, comments: list[dict[str, Any]], pairs: list[dict[s
                                           diff=wi.change(diff, wi.DIFF_ROOM)[0],
                                           files=files_after(repo, c["commit"], wi.kept(diff)))))
     return {"pick": spread(picks), "check": spread(checks), "lessons_listed": spread(lessons),
-            "commits_gone": gone, "pick_includes_lesson_lines": per_line is not None}
+            "commits_gone": gone, "base_changed_after_review": retargeted,
+            "pick_includes_lesson_lines": per_line is not None}
 
 
 def dry_run(repos: list[str], *, fetch: bool = True) -> dict[str, Any]:

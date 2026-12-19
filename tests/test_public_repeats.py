@@ -82,6 +82,18 @@ def test_cleaning_keeps_a_persons_request_on_anothers_pr_and_counts_what_each_ru
     assert kept[0]["base"] == "base" and kept[0]["commit"] == "c1" and kept[0]["hunk"].startswith("@@")
 
 
+def test_a_person_whose_login_starts_like_an_ai_service_is_kept_on_both_sides_of_a_pr():
+    """An AI service is named by its whole login, never a prefix: django's reviewer claudep, a person, was dropped as
+    an AI by `^claude` (review of #413's pilot). A service that comments as a User is still dropped."""
+    mined = {"repo": "o/n", "prs": [
+        _pr(1, "2026-01-01T00:00:00Z", [_comment(login="claudep"), _comment(login="cursorial"),
+                                         _comment(login="coderabbitai"), _comment(login="Copilot")]),
+        _pr(2, "2026-01-01T00:00:00Z", [_comment()], author="devinmorgan")]}
+    kept, dropped = pr.clean(mined)
+    assert [(c["pr"], c["login"]) for c in kept] == [(1, "claudep"), (1, "cursorial"), (2, "ana")]
+    assert dropped == {"a bot or an AI reviewer": 2}
+
+
 def _kept(*rows):
     return [{"repo": "o/n", "pr": n, "pr_created": created, "base": "base", "at": at, "login": "ana", "body": body,
              "path": "src/a.rs", "hunk": "@@", "url": f"u{i}", "addressed": addressed, "commit": "c"}
@@ -108,6 +120,18 @@ def test_a_later_comment_is_paired_only_with_earlier_comments_on_other_prs_links
     assert all(e["at"] not in (3, 4, 5, 6) for e in got) and pairs[3]["by_link"] == 1 and pairs[3]["pool"] == 3
     assert {e["at"] for e in pairs[5]["earlier"]} <= {0, 1, 2, 3, 4}                # PR 9's comments came before PR 8
     assert len(pr.candidates(comments, split=date(2026, 6, 19), until=date(2026, 12, 19), k=1)[0]["earlier"]) == 1
+
+
+def test_the_best_word_match_counts_an_earlier_comment_listed_for_its_link():
+    """A comment that shares a link and every word with a later one is the strongest word match there is; listing it
+    first for the link must not take it out of the best score (review of #413's pilot)."""
+    same = "see https://docs.example/x before you hold a lock across an await point"
+    comments = _kept(
+        (1, "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", same, True),
+        (2, "2026-02-01T00:00:00Z", "2026-02-02T00:00:00Z", "rename this variable to something clearer please", True),
+        (9, "2026-07-01T00:00:00Z", "2026-07-02T00:00:00Z", same, True))
+    [p] = pr.candidates(comments, split=date(2026, 6, 19), until=date(2026, 12, 19))
+    assert [(e["at"], e["by"]) for e in p["earlier"]] == [(0, "link")] and p["best"] == 1.0
 
 
 def test_every_prompt_carries_each_comment_whole():
@@ -156,6 +180,7 @@ def test_the_pick_and_check_are_sized_as_lesson_findings_prompts_carry_the_chang
     monkeypatch.setattr(pr, "change", lambda repo, base, commit: diff)
     monkeypatch.setattr(pr, "sizes_at", lambda repo, commit, paths: {p: 1000 for p in paths})
     monkeypatch.setattr(pr, "line_length", lambda: (100, "made up"))
+    monkeypatch.setattr(pr, "last_base_change", lambda repo, numbers: dict.fromkeys(numbers))
     r = pr.dry_run(["o/n"])["repos"]["o/n"]
     assert r["pick"]["n"] == r["check"]["n"] == 1 and r["commits_gone"] == 0
     assert r["lessons_listed"]["median"] == 2 and r["pick_includes_lesson_lines"] is True
@@ -163,6 +188,39 @@ def test_the_pick_and_check_are_sized_as_lesson_findings_prompts_carry_the_chang
     monkeypatch.setattr(pr, "change", lambda repo, base, commit: None)
     r = pr.dry_run(["o/n"])["repos"]["o/n"]
     assert r["commits_gone"] == 1 and r["pick"] == {"n": 0}
+
+
+def test_a_commit_reviewed_before_its_prs_base_was_changed_is_counted_and_not_sized(tmp_path, monkeypatch):
+    """The base a merged PR names is the one it ended on. A PR retargeted after a review (tokio's master to a release
+    branch) had another base when reviewed, so its compare is not the change the reviewer saw: it is counted and left
+    out. A base changed before the review is the one the reviewer saw, and is sized (review of #413's pilot)."""
+    _mined(tmp_path, monkeypatch)
+    monkeypatch.setattr(pr, "line_length", lambda: (100, "made up"))
+    monkeypatch.setattr(pr, "sizes_at", lambda repo, commit, paths: {p: 1 for p in paths})
+    fetched = []
+    monkeypatch.setattr(pr, "change", lambda repo, base, commit: fetched.append(commit) or "diff --git a/x b/x\n")
+    monkeypatch.setattr(pr, "last_base_change", lambda repo, numbers: {9: "2026-07-03T00:00:00Z"})
+    r = pr.dry_run(["o/n"])["repos"]["o/n"]
+    assert r["base_changed_after_review"] == 1 and r["pick"] == {"n": 0} and fetched == []
+    monkeypatch.setattr(pr, "last_base_change", lambda repo, numbers: {9: "2026-07-01T12:00:00Z"})
+    r = pr.dry_run(["o/n"])["repos"]["o/n"]
+    assert r["base_changed_after_review"] == 0 and r["pick"]["n"] == 1 and fetched == ["c9"]
+
+
+def test_the_last_base_change_is_read_from_the_event_not_from_totalcount(monkeypatch):
+    """GitHub's totalCount on a PR's timeline counts every event whatever itemTypes asks for (21 on a tokio PR with
+    no base change): the time is read from the event, PAGE PRs a query."""
+    monkeypatch.setattr(pr, "PAGE", 2)
+    asked = []
+
+    def graphql(query, **v):
+        asked.append(query.count("pullRequest("))
+        nodes = {1: [], 2: [{"createdAt": "2026-07-01T18:02:14Z"}], 3: []}
+        return {"repository": {f"p{n}": {"timelineItems": {"totalCount": 21, "nodes": nodes[n]}}
+                               for n in nodes if f"p{n}:" in query}}
+    monkeypatch.setattr(pr, "graphql", graphql)
+    assert pr.last_base_change("o/n", [1, 2, 3]) == {1: None, 2: "2026-07-01T18:02:14Z", 3: None}
+    assert asked == [2, 1]
 
 
 def test_github_saying_a_thing_does_not_exist_is_not_tried_again():
