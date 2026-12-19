@@ -1,0 +1,178 @@
+"""#413's pilot, the part that calls no model: mining, cleaning, pairing and sizing, with GitHub stood in for."""
+import importlib.util
+import json
+import sys
+from datetime import date, timedelta
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO / "evals"))
+_spec = importlib.util.spec_from_file_location("public_repeats", REPO / "evals" / "public_repeats.py")
+assert _spec and _spec.loader
+pr = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(pr)
+
+
+def _comment(*, login="ana", body="Please add a test for the empty case before merging this", at="2026-01-02T00:00:00Z",
+             outdated=True, path="src/a.rs", hunk="@@ -1 +1 @@\n+x", commit="c1", url=None):
+    return {"isOutdated": outdated, "path": path, "line": 1, "comments": {"nodes": [{
+        "author": {"login": login, "__typename": "Bot" if login.endswith("[bot]") else "User"}, "body": body,
+        "createdAt": at, "url": url or f"https://example.invalid/{login}/{at}", "diffHunk": hunk,
+        "originalCommit": {"oid": commit}}]}}
+
+
+def _pr(number, created, threads, author="bo"):
+    return {"number": number, "createdAt": created, "mergedAt": created, "baseRefOid": "base",
+            "author": {"login": author, "__typename": "Bot" if author.endswith("[bot]") else "User"}, "threads": threads}
+
+
+def test_the_windows_cover_the_lookback_once_each_month_under_the_search_limit():
+    """A search returns at most 1,000 pull requests, so the year is read a month at a time, with no day read twice
+    and none left out."""
+    w = pr.months(date(2025, 12, 19), date(2026, 12, 19))
+    assert w[0][0] == date(2025, 12, 19) and w[-1][1] == date(2026, 12, 18) and len(w) == 13
+    assert all(b + timedelta(days=1) == c for (_, b), (c, _) in zip(w, w[1:], strict=False))
+    assert all((b - a).days < 31 for a, b in w)
+
+
+def test_mining_reads_every_page_and_every_thread_and_says_when_a_window_reads_short(monkeypatch):
+    """Every search page and every page of a PR's threads is read; a window whose search found more PRs than it gave
+    back is recorded as read short, never cut silently (lesson no-arbitrary-cap-on-decision-data)."""
+    monkeypatch.setattr(pr, "SINCE", date(2026, 1, 1))
+    monkeypatch.setattr(pr, "UNTIL", date(2026, 2, 1))
+    asked = []
+
+    def graphql(query, **v):
+        asked.append(v.get("after"))
+        if "search" in query:
+            if v["after"] is None:
+                return {"search": {"issueCount": 4, "pageInfo": {"hasNextPage": True, "endCursor": "p2"}, "nodes": [
+                    {"number": 1, "createdAt": "2026-01-03T00:00:00Z", "reviewThreads": {
+                        "pageInfo": {"hasNextPage": True, "endCursor": "t2"}, "nodes": [_comment()]}}]}}
+            return {"search": {"issueCount": 4, "pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [
+                {"number": 2, "createdAt": "2026-01-04T00:00:00Z", "reviewThreads": {
+                    "pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []}}, None]}}
+        assert v["n"] == 1 and v["after"] == "t2"
+        return {"repository": {"pullRequest": {"reviewThreads": {
+            "pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [_comment(login="cy")]}}}}
+    monkeypatch.setattr(pr, "graphql", graphql)
+    got = pr.mine("o/n")
+    assert [p["number"] for p in got["prs"]] == [1, 2] and len(got["prs"][0]["threads"]) == 2
+    assert got["windows"] == [{"created": "2026-01-01..2026-01-31", "found": 4, "read": 2}]
+    assert asked == [None, "t2", "p2"]
+
+
+def test_cleaning_keeps_a_persons_request_on_anothers_pr_and_counts_what_each_rule_drops():
+    """A bot's PR, a bot or AI reviewer, the PR's author on their own PR, and a comment that asks for nothing are
+    dropped and counted; a thread's first comment only is read."""
+    mined = {"repo": "o/n", "prs": [
+        _pr(1, "2026-01-01T00:00:00Z", [_comment()], author="dependabot[bot]"),
+        _pr(2, "2026-01-01T00:00:00Z", [
+            _comment(), _comment(login="copilot-pull-request-reviewer"), _comment(login="renovate[bot]"),
+            _comment(login="bo"), _comment(body="LGTM!"), _comment(body="nit: typo"),
+            {"isOutdated": False, "path": "x", "comments": {"nodes": []}},
+            _comment(outdated=False, body="This needs a safety comment explaining why the pointer is valid")]),
+    ]}
+    kept, dropped = pr.clean(mined)
+    assert [(c["pr"], c["login"], c["addressed"]) for c in kept] == [(2, "ana", True), (2, "ana", False)]
+    assert dropped == {"a bot's or an AI's pull request": 1, "a bot or an AI reviewer": 2, "the PR's own author": 1,
+                       "asks for nothing (trivial or too few words)": 2, "a thread with no comment": 1}
+    assert kept[0]["base"] == "base" and kept[0]["commit"] == "c1" and kept[0]["hunk"].startswith("@@")
+
+
+def _kept(*rows):
+    return [{"repo": "o/n", "pr": n, "pr_created": created, "base": "base", "at": at, "login": "ana", "body": body,
+             "path": "src/a.rs", "hunk": "@@", "url": f"u{i}", "addressed": addressed, "commit": "c"}
+            for i, (n, created, at, body, addressed) in enumerate(rows)]
+
+
+def test_a_later_comment_is_paired_only_with_earlier_comments_on_other_prs_links_first():
+    """Earlier means left before the later PR was created, on another PR. A shared link comes first, then the most
+    alike by words; a later comment that was not addressed is not paired at all."""
+    safety = "this unsafe block needs a safety comment explaining why the pointer stays valid"
+    comments = _kept(
+        (1, "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", safety, True),                          # 0 earlier, alike
+        (2, "2026-02-01T00:00:00Z", "2026-02-02T00:00:00Z", "see https://docs.example/x for the rule on panics", True),
+        (3, "2026-03-01T00:00:00Z", "2026-03-02T00:00:00Z", "rename this variable to something clearer please", True),
+        (9, "2026-07-01T00:00:00Z", "2026-07-02T00:00:00Z", safety + " https://docs.example/x.", True),  # 3 later
+        (9, "2026-07-01T00:00:00Z", "2026-07-03T00:00:00Z", safety, True),                        # 4 same PR
+        (8, "2026-07-05T00:00:00Z", "2026-07-06T00:00:00Z", safety, True),                        # 5 after PR 9 opened
+        (7, "2026-08-01T00:00:00Z", "2026-08-02T00:00:00Z", safety, False),                       # 6 not addressed
+    )
+    pairs = {p["later"]: p for p in pr.candidates(comments, split=date(2026, 6, 19), until=date(2026, 12, 19), k=3)}
+    assert sorted(pairs) == [3, 4, 5]
+    got = pairs[3]["earlier"]
+    assert [(e["at"], e["by"]) for e in got] == [(1, "link"), (0, "words")]       # 2 shares no word: not listed
+    assert all(e["at"] not in (3, 4, 5, 6) for e in got) and pairs[3]["by_link"] == 1 and pairs[3]["pool"] == 3
+    assert {e["at"] for e in pairs[5]["earlier"]} <= {0, 1, 2, 3, 4}                # PR 9's comments came before PR 8
+    assert len(pr.candidates(comments, split=date(2026, 6, 19), until=date(2026, 12, 19), k=1)[0]["earlier"]) == 1
+
+
+def test_every_prompt_carries_each_comment_whole():
+    """No comment or hunk is cut to fit (#572): the filter's and the judge's prompts carry them whole."""
+    long = "word " * 30_000
+    c = _kept((1, "2026-07-01T00:00:00Z", "2026-07-02T00:00:00Z", long, True))[0] | {"hunk": "@@\n" + "+line\n" * 9000}
+    assert long in pr.filter_prompt(c) and c["hunk"] in pr.filter_prompt(c)
+    judged = pr.judge_prompt(c, [c, c])
+    assert judged.count(long) == 3 and "EARLIER 2, on src/a.rs (pull request #1)" in judged
+
+
+def _mined(tmp_path, monkeypatch):
+    monkeypatch.setattr(pr, "PRIVATE", tmp_path)
+    monkeypatch.setattr(pr, "BUILT", tmp_path / "none")
+    safety = "this unsafe block needs a safety comment explaining why the pointer stays valid"
+    mined = {"repo": "o/n", "windows": [{"created": "w", "found": 3, "read": 2}], "prs": [
+        _pr(1, "2026-01-01T00:00:00Z", [_comment(body=safety, at="2026-01-02T00:00:00Z", login="secret-login")]),
+        _pr(2, "2026-01-05T00:00:00Z", [_comment(body="rename this variable to something clearer please",
+                                                  at="2026-01-06T00:00:00Z")]),
+        _pr(9, "2026-07-01T00:00:00Z", [_comment(body=safety + " again", at="2026-07-02T00:00:00Z", commit="c9")])]}
+    (tmp_path / "o__n.json").write_text(json.dumps(mined))
+    return safety
+
+
+def test_a_dry_run_counts_and_sizes_without_github_and_keeps_no_reviewers_words(tmp_path, monkeypatch):
+    """Without fetching, the dry run reads only what was mined; its receipt holds counts and sizes, never a comment's
+    words or a reviewer's login, and says which windows read short."""
+    safety = _mined(tmp_path, monkeypatch)
+    monkeypatch.setattr(pr, "gh", lambda args: pytest.fail("no GitHub call without fetch"))
+    got = pr.dry_run(["o/n"], fetch=False)
+    r = got["repos"]["o/n"]
+    assert (r["prs"], r["kept"], r["later_addressed"], r["with_a_candidate"]) == (3, 3, 1, 1)
+    assert r["windows_read_short"] == [{"created": "w", "found": 3, "read": 2}]
+    assert r["filter"]["n"] == 3 and r["judge"][1]["n"] == r["judge"][3]["n"] == 1
+    assert got["lesson_line"] is None and "not measured" in got["lesson_line_from"]
+    text = json.dumps(got)
+    assert safety not in text and "secret-login" not in text
+    assert json.loads((tmp_path / "o__n.pairs.json").read_text())[0]["earlier"][0]["by"] == "words"
+
+
+def test_the_pick_and_check_are_sized_as_lesson_findings_prompts_carry_the_change(tmp_path, monkeypatch):
+    """The pick carries the change whole and a line per lesson dated before; the check carries the lesson, the change
+    and the files after it by whole_input's rule. A reviewed commit GitHub no longer has is counted, not dropped."""
+    _mined(tmp_path, monkeypatch)
+    diff = "diff --git a/src/a.rs b/src/a.rs\n--- a/src/a.rs\n+++ b/src/a.rs\n@@ -1 +1 @@\n-x\n+y\n"
+    monkeypatch.setattr(pr, "change", lambda repo, base, commit: diff)
+    monkeypatch.setattr(pr, "sizes_at", lambda repo, commit, paths: {p: 1000 for p in paths})
+    monkeypatch.setattr(pr, "line_length", lambda: (100, "made up"))
+    r = pr.dry_run(["o/n"])["repos"]["o/n"]
+    assert r["pick"]["n"] == r["check"]["n"] == 1 and r["commits_gone"] == 0
+    assert r["lessons_listed"]["median"] == 2 and r["pick_includes_lesson_lines"] is True
+    assert r["check"]["max"] > 1000 + len(diff) and r["pick"]["max"] > 100 + len(diff)
+    monkeypatch.setattr(pr, "change", lambda repo, base, commit: None)
+    r = pr.dry_run(["o/n"])["repos"]["o/n"]
+    assert r["commits_gone"] == 1 and r["pick"] == {"n": 0}
+
+
+def test_github_saying_a_thing_does_not_exist_is_not_tried_again():
+    """A commit pushed over answers 404: that is an answer, not a failure to wait out and ask again."""
+    assert pr.GhError("gh api: HTTP 404: Not Found").missing and not pr.GhError("gh api: HTTP 502").missing
+
+
+def test_files_after_stand_in_at_their_size_and_leave_out_what_has_no_file(monkeypatch):
+    """The files after the change are counted by size in the check's prompt, by whole_input's rule; a path with no
+    file at the commit is left out."""
+    monkeypatch.setattr(pr, "sizes_at", lambda repo, commit, paths: {"a.py": 10, "gone.py": None})
+    text = pr.files_after("o/n", "c", ["a.py", "gone.py"])
+    assert text == "--- a.py\n" + "x" * 10 + "\n" and pr.files_after("o/n", "c", []) == "(none)"
