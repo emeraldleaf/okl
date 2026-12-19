@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.1
 
 - **REPORT §4bu, pre-registered: the review's checks on Haiku against Sonnet, in sessions.**
   `evals/review_model.py` runs today's review after writing on §4bj's 48 tasks in two arms that differ only
