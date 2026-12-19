@@ -1,7 +1,7 @@
 {
  "issue": 413,
  "step": "dry-run, no model called",
- "made": "2026-12-19T14:48:47.910681+00:00",
+ "made": "2026-12-19T15:26:56.651302+00:00",
  "since": "2025-12-19",
  "split": "2026-06-19",
  "until": "2026-12-19",
@@ -25,10 +25,10 @@
    "with_a_candidate": 241,
    "by_link": 1,
    "best_words_at_least": {
-    "0.3": 62,
-    "0.4": 20,
-    "0.5": 10,
-    "0.6": 3
+    "0.3": 63,
+    "0.4": 21,
+    "0.5": 11,
+    "0.6": 4
    },
    "filter": {
     "n": 618,
@@ -61,27 +61,28 @@
     }
    },
    "pick": {
-    "n": 155,
-    "total": 20420885,
-    "median": 119296,
-    "p90": 185667,
-    "max": 454717
+    "n": 148,
+    "total": 17553341,
+    "median": 117340,
+    "p90": 155253,
+    "max": 234352
    },
    "check": {
-    "n": 155,
-    "total": 13242613,
-    "median": 59194,
-    "p90": 210967,
-    "max": 311141
+    "n": 148,
+    "total": 11112308,
+    "median": 47318,
+    "p90": 160567,
+    "max": 272985
    },
    "lessons_listed": {
-    "n": 155,
-    "total": 62642,
-    "median": 398,
+    "n": 148,
+    "total": 59818,
+    "median": 396,
     "p90": 517,
     "max": 602
    },
    "commits_gone": 0,
+   "base_changed_after_review": 7,
    "pick_includes_lesson_lines": true
   },
   "prometheus/prometheus": {
@@ -136,27 +137,28 @@
     }
    },
    "pick": {
-    "n": 178,
-    "total": 53669775,
-    "median": 299492,
+    "n": 177,
+    "total": 53417188,
+    "median": 300212,
     "p90": 362947,
     "max": 434161
    },
    "check": {
-    "n": 178,
-    "total": 17919633,
-    "median": 108156,
+    "n": 177,
+    "total": 17783885,
+    "median": 108121,
     "p90": 163957,
     "max": 214492
    },
    "lessons_listed": {
-    "n": 178,
-    "total": 200823,
-    "median": 1124,
+    "n": 177,
+    "total": 199915,
+    "median": 1127,
     "p90": 1395,
     "max": 1447
    },
    "commits_gone": 0,
+   "base_changed_after_review": 1,
    "pick_includes_lesson_lines": true
   },
   "django/django": {
@@ -164,24 +166,24 @@
    "prs": 754,
    "threads": 1708,
    "dropped": {
-    "a bot or an AI reviewer": 4,
+    "a bot or an AI reviewer": 3,
     "asks for nothing (trivial or too few words)": 206,
     "the PR's own author": 148
    },
-   "kept": 1350,
+   "kept": 1351,
    "later_prs_comments": 463,
    "later_addressed": 349,
    "with_a_candidate": 349,
    "by_link": 0,
    "best_words_at_least": {
-    "0.3": 107,
+    "0.3": 106,
     "0.4": 41,
     "0.5": 14,
     "0.6": 5
    },
    "filter": {
-    "n": 1350,
-    "total": 2309332,
+    "n": 1351,
+    "total": 2310170,
     "median": 1230,
     "p90": 2854,
     "max": 21273
@@ -189,7 +191,7 @@
    "judge": {
     "1": {
      "n": 349,
-     "total": 994115,
+     "total": 994025,
      "median": 2236,
      "p90": 5211,
      "max": 13605
@@ -203,7 +205,7 @@
     },
     "3": {
      "n": 349,
-     "total": 1863086,
+     "total": 1863002,
      "median": 4698,
      "p90": 8789,
      "max": 19714
@@ -211,10 +213,10 @@
    },
    "pick": {
     "n": 173,
-    "total": 48996855,
-    "median": 283999,
-    "p90": 331687,
-    "max": 492158
+    "total": 49039932,
+    "median": 284248,
+    "p90": 331936,
+    "max": 492407
    },
    "check": {
     "n": 173,
@@ -225,15 +227,16 @@
    },
    "lessons_listed": {
     "n": 173,
-    "total": 182247,
-    "median": 1032,
-    "p90": 1284,
-    "max": 1349
+    "total": 182420,
+    "median": 1033,
+    "p90": 1285,
+    "max": 1350
    },
    "commits_gone": 0,
+   "base_changed_after_review": 0,
    "pick_includes_lesson_lines": true
   }
  },
- "okl_commit_at_start": "e710702",
- "okl_commit": "e710702"
+ "okl_commit_at_start": "d1b9899",
+ "okl_commit": "d1b9899"
 }

@@ -9093,38 +9093,41 @@ pilot can be priced and planned from measured sizes and not from guesses. An age
 **Method.** `public_repeats.py mine` read, through gh, every merged pull request created from 2025-12-19 to
 2026-12-18 in tokio-rs/tokio (Rust, strictly code), prometheus/prometheus (Go) and django/django (Python with docs),
 a month at a time, and the first comment of each review thread; no month read short of what its search found.
-`dry-run` drops bots, AI reviewers, a PR's own author and comments that ask for nothing (a trivial reply, or fewer
-than three content words), counting each. A later comment is one on a PR created from 2026-06-19 whose thread
+`dry-run` drops bots (by GitHub's account type or a `[bot]` login), AI review services (by their whole login: a
+prefix names people too), a PR's own author and comments that ask for nothing (a trivial reply, or fewer than three
+content words), counting each. A later comment is one on a PR created from 2026-06-19 whose thread
 GitHub marks outdated (the lines it was left on changed afterwards, #413's "addressed"). Its earlier candidates are
 comments left before the later PR was created, on other PRs: those sharing a link first, then the most alike by
 tf-idf cosine. It then builds every prompt the paid steps would send and counts characters: the filter's for every
 kept comment, the judge's at one, two and three candidates, and, for each reviewed commit a later comment was left
 on, lesson_finding's pick (the change as the reviewer saw it, from GitHub's compare of the PR's base with that
 commit, beside a line per earlier comment) and check (the first candidate, the change and the changed files'
-sizes at that commit), by whole_input's rooms. Receipt `public-repeats-dryrun-20261219-1448.json`, made at e710702.
+sizes at that commit), by whole_input's rooms. A reviewed commit whose PR's base branch was changed after the review
+is counted and left out: a merged PR names the base it ended on, so its compare is not the change the reviewer saw.
+Receipt `public-repeats-dryrun-20261219-1526.json`, made at d1b9899.
 
 | | tokio | prometheus | django |
 |---|---|---|---|
 | merged PRs / review threads | 579 / 770 | 1,496 / 2,096 | 754 / 1,708 |
-| comments kept (dropped: asks for nothing; the PR's author; bot or AI, or a bot's PR) | 618 (128; 23; 1) | 1,472 (426; 110; 88) | 1,350 (206; 148; 4) |
+| comments kept (dropped: asks for nothing; the PR's author; bot or AI, or a bot's PR) | 618 (128; 23; 1) | 1,472 (426; 110; 88) | 1,351 (206; 148; 3) |
 | comments on later PRs / of them addressed | 344 / 241 | 484 / 320 | 463 / 349 |
-| addressed, best earlier match by words at least 0.3 / 0.4 / 0.5 / 0.6 | 62 / 20 / 10 / 3 | 112 / 45 / 11 / 3 | 107 / 41 / 14 / 5 |
+| addressed, best earlier match by words at least 0.3 / 0.4 / 0.5 / 0.6 | 63 / 21 / 11 / 4 | 112 / 45 / 11 / 3 | 106 / 41 / 14 / 5 |
 | addressed, sharing a link with an earlier comment | 1 | 0 | 0 |
 | filter prompt, characters, median / p90 | 1,276 / 3,347 | 1,558 / 7,191 | 1,230 / 2,854 |
 | judge prompt with 1 / 3 candidates, median | 2,262 / 4,483 | 2,815 / 6,972 | 2,236 / 4,698 |
-| reviewed commits with a candidate (each a pick and a check) | 155 | 178 | 173 |
-| earlier comments a pick would list, median (an upper bound) | 398 | 1,124 | 1,032 |
-| pick prompt, median / p90 | 119,296 / 185,667 | 299,492 / 362,947 | 283,999 / 331,687 |
-| check prompt, median / p90 | 59,194 / 210,967 | 108,156 / 163,957 | 93,397 / 150,753 |
+| reviewed commits with a candidate (each a pick and a check) / left out, base changed after review | 155 / 7 | 178 / 1 | 173 / 0 |
+| earlier comments a pick would list, median (an upper bound) | 396 | 1,127 | 1,033 |
+| pick prompt, median / p90 | 117,340 / 155,253 | 300,212 / 362,947 | 284,248 / 331,936 |
+| check prompt, median / p90 | 47,318 / 160,567 | 108,121 / 163,957 | 93,397 / 150,753 |
 
 **What it says for the paid pilot.**
-- **Calls.** The filter reads 3,440 comments. The judge reads 910 later addressed comments, one call each whatever
+- **Calls.** The filter reads 3,441 comments. The judge reads 910 later addressed comments, one call each whatever
   the number of candidates shown. A pick and a check run only on pairs a person verified, at most one per reviewed
-  commit above (506).
+  commit sized above (498).
 - **Links do not find repeats here.** One later comment in 910 shares a link with an earlier one: #413's first
   route, a shared URL, finds almost nothing in these projects, so the earlier counterpart is found by search and the
   judge.
-- **Strong word matches are few.** 35 addressed comments have an earlier comment alike at 0.5 or more and 106 at
+- **Strong word matches are few.** 36 addressed comments have an earlier comment alike at 0.5 or more and 107 at
   0.4 or more. That bounds nothing, since a repeat can share few words and alike words need not be a repeat; it is
   consistent with the pricing pass's guess of 30 to 90 verified pairs, and far from #413's 300.
 - **The pick's list is the cost.** Listing every earlier kept comment at 249 characters a line (the median lesson
