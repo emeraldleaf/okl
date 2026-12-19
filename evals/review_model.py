@@ -52,7 +52,9 @@ import sandbox as sb
 
 REPO = g.REPO
 MANIFEST = REPO / "evals" / "review-model-4bu.json"
-BUILT = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bu"
+# §4bu's own rendered reviews. Not §4bj's folder, which only `review_graded.built` may read (#542): this one is
+# checked against its own manifest before a run starts, and each row carries the hash of the review it read.
+RENDERED = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bu"
 OUT = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bu.jsonl"
 PILOT_OUT = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bu-pilot.jsonl"
 
@@ -60,7 +62,7 @@ PILOT_OUT = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4b
 ARMS = {"sonnet": ("Sonnet", "sonnet"), "haiku": ("Haiku", "haiku")}
 EFFORT, REPEATS, SEED, WORKERS, TRIES, STOP_AFTER_EMPTY = "medium", 2, 4840, 3, 2, 3
 PILOT_TASKS = 2
-REVIEW = "REVIEW.md"          # the rendered review's file name in BUILT/<id>, as §4bj's builder writes it
+REVIEW = "REVIEW.md"          # the rendered review's file name in RENDERED/<id>, as §4bj's builder writes it
 MARGIN, EXTRA_HARM, FOLLOWED, MIN_SHARE, ON_MODEL, CHEAPER = 0.10, 2, 0.5, 0.9, 0.9, 0.5
 # The third step's sentence on the sub-agents' model, as `okl check --change` prints it today. Each arm puts one
 # sentence of the same shape in its place, so the arms differ by the model's name alone; the reasons today's
@@ -106,10 +108,10 @@ def recorded() -> dict[str, dict[str, Any]] | None:
 
 
 def wrong(task_id: str, rows: dict[str, dict[str, Any]] | None) -> str | None:
-    """Why BUILT/<id> is not the review the manifest records, or None when it is."""
+    """Why RENDERED/<id> is not the review the manifest records, or None when it is."""
     if rows is None:
         return "no manifest: run `build --write` and commit it"
-    here, want = BUILT / task_id, rows.get(task_id)
+    here, want = RENDERED / task_id, rows.get(task_id)
     review = here / REVIEW
     if want is None or not review.exists() or not (here / "lessons").is_dir():
         return f"{task_id}: not built"
@@ -127,7 +129,7 @@ def as_recorded() -> list[str]:
 def build(store: Path, write: bool) -> int:
     """Every task's review from a read-only copy of `store`, rendered by §4bj's builder with today's okl. With
     --write it installs them all and records their hashes; without, only those the manifest records. 0 when
-    BUILT then holds the reviews the manifest records, 2 when it does not."""
+    RENDERED then holds the reviews the manifest records, 2 when it does not."""
     rows, was = [], recorded()
     with tempfile.TemporaryDirectory(prefix="okl-4bu-") as side:
         snapshot = Path(side) / "store.db"
@@ -147,16 +149,16 @@ def build(store: Path, write: bool) -> int:
             same = was is not None and was.get(t["id"], {}).get("review_sha") == row["review_sha"] and \
                 was[t["id"]]["lessons_sha256"] == row["lessons_sha256"]
             if (write or same) and wrong(t["id"], {t["id"]: row}) is not None:
-                shutil.rmtree(BUILT / t["id"], ignore_errors=True)
-                BUILT.mkdir(parents=True, exist_ok=True)
-                shutil.copytree(Path(side) / "built" / t["id"], BUILT / t["id"])
+                shutil.rmtree(RENDERED / t["id"], ignore_errors=True)
+                RENDERED.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(Path(side) / "built" / t["id"], RENDERED / t["id"])
     if write:
         MANIFEST.write_text(json.dumps({"store": {"records": nodes, "newest_created_at": newest},
                                         "tasks": rows}, indent=1) + "\n")
         print(f"wrote {MANIFEST.relative_to(REPO)}")
     left = as_recorded()
     if left:
-        print(f"{BUILT.relative_to(REPO)} does not hold the reviews the manifest records: {left[:3]}", file=sys.stderr)
+        print(f"{RENDERED.relative_to(REPO)} does not hold the reviews the manifest records: {left[:3]}", file=sys.stderr)
     return 2 if left else 0
 
 
@@ -194,7 +196,7 @@ def one(call: dict[str, Any], task: dict[str, Any], before: set[str]) -> dict[st
     """One session in a copy at the frozen commit, given the arm's review, then the grader; its row, with what
     the session cost and which models each sub-agent was started on."""
     start, commit = time.monotonic(), run_guard.commit()
-    here = BUILT / task["id"]
+    here = RENDERED / task["id"]
     raw = (here / REVIEW).read_text()          # read once: the hash the row carries is of what was sent
     text = arm_review(raw, call["arm"])
     row: dict[str, Any] = {**call, "review_sha": sha(raw), "okl_commit": commit}
@@ -212,7 +214,13 @@ def one(call: dict[str, Any], task: dict[str, Any], before: set[str]) -> dict[st
         row.update(g.finish(room, task, before))
         row["room"] = room.name
     agents = got.get("agent_inputs") or []
-    return {**row, "ok": True, "inputs_sha": inputs_sha(), "sub_agents": len(agents),
+    now = inputs_sha()
+    if now != call["inputs_sha"]:
+        # The session ran on the task as planned; a row stamped with the inputs found at its end could answer a
+        # later plan that it never ran under (the CodeRabbit review of §4bu's harness). Paid for, so kept.
+        return {**row, "ok": False, "error": f"its inputs changed while it ran ({call['inputs_sha']} to {now})",
+                "seconds": round(time.monotonic() - start, 1)}
+    return {**row, "ok": True, "sub_agents": len(agents),
             "agent_models": dict(Counter(str(a.get("model")) for a in agents)),
             "right_checked": g.right_checked(task, agents), "agent_inputs": [json.dumps(a)[:600] for a in agents],
             "said": (got.get("result") or "")[-600:], "seconds": round(time.monotonic() - start, 1)}
@@ -307,12 +315,26 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
             part.update({m: c or 0.0 for m, c in (r.get("model_usd") or {}).items()})
         model_usd[a] = {m: round(c / len(rs), 3) for m, c in part.items()} if rs else {}
     return {"sessions": {a: len(rs) for a, rs in by.items()},
-            "usd_per_session": {a: round(mean(r["usd"] for r in rs), 3) for a, rs in by.items() if rs},
+            "usd_per_answered_session": {a: round(mean(r["usd"] for r in rs), 3) for a, rs in by.items() if rs},
             "usd_per_session_by_model": model_usd,
             "median_seconds": {a: median(r["seconds"] for r in rs) for a, rs in by.items() if rs},
             "sub_agents_median": {a: median(r["sub_agents"] for r in rs) for a, rs in by.items() if rs},
             "sub_agents_on_the_arms_model": {a: on_model(rows, a) for a in ARMS},
             "started_a_sub_agent": {a: round(mean(r["sub_agents"] > 0 for r in rs), 3) for a, rs in by.items() if rs}}
+
+
+def per_session(out_file: Path, plan: list[dict[str, Any]]) -> dict[str, float]:
+    """What a session cost in each arm: every row of its planned sessions, a failed try's too, over the sessions
+    tried. Averaged over the answered rows alone, a try that failed and was retried left its cost out of the price
+    the rule compares (the CodeRabbit review of §4bu's harness)."""
+    billed = paid.of_calls(out_file, plan, ident)
+    out = {}
+    for a in ARMS:
+        rs = [r for r in billed if r["arm"] == a]
+        tried = {(r["id"], r["rep"]) for r in rs}
+        if tried:
+            out[a] = round(sum(r.get("usd") or 0.0 for r in rs) / len(tried), 3)
+    return out
 
 
 def score(pilot: bool, write: bool) -> int:
@@ -324,7 +346,7 @@ def score(pilot: bool, write: bool) -> int:
     receipt: dict[str, Any] = {
         "section": "4bu", "step": "pilot" if pilot else "run", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"),
         "inputs": inputs(), "session_model": g.MODEL, "effort": EFFORT, "sessions": len(rows), "of": len(plan),
-        **summary(rows),
+        **summary(rows), "usd_per_session": per_session(out_file, plan),
         "api_priced_usd": paid.cost(out_file, plan, ident), "api_priced_usd_beside": paid.cost_beside(out_file, plan, ident),
         "calls_with_no_answer": paid.no_answer(out_file, plan, ident)}
     if not pilot:

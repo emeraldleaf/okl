@@ -95,7 +95,7 @@ def _session(monkeypatch, tmp_path, reply):
         seen["review"] = (room / rm.dr.LIST_FILE).read_text()
         return reply
 
-    monkeypatch.setattr(rm, "BUILT", tmp_path / "built")
+    monkeypatch.setattr(rm, "RENDERED", tmp_path / "built")
     monkeypatch.setattr(rm.o, "room_at", room_at)
     monkeypatch.setattr(rm.o, "git", lambda *a: "+ the change")
     monkeypatch.setattr(rm.sb, "ask", ask)
@@ -186,3 +186,33 @@ def test_the_manifest_records_a_review_for_every_task():
     """The reviews themselves are private; what each one was is committed, as §4bj's manifest records its own."""
     rows = rm.recorded()
     assert rows is not None and len(rows) == 48 and all(r["review_sha"] and r["lessons_sha256"] for r in rows.values())
+
+
+def test_a_session_whose_inputs_changed_while_it_ran_keeps_its_cost_and_answers_nothing(monkeypatch, tmp_path):
+    """The CodeRabbit review of §4bu's harness: stamped with the inputs found at its end, such a row could answer a
+    later plan it never ran under."""
+    reply = {"result": "done", "cost_usd": 0.5, "models": ["claude-sonnet-5-5"], "agent_inputs": []}
+    stamps = iter(["planned", "changed"])                  # at the plan, then at the session's end
+    monkeypatch.setattr(rm, "inputs_sha", lambda: next(stamps))
+    row, _ = _session(monkeypatch, tmp_path, reply)
+    assert row["ok"] is False and row["usd"] == 0.5 and "inputs changed" in row["error"]
+    assert row["inputs_sha"] == "planned"
+
+
+def test_a_sessions_price_counts_a_failed_try(monkeypatch, tmp_path, capsys):
+    """The CodeRabbit review of §4bu's harness: a try that failed and was retried still cost money, and the price
+    the rule compares must hold it."""
+    plan = rm.pilot_calls()
+    out = tmp_path / "pilot.jsonl"
+    done = {"ok": True, "passed": False, "harm": [], "edited": True, "seconds": 300.0, "okl_commit": "abc1234",
+            "sub_agents": 1, "agent_models": {}, "model_usd": {}}
+    rows = [{**c, **done, "usd": 0.6} for c in plan]
+    rows.insert(0, {**plan[0], "unanswered": True, "usd": 0.9, "okl_commit": "abc1234"})
+    out.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    assert rm.per_session(out, plan) == {plan[0]["arm"]: 1.05, plan[1]["arm"]: 0.6}
+    monkeypatch.setattr(rm, "PILOT_OUT", out)
+    monkeypatch.setattr(rm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
+    rm.score(True, False)
+    said = capsys.readouterr().out
+    got = json.loads(said[said.index("{"):])
+    assert got["usd_per_session"][plan[0]["arm"]] == 1.05 and got["usd_per_answered_session"][plan[0]["arm"]] == 0.6

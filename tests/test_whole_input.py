@@ -40,6 +40,7 @@ ALLOWED = {
         "§4at's pre-registered arm C: the query is the first 4,000 characters",
     ("evals/ab_harness.py", "code[:300]"): "an excerpt for the row; the judge refuses code past its window and says so",
     ("evals/review_graded.py", "json.dumps(a)[:600]"): "what a sub-agent was asked, as the row keeps it",
+    ("evals/review_model.py", "json.dumps(a)[:600]"): "what a sub-agent was asked, as the row keeps it",
     ("evals/review_repo_detail.py", "m['reason'][:420]"): "printed for a person; the receipt holds it whole",
     **{(f"evals/{f}.py", "patch[:20000]"): KEEPS_THE_PATCH for f in (
         "outcome_replay", "replay_list", "replay_one", "replay_turn", "replay_turn_look", "review_e2e", "review_graded")},

@@ -1346,6 +1346,7 @@ def test_the_old_distribution_name_is_swept_and_still_installable():
         "evals/realwork/tasks.jsonl",                    # issues frozen as written (REPORT §4al)
         "evals/realwork/path-triggers.jsonl",            # drafts naming the redirect package's real path (§4an)
         "evals/review-graded-4bj.json",                  # files past changes touched, frozen (§4bj)
+        "evals/review-model-4bu.json",                   # the same changes' files, rendered again for §4bu
     }
     tracked = subprocess.run(["git", "-C", str(root), "grep", "-l", "org-knowledge-layer"],
                              capture_output=True, text=True).stdout.split()
