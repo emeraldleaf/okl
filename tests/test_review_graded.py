@@ -712,3 +712,23 @@ def test_a_run_whose_review_and_manifest_row_are_both_replaced_under_it_exits_2_
     assert lf.run(None) == 0 and asked == ["pick", "check", "pick"]
     code, got = _scored(lf, capsys)
     assert code == 0 and (got["calls"], got["of"], got["answers_left_out"]) == (2, 2, 1)
+
+
+def test_an_answer_from_before_rows_carried_their_commit_is_asked_again_and_each_receipt_row_names_its_commit(
+        tmp_path, monkeypatch, capsys):
+    """#479: a receipt scored after its run shows what the run ran only through each row's own commit, and
+    lesson_finding wrote none until 2026-12-18; §4bl's whole-input re-run reused four cut-run pick answers whose
+    commit nobody recorded. An answer with no commit answers no call: its call is asked again, and every row the
+    receipt counts names the commit it ran at."""
+    lf, _, asked = _finding_run(tmp_path, monkeypatch, lambda here: None)
+    assert lf.run(None) == 0 and asked == ["pick", "check"]
+    rows = lf.paid.lines(lf.OUT)
+    assert all(r["okl_commit"] for r in rows)
+    lf.OUT.write_text("".join(json.dumps({k: v for k, v in r.items() if k != "okl_commit" or r["kind"] == "check"})
+                              + "\n" for r in rows))              # the pick's answer, as the cut run wrote it
+    assert lf.run(None) == 0 and asked == ["pick", "check", "pick"]
+    counted, _ = lf.counted(lf.planned())
+    assert len(counted) == 2 and all(r["okl_commit"] for r in counted)
+    code, got = _scored(lf, capsys)
+    assert code == 0 and got["run_commits"] == sorted({r["okl_commit"] for r in counted})
+    assert got["api_priced_usd"] == 0.2                            # the unstamped answer's cost is not this run's

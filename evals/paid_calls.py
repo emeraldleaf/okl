@@ -46,15 +46,17 @@ def of_calls(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],
     return [r for r in read(out) if ident(r) in want]
 
 
-def cost(out: Path, calls: list[Row], ident: Callable[[Row], Hashable]) -> float:
+def cost(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],
+         read: Callable[[Path], list[Row]] = lines) -> float:
     """What the planned `calls` cost at API prices, the ones with no answer too: a try that failed was still paid
     for. A row of a call not planned now, an earlier run's for another prompt, is not this run's cost."""
-    return round(sum(r.get("usd") or 0.0 for r in of_calls(out, calls, ident)), 2)
+    return round(sum(r.get("usd") or 0.0 for r in of_calls(out, calls, ident, read)), 2)
 
 
-def no_answer(out: Path, calls: list[Row], ident: Callable[[Row], Hashable]) -> dict[str, int]:
+def no_answer(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],
+              read: Callable[[Path], list[Row]] = lines) -> dict[str, int]:
     """How many of the planned `calls` gave no answer, by whether they used a try."""
-    got = of_calls(out, calls, ident)
+    got = of_calls(out, calls, ident, read)
     return {"used_a_try": sum(bool(r.get("unanswered")) for r in got), "in_a_stop": sum(bool(r.get("stopped")) for r in got)}
 
 

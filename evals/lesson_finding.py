@@ -221,13 +221,20 @@ def planned() -> list[dict[str, Any]]:
     return [c | {"prompt_sha256": sha(prompt(c, by_id[c["id"]]))} for c in calls()]
 
 
+def saved(out: Path) -> list[dict[str, Any]]:
+    """The rows that say the commit their call ran at. This script wrote none until 2026-12-18, so a row from before
+    cannot say what it ran (#479): it answers no call, and its call is asked again. §4bl's re-run on whole input
+    reused four of the cut run's pick answers, whose prompts had not changed, and their commit was not recorded."""
+    return [r for r in paid.lines(out) if r.get("okl_commit")]
+
+
 def counted(plan: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
     """The answers that count, one a planned call at most, each read from the prompt its call is sent today; and
     how many answers in the file were left out, for a call no longer planned or a prompt since changed."""
     want = {bound(c) for c in plan}
     got: dict[tuple[str, str, str, str, str | None], dict[str, Any]] = {}
     left_out = 0
-    for r in paid.answered(OUT):
+    for r in paid.answered(OUT, saved):
         if bound(r) in want and bound(r) not in got:
             got[bound(r)] = r
         else:
@@ -255,7 +262,7 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path) -> dict[str, Any
     text = prompt(call, task)
     got = sb.ask(argv, text, model=model, effort=EFFORT, timeout=TIMEOUT, cwd=room)
     row = {**call, "model": model, "effort": EFFORT, "prompt_sha256": sha(text), "models": got.get("models"),
-           "usd": got.get("cost_usd") or 0.0, "error": got.get("error"),
+           "usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "okl_commit": run_guard.commit(),
            **seen(task, call["kind"])}
     reply = got.get("result") or ""
     if call["kind"] == "pick":
@@ -289,7 +296,7 @@ def run(limit: int | None) -> int:
     start = len(paid.lines(OUT))
     with tempfile.TemporaryDirectory(prefix="okl-4bl-") as room:
         code = paid.run(plan, lambda c: one(c, by_id[c["id"]], Path(room)), OUT, bound, workers=WORKERS, tries=TRIES,
-                        stop_after=STOP_AFTER_EMPTY, limit=limit, say=lambda s: print(s, flush=True))
+                        stop_after=STOP_AFTER_EMPTY, limit=limit, say=lambda s: print(s, flush=True), read=saved)
     # `built` checks a task once a process, so a review rebuilt mid-run is read unchecked; the row says so, by a
     # prompt that is not the one planned for its call at the start.
     want = {bound(c) for c in plan}
@@ -372,15 +379,18 @@ def score(write: bool) -> int:
                           **{f"check {v}": [r for (vv, _), rr in check.items() if vv == v for r in rr]
                              for v in CHECKERS}}.items() if rs},
         # What the figures cost: each planned call's rows for the prompt it sends now, a try used and a stop too.
-        "api_priced_usd": paid.cost(OUT, plan, bound),
-        # Paid for and kept, but read from another prompt: an earlier run's (§4bl's cut run, $42.75, under the
-        # whole-input re-run of 2026-12-18) or a review changed mid-run. Summed with the rest, it made a re-run's
-        # receipt say $121.92 for a run that cost $79.17.
-        "api_priced_usd_read_from_other_prompts": round(paid.cost(OUT, plan, ident) - paid.cost(OUT, plan, bound), 2),
-        "calls_with_no_answer": paid.no_answer(OUT, plan, bound),
+        "api_priced_usd": paid.cost(OUT, plan, bound, saved),
+        # Paid for and kept, but read from another prompt: a review changed mid-run, or an earlier run's. Summed
+        # with the rest, the cut run's $42.75 made §4bl's whole-input re-run say $121.92 for a run that cost
+        # $79.17 (2026-12-18). Rows from before rows carried a commit are in neither.
+        "api_priced_usd_read_from_other_prompts": round(paid.cost(OUT, plan, ident, saved)
+                                                        - paid.cost(OUT, plan, bound, saved), 2),
+        "calls_with_no_answer": paid.no_answer(OUT, plan, bound, saved),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "run_commits": sorted({r["okl_commit"] for r in rows}),
         "rows": [{k: r.get(k) for k in ("id", "kind", "variant", "role", "lesson", "n", "model", "models", "effort",
-                                        "prompt_sha256", "picked", "reached", "breaks", "usd")} for r in rows],
+                                        "prompt_sha256", "picked", "reached", "breaks", "usd", "okl_commit",
+                                        "okl_commit_from")} for r in rows],
     }
     out = guard.stamp(out)          # a run whose code moved is marked not usable there; it never marks one usable
     print(json.dumps({k: v for k, v in out.items() if k != "rows"}, indent=1))
