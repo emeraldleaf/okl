@@ -232,8 +232,8 @@ def test_files_after_stand_in_at_their_size_and_leave_out_what_has_no_file(monke
     """The files after the change are counted by size in the check's prompt, by whole_input's rule; a path with no
     file at the commit is left out."""
     monkeypatch.setattr(pr, "sizes_at", lambda repo, commit, paths: {"a.py": 10, "gone.py": None})
-    text = pr.files_after("o/n", "c", ["a.py", "gone.py"])
-    assert text == "--- a.py\n" + "x" * 10 + "\n" and pr.files_after("o/n", "c", []) == "(none)"
+    text, left = pr.files_after("o/n", "c", ["a.py", "gone.py"])
+    assert text == "--- a.py\n" + "x" * 10 + "\n" and left == [] and pr.files_after("o/n", "c", []) == ("(none)", [])
 
 
 def test_the_lesson_line_is_read_only_from_reviews_the_manifest_records(monkeypatch, tmp_path):
@@ -247,3 +247,66 @@ def test_the_lesson_line_is_read_only_from_reviews_the_manifest_records(monkeypa
     monkeypatch.setattr(pr.g, "tasks", lambda: [{"id": "t01"}])
     monkeypatch.setattr(pr.g, "built", lambda task_id: tmp_path)
     assert pr.line_length() == (26, "median of 2 lesson lines in §4bj's built reviews")
+
+
+def test_each_cut_is_counted_with_the_cuts_that_left_out_the_commented_file(tmp_path, monkeypatch):
+    """A change larger than its room is cut, and the check cannot find a lesson broken in a file it was not shown:
+    every cut is counted, and those that left out the file the comment was left on, named by its path after a rename
+    (lesson cut-diff-keeps-the-file-under-test, review of #624)."""
+    _mined(tmp_path, monkeypatch)
+    monkeypatch.setattr(pr, "line_length", lambda: (100, "made up"))
+    monkeypatch.setattr(pr, "last_base_change", lambda repo, numbers: dict.fromkeys(numbers))
+    monkeypatch.setattr(pr, "sizes_at", lambda repo, commit, paths: {p: 50 for p in paths})
+    monkeypatch.setattr(pr.wi, "DIFF_ROOM", 300)
+    monkeypatch.setattr(pr.wi, "FILES_ROOM", 80)
+    small = "diff --git a/docs/b.md b/docs/b.md\n--- a/docs/b.md\n+++ b/docs/b.md\n@@ -1 +1 @@\n-x\n+y\n"
+    renamed = ("diff --git a/src/old.rs b/src/a.rs\nsimilarity index 90%\nrename from src/old.rs\nrename to src/a.rs\n"
+               "--- a/src/old.rs\n+++ b/src/a.rs\n@@ -1 +1 @@\n-x\n+" + "y" * 400 + "\n")
+    monkeypatch.setattr(pr, "change", lambda repo, base, commit: small + renamed)
+    r = pr.dry_run(["o/n"])["repos"]["o/n"]
+    assert r["cut"] == {"pick": 0, "check": 1, "files_after": 1}
+    assert r["commented_file_cut"] == {"pick": 0, "check": 1, "files_after": 0}   # the comment is on src/a.rs
+    assert pr.left_out(small + renamed, ["src/old.rs"]) == {"src/old.rs", "src/a.rs"}
+
+
+def test_a_repository_github_does_not_have_under_that_name_is_refused_before_any_mining(monkeypatch, capsys):
+    """GitHub's search answers a mistyped repository with no pull requests and no error (tokio-rs/tokioo gave 0), so
+    `mine` asks for each repository first and refuses with exit 2, nothing on stdout and nothing mined, when one is
+    malformed, missing or moved (lessons n_713b8c104f12 and n_e7988ff536fb, review of #624)."""
+    def gh(args):
+        repo = args[1].removeprefix("repos/")
+        if repo == "o/gone":
+            raise pr.GhError("gh api repos/o/gone: HTTP 404: Not Found")
+        return {"o/moved": "o/new\n"}.get(repo, repo + "\n")
+    monkeypatch.setattr(pr, "gh", gh)
+    monkeypatch.setattr(pr, "mine", lambda repo: pytest.fail("nothing is mined after a refusal"))
+    assert pr.unknown("o/n") is None and pr.unknown("O/N") is None
+    assert pr.unknown("nosuchrepo") == "'nosuchrepo' is not OWNER/NAME"
+    assert pr.unknown("o/gone") == "GitHub has no repository o/gone"
+    assert pr.unknown("o/moved") == "o/moved is now o/new: mine it by that name"
+    for repos, said in ((["o/n", "o/gone"], "GitHub has no repository o/gone; nothing mined"),
+                        (["o/n/x"], "'o/n/x' is not OWNER/NAME; nothing mined")):
+        assert pr.main(["mine", *repos]) == 2
+        out, err = capsys.readouterr()
+        assert out == "" and said in err
+
+
+def test_a_dry_run_of_a_repository_not_mined_is_refused_without_a_receipt(tmp_path, monkeypatch, capsys):
+    """A dry run with nothing mined for a repository did not run: exit 2, the reason on stderr, nothing on stdout and
+    no receipt; a traceback's exit 1 is this CLI's 'ran and found something' (review of #624)."""
+    monkeypatch.setattr(pr, "PRIVATE", tmp_path)
+    monkeypatch.setattr(pr.run_guard, "start", lambda: pytest.fail("no run starts"))
+    assert pr.main(["dry-run", "o/unmined", "nosuchrepo", "--no-fetch"]) == 2
+    out, err = capsys.readouterr()
+    assert out == "" and "not mined: o/unmined, nosuchrepo" in err and "No receipt written" in err
+
+
+def test_gh_missing_or_answering_with_no_json_is_a_failure_to_read_github(tmp_path, monkeypatch):
+    """With no gh on PATH, or an answer that is not JSON, GitHub was not read: GhError, which main refuses with exit 2,
+    never a FileNotFoundError or a decode error escaping as exit 1 (review of #624)."""
+    monkeypatch.setenv("PATH", str(tmp_path))
+    with pytest.raises(pr.GhError, match="gh is not installed"):
+        pr.gh(["api", "repos/o/n"])
+    monkeypatch.setattr(pr, "gh", lambda args: "<html>rate limited</html>")
+    with pytest.raises(pr.GhError, match="no JSON"):
+        pr.graphql("query{viewer{login}}")

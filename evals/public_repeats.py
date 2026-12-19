@@ -50,6 +50,7 @@ REPOS = ("tokio-rs/tokio", "prometheus/prometheus", "django/django")
 SINCE, SPLIT, UNTIL = date(2025, 12, 19), date(2026, 6, 19), date(2026, 12, 19)
 JUDGE_READS = (1, 2, 3)        # how many earlier candidates the judge is shown: the paid pilot chooses, so all are sized
 PAGE, TRIES = 50, 3
+NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")    # OWNER/NAME, as GitHub allows them
 
 # Accounts that are not a person reviewing, matched whole: GitHub's bots (type Bot, or a login ending [bot]) and AI
 # review services' own logins. Never a prefix: one names people too (`^claude` dropped a person, django's claudep).
@@ -115,7 +116,10 @@ def gh(args: list[str]) -> str:
     """gh's stdout for read-only `args`. A failure is tried again after a pause, unless GitHub said the thing does not
     exist; the last failure is raised."""
     for attempt in range(TRIES):
-        p = subprocess.run(["gh", *args], capture_output=True, text=True)
+        try:
+            p = subprocess.run(["gh", *args], capture_output=True, text=True)
+        except FileNotFoundError as e:
+            raise GhError("gh is not installed, or not on PATH") from e
         if p.returncode == 0:
             return p.stdout
         failed = GhError(f"gh {' '.join(args[:2])}: {p.stderr.strip()}")
@@ -132,10 +136,29 @@ def graphql(query: str, **variables: Any) -> dict[str, Any]:
     for k, v in variables.items():
         if v is not None:
             args += ["-F" if isinstance(v, int) else "-f", f"{k}={v}"]
-    got = json.loads(gh(args))
+    said = gh(args)
+    try:
+        got = json.loads(said)
+    except json.JSONDecodeError as e:
+        raise GhError(f"gh api graphql answered with no JSON: {said[:120]!r}") from e
     if got.get("errors"):
         raise GhError(f"GraphQL: {got['errors']}")
     return got["data"]
+
+
+def unknown(repo: str) -> str | None:
+    """Why GitHub cannot be mined for `repo`, or None. A search for a repository GitHub does not have finds nothing and
+    says nothing, so a mistyped name would mine as a repository with no pull requests: it is asked for first, and one
+    that moved is named by where it went (lesson n_713b8c104f12)."""
+    if not NAME.fullmatch(repo):
+        return f"{repo!r} is not OWNER/NAME"
+    try:
+        named = gh(["api", f"repos/{repo}", "--jq", ".full_name"]).strip()
+    except GhError as e:
+        if e.missing:
+            return f"GitHub has no repository {repo}"
+        raise
+    return None if named.lower() == repo.lower() else f"{repo} is now {named}: mine it by that name"
 
 
 def months(since: date, until: date) -> list[tuple[date, date]]:
@@ -308,13 +331,20 @@ def last_base_change(repo: str, numbers: list[int]) -> dict[int, str | None]:
     return out
 
 
-def files_after(repo: str, commit: str, paths: list[str]) -> str:
+def files_after(repo: str, commit: str, paths: list[str]) -> tuple[str, list[str]]:
     """Text the length of the changed files' text after the change as the check's prompt carries it (whole_input's
-    `files`, by its rule): each file stands in at its size in bytes, which is its length for ASCII text. A path with no
-    file at the commit (deleted) is left out, as lesson_finding leaves it out."""
+    `files`, by its rule), and the paths its room left out: each file stands in at its size in bytes, which is its
+    length for ASCII text. A path with no file at the commit (deleted) is left out, as lesson_finding leaves it out."""
     known = sizes_at(repo, commit, paths) if paths else {}
-    return wi.files([(path, "x" * size) for path, size in known.items() if size is not None], wi.FILES_ROOM)[0] \
-        or "(none)"
+    text, left = wi.files([(path, "x" * size) for path, size in known.items() if size is not None], wi.FILES_ROOM)
+    return text or "(none)", left
+
+
+def left_out(diff: str, left: list[str]) -> set[str]:
+    """The files a cut of `diff` left out, by their paths before and after the change: whole_input names them by the
+    path before, and a review comment names its file by the path after."""
+    names = set(left)
+    return names | {wi.path_of(part, after=True) for path, part in wi.files_of(diff) if path in names}
 
 
 def line_length() -> tuple[int | None, str]:
@@ -345,7 +375,12 @@ def pick_and_check(repo: str, comments: list[dict[str, Any]], pairs: list[dict[s
     the files after it are counted by size, their text not fetched.
 
     The PR's base is the one it had when merged, so a commit whose PR's base branch was changed after its first
-    comment was reviewed against another base: it is counted and left out, as the paid pilot must leave it out."""
+    comment was reviewed against another base: it is counted and left out, as the paid pilot must leave it out.
+
+    A change or its files larger than their room are cut, and each cut is counted, with the cuts that left out the file
+    the comment was left on: the check cannot find a lesson broken in a file it was not shown. whole_input's code-first
+    order knows okl's own layout only, so in these repositories git's path order decides what a cut leaves out (#413,
+    to settle before the paid pilot)."""
     import lesson_finding as lf  # its import reads the graded set's modules; only this step needs it
 
     from okl import core
@@ -359,6 +394,8 @@ def pick_and_check(repo: str, comments: list[dict[str, Any]], pairs: list[dict[s
             reviewed[key] = min(reviewed.get(key, c["at"]), c["at"])
     moved = last_base_change(repo, sorted({key[0] for key in first})) if first else {}
     picks, checks, lessons, gone, retargeted = [], [], [], 0, 0
+    cut = dict.fromkeys(("pick", "check", "files_after"), 0)
+    commented_cut = dict.fromkeys(("pick", "check", "files_after"), 0)
     for key, p in first.items():
         c = comments[p["later"]]
         if (moved.get(c["pr"]) or "") > reviewed[key]:
@@ -369,15 +406,21 @@ def pick_and_check(repo: str, comments: list[dict[str, Any]], pairs: list[dict[s
             gone += 1
             continue
         lessons.append(p["pool"])
-        picks.append(len(lf.PICK.format(step1=core.REVIEW_STEPS[0], n=10, diff=wi.change(diff, wi.PICK_ROOM)[0],
-                                        lessons="")) + (per_line or 0) * p["pool"])
+        pick_diff, pick_left = wi.change(diff, wi.PICK_ROOM)
+        check_diff, check_left = wi.change(diff, wi.DIFF_ROOM)
+        files, files_left = files_after(repo, c["commit"], wi.kept(diff))
+        picks.append(len(lf.PICK.format(step1=core.REVIEW_STEPS[0], n=10, diff=pick_diff, lessons=""))
+                     + (per_line or 0) * p["pool"])
         lesson = comments[p["earlier"][0]["at"]]
         checks.append(len(lf.CHECK.format(paths=lf.PATHS, lesson=f"{lesson['hunk']}\n{lesson['body']}",
-                                          diff=wi.change(diff, wi.DIFF_ROOM)[0],
-                                          files=files_after(repo, c["commit"], wi.kept(diff)))))
+                                          diff=check_diff, files=files)))
+        for step, left in (("pick", left_out(diff, pick_left)), ("check", left_out(diff, check_left)),
+                           ("files_after", set(files_left))):
+            cut[step] += bool(left)
+            commented_cut[step] += c["path"] in left
     return {"pick": spread(picks), "check": spread(checks), "lessons_listed": spread(lessons),
-            "commits_gone": gone, "base_changed_after_review": retargeted,
-            "pick_includes_lesson_lines": per_line is not None}
+            "commits_gone": gone, "base_changed_after_review": retargeted, "cut": cut,
+            "commented_file_cut": commented_cut, "pick_includes_lesson_lines": per_line is not None}
 
 
 def dry_run(repos: list[str], *, fetch: bool = True) -> dict[str, Any]:
@@ -414,32 +457,50 @@ def dry_run(repos: list[str], *, fetch: bool = True) -> dict[str, Any]:
     return out
 
 
+def refuse(why: str) -> int:
+    """Exit 2 with the reason on stderr and nothing on stdout: the step did not run (lesson n_e7988ff536fb)."""
+    print(f"public_repeats: {why}", file=sys.stderr)
+    return 2
+
+
+def mine_step(repos: list[str]) -> int:
+    """Mine each repository into PRIVATE, every name checked with GitHub before the first is mined."""
+    try:
+        why = next((w for w in map(unknown, repos) if w), None)
+    except GhError as e:
+        return refuse(str(e))
+    if why:
+        return refuse(f"{why}; nothing mined")
+    PRIVATE.mkdir(parents=True, exist_ok=True)
+    for repo in repos:
+        try:
+            got = mine(repo)
+        except GhError as e:
+            return refuse(f"{repo}: {e}")
+        (PRIVATE / f"{repo.replace('/', '__')}.json").write_text(json.dumps(got))
+        short = [w for w in got["windows"] if w["read"] < w["found"]]
+        print(f"{repo}: {len(got['prs'])} merged PRs, {sum(len(p['threads']) for p in got['prs'])} review threads"
+              + (f"; read short in {short}" if short else ""))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    """mine, or dry-run: 0 when done."""
+    """mine, or dry-run: 0 when done, 2 when refused or GitHub could not be read."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("step", choices=("mine", "dry-run"))
     ap.add_argument("repos", nargs="*", default=list(REPOS))
     ap.add_argument("--no-fetch", action="store_true", help="dry-run: skip the pick's and check's sizes (no GitHub)")
     a = ap.parse_args(argv)
-    PRIVATE.mkdir(parents=True, exist_ok=True)
     if a.step == "mine":
-        for repo in a.repos:
-            try:
-                got = mine(repo)
-            except GhError as e:
-                print(f"public_repeats: {repo}: {e}", file=sys.stderr)
-                return 2
-            (PRIVATE / f"{repo.replace('/', '__')}.json").write_text(json.dumps(got))
-            short = [w for w in got["windows"] if w["read"] < w["found"]]
-            print(f"{repo}: {len(got['prs'])} merged PRs, {sum(len(p['threads']) for p in got['prs'])} review threads"
-                  + (f"; read short in {short}" if short else ""))
-        return 0
+        return mine_step(a.repos)
+    unmined = [r for r in a.repos if not NAME.fullmatch(r) or not (PRIVATE / f"{r.replace('/', '__')}.json").is_file()]
+    if unmined:
+        return refuse(f"not mined: {', '.join(unmined)}; run `mine` on each first. No receipt written")
     guard = run_guard.start()
     try:
         sized = dry_run(a.repos, fetch=not a.no_fetch)
     except GhError as e:
-        print(f"public_repeats: {e}; no receipt written", file=sys.stderr)
-        return 2
+        return refuse(f"{e}; no receipt written")
     receipt = guard.stamp({"issue": 413, "step": "dry-run, no model called", "made": datetime.now(UTC).isoformat(),
                            **sized})
     path = REPO / "evals" / "results" / f"public-repeats-dryrun-{datetime.now(UTC):%Y%m%d-%H%M}.json"
