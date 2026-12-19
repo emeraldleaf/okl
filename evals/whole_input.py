@@ -43,6 +43,8 @@ CUT_BEFORE_NEW = re.compile(rf"({QUOTED}|a/.*?)(?: (?:\"(?:b/.*)?|b)?)?")
 # Where git's lines about a file (mode, rename, index) end and its text starts; and the line that says it is gone.
 AFTER_HEAD = re.compile(r"(?m)^(?:@@ |--- |\+\+\+ |Binary files |GIT binary patch)")
 DELETED = re.compile(r"(?m)^deleted file mode ")
+# A rename's or copy's own lines name each path whole, with no a/ or b/, quoted as the header quotes it.
+MOVED_FROM, MOVED_TO = re.compile(r"(?m)^(?:rename|copy) from (.+)$"), re.compile(r"(?m)^(?:rename|copy) to (.+)$")
 ESCAPED = {"a": b"\a", "b": b"\b", "t": b"\t", "n": b"\n", "v": b"\v", "f": b"\f", "r": b"\r", '"': b'"', "\\": b"\\"}
 COMMIT = re.compile(r"(?m)^(?=commit [0-9a-f]{7,40}\b)")
 
@@ -82,9 +84,17 @@ def kept(diff: str) -> list[str]:
 def path_of(part: str, *, after: bool = False) -> str:
     """The path a file's part of a diff changes: before the change, as git's header names it first, so a header cut
     partway still names its file; or `after` it, the path a reader of the changed code asks for. "" for text before
-    any file's header."""
+    any file's header.
+
+    A rename or copy names each path on a line of its own, which settles what the header cannot: git does not quote
+    a path for a space, so in `a/src/old b/name.py b/src/new.py` the old path may end at either " b/", and the split
+    at the first gave `name.py b/src/new.py` as the new path (the CodeRabbit sweep before 0.24.1)."""
     line = part.split("\n", 1)[0]
-    return sides(line)[1 if after else 0] if line.startswith("diff --git ") else ""
+    if not line.startswith("diff --git "):
+        return ""
+    if m := (MOVED_TO if after else MOVED_FROM).search(AFTER_HEAD.split(part, maxsplit=1)[0]):
+        return side(m.group(1), "")
+    return sides(line)[1 if after else 0]
 
 
 def sides(header: str) -> tuple[str, str]:

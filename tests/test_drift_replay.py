@@ -478,6 +478,19 @@ def test_a_judge_that_times_out_gives_no_verdict_and_the_rest_still_count_but_no
     assert "RESULTS NOT USABLE: 1 of 2 events have no verdict" in said.err and "1 of 2 events judged" in said.out
 
 
+def test_a_judge_whose_checkout_moved_exits_as_its_receipt_says(dr, tmp_path, monkeypatch):
+    """The run guard marks a receipt not usable when the checkout moved during the run, and the judge exited 0
+    beside it, read from its own count of verdicts (the CodeRabbit sweep before 0.24.1)."""
+    receipt, _ = _judged_receipt(dr, tmp_path, monkeypatch, ("needed", "unneeded"))
+    monkeypatch.setattr(dr.sb, "ask", lambda *a, **k: _answer())
+    monkeypatch.setattr(dr.run_guard.ab, "head_moved",
+                        lambda started, now: {"okl_commit_at_start": "aaa", "okl_commit": "bbb"})
+    assert dr.judge(receipt, tmp_path / "okl.db") == 2
+    out = json.loads((tmp_path / "drift-replay-x-judge.json").read_text())
+    assert out["answered"] == 2 and out["events_with_no_verdict"] == 0
+    assert out["usable"] is False and out["working_tree_moved"] is True
+
+
 def test_a_judge_stopped_by_a_usage_limit_writes_no_receipt_and_the_next_run_judges_the_rest(dr, tmp_path, monkeypatch):
     """A usage limit is the account's answer, not the judge's: the run stops with no receipt and uses no try, and
     running it again asks only the events with no verdict, keeping the answers already paid for."""

@@ -305,12 +305,16 @@ def run(limit: int | None) -> int:
     if wrong:
         print(f"the reviews are not the ones the manifest records: {wrong[:3]}", file=sys.stderr)
         return 2
-    if not run_guard.commit():
+    commit = run_guard.commit()
+    if not commit:
         print("the commit this code runs at cannot be read, so no row could say what it ran (#479): no call made",
               file=sys.stderr)
         return 2
     by_id = {t["id"]: t for t in tasks()}
-    plan = planned()
+    # paid_calls writes a call that raised from its planned fields alone. With no commit among them, `saved` read the
+    # row as one from before rows had one, so the try was never counted and every resume asked again (the CodeRabbit
+    # sweep before 0.24.1). `one` stamps each answer with the commit it read at its own start.
+    plan = [{**c, "okl_commit": commit} for c in planned()]
     start = len(paid.lines(OUT))
     with tempfile.TemporaryDirectory(prefix="okl-4bl-") as room:
         code = paid.run(plan, lambda c: one(c, by_id[c["id"]], Path(room)), OUT, bound, workers=WORKERS, tries=TRIES,
