@@ -8963,8 +8963,9 @@ every lesson in scope with no interests, while `okl check --change` passes the i
 and `okl init` sets them wherever it detects a stack. With this checkout's seven, the same reviews list 118 to 285
 lessons (244 at the median), not 159 to 339 (298), and for t23 and t28 the lesson the change broke is not listed
 at all. So "exactly as `okl check --change` prints it" above, and in §4bu, holds only for a repo with no interests
-set: the screen's sessions and §4bu's pilot read longer reviews than okl prints here. Neither drew t23 or t28. The
-other evals that share the builder, §4bj's among them, are #619.
+set: the screen's sessions and §4bu's pilot read longer reviews than okl prints here. The screen drew neither t23
+nor t28; §4bu's pilot ran t28, whose review listed the right lesson where okl's here would not (none of its sessions
+handed it to a sub-agent). The other evals that share the builder, §4bj's among them, are #619.
 
 ## 4bw. PRE-REGISTERED, A PILOT AND A READER FIRST: the review's pick in sessions, every lesson the change could break against the ten most likely, with a floor and a ceiling (2026-12-19)
 

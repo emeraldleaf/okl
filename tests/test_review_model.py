@@ -449,3 +449,29 @@ def test_show_writes_every_planned_prompt_and_one_tasks_review_in_each_arm(monke
     assert every.replace(rm.PICK_TODAY, core.pick_step(10)) == ten != every
     lesson = next(t["lesson"] for t in rm.g.tasks() if t["id"] == first)
     assert f"`{lesson}`" in given and "review after writing" not in (out / f"prompt-{first}-none.md").read_text()
+
+
+def test_the_headroom_is_shown_against_three_of_the_planned_tasks_not_of_those_that_answered(monkeypatch):
+    """The CodeRabbit review of §4bw: two answered pairs, each a ceiling pass and a floor fail, clear 3/43; counted
+    over the answered pairs, the bar was 3/2 and the headroom read as not shown."""
+    plan = [c for c in rm.pick_calls() if c["arm"] in ("none", "given")]
+    two = sorted({c["id"] for c in plan})[:2]
+    rows = [{**c, "passed": c["arm"] == "given"} for c in plan if c["id"] in two]
+    monkeypatch.setattr(rm.g, "BOOT", 400)
+    got = rm.headroom(rows, plan)
+    assert got["ceiling_minus_floor"]["mean"] == 1.0 and got["shown"] is True
+
+
+def test_a_run_stopped_before_any_haiku_session_answered_still_writes_its_receipt(monkeypatch, tmp_path, capsys):
+    """The CodeRabbit review of §4bw: the reading looked up the Haiku arm's share before it could say not complete."""
+    plan = rm.calls()
+    out = tmp_path / "run.jsonl"
+    rows = [{**c, "ok": True, "passed": True, "harm": [], "edited": True, "seconds": 300.0, "okl_commit": "abc1234",
+             "usd": 1.0, "sub_agents": 4, "agent_models": {"sonnet": 4}, "right_checked": False, "model_usd": {}}
+            for c in plan if c["arm"] == "sonnet"]
+    out.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    monkeypatch.setattr(rm, "OUT", out)
+    monkeypatch.setattr(rm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
+    assert rm.score("run", False) == 2
+    said = capsys.readouterr().out
+    assert json.loads(said[said.index("{"):])["reading"] == "not complete"

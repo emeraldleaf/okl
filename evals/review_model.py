@@ -489,7 +489,10 @@ def headroom(rows: list[dict[str, Any]], plan: list[dict[str, Any]]) -> dict[str
     room = pick_contrast(rows, plan, "passed", a=CEILING, b=FLOOR, fills=(None, None))
     if room["mean"] is None:
         return {"ceiling_minus_floor": room, "shown": None, "place": {}}
-    shown = min(room["ci95_by_change"][0], room["ci95_by_lesson"][0]) >= CLEAR_BY / len(room["diffs"])
+    # Three of the planned tasks' sessions, as §4bw registers it: counted over the pairs that answered, the bar
+    # rose as sessions went missing (the CodeRabbit review of §4bw).
+    tasks = len({c["id"] for c in plan})
+    shown = min(room["ci95_by_change"][0], room["ci95_by_lesson"][0]) >= CLEAR_BY / tasks
     rate = room["as_run"]
     gap = (rate.get(CEILING) or 0.0) - (rate.get(FLOOR) or 0.0)
     place = {a: round((rate[a] - rate[FLOOR]) / gap, 3) for a in PICK_ARMS
@@ -590,7 +593,8 @@ def score(step: str, write: bool) -> int:
         diffs = {i: h[i] - s[i] for i in broken}
         diff = {"mean": round(mean(diffs.values()), 3),
                 "ci95": rt.interval(list(diffs.values()), 0.95, "4bu"), "ci95_by_change": g.by_change(diffs, 0.95, "4bu")}
-        read = reading(diff, complete, followed, receipt["sub_agents_on_the_arms_model"]["haiku"], quiet)
+        # .get: a run stopped before any Haiku session answered has no such key, and reads "not complete" first.
+        read = reading(diff, complete, followed, receipt["sub_agents_on_the_arms_model"].get("haiku"), quiet)
         receipt |= {"done_per_arm": done, "planned_per_arm": planned,
                     "pass_rate": {a: round(mean(per_task(rows, a, broken, None).values()), 3) for a in ARMS},
                     "haiku_minus_sonnet": diff, "reading": read,
