@@ -74,6 +74,9 @@ PICK_PILOT_OUT = REPO / "evals" / "bench" / "private" / "realwork" / "review-mod
 ARMS = {"sonnet": ("Sonnet", "sonnet"), "haiku": ("Haiku", "haiku")}
 EFFORT, REPEATS, SEED, WORKERS, TRIES, STOP_AFTER_EMPTY = "medium", 2, 4840, 3, 2, 3
 PILOT_TASKS, SCREEN_TASKS, SCREEN_SEED, PICK_SEED = 2, 10, 4841, 4842
+# §4bw's reading clears zero by three sessions' worth, not one, and is read again under other seeds and with each
+# lesson left out (lesson reading-rule-not-on-the-smallest-step: §4bp's low end of one call flipped with the seed).
+CLEAR_BY, SEEDS, SEEDS_KEPT = 3, 20, 18
 REVIEW = "REVIEW.md"          # the rendered review's file name in RENDERED/<id>, as §4bj's builder writes it
 MARGIN, EXTRA_HARM, FOLLOWED, MIN_SHARE, ON_MODEL, CHEAPER = 0.10, 2, 0.5, 0.9, 0.9, 0.5
 # The third step's sentence on the sub-agents' model, as `okl check --change` prints it today. Each arm puts one
@@ -422,36 +425,53 @@ def clustered(diffs: dict[str, float], unit: str, level: float, seed: str) -> tu
     return round(means[int((1 - level) / 2 * g.BOOT)], 3), round(means[min(g.BOOT - 1, int((1 + level) / 2 * g.BOOT))], 3)
 
 
+def _intervals(diffs: dict[str, float], seed: str) -> dict[str, Any]:
+    return {"ci95_by_change": clustered(diffs, "frozen", 0.95, seed), "ci95_by_lesson": clustered(diffs, "lesson", 0.95, seed)}
+
+
 def pick_contrast(rows: list[dict[str, Any]], plan: list[dict[str, Any]], field: str) -> dict[str, Any]:
     """`ten` minus `every` on `field`, paired by task, a session with no answer counted against `ten` (a miss in
-    its arm, a hit in today's), with intervals resampling tasks, changes and lessons; and each arm's rate as run."""
+    its arm, a hit in today's), with intervals resampling tasks, changes and lessons; each arm's rate as run; and
+    the per-task differences the reading is read again from."""
     ids = sorted({c["id"] for c in plan})
     ten, every = per_planned(rows, plan, "ten", field, False), per_planned(rows, plan, "every", field, True)
     diffs = {i: ten[i] - every[i] for i in ids}
     seed = f"4bw-{field}"
     return {"mean": round(mean(diffs.values()), 3), "ci95_by_task": rt.interval(list(diffs.values()), 0.95, seed),
-            "ci95_by_change": clustered(diffs, "frozen", 0.95, seed),
-            "ci95_by_lesson": clustered(diffs, "lesson", 0.95, seed),
+            **_intervals(diffs, seed), "diffs": diffs,
             "as_run": {a: round(mean(v.values()), 3) if (v := per_planned(rows, plan, a, field, None)) else None
                        for a in PICK_ARMS}}
 
 
-def pick_reading(reach: dict[str, Any], complete: bool) -> str:
+def pick_reading(reach: dict[str, Any], complete: bool, tasks: int) -> str:
     """The stated reading of the right lesson reaching a check, as pre-registered in REPORT §4bw: both intervals,
-    by change and by lesson, have to agree."""
+    by change and by lesson, clear zero by CLEAR_BY of the tasks' sessions."""
     if not complete:
         return "not complete"
     los, his = (reach["ci95_by_change"][0], reach["ci95_by_lesson"][0]), (reach["ci95_by_change"][1], reach["ci95_by_lesson"][1])
-    if min(los) > 0:
+    if min(los) >= CLEAR_BY / tasks:
         return "ten reaches more"
-    if max(his) < 0:
+    if max(his) <= -CLEAR_BY / tasks:
         return "ten reaches less"
     return "inconclusive"
 
 
-def pick_proposes(read: str, passed: dict[str, Any], quiet: bool) -> str:
+def robust(diffs: dict[str, float], read: str) -> dict[str, Any]:
+    """The reading again under SEEDS other seeds, and with each lesson's tasks left out in turn: how many seeds
+    keep it, and which lessons' leaving out changes it."""
+    def again(ds: dict[str, float], seed: str) -> str:
+        return pick_reading(_intervals(ds, seed), True, len(ds))
+    of = {t["id"]: t["lesson"] for t in g.tasks()}
+    kept = sum(again(diffs, f"4bw-seed-{k}") == read for k in range(SEEDS))
+    turns = sorted(lesson for lesson in set(map(of.get, diffs))
+                   if again({i: d for i, d in diffs.items() if of[i] != lesson}, "4bw-right_checked") != read)
+    return {"seeds_kept": kept, "of_seeds": SEEDS, "lessons_whose_leaving_out_changes_it": turns}
+
+
+def pick_proposes(read: str, held: dict[str, Any], passed: dict[str, Any], quiet: bool) -> str:
     """What §4bw's reading proposes, by the rule fixed there; the maintainer decides."""
-    fine = read == "ten reaches more" and passed["mean"] >= -MARGIN and quiet
+    steady = held["seeds_kept"] >= SEEDS_KEPT and not held["lessons_whose_leaving_out_changes_it"]
+    fine = read == "ten reaches more" and steady and passed["mean"] >= -MARGIN and quiet
     return "the pick of ten" if fine else "today's pick stays"
 
 
@@ -463,10 +483,12 @@ def pick_scored(rows: list[dict[str, Any]], plan: list[dict[str, Any]]) -> dict[
     reach, passed = pick_contrast(rows, plan, "right_checked"), pick_contrast(rows, plan, "passed")
     broke = {a: sum(bool(r.get("harm")) for r in rows if r["arm"] == a) for a in PICK_ARMS}
     quiet = broke["ten"] <= broke["every"] + EXTRA_HARM
-    read = pick_reading(reach, complete)
+    read = pick_reading(reach, complete, len(reach["diffs"]))
+    held = robust(reach["diffs"], read)
     return {"done_per_arm": done, "planned_per_arm": planned, "complete": complete,
             "ten_minus_every_right_lesson_reached": reach, "ten_minus_every_passed": passed,
-            "sessions_with_harm": broke, "quiet": quiet, "reading": read, "proposes": pick_proposes(read, passed, quiet)}
+            "sessions_with_harm": broke, "quiet": quiet, "reading": read, "reading_held": held,
+            "proposes": pick_proposes(read, held, passed, quiet)}
 
 
 def per_session(out_file: Path, plan: list[dict[str, Any]]) -> dict[str, float]:

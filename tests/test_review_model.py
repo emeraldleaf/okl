@@ -295,27 +295,48 @@ def _reach(change, lesson):
 
 
 @pytest.mark.parametrize(("change", "lesson", "complete", "said"), [
-    ((0.05, 0.4), (0.02, 0.45), True, "ten reaches more"),
-    ((0.05, 0.4), (-0.01, 0.45), True, "inconclusive"),      # the lessons' interval reaches 0: both must agree
-    ((-0.4, -0.05), (-0.45, -0.02), True, "ten reaches less"),
-    ((-0.4, -0.05), (-0.45, 0.01), True, "inconclusive"),
-    ((0.05, 0.4), (0.02, 0.45), False, "not complete"),
+    ((0.08, 0.4), (0.07, 0.45), True, "ten reaches more"),
+    ((0.08, 0.4), (0.046, 0.45), True, "inconclusive"),     # two sessions above zero, not the three it takes
+    ((0.08, 0.4), (-0.01, 0.45), True, "inconclusive"),     # the lessons' interval reaches 0: both must agree
+    ((-0.4, -0.08), (-0.45, -0.07), True, "ten reaches less"),
+    ((-0.4, -0.08), (-0.45, 0.01), True, "inconclusive"),
+    ((0.08, 0.4), (0.07, 0.45), False, "not complete"),
 ])
-def test_the_pick_reading_needs_both_resampling_units_to_agree(change, lesson, complete, said):
-    """§4bw reads reach only where the interval resampling changes and the one resampling lessons agree."""
-    assert rm.pick_reading(_reach(change, lesson), complete) == said
+def test_the_pick_reading_needs_both_resampling_units_to_clear_zero_by_three_sessions(change, lesson, complete, said):
+    """§4bw reads reach only where the interval resampling changes and the one resampling lessons agree, each
+    clearing zero by three of the 43 tasks' sessions (lesson reading-rule-not-on-the-smallest-step)."""
+    assert rm.pick_reading(_reach(change, lesson), complete, 43) == said
 
 
-@pytest.mark.parametrize(("read", "passed", "quiet", "proposed"), [
-    ("ten reaches more", -0.10, True, "the pick of ten"),
-    ("ten reaches more", -0.12, True, "today's pick stays"),
-    ("ten reaches more", 0.2, False, "today's pick stays"),
-    ("inconclusive", 0.3, True, "today's pick stays"),
+STEADY = {"seeds_kept": 20, "of_seeds": 20, "lessons_whose_leaving_out_changes_it": []}
+
+
+@pytest.mark.parametrize(("read", "held", "passed", "quiet", "proposed"), [
+    ("ten reaches more", STEADY, -0.10, True, "the pick of ten"),
+    ("ten reaches more", {**STEADY, "seeds_kept": 17}, 0.2, True, "today's pick stays"),
+    ("ten reaches more", {**STEADY, "lessons_whose_leaving_out_changes_it": ["L1"]}, 0.2, True, "today's pick stays"),
+    ("ten reaches more", STEADY, -0.12, True, "today's pick stays"),
+    ("ten reaches more", STEADY, 0.2, False, "today's pick stays"),
+    ("inconclusive", STEADY, 0.3, True, "today's pick stays"),
 ])
-def test_it_proposes_the_pick_of_ten_only_when_it_reaches_more_passes_no_less_than_the_margin_and_is_quiet(
-        read, passed, quiet, proposed):
-    """The rule fixed in §4bw: reach first, with a floor on passes and on harm."""
-    assert rm.pick_proposes(read, {"mean": passed}, quiet) == proposed
+def test_it_proposes_the_pick_of_ten_only_when_it_reaches_more_steadily_passes_no_less_than_the_margin_and_is_quiet(
+        read, held, passed, quiet, proposed):
+    """The rule fixed in §4bw: reach first, held under other seeds and with any one lesson left out, with a floor
+    on passes and on harm."""
+    assert rm.pick_proposes(read, held, {"mean": passed}, quiet) == proposed
+
+
+def test_a_lesson_whose_leaving_out_changes_the_reading_is_named(monkeypatch):
+    """Six tasks, three lessons: `ten` reaches more on L0's and L1's tasks and less on L2's, so the lessons'
+    interval holds zero, and leaving L2 out turns the reading."""
+    tasks = [{"id": f"x{i}", "lesson": f"L{i // 2}", "frozen": f"c{i}"} for i in range(6)]
+    monkeypatch.setattr(rm.g, "tasks", lambda: tasks)
+    monkeypatch.setattr(rm.g, "BOOT", 400)
+    diffs = {"x0": 1.0, "x1": 1.0, "x2": 1.0, "x3": 1.0, "x4": -1.0, "x5": -1.0}
+    read = rm.pick_reading(rm._intervals(diffs, "s"), True, 6)
+    held = rm.robust(diffs, read)
+    assert read == "inconclusive" and held["lessons_whose_leaving_out_changes_it"] == ["L2"]
+    assert held["seeds_kept"] == held["of_seeds"] == rm.SEEDS
 
 
 def test_a_planned_session_with_no_answer_counts_against_ten():
@@ -344,6 +365,7 @@ def test_the_paired_pick_tests_receipt_reads_reach_and_proposes_by_its_rule(monk
              "agent_models": {}, "right_checked": c["arm"] == "ten", "model_usd": {}} for c in plan]
     out.write_text("".join(json.dumps(r) + "\n" for r in rows))
     monkeypatch.setattr(rm, "PICK_OUT", out)
+    monkeypatch.setattr(rm.g, "BOOT", 400)
     monkeypatch.setattr(rm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
     assert rm.score("pick", False) == 0
     said = capsys.readouterr().out
@@ -352,6 +374,7 @@ def test_the_paired_pick_tests_receipt_reads_reach_and_proposes_by_its_rule(monk
     reach = got["ten_minus_every_right_lesson_reached"]
     assert reach["mean"] == 1.0 and reach["as_run"] == {"every": 0.0, "ten": 1.0}
     assert got["reading"] == "ten reaches more" and got["proposes"] == "the pick of ten"
+    assert got["reading_held"] == {"seeds_kept": 20, "of_seeds": 20, "lessons_whose_leaving_out_changes_it": []}
 
 
 def test_show_writes_every_planned_prompt_and_one_tasks_review_in_each_arm(monkeypatch, tmp_path):

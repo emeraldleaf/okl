@@ -8927,7 +8927,9 @@ checks is a question of its own, for a test of the pick in sessions.
 made. Its reading resamples changes only: §4bt also resampled lessons in place of tasks, and a run of this design
 would need both, with many tasks sharing a lesson across changes. And no one who did not write it read the plan, its
 draws and its prompts before the pilot's calls; the only independent review, CodeRabbit's of the harness, came after
-them and found two places where the code and the plan differed.
+them and found two places where the code and the plan differed. Nor did it set a floor (no review) and a ceiling
+(the needed lesson handed over) beside its arms, which docs/EVALUATION.md's item 8 asks of every treatment, so a
+*no worse* could not have told two equal arms from two arms at the floor.
 
 ## 4bv. A SCREEN, STATED BEFORE ANY CALL: does today's pick hand a Sonnet session's checks few lessons? (2026-12-19)
 
@@ -8990,17 +8992,22 @@ no answer counted against `ten` (a miss in its arm, a hit in today's). Two 95% i
 and one resampling lessons, since tasks share both (§4bu's note); one resampling tasks is reported beside them and
 not read. In this order:
 1. *not complete* when either arm has fewer than 90% of its 43 sessions;
-2. *ten reaches more* when both intervals' low ends are above 0; *ten reaches less* when both tops are under 0;
-   else *inconclusive*.
+2. *ten reaches more* when both intervals' low ends are at least 3/43, three sessions' worth (about 0.07); *ten
+   reaches less* when both tops are at most −3/43; else *inconclusive*. One session's worth is the smallest step
+   the data can take, and a low end one step above zero flipped with the seed in §4bp.
+
+Beside the reading the score reports how many of 20 other seeds give it again, and which lessons, each left out
+in turn, change it.
 
 The same contrast on passes, each arm's rates as run, and the sessions with harm in each arm are reported beside
 it. Whether a session started a sub-agent is reported, not read: §4bu read too few as steps not followed, but here
 a session that starts none is part of what a pick does (four of the screen's ten).
 
 **What it proposes, by a rule fixed now.** The pick of ten as the review's default when the reading is *ten
-reaches more*, `ten`'s pass rate is at most 0.10 below `every`'s at the mean (missing sessions counted against
-`ten`), and `ten` has at most two more sessions with harm; otherwise today's pick stays. Cost is reported and not
-in the rule: the person who uses okl ranks a missed lesson as the worse error (§4y). The maintainer decides.
+reaches more*, at least 18 of the 20 seeds give it, no lesson left out changes it, `ten`'s pass rate is at most
+0.10 below `every`'s at the mean (missing sessions counted against `ten`), and `ten` has at most two more sessions
+with harm; otherwise today's pick stays. Cost is reported and not in the rule: the person who uses okl ranks a
+missed lesson as the worse error (§4y). The maintainer decides.
 
 **The pilot.** Before the run: two broken tasks drawn by the seed (t04 and t32), once in `ten` (`run
 --pick-pilot`), into a rows file of its own. `every`'s price is the screen's; the pilot prices a `ten` session,
