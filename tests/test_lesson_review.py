@@ -2,6 +2,7 @@
 
 A stand-in reviewer records each prompt it is given and the folder it ran in, and answers as the
 test tells it: a pick, then a verdict per lesson, or a failure."""
+import contextlib
 import hashlib
 import json
 import os
@@ -810,10 +811,11 @@ def test_a_signal_starts_no_call_and_keeps_the_answers_of_the_calls_under_way(se
     first starts no more calls, lets the one under way answer, and the run ends with the signal's code, its
     line saying so and no review left marked as under way."""
     p, err = _review(setup, **ONE_AT_A_TIME, WAIT_FOR="go")
-    _wait(lambda: _asked(setup, "l-beta"))
-    _signalled(p, err, signal.SIGTERM)
-    (setup["calls"] / "go").write_text("")            # l-beta answers once the signal is in
-    assert p.wait(timeout=30) == 2, err.read_text()
+    with _ended_if_it_fails(p):
+        _wait(lambda: _asked(setup, "l-beta"))
+        _signalled(p, err, signal.SIGTERM)
+        (setup["calls"] / "go").write_text("")            # l-beta answers once the signal is in
+        assert p.wait(timeout=30) == 2, err.read_text()
     (line,) = _runs(setup)
     assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-alpha", "holds"), ("l-beta", "holds")]
     assert [(u["id"], u["why"]) for u in line["unfinished"]] == [
@@ -826,13 +828,14 @@ def test_a_signal_starts_no_call_and_keeps_the_answers_of_the_calls_under_way(se
 def test_a_second_signal_ends_the_run_now_with_what_it_had(setup):
     """Asked twice, the run does not wait for the call under way: it keeps what had answered and ends."""
     p, err = _review(setup, **ONE_AT_A_TIME, WAIT_FOR="go")
-    try:
-        _wait(lambda: _asked(setup, "l-beta"))
-        _signalled(p, err, signal.SIGTERM)
-        p.send_signal(signal.SIGTERM)
-        code = p.wait(timeout=30)
-    finally:
-        (setup["calls"] / "go").write_text("")         # the call left behind answers and ends
+    with _ended_if_it_fails(p):
+        try:
+            _wait(lambda: _asked(setup, "l-beta"))
+            _signalled(p, err, signal.SIGTERM)
+            p.send_signal(signal.SIGTERM)
+            code = p.wait(timeout=30)
+        finally:
+            (setup["calls"] / "go").write_text("")         # the call left behind answers and ends
     assert code == 2, err.read_text()
     (line,) = _runs(setup)
     assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-alpha", "holds")]
@@ -847,21 +850,93 @@ def test_a_signal_the_caller_ignores_stays_ignored(setup):
                          cwd=setup["repo"], env={**setup["env"], **HOLD, **ONE_AT_A_TIME, "WAIT_FOR": "go"},
                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                          preexec_fn=lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN))     # what nohup does
-    _wait(lambda: _asked(setup, "l-beta"))
-    p.send_signal(signal.SIGHUP)
-    (setup["calls"] / "go").write_text("")
-    out, err = p.communicate(timeout=30)
+    with _ended_if_it_fails(p):
+        _wait(lambda: _asked(setup, "l-beta"))
+        p.send_signal(signal.SIGHUP)
+        (setup["calls"] / "go").write_text("")
+        out, err = p.communicate(timeout=30)
     assert p.returncode == 0, out + err
     (line,) = _runs(setup)
     assert [f["id"] for f in line["findings"]] == ["l-alpha", "l-beta", "l-gamma"] and "ended" not in line
 
 
-def _holds_open(pid: int, path: Path) -> bool:
-    """Whether process `pid` has `path` open: /proc where there is one, lsof elsewhere."""
-    fds = Path(f"/proc/{pid}/fd")
+def _holds_open(pid: int, path: Path, proc: Path = Path("/proc")) -> bool:
+    """Whether process `pid` has `path` open: /proc where there is one, lsof elsewhere. A descriptor the
+    process closes while its list is read, or a process that ends meanwhile, holds nothing. On CI for #618
+    os.path.realpath found /proc/<pid>/fd/3 a link, then found it gone, raised FileNotFoundError, and failed
+    the signal test below on a run that had done nothing wrong."""
+    fds = proc / str(pid) / "fd"
     if fds.is_dir():
-        return any(os.path.realpath(fd) == os.path.realpath(path) for fd in fds.iterdir())
+        want = os.path.realpath(path)
+        return any(_resolved(fd) == want for fd in _listed(fds))
     return str(pid) in subprocess.run(["lsof", "-t", "--", str(path)], capture_output=True, text=True).stdout.split()
+
+
+def _listed(fds: Path) -> list[Path]:
+    """The descriptors in a process's fd folder; none when the process ended while they were listed."""
+    try:
+        return list(fds.iterdir())
+    except OSError:
+        return []
+
+
+def _resolved(fd: Path) -> str | None:
+    """The file a descriptor's link names, read in one call (realpath reads it twice, and CI's race came
+    between the two); None when the descriptor closed after it was listed."""
+    try:
+        return str(fd.readlink())
+    except OSError:
+        return None
+
+
+@contextlib.contextmanager
+def _ended_if_it_fails(p: subprocess.Popen):
+    """End and reap `p` when the block raises. On CI for #618 the signal test below gave up on its run and
+    left it going with its pipes open; collected later, they failed the next test that worker ran
+    (test_init_wires_the_review_before_a_push_itself), which had nothing to do with it."""
+    try:
+        yield p
+    except BaseException:
+        p.kill()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            p.communicate(timeout=30)
+        raise
+
+
+def test_a_descriptor_closed_after_it_was_listed_reads_as_none_and_an_open_one_as_its_file(tmp_path):
+    """The race CI hit, through the real call: a descriptor listed and then closed is a link that is no
+    longer there, and reading it is a FileNotFoundError, which now reads as nothing rather than failing."""
+    target = tmp_path / "runs.jsonl.lock"
+    target.write_text("")
+    (tmp_path / "4").symlink_to(target)
+    assert _resolved(tmp_path / "3") is None
+    assert _resolved(tmp_path / "4") == str(target)
+
+
+def test_a_process_that_ends_while_its_descriptors_are_listed_has_none(tmp_path):
+    """The same race one level up, through the real call: its fd folder gone between the check and the listing."""
+    assert _listed(tmp_path / "proc" / "41" / "fd") == []
+
+
+def test_a_process_holds_the_file_one_of_its_descriptors_names(tmp_path):
+    """A made /proc: the descriptor that names the file answers, past ones that name others."""
+    target, fds = tmp_path / "runs.jsonl.lock", tmp_path / "proc" / "41" / "fd"
+    target.write_text("")
+    fds.mkdir(parents=True)
+    (fds / "3").symlink_to(tmp_path / "another")
+    assert _holds_open(41, target, tmp_path / "proc") is False
+    (fds / "4").symlink_to(os.path.realpath(target))
+    assert _holds_open(41, target, tmp_path / "proc") is True
+
+
+def test_a_run_the_test_gives_up_on_is_ended_and_its_pipes_closed():
+    """What the signal test does when its wait fails: no run left going, no pipe left open for the next
+    test to be blamed for."""
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
+                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    with pytest.raises(AssertionError, match="gave up"), _ended_if_it_fails(p):
+        raise AssertionError("gave up")
+    assert p.returncode is not None and p.stdout.closed and p.stderr.closed
 
 
 def test_a_signal_that_comes_while_the_line_is_written_waits_for_it(setup):
@@ -881,12 +956,13 @@ def test_a_signal_that_comes_while_the_line_is_written_waits_for_it(setup):
                              cwd=setup["repo"], env={**setup["env"], **HOLD, "PICKED": '["l-alpha"]',
                                                      "VERDICTS": '{"l-alpha": "holds"}'},
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        try:
-            assert _wait(lambda: p.poll() is None and _holds_open(p.pid, lock_path)), "never reached the write"
-            p.send_signal(signal.SIGTERM)
-        finally:
-            fcntl.flock(lock, fcntl.LOCK_UN)
-    out, err = p.communicate(timeout=30)
+        with _ended_if_it_fails(p):
+            try:
+                assert _wait(lambda: p.poll() is None and _holds_open(p.pid, lock_path)), "never reached the write"
+                p.send_signal(signal.SIGTERM)
+            finally:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+            out, err = p.communicate(timeout=30)
     assert p.returncode == 2, out + err
     (line,) = _runs(setup)
     assert [(f["id"], f["verdict"]) for f in line["findings"]] == [("l-alpha", "holds")]
@@ -1420,12 +1496,10 @@ def test_the_branch_is_remembered_at_the_commit_that_was_reviewed(setup):
     slow = {"PICKED": '["l-alpha", "l-beta"]', "VERDICTS": '{"l-alpha": "SLEEP", "l-beta": "breaks"}', "SLEEP_SECONDS": "3"}
     review = subprocess.Popen(["bash", str(setup["repo"] / "ci" / "lesson-review.sh"), "--before-push"], cwd=setup["repo"],
                               env={**setup["env"], **HOLD, **slow}, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    try:
+    with _ended_if_it_fails(review):
         _wait(lambda: len(setup["prompts"]()) >= 2)      # the pick is over and a check is under way
         _commit(setup, "meanwhile = 1")
         out, err = review.communicate(timeout=60)
-    finally:
-        review.kill()
     assert review.returncode == 1, out + err
     assert _git(setup["repo"], "rev-parse", "HEAD") != reviewed
     assert _branch_record(setup)["head"] == reviewed, "the commit the checks read, not the one made meanwhile"
@@ -1614,22 +1688,22 @@ def test_an_older_review_that_ends_last_does_not_write_over_a_newer_one(setup, n
     which is newer is not asked of the commits."""
     older = _review_in_the_background(setup, PICKED='["l-alpha", "l-beta"]', WAIT_FOR="release-older",
                                       VERDICTS='{"l-alpha": "WAIT", "l-beta": "breaks"}')
-    try:
-        _wait(lambda: len(setup["prompts"]()) >= 2)      # its pick is over and its first check waits
-        if newer_commit == "amended":
-            (setup["repo"] / "a.py").write_text("x = 1\ny = 2  # CHANGE-MARKER\namended = 1\n")
-            _git(setup["repo"], "commit", "-qa", "--amend", "-m", "the change, amended")
-        else:
-            _commit(setup, "newer = 1")
-        second = _git(setup["repo"], "rev-parse", "HEAD")
-        newer = setup["run"]("--before-push", **HOLD, PICKED='["l-gamma"]', VERDICTS='{"l-gamma": "breaks"}')
-        assert newer.returncode == 1 and "already running" not in newer.stdout, newer.stdout + newer.stderr
-        assert (_branch_record(setup)["head"], _branch_record(setup)["broken"]) == (second, ["l-gamma"])
-        (setup["calls"] / "release-older").write_text("")
-        out, err = older.communicate(timeout=60)
-    finally:
-        (setup["calls"] / "release-older").write_text("")
-        older.kill()
+    with _ended_if_it_fails(older):
+        try:
+            _wait(lambda: len(setup["prompts"]()) >= 2)      # its pick is over and its first check waits
+            if newer_commit == "amended":
+                (setup["repo"] / "a.py").write_text("x = 1\ny = 2  # CHANGE-MARKER\namended = 1\n")
+                _git(setup["repo"], "commit", "-qa", "--amend", "-m", "the change, amended")
+            else:
+                _commit(setup, "newer = 1")
+            second = _git(setup["repo"], "rev-parse", "HEAD")
+            newer = setup["run"]("--before-push", **HOLD, PICKED='["l-gamma"]', VERDICTS='{"l-gamma": "breaks"}')
+            assert newer.returncode == 1 and "already running" not in newer.stdout, newer.stdout + newer.stderr
+            assert (_branch_record(setup)["head"], _branch_record(setup)["broken"]) == (second, ["l-gamma"])
+            (setup["calls"] / "release-older").write_text("")
+            out, err = older.communicate(timeout=60)
+        finally:
+            (setup["calls"] / "release-older").write_text("")
     assert older.returncode == 1, out + err
     record = _branch_record(setup)
     assert record["head"] == second, "the newer commit's review is still the branch's"
