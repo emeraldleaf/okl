@@ -1314,7 +1314,7 @@ OPEN_QUESTIONS = {
         "transfer-to-another-repository",
     ("docs/EVALUATION.md", "not yet measured as a channel"):
         "on-edit-as-a-reach-channel",
-    ("README.md", "`lesson-finding-20261219-0010.json`), not yet measured in sessions"):
+    ("README.md", "`lesson-finding-20261219-0050.json`), not yet measured in sessions"):
         "path-question-in-review-sessions",
     # #546: okl check --plan orders by words over mechanisms an agent wrote with a person; #497 measured
     # only a model's sentences, and planning #415 with it is the first real use.

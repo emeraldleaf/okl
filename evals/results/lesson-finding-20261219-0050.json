@@ -1,14 +1,14 @@
 {
  "section": "4bl",
  "usable": true,
- "at": "2026-12-19T00:10Z",
+ "at": "2026-12-19T00:50Z",
  "inputs": {
   "tasks_4bg": "3426484f394e931f",
   "graders_4bg": "7b572ccee9c11ed3",
   "tasks_457": "21dcb47f8f3c6640",
   "graders_457": "0e12f402938887ff",
   "manifest": "584e9ffc38815af3",
-  "words": "8941768265f6e6fd"
+  "words": "64f188c8e3ea22a8"
  },
  "calls": 344,
  "of": 344,
@@ -125,11 +125,12 @@
  },
  "api_priced_usd": 79.53,
  "api_priced_usd_read_from_other_prompts": 0.0,
+ "api_priced_usd_beside": 42.75,
  "calls_with_no_answer": {
   "used_a_try": 0,
   "in_a_stop": 8
  },
- "script_sha256": "daba372e7c817e6a3c1f2ebd4bff0f08f0dc66de97c3a8b5bd3bfb9565b77d8e",
+ "script_sha256": "89a05226eb9c7b93f7755ca56eacebe7f0c1d125be1fcab68e17061a92c95048",
  "run_commits": [
   "8cdd668",
   "8f4c992"
@@ -8822,6 +8823,6 @@
    "okl_commit_from": null
   }
  ],
- "okl_commit_at_start": "8cdd668",
- "okl_commit": "8cdd668"
+ "okl_commit_at_start": "3ae574b",
+ "okl_commit": "3ae574b"
 }

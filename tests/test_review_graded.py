@@ -762,3 +762,18 @@ def test_a_run_makes_no_call_when_the_commit_cannot_be_read(tmp_path, monkeypatc
     assert lf.run(None) == 2 and asked == []
     assert "no call made" in capsys.readouterr().err
 
+
+
+def test_every_4bl_table_of_runs_side_by_side_is_the_one_its_receipts_generate():
+    """The lesson review of #617: §4bl's table of the cut run against the whole-input re-run was typed from the
+    two receipts, and left out that four of the cut run's cells are over 42 tasks, not 43. A table that names its
+    receipts in its header row is `lesson_finding.table` of them, as it stands in REPORT."""
+    import re
+    lf = _load("lesson_finding")
+    report = (REPO / "evals" / "REPORT.md").read_text()
+    headers = [line for line in report.splitlines() if re.fullmatch(r"\| \|( `lesson-finding-[\d-]+\.json` \|)+", line)]
+    assert headers
+    for header in headers:
+        names = re.findall(r"`(lesson-finding-[\d-]+\.json)`", header)
+        got = lf.table([(n, json.loads((REPO / "evals" / "results" / n).read_text())) for n in names])
+        assert got in report, f"REPORT's table of {names} is not the one they generate:\n{got}"
