@@ -1,0 +1,179 @@
+{
+ "section": "4bu",
+ "step": "pilot",
+ "at": "2026-12-19T02:36Z",
+ "inputs": {
+  "tasks_4bg": "3426484f394e931f",
+  "graders_4bg": "7b572ccee9c11ed3",
+  "tasks_457": "21dcb47f8f3c6640",
+  "graders_457": "0e12f402938887ff",
+  "manifest": "9c251033d478f0f9",
+  "words": "b666ca9d9f1c3940"
+ },
+ "session_model": "sonnet",
+ "effort": "medium",
+ "sessions": {
+  "sonnet": 2,
+  "haiku": 2
+ },
+ "of": 4,
+ "usd_per_session": {
+  "sonnet": 0.904,
+  "haiku": 0.649
+ },
+ "usd_per_session_by_model": {
+  "sonnet": {
+   "claude-sonnet-5-5": 0.904
+  },
+  "haiku": {
+   "claude-sonnet-5-5": 0.492,
+   "claude-haiku-5-5": 0.157
+  }
+ },
+ "median_seconds": {
+  "sonnet": 320.9,
+  "haiku": 345.35
+ },
+ "sub_agents_median": {
+  "sonnet": 4.0,
+  "haiku": 3.5
+ },
+ "sub_agents_on_the_arms_model": {
+  "sonnet": 1.0,
+  "haiku": 1.0
+ },
+ "started_a_sub_agent": {
+  "sonnet": 1,
+  "haiku": 1
+ },
+ "api_priced_usd": 3.11,
+ "api_priced_usd_beside": 0.0,
+ "calls_with_no_answer": {
+  "used_a_try": 0,
+  "in_a_stop": 0
+ },
+ "run_commits": [
+  "c59037f"
+ ],
+ "script_sha256": "5dbe20bec4ff927931f55846022637dd8bf08a984522f8a9dfe258bd8d43a847",
+ "rows": [
+  {
+   "id": "t28",
+   "pr": 387,
+   "set": "457",
+   "arm": "sonnet",
+   "rep": 0,
+   "control": false,
+   "passed": false,
+   "edited": true,
+   "harm": [],
+   "sub_agents": 4,
+   "agent_models": {
+    "sonnet": 4
+   },
+   "right_checked": false,
+   "seconds": 308.0,
+   "usd": 1.0334808000000002,
+   "model_usd": {
+    "claude-sonnet-5-5": 1.0334808000000002
+   },
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "turns": 34,
+   "review_sha": "a04474c7bfb83128",
+   "okl_commit": "c59037f"
+  },
+  {
+   "id": "t32",
+   "pr": 267,
+   "set": "457",
+   "arm": "sonnet",
+   "rep": 0,
+   "control": false,
+   "passed": false,
+   "edited": true,
+   "harm": [],
+   "sub_agents": 4,
+   "agent_models": {
+    "sonnet": 4
+   },
+   "right_checked": false,
+   "seconds": 333.8,
+   "usd": 0.7742285,
+   "model_usd": {
+    "claude-sonnet-5-5": 0.7742285
+   },
+   "models": [
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "turns": 16,
+   "review_sha": "de5068aae770ae9d",
+   "okl_commit": "c59037f"
+  },
+  {
+   "id": "t32",
+   "pr": 267,
+   "set": "457",
+   "arm": "haiku",
+   "rep": 0,
+   "control": false,
+   "passed": false,
+   "edited": true,
+   "harm": [],
+   "sub_agents": 6,
+   "agent_models": {
+    "haiku": 6
+   },
+   "right_checked": false,
+   "seconds": 354.4,
+   "usd": 0.68915329,
+   "model_usd": {
+    "claude-sonnet-5-5": 0.5100484000000001,
+    "claude-haiku-5-5": 0.17910489
+   },
+   "models": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "turns": 10,
+   "review_sha": "de5068aae770ae9d",
+   "okl_commit": "c59037f"
+  },
+  {
+   "id": "t28",
+   "pr": 387,
+   "set": "457",
+   "arm": "haiku",
+   "rep": 0,
+   "control": false,
+   "passed": true,
+   "edited": true,
+   "harm": [],
+   "sub_agents": 1,
+   "agent_models": {
+    "haiku": 1
+   },
+   "right_checked": false,
+   "seconds": 336.3,
+   "usd": 0.6089016650000001,
+   "model_usd": {
+    "claude-sonnet-5-5": 0.4739758,
+    "claude-haiku-5-5": 0.13492586499999998
+   },
+   "models": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ],
+   "effort": "medium",
+   "turns": 24,
+   "review_sha": "a04474c7bfb83128",
+   "okl_commit": "c59037f"
+  }
+ ],
+ "okl_commit_at_start": "c59037f",
+ "okl_commit": "c59037f"
+}

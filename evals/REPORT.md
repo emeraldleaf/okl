@@ -8908,6 +8908,17 @@ not derived from what a missed break costs. The arms' sentence is not today's wo
 today's gives. A session may start a sub-agent without the model its review names, which item 3 reads. The
 session's own model is Sonnet in both arms, so this says nothing about a review run in a Haiku session.
 
+*Pilot, 2026-12-19* (receipt `review-model-pilot-20261219-0236.json`, run at c59037f). t32 and t28, once in each
+arm; every session answered, $3.11 in all. Each arm's sub-agents ran on its model: all 8 of the Sonnet arm's on
+Sonnet, all 7 of the Haiku arm's on Haiku. A Sonnet-arm session cost $0.904 on average and a Haiku-arm one $0.649,
+of which the session's own Sonnet work was $0.492 and the Haiku sub-agents' $0.157. That is 0.72 of the Sonnet
+arm's cost, so at sessions of this size the rule above, which proposes Haiku only at half the cost or less, would
+keep Sonnet whatever the pass rates. The sessions started 1 to 6 sub-agents (4 and 3.5 at the median), not the 15
+to 19 the price above took from §4bt's single prompts. None of the four handed the right lesson to one, and one
+said it picked its four from the lessons' titles without reading the rest. At these sessions' cost the run would be
+about $150. Four sessions measure neither the cost nor the pick, and nothing reads their passes; no change to the
+design is made here.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
