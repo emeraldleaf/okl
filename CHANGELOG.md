@@ -2,6 +2,31 @@
 
 ## Unreleased
 
+- **REPORT §4bu, pre-registered: the review's checks on Haiku against Sonnet, in sessions.**
+  `evals/review_model.py` runs today's review after writing on §4bj's 48 tasks in two arms that differ only
+  in the model the third step names for its sub-agents, with its own recorded reviews
+  (`evals/review-model-4bu.json`), so §4bj's are left as they were. Each row keeps the model each sub-agent
+  was started on and what each model cost: `evals/sandbox.ask` now returns `model_usd` beside
+  `output_tokens`. A pilot of four sessions prices it first; the run waits for the maintainer.
+- **REPORT §4bv, a screen stated before any call: does today's pick hand Sonnet sessions' checks few lessons?**
+  `evals/review_model.py` gains the pick's arms (`every`, today's review as printed, and `ten`, the pick it
+  replaced) and `--screen`: ten broken tasks once each, deciding only whether a paired test of the pick is worth
+  its cost. The screen: the sessions started 3 sub-agents at the median (four started none), and the
+  right lesson reached one in 2 of 10, so by its rule the paired test is worth running. A session whose grading
+  fails after it was paid for now keeps its cost, as a try with no answer.
+- **REPORT §4bw pre-registered, then not run: the review's pick in sessions.** Its power simulation
+  (`evals/review_model.py power`, resampling §4bj's and §4bv's receipts) found the rule would call a gain in 0.31
+  of runs at the gap those receipts suggest, and every earlier section from §4bj on had read its 43 tasks, so by
+  docs/EVALUATION.md it could only be a pilot; the maintainer chose not to run it, today's pick stays, and `run`
+  refuses it and §4bu's full run. As written before that: `evals/review_model.py --pick` runs every broken task once in arms `every` (today's review word for
+  word) and `ten` (the second step asks for the ten most likely, nothing else changed), beside a floor with no
+  review and a ceiling whose pick names the right lesson. Its reviews are rendered (`build --pick`) with the
+  interests this repo's config sets, as `okl check --change` passes them, which §4bj's builder never did (#619;
+  `default_read.review_text` and `review_graded.build_one` take `interests`, none by default). The reading is
+  whether the right lesson reaches a sub-agent more often under `ten`, with intervals resampling changes and
+  lessons that must each clear zero by three sessions, read again under 20 seeds and with each lesson left out;
+  the rule proposes the pick of ten only then, with its passes no more than 0.10 lower and no more harm. `show`
+  writes the sessions' prompts and reviews for the reader; `--pick-pilot` prices `ten` and the ceiling.
 - **The `CLAUDE.md` and `AGENTS.md` that `okl scaffold` writes say what to do with a bug found along
   the way:** report it with its evidence (where it is, what breaks, how you know), neither fixing it
   silently, which widens the change, nor leaving it in a closing summary; whoever owns the work decides

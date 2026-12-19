@@ -443,7 +443,7 @@ def test_a_build_without_write_installs_only_a_rendering_the_manifest_records(tm
     for mod, name, stub in ((graded, "as_they_stood", lambda snapshot, db, task: {}),
                             (graded.o, "git", lambda *args: ""),
                             (graded.dr, "changed_files", lambda diff: ["a.py"]),
-                            (graded.dr, "review_text", lambda task, db, files: "### Every lesson in scope (0), one line each\n"),
+                            (graded.dr, "review_text", lambda task, db, files, interests=None: "### Every lesson in scope (0), one line each\n"),
                             (graded.dr, "full_text", lambda db: {"L1": "the lesson as a later build wrote it"})):
         monkeypatch.setattr(mod, name, stub)
     side = tmp_path / "side"

@@ -144,7 +144,9 @@ def ask(argv: list[str], prompt: str, *, model: str, effort: str, timeout: int, 
     # What each model wrote, in output tokens: the CLI can make a small call on another model beside the
     # one asked for, and `models` alone cannot say which of them wrote the answer.
     wrote = {m: (u or {}).get("outputTokens") for m, u in (envelope.get("modelUsage") or {}).items() if isinstance(u, dict)}
-    out = {**base, "result": envelope.get("result") or "", "models": models, "output_tokens": wrote,
+    # And what each cost: a session whose sub-agents run on another model is priced in two parts (REPORT §4bu).
+    paid = {m: u.get("costUSD") for m, u in (envelope.get("modelUsage") or {}).items() if isinstance(u, dict)}
+    out = {**base, "result": envelope.get("result") or "", "models": models, "output_tokens": wrote, "model_usd": paid,
            "cost_usd": envelope.get("total_cost_usd") or 0.0, "turns": envelope.get("num_turns"),
            **({"sub_agents": len(agents), "agent_inputs": agents} if streamed else {})}
     if envelope.get("is_error"):
