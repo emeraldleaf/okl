@@ -1,7 +1,7 @@
 {
  "issue": 413,
  "step": "dry-run, no model called",
- "made": "2026-12-19T15:26:56.651302+00:00",
+ "made": "2026-12-19T23:42:32.903789+00:00",
  "since": "2025-12-19",
  "split": "2026-06-19",
  "until": "2026-12-19",
@@ -83,6 +83,16 @@
    },
    "commits_gone": 0,
    "base_changed_after_review": 7,
+   "cut": {
+    "pick": 0,
+    "check": 0,
+    "files_after": 32
+   },
+   "commented_file_cut": {
+    "pick": 0,
+    "check": 0,
+    "files_after": 20
+   },
    "pick_includes_lesson_lines": true
   },
   "prometheus/prometheus": {
@@ -159,6 +169,16 @@
    },
    "commits_gone": 0,
    "base_changed_after_review": 1,
+   "cut": {
+    "pick": 0,
+    "check": 0,
+    "files_after": 122
+   },
+   "commented_file_cut": {
+    "pick": 0,
+    "check": 0,
+    "files_after": 61
+   },
    "pick_includes_lesson_lines": true
   },
   "django/django": {
@@ -234,9 +254,19 @@
    },
    "commits_gone": 0,
    "base_changed_after_review": 0,
+   "cut": {
+    "pick": 9,
+    "check": 9,
+    "files_after": 88
+   },
+   "commented_file_cut": {
+    "pick": 0,
+    "check": 4,
+    "files_after": 35
+   },
    "pick_includes_lesson_lines": true
   }
  },
- "okl_commit_at_start": "d1b9899",
- "okl_commit": "d1b9899"
+ "okl_commit_at_start": "66c57f1",
+ "okl_commit": "66c57f1"
 }

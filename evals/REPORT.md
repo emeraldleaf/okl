@@ -9104,7 +9104,8 @@ on, lesson_finding's pick (the change as the reviewer saw it, from GitHub's comp
 commit, beside a line per earlier comment) and check (the first candidate, the change and the changed files'
 sizes at that commit), by whole_input's rooms. A reviewed commit whose PR's base branch was changed after the review
 is counted and left out: a merged PR names the base it ended on, so its compare is not the change the reviewer saw.
-Receipt `public-repeats-dryrun-20261219-1526.json`, made at d1b9899.
+Each cut a room makes is counted, with the cuts that left out the file the comment was left on, named by its path
+after the change. Receipt `public-repeats-dryrun-20261219-2342.json`, made at 66c57f1.
 
 | | tokio | prometheus | django |
 |---|---|---|---|
@@ -9119,6 +9120,7 @@ Receipt `public-repeats-dryrun-20261219-1526.json`, made at d1b9899.
 | earlier comments a pick would list, median (an upper bound) | 396 | 1,127 | 1,033 |
 | pick prompt, median / p90 | 117,340 / 155,253 | 300,212 / 362,947 | 284,248 / 331,936 |
 | check prompt, median / p90 | 47,318 / 160,567 | 108,121 / 163,957 | 93,397 / 150,753 |
+| reviewed commits cut: pick's change / check's change / files after (the commented file left out) | 0 / 0 / 32 (0 / 0 / 20) | 0 / 0 / 122 (0 / 0 / 61) | 9 / 9 / 88 (0 / 4 / 35) |
 
 **What it says for the paid pilot.**
 - **Calls.** The filter reads 3,441 comments. The judge reads 910 later addressed comments, one call each whatever
@@ -9130,6 +9132,12 @@ Receipt `public-repeats-dryrun-20261219-1526.json`, made at d1b9899.
 - **Strong word matches are few.** 36 addressed comments have an earlier comment alike at 0.5 or more and 107 at
   0.4 or more. That bounds nothing, since a repeat can share few words and alike words need not be a repeat; it is
   consistent with the pricing pass's guess of 30 to 90 verified pairs, and far from #413's 300.
+- **The check's files room leaves out the file under review.** whole_input's rooms were set on okl's own changes,
+  and its code-first order knows okl's layout only (`.rs` and `.go` rank as prose). Here the files after the change,
+  at 120,000 characters, are cut in 32 of tokio's 148 sized commits, 122 of prometheus's 177 and 88 of django's 173,
+  and the cut leaves out the very file the comment was left on in 20, 61 and 35 of them: 116 of 498. The check
+  cannot find a lesson broken in a file it was not shown, so the paid pilot settles the rooms and the order on these
+  repositories before its first call (noted on #413).
 - **The pick's list is the cost.** Listing every earlier kept comment at 249 characters a line (the median lesson
   line in §4bj's built reviews, okl's own format, standing in for the filter's one-line lessons) makes prometheus's
   and django's picks about 300,000 characters. The filter will drop comments that hold no lesson, so these are upper

@@ -9,7 +9,8 @@
   prompt the paid steps would send to count its size, leaving out a reviewed commit whose PR's base was changed
   after the review. The receipt holds counts and sizes only, and what it mines stays private. Of 910
   later addressed comments, one shares a link with an earlier comment and 36 have one alike by words at 0.5 or more;
-  the review's pick would list a median of over 1,000 earlier comments in the two larger repositories.
+  the review's pick would list a median of over 1,000 earlier comments in the two larger repositories. The check's
+  files room, set on okl's own changes, would leave out the file the comment was on in 116 of 498 reviewed commits.
 
 ## 0.24.1
 
