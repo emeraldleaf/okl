@@ -253,3 +253,20 @@ def test_the_screens_receipt_says_how_many_checks_each_session_started_and_wheth
     assert got["section"] == "4bv" and got["sub_agents"] == {"every": list(range(10))}
     assert got["right_lesson_handed_to_a_sub_agent"] == {"every": 0.2} and got["passed_not_read"] == {"every": 0.1}
     assert "reading" not in got and got["usd_per_session"] == {"every": 0.9}
+
+
+def test_a_session_whose_grading_fails_after_it_was_paid_for_keeps_its_cost(monkeypatch, tmp_path):
+    """The lesson review of #618: an error after the ask reached the runner, which wrote the row at $0, and the
+    session was paid for again with nothing to say so."""
+    reply = {"result": "done", "cost_usd": 0.5, "models": ["claude-sonnet-5-5"], "agent_inputs": []}
+
+    def grader_fails(room, task, before):
+        raise RuntimeError("the grader could not start")
+
+    row, _ = _session(monkeypatch, tmp_path, reply)                  # sets the stubs up, then once more:
+    monkeypatch.setattr(rm.g, "finish", grader_fails)
+    import shutil
+    shutil.rmtree(tmp_path / "room")
+    row = rm.one({**rm.pilot_calls()[0], "id": "t01", "arm": "haiku"},
+                 {"id": "t01", "frozen": "f", "base": "b", "lesson": "L1", "title": "a change", "issues": []}, set())
+    assert row["ok"] is False and row["usd"] == 0.5 and "the grader could not start" in row["error"]

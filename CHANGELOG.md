@@ -11,7 +11,9 @@
 - **REPORT §4bv, a screen stated before any call: does today's pick hand Sonnet sessions' checks few lessons?**
   `evals/review_model.py` gains the pick's arms (`every`, today's review as printed, and `ten`, the pick it
   replaced) and `--screen`: ten broken tasks once each, deciding only whether a paired test of the pick is worth
-  its cost.
+  its cost. The screen: the sessions started 3 sub-agents at the median (four started none), and the
+  right lesson reached one in 2 of 10, so by its rule the paired test is worth running. A session whose grading
+  fails after it was paid for now keeps its cost, as a try with no answer.
 - **The `CLAUDE.md` and `AGENTS.md` that `okl scaffold` writes say what to do with a bug found along
   the way:** report it with its evidence (where it is, what breaks, how you know), neither fixing it
   silently, which widens the change, nor leaving it in a closing summary; whoever owns the work decides

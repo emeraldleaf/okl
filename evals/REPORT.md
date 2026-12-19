@@ -8923,6 +8923,12 @@ design is made here.
 whatever the pass rates, so the run could not change the default. The pilot's lead on how many lessons a session
 checks is a question of its own, for a test of the pick in sessions.
 
+*Note, 2026-12-19, from the lesson review of #618.* Two things this plan lacked, left as written since the run is not
+made. Its reading resamples changes only: §4bt also resampled lessons in place of tasks, and a run of this design
+would need both, with many tasks sharing a lesson across changes. And no one who did not write it read the plan, its
+draws and its prompts before the pilot's calls; the only independent review, CodeRabbit's of the harness, came after
+them and found two places where the code and the plan differed.
+
 ## 4bv. A SCREEN, STATED BEFORE ANY CALL: does today's pick hand a Sonnet session's checks few lessons? (2026-12-19)
 
 §4bu's pilot gave four Sonnet sessions today's review, whose pick is every lesson the change could break with no
@@ -8942,6 +8948,13 @@ sessions.
   median session starts fewer than 5; otherwise the pilot's four were likely its two tasks, and the paired test
   waits. Nothing else is read: ten sessions in one arm are a screen, not a measure, and set beside §4bj's they
   compare two sittings and two reviews.
+
+*Result, 2026-12-19* (receipt `review-model-screen-20261219-0337.json`, run at 4214502). All ten sessions answered,
+$7.09 in all ($0.709 a session). They started 0, 0, 0, 0, 3, 3, 4, 4, 5 and 5 sub-agents, 3 at the median. The
+four that started none read lessons against the diff themselves, which the review's fourth step allows and calls
+weaker. The right lesson reached a sub-agent in 2 of the 10. By the rule above, both say the paired test of the pick
+is worth its cost. As with §4bu's pilot, no one who did not write this screen read it before its calls; the paired
+test gets that reading before its first.
 
 ## 5. Findings
 

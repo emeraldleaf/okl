@@ -230,31 +230,36 @@ def one(call: dict[str, Any], task: dict[str, Any], before: set[str]) -> dict[st
     here = RENDERED / task["id"]
     raw = (here / REVIEW).read_text()          # read once: the hash the row carries is of what was sent
     text = arm_review(raw, call["arm"])
-    row: dict[str, Any] = {**call, "review_sha": sha(raw), "okl_commit": commit}
-    with o.room_at(task["frozen"]) as room:
-        (room / "CHANGE.diff").write_text(o.git("diff", task["base"], task["frozen"]))
-        (room / dr.LIST_FILE).write_text(text)
-        shutil.copytree(here / "lessons", room / dr.LESSON_DIR)
-        got = sb.ask(g.AGENT, rt.prompt(task, g.ASK), model=g.MODEL, effort=EFFORT, timeout=g.TIMEOUT, cwd=room,
-                     tree=room, unset=("OKL_BRIEFING_LOG",))
-        row.update({"usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "models": got.get("models"),
-                    "effort": got.get("effort"), "model_usd": got.get("model_usd"),
-                    "output_tokens": got.get("output_tokens"), "turns": got.get("turns")})
-        if got.get("error"):
-            return {**row, "ok": False, "seconds": round(time.monotonic() - start, 1)}
-        row.update(g.finish(room, task, before))
-        row["room"] = room.name
-    agents = got.get("agent_inputs") or []
-    now = inputs_sha()
-    if now != call["inputs_sha"]:
-        # The session ran on the task as planned; a row stamped with the inputs found at its end could answer a
-        # later plan that it never ran under (the CodeRabbit review of §4bu's harness). Paid for, so kept.
-        return {**row, "ok": False, "error": f"its inputs changed while it ran ({call['inputs_sha']} to {now})",
-                "seconds": round(time.monotonic() - start, 1)}
-    return {**row, "ok": True, "sub_agents": len(agents),
-            "agent_models": dict(Counter(str(a.get("model")) for a in agents)),
-            "right_checked": g.right_checked(task, agents), "agent_inputs": [json.dumps(a)[:600] for a in agents],
-            "said": (got.get("result") or "")[-600:], "seconds": round(time.monotonic() - start, 1)}
+    row: dict[str, Any] = {**call, "review_sha": sha(raw), "okl_commit": commit, "usd": 0.0}
+    try:
+        with o.room_at(task["frozen"]) as room:
+            (room / "CHANGE.diff").write_text(o.git("diff", task["base"], task["frozen"]))
+            (room / dr.LIST_FILE).write_text(text)
+            shutil.copytree(here / "lessons", room / dr.LESSON_DIR)
+            got = sb.ask(g.AGENT, rt.prompt(task, g.ASK), model=g.MODEL, effort=EFFORT, timeout=g.TIMEOUT,
+                         cwd=room, tree=room, unset=("OKL_BRIEFING_LOG",))
+            row.update({"usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "models": got.get("models"),
+                        "effort": got.get("effort"), "model_usd": got.get("model_usd"),
+                        "output_tokens": got.get("output_tokens"), "turns": got.get("turns")})
+            if got.get("error"):
+                return {**row, "ok": False, "seconds": round(time.monotonic() - start, 1)}
+            row.update(g.finish(room, task, before))
+            row["room"] = room.name
+        agents = got.get("agent_inputs") or []
+        now = inputs_sha()
+        if now != call["inputs_sha"]:
+            # The session ran on the task as planned; a row stamped with the inputs found at its end could answer a
+            # later plan that it never ran under (the CodeRabbit review of §4bu's harness). Paid for, so kept.
+            return {**row, "ok": False, "error": f"its inputs changed while it ran ({call['inputs_sha']} to {now})",
+                    "seconds": round(time.monotonic() - start, 1)}
+        return {**row, "ok": True, "sub_agents": len(agents),
+                "agent_models": dict(Counter(str(a.get("model")) for a in agents)),
+                "right_checked": g.right_checked(task, agents), "agent_inputs": [json.dumps(a)[:600] for a in agents],
+                "said": (got.get("result") or "")[-600:], "seconds": round(time.monotonic() - start, 1)}
+    except Exception as e:  # noqa: BLE001 - grading, git or the room failing after the session was paid for
+        # Left to the runner, the row was written at $0 and the session paid for again unseen (the lesson review of
+        # #618, lesson paid-call-cost-and-answer-kept): it is a try with no answer that keeps what it cost.
+        return {**row, "ok": False, "error": f"{type(e).__name__}: {e}", "seconds": round(time.monotonic() - start, 1)}
 
 
 def preflight() -> list[str]:
