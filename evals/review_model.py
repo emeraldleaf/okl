@@ -1,0 +1,385 @@
+#!/usr/bin/env python3
+"""REPORT §4bu: the review after writing with its checks on Haiku against Sonnet, in sessions, on §4bj's tasks.
+
+§4bl's re-run on whole changes found, in single prompts with no tools, that Haiku asked the path question
+flagged the right lesson about as often as Sonnet (0.558 against 0.465, an interval that reaches 0) and no
+more lessons a change did not break (1 of 43), at about a ninth of Sonnet's cost a check. The review's third
+step runs each check on Sonnet and says a smaller model was never tested. This runs today's review after
+writing in sessions, as §4bj did, in two arms that differ only in the model that step names for its
+sub-agents. The session itself runs on Sonnet in both.
+
+    python3 evals/review_model.py build [--store PATH] [--write]   # each task's review as okl prints it today
+    python3 evals/review_model.py run [--pilot] [--limit N]
+    python3 evals/review_model.py score [--pilot] [--receipt]
+
+`build` renders each task's review into its own private folder and records each one's hash in
+evals/review-model-4bu.json. §4bj's recorded reviews, which §4bl and others read, are left as they are: they
+hold November's steps (a pick of ten, no path question). Without --write it installs only renderings the
+manifest records, so it can restore the folder and never replace it with another.
+
+`--pilot` runs two tasks once in each arm, into its own rows file, to price a session and see each arm run as
+written; the pre-registration reads none of it. Each row carries the hash of the review its session read and
+of the inputs, and a row counts only while both are what its planned session is given now.
+"""
+from __future__ import annotations
+
+import argparse
+import contextlib
+import hashlib
+import json
+import random
+import shutil
+import sqlite3
+import sys
+import tempfile
+import time
+from collections import Counter
+from datetime import UTC, datetime
+from pathlib import Path
+from statistics import mean, median
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import default_read as dr
+import outcome_replay as o
+import paid_calls as paid
+import replay_check_4bg as rc
+import replay_turn as rt
+import review_graded as g
+import run_guard
+import sandbox as sb
+
+REPO = g.REPO
+MANIFEST = REPO / "evals" / "review-model-4bu.json"
+BUILT = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bu"
+OUT = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bu.jsonl"
+PILOT_OUT = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bu-pilot.jsonl"
+
+# The arm, the name the step gives the model, and the value of the Agent tool's `model`.
+ARMS = {"sonnet": ("Sonnet", "sonnet"), "haiku": ("Haiku", "haiku")}
+EFFORT, REPEATS, SEED, WORKERS, TRIES, STOP_AFTER_EMPTY = "medium", 2, 4840, 3, 2, 3
+PILOT_TASKS = 2
+REVIEW = "REVIEW.md"          # the rendered review's file name in BUILT/<id>, as §4bj's builder writes it
+MARGIN, EXTRA_HARM, FOLLOWED, MIN_SHARE, ON_MODEL, CHEAPER = 0.10, 2, 0.5, 0.9, 0.9, 0.5
+# The third step's sentence on the sub-agents' model, as `okl check --change` prints it today. Each arm puts one
+# sentence of the same shape in its place, so the arms differ by the model's name alone; the reasons today's
+# sentence gives (measured with Sonnet, a smaller model never tested) would be false in the Haiku arm.
+SENTENCE = ("In Claude Code, run each on Sonnet (the Agent tool's model: sonnet), the model the review was measured "
+            "with (REPORT §4ay, §4az): a sub-agent otherwise runs on the session's own model, which costs more on a "
+            "larger one, and a smaller one was never tested.")
+
+
+def arm_review(text: str, arm: str) -> str:
+    """The review a session in `arm` is given: today's, with the third step's model sentence naming the arm's
+    model. A review that does not hold that sentence exactly once is refused, never sent half-changed."""
+    if text.count(SENTENCE) != 1:
+        raise ValueError(f"the review holds the third step's model sentence {text.count(SENTENCE)} times, not once")
+    name, model = ARMS[arm]
+    return text.replace(SENTENCE, f"In Claude Code, run each on {name} (the Agent tool's model: {model}).")
+
+
+def sha(text: str) -> str:
+    """A text's hash, as a row records it."""
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+def inputs() -> dict[str, str]:
+    """The hash of everything a session's outcome depends on besides the model and its review: the tasks and
+    graders, this manifest, and the request's words."""
+    files = {f"{kind}_{name}": rc.set_paths(name)[kind] for name in g.SETS for kind in ("tasks", "graders")}
+    files["manifest"] = MANIFEST
+    words = sha(json.dumps([o.PROMPT, g.ASK, g.AGENT, SENTENCE, list(ARMS.items())]))
+    return {k: o.sha(p) for k, p in files.items()} | {"words": words}
+
+
+def inputs_sha() -> str:
+    """`inputs`, as one hash a row carries."""
+    return sha(json.dumps(inputs(), sort_keys=True))
+
+
+# --- the review each task is given -------------------------------------------------------------------
+
+def recorded() -> dict[str, dict[str, Any]] | None:
+    """The manifest's rows by task id, or None when there is no manifest."""
+    return {r["id"]: r for r in json.loads(MANIFEST.read_text())["tasks"]} if MANIFEST.exists() else None
+
+
+def wrong(task_id: str, rows: dict[str, dict[str, Any]] | None) -> str | None:
+    """Why BUILT/<id> is not the review the manifest records, or None when it is."""
+    if rows is None:
+        return "no manifest: run `build --write` and commit it"
+    here, want = BUILT / task_id, rows.get(task_id)
+    review = here / REVIEW
+    if want is None or not review.exists() or not (here / "lessons").is_dir():
+        return f"{task_id}: not built"
+    if sha(review.read_text()) != want["review_sha"] or g.lessons_sha(here) != want["lessons_sha256"]:
+        return f"{task_id}: built review differs from the manifest"
+    return None
+
+
+def as_recorded() -> list[str]:
+    """Each task whose review is missing or differs from the manifest."""
+    rows = recorded()
+    return [w for t in g.tasks() if (w := wrong(t["id"], rows))]
+
+
+def build(store: Path, write: bool) -> int:
+    """Every task's review from a read-only copy of `store`, rendered by §4bj's builder with today's okl. With
+    --write it installs them all and records their hashes; without, only those the manifest records. 0 when
+    BUILT then holds the reviews the manifest records, 2 when it does not."""
+    rows, was = [], recorded()
+    with tempfile.TemporaryDirectory(prefix="okl-4bu-") as side:
+        snapshot = Path(side) / "store.db"
+        sb.copy_sqlite(store, snapshot)
+        with contextlib.closing(sqlite3.connect(snapshot)) as con:
+            nodes, newest = con.execute("select count(*), max(created_at) from node").fetchone()
+        for t in g.tasks():
+            row = g.build_one(t, snapshot, Path(side))
+            if row["right_listed_at"] is None:
+                raise SystemExit(f"{t['id']}: the right lesson is not in its review")
+            text = (Path(side) / "built" / t["id"] / REVIEW).read_text()
+            for arm in ARMS:
+                arm_review(text, arm)                  # refuses a review an arm could not be given
+            row["review_sha"] = sha(text)
+            rows.append(row)
+            print(f"{t['id']}: {row['lessons_listed']} lessons, right one at line {row['right_listed_at']}")
+            same = was is not None and was.get(t["id"], {}).get("review_sha") == row["review_sha"] and \
+                was[t["id"]]["lessons_sha256"] == row["lessons_sha256"]
+            if (write or same) and wrong(t["id"], {t["id"]: row}) is not None:
+                shutil.rmtree(BUILT / t["id"], ignore_errors=True)
+                BUILT.mkdir(parents=True, exist_ok=True)
+                shutil.copytree(Path(side) / "built" / t["id"], BUILT / t["id"])
+    if write:
+        MANIFEST.write_text(json.dumps({"store": {"records": nodes, "newest_created_at": newest},
+                                        "tasks": rows}, indent=1) + "\n")
+        print(f"wrote {MANIFEST.relative_to(REPO)}")
+    left = as_recorded()
+    if left:
+        print(f"{BUILT.relative_to(REPO)} does not hold the reviews the manifest records: {left[:3]}", file=sys.stderr)
+    return 2 if left else 0
+
+
+# --- sessions ----------------------------------------------------------------------------------------
+
+def _call(task: dict[str, Any], arm: str, rep: int, rows: dict[str, dict[str, Any]], stamp: str) -> dict[str, Any]:
+    review = rows[task["id"]]["review_sha"] if task["id"] in rows else None
+    return {"id": task["id"], "pr": task["pr"], "set": task["set"], "arm": arm, "rep": rep,
+            "control": bool(task.get("needs_nothing")), "review_sha": review, "inputs_sha": stamp}
+
+
+def calls() -> list[dict[str, Any]]:
+    """Every planned session, in a seeded order, so stopping early does not favour an arm."""
+    rows, stamp = recorded() or {}, inputs_sha()
+    out = [_call(t, a, r, rows, stamp) for t in g.tasks() for a in ARMS for r in range(REPEATS)]
+    random.Random(SEED).shuffle(out)  # noqa: S311  # NOSONAR - seeded, reproducible on purpose
+    return out
+
+
+def pilot_calls() -> list[dict[str, Any]]:
+    """Two broken tasks drawn by the seed, once in each arm."""
+    rows, stamp = recorded() or {}, inputs_sha()
+    broken = sorted(t["id"] for t in g.tasks() if not t.get("needs_nothing"))
+    picked = random.Random(SEED).sample(broken, PILOT_TASKS)  # noqa: S311  # NOSONAR - seeded on purpose
+    by_id = {t["id"]: t for t in g.tasks()}
+    return [_call(by_id[i], a, 0, rows, stamp) for i in picked for a in ARMS]
+
+
+def ident(row: dict[str, Any]) -> tuple[Any, ...]:
+    """A session, bound to the review it read and the inputs it ran under: one that read another counts as none."""
+    return (row["id"], row["arm"], row["rep"], row.get("review_sha"), row.get("inputs_sha"))
+
+
+def one(call: dict[str, Any], task: dict[str, Any], before: set[str]) -> dict[str, Any]:
+    """One session in a copy at the frozen commit, given the arm's review, then the grader; its row, with what
+    the session cost and which models each sub-agent was started on."""
+    start, commit = time.monotonic(), run_guard.commit()
+    here = BUILT / task["id"]
+    raw = (here / REVIEW).read_text()          # read once: the hash the row carries is of what was sent
+    text = arm_review(raw, call["arm"])
+    row: dict[str, Any] = {**call, "review_sha": sha(raw), "okl_commit": commit}
+    with o.room_at(task["frozen"]) as room:
+        (room / "CHANGE.diff").write_text(o.git("diff", task["base"], task["frozen"]))
+        (room / dr.LIST_FILE).write_text(text)
+        shutil.copytree(here / "lessons", room / dr.LESSON_DIR)
+        got = sb.ask(g.AGENT, rt.prompt(task, g.ASK), model=g.MODEL, effort=EFFORT, timeout=g.TIMEOUT, cwd=room,
+                     tree=room, unset=("OKL_BRIEFING_LOG",))
+        row.update({"usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "models": got.get("models"),
+                    "effort": got.get("effort"), "model_usd": got.get("model_usd"),
+                    "output_tokens": got.get("output_tokens"), "turns": got.get("turns")})
+        if got.get("error"):
+            return {**row, "ok": False, "seconds": round(time.monotonic() - start, 1)}
+        row.update(g.finish(room, task, before))
+        row["room"] = room.name
+    agents = got.get("agent_inputs") or []
+    return {**row, "ok": True, "inputs_sha": inputs_sha(), "sub_agents": len(agents),
+            "agent_models": dict(Counter(str(a.get("model")) for a in agents)),
+            "right_checked": g.right_checked(task, agents), "agent_inputs": [json.dumps(a)[:600] for a in agents],
+            "said": (got.get("result") or "")[-600:], "seconds": round(time.monotonic() - start, 1)}
+
+
+def preflight() -> list[str]:
+    """What stops a run: a review not as recorded, a review an arm cannot be given, a missing grader, uncommitted
+    code, or a tree a reboot clears."""
+    problems = as_recorded()
+    for t in g.tasks():
+        if f"def {t['grader']}(" not in rc.set_paths(t["set"])["graders"].read_text():
+            problems.append(f"{t['id']}: no grader {t['grader']}")
+    label = run_guard.start().started[0]
+    if label is None or label.endswith("+dirty"):
+        problems.append(f"the code this run reads is not committed ({label})")
+    if REPO.resolve().is_relative_to(Path(tempfile.gettempdir()).resolve()):
+        problems.append(f"this tree is in the temp folder ({REPO}), which a reboot clears")
+    return problems
+
+
+def run(pilot: bool, limit: int | None) -> int:
+    """Every planned session with no answer yet and a try left, three at a time, in evals/paid_calls.py's loop:
+    each row written as it comes with what it cost, a usage limit stops the run at the first refusal and uses no
+    try, and sessions caught in a stop keep their rows. 0 when all ran, 2 when it stopped or could not start."""
+    problems = preflight()
+    if problems:
+        print("not starting:\n  " + "\n  ".join(problems), file=sys.stderr)
+        return 2
+    plan = pilot_calls() if pilot else calls()
+    by_id = {t["id"]: t for t in g.tasks()}
+    todo = {c["id"] for c in paid.left(plan, PILOT_OUT if pilot else OUT, ident, TRIES)}
+    before = {i: rt.frozen_failures(by_id[i]) for i in sorted(todo)}
+    return paid.run(plan, lambda c: one(c, by_id[c["id"]], before[c["id"]]), PILOT_OUT if pilot else OUT, ident,
+                    workers=WORKERS, tries=TRIES, stop_after=STOP_AFTER_EMPTY, limit=limit,
+                    say=lambda s: print(s, flush=True))
+
+
+# --- the reading -------------------------------------------------------------------------------------
+
+def per_task(rows: list[dict[str, Any]], arm: str, ids: list[str], fill: bool | None) -> dict[str, float]:
+    """Each task's pass rate in `arm`; a planned session with no answer counts as `fill`, or is left out."""
+    got = {(r["id"], r["rep"]): r["passed"] for r in rows if r["arm"] == arm}
+    out = {}
+    for i in ids:
+        vals = [float(v) for v in (got.get((i, r), fill) for r in range(REPEATS)) if v is not None]
+        out[i] = mean(vals) if vals else 0.0
+    return out
+
+
+def on_model(rows: list[dict[str, Any]], arm: str) -> float | None:
+    """The share of the arm's sub-agents that were started on the model its review names."""
+    counts = Counter()
+    for r in rows:
+        if r["arm"] == arm:
+            counts.update(r.get("agent_models") or {})
+    total = sum(counts.values())
+    return round(counts[ARMS[arm][1]] / total, 3) if total else None
+
+
+def reading(diff: dict[str, Any], complete: bool, followed: dict[str, float], haiku_on_model: float | None,
+            quiet: bool) -> str:
+    """The stated reading, as pre-registered in REPORT §4bu."""
+    if not complete:
+        return "not complete"
+    if min(followed.values()) < FOLLOWED:
+        return "the review's steps were not followed"
+    if haiku_on_model is None or haiku_on_model < ON_MODEL:
+        return "the Haiku arm's checks did not run on Haiku"
+    lo, hi = diff["ci95_by_change"]
+    if lo >= -MARGIN:
+        said = "no worse"
+    elif hi < 0:
+        said = "worse"
+    else:
+        said = "inconclusive"
+    return said if quiet else f"{said}, and breaks more"
+
+
+def proposes(read: str, usd: dict[str, float]) -> str:
+    """What the reading proposes, by the rule fixed in REPORT §4bu; the maintainer decides."""
+    cheap = usd.get("haiku") is not None and usd.get("sonnet") and usd["haiku"] <= CHEAPER * usd["sonnet"]
+    return "Haiku for the third step's checks" if read == "no worse" and cheap else "Sonnet stays"
+
+
+def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """What sessions cost, how long they took and what they started, by arm."""
+    by = {a: [r for r in rows if r["arm"] == a] for a in ARMS}
+    model_usd: dict[str, dict[str, float]] = {}
+    for a, rs in by.items():
+        part: Counter[str] = Counter()
+        for r in rs:
+            part.update({m: c or 0.0 for m, c in (r.get("model_usd") or {}).items()})
+        model_usd[a] = {m: round(c / len(rs), 3) for m, c in part.items()} if rs else {}
+    return {"sessions": {a: len(rs) for a, rs in by.items()},
+            "usd_per_session": {a: round(mean(r["usd"] for r in rs), 3) for a, rs in by.items() if rs},
+            "usd_per_session_by_model": model_usd,
+            "median_seconds": {a: median(r["seconds"] for r in rs) for a, rs in by.items() if rs},
+            "sub_agents_median": {a: median(r["sub_agents"] for r in rs) for a, rs in by.items() if rs},
+            "sub_agents_on_the_arms_model": {a: on_model(rows, a) for a in ARMS},
+            "started_a_sub_agent": {a: round(mean(r["sub_agents"] > 0 for r in rs), 3) for a, rs in by.items() if rs}}
+
+
+def score(pilot: bool, write: bool) -> int:
+    """The pilot's prices, or the full run's pass rates, contrast and reading; a receipt with --receipt."""
+    guard = run_guard.start()
+    out_file, plan = (PILOT_OUT, pilot_calls()) if pilot else (OUT, calls())
+    want = {ident(c) for c in plan}
+    rows = [r for r in paid.answered(out_file) if ident(r) in want]
+    receipt: dict[str, Any] = {
+        "section": "4bu", "step": "pilot" if pilot else "run", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"),
+        "inputs": inputs(), "session_model": g.MODEL, "effort": EFFORT, "sessions": len(rows), "of": len(plan),
+        **summary(rows),
+        "api_priced_usd": paid.cost(out_file, plan, ident), "api_priced_usd_beside": paid.cost_beside(out_file, plan, ident),
+        "calls_with_no_answer": paid.no_answer(out_file, plan, ident)}
+    if not pilot:
+        ts = g.tasks()
+        broken = [t["id"] for t in ts if not t.get("needs_nothing")]
+        controls = [t["id"] for t in ts if t.get("needs_nothing")]
+        of = lambda a, ids: [r for r in rows if r["arm"] == a and r["id"] in ids]  # noqa: E731
+        done = {a: len(of(a, broken)) for a in ARMS}
+        planned = {a: sum(c["arm"] == a and c["id"] in broken for c in plan) for a in ARMS}
+        complete = all(done[a] >= MIN_SHARE * planned[a] for a in ARMS)
+        followed = {a: mean(r["sub_agents"] > 0 for r in of(a, broken + controls)) if of(a, broken + controls) else 0.0
+                    for a in ARMS}
+        broke = {a: sum(not r["passed"] for r in of(a, controls)) + sum(bool(r["harm"]) for r in of(a, broken + controls))
+                 for a in ARMS}
+        quiet = broke["haiku"] <= broke["sonnet"] + EXTRA_HARM
+        h, s = per_task(rows, "haiku", broken, False), per_task(rows, "sonnet", broken, True)
+        diffs = {i: h[i] - s[i] for i in broken}
+        diff = {"mean": round(mean(diffs.values()), 3),
+                "ci95": rt.interval(list(diffs.values()), 0.95, "4bu"), "ci95_by_change": g.by_change(diffs, 0.95, "4bu")}
+        read = reading(diff, complete, followed, receipt["sub_agents_on_the_arms_model"]["haiku"], quiet)
+        receipt |= {"done_per_arm": done, "planned_per_arm": planned,
+                    "pass_rate": {a: round(mean(per_task(rows, a, broken, None).values()), 3) for a in ARMS},
+                    "haiku_minus_sonnet": diff, "reading": read,
+                    "proposes": proposes(read, receipt["usd_per_session"]),
+                    "sessions_that_broke_something": broke, "quiet": quiet}
+    receipt |= {"run_commits": sorted({r["okl_commit"] for r in rows}),
+                "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                "rows": [{k: r.get(k) for k in ("id", "pr", "set", "arm", "rep", "control", "passed", "edited", "harm",
+                                                "sub_agents", "agent_models", "right_checked", "seconds", "usd",
+                                                "model_usd", "models", "effort", "turns", "review_sha", "okl_commit")}
+                         for r in rows]}
+    receipt = guard.stamp(receipt)
+    print(json.dumps({k: v for k, v in receipt.items() if k != "rows"}, indent=1))
+    if write:
+        name = "review-model-pilot" if pilot else "review-model"
+        dest = REPO / "evals" / "results" / f"{name}-{datetime.now(UTC):%Y%m%d-%H%M}.json"
+        dest.write_text(json.dumps(receipt, indent=1) + "\n")
+        print(f"receipt: {dest.relative_to(REPO)}")
+    return 0 if len(rows) == len(plan) and receipt.get("usable") is not False else 2
+
+
+def main() -> int:
+    """build, run or score."""
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("step", choices=["build", "run", "score"])
+    ap.add_argument("--store", type=Path, default=g.STORE, help="the store to copy for build (default: this checkout's)")
+    ap.add_argument("--write", action="store_true")
+    ap.add_argument("--pilot", action="store_true", help="two tasks once in each arm, read by nothing")
+    ap.add_argument("--limit", type=int)
+    ap.add_argument("--receipt", action="store_true")
+    a = ap.parse_args()
+    if a.step == "build":
+        return build(a.store, a.write)
+    return run(a.pilot, a.limit) if a.step == "run" else score(a.pilot, a.receipt)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

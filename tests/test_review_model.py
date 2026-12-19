@@ -1,0 +1,188 @@
+"""REPORT §4bu's instrument: the two arms' reviews, the sessions it plans, what a row keeps, and the reading.
+No model is called: the session is stubbed where it would be."""
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+
+
+def _load(name: str):
+    sys.path.insert(0, str(REPO / "evals"))
+    spec = importlib.util.spec_from_file_location(name, REPO / "evals" / f"{name}.py")
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+rm = _load("review_model")
+sys.path.insert(0, str(REPO / "src"))
+from okl import core  # noqa: E402
+
+REVIEW = f"1. Say what it does.\n3. Check each one. {rm.SENTENCE} Give it the lesson.\n- [L1] a lesson\n"
+
+
+def test_the_sentence_each_arm_replaces_is_the_one_okl_prints_today():
+    """A review whose third step changed wording would leave the arms' sentence unplaced: the build refuses it,
+    and this says so before a build is tried."""
+    assert rm.SENTENCE in core.REVIEW_STEPS[2]
+
+
+def test_the_arms_reviews_differ_only_by_the_models_name():
+    """Each arm puts one sentence of the same shape in place of today's, naming only its own model."""
+    sonnet, haiku = rm.arm_review(REVIEW, "sonnet"), rm.arm_review(REVIEW, "haiku")
+    assert "run each on Haiku (the Agent tool's model: haiku)." in haiku and "sonnet" not in haiku.lower()
+    assert sonnet.replace("Sonnet", "Haiku").replace("sonnet", "haiku") == haiku
+    assert "never tested" not in sonnet + haiku          # today's reasons would be false in the Haiku arm
+
+
+@pytest.mark.parametrize("text", [REVIEW.replace(rm.SENTENCE, "run each on Opus."), REVIEW + rm.SENTENCE])
+def test_a_review_without_the_sentence_exactly_once_is_refused(text):
+    """A review an arm could not be given as written is refused, never sent half-changed."""
+    with pytest.raises(ValueError, match="not once"):
+        rm.arm_review(text, "haiku")
+
+
+def test_the_full_run_plans_every_task_twice_in_each_arm_in_a_seeded_order():
+    """§4bj's design: 48 tasks (five of them controls), two sessions in each arm, so stopping early favours neither."""
+    plan = rm.calls()
+    assert len(plan) == 48 * 2 * 2 and plan == rm.calls()
+    assert {a: sum(c["arm"] == a for c in plan) for a in rm.ARMS} == {"sonnet": 96, "haiku": 96}
+    assert sum(c["control"] for c in plan) == 5 * 2 * 2
+    assert plan[:8] != sorted(plan[:8], key=lambda c: (c["id"], c["arm"]))
+
+
+def test_the_pilot_is_two_broken_tasks_once_in_each_arm():
+    """The pilot prices a session in each arm; it runs no control and nothing reads it."""
+    plan = rm.pilot_calls()
+    assert len(plan) == 4 and plan == rm.pilot_calls() and not any(c["control"] for c in plan)
+    assert len({c["id"] for c in plan}) == 2 and {c["arm"] for c in plan} == set(rm.ARMS)
+    assert {c["rep"] for c in plan} == {0}
+
+
+def test_a_session_counts_only_for_the_review_and_inputs_its_planned_session_is_given():
+    """A row that read another review, or ran under other inputs, answers no planned session (§4bl's rows)."""
+    call = rm.pilot_calls()[0]
+    assert rm.ident({**call, "passed": True}) == rm.ident(call)
+    assert rm.ident({**call, "review_sha": "another"}) != rm.ident(call)
+    assert rm.ident({**call, "inputs_sha": "another"}) != rm.ident(call)
+
+
+def _session(monkeypatch, tmp_path, reply):
+    """`one` over a made-up built review, with the room, the session and the grading stubbed; returns the row and
+    the review the session was given."""
+    here = tmp_path / "built" / "t01"
+    (here / "lessons").mkdir(parents=True)
+    (here / rm.REVIEW).write_text(REVIEW)
+    (here / "lessons" / "L1.md").write_text("the lesson")
+    room = tmp_path / "room"
+
+    @contextlib.contextmanager
+    def room_at(commit):
+        room.mkdir()
+        yield room
+
+    seen = {}
+
+    def ask(argv, prompt, **kw):
+        seen["review"] = (room / rm.dr.LIST_FILE).read_text()
+        return reply
+
+    monkeypatch.setattr(rm, "BUILT", tmp_path / "built")
+    monkeypatch.setattr(rm.o, "room_at", room_at)
+    monkeypatch.setattr(rm.o, "git", lambda *a: "+ the change")
+    monkeypatch.setattr(rm.sb, "ask", ask)
+    monkeypatch.setattr(rm.g, "finish", lambda room, task, before: {"passed": True, "harm": [], "edited": True})
+    monkeypatch.setattr(rm.run_guard, "commit", lambda: "abc1234")
+    task = {"id": "t01", "frozen": "f", "base": "b", "lesson": "L1", "title": "a change", "issues": []}
+    call = {**rm.pilot_calls()[0], "id": "t01", "arm": "haiku"}
+    return rm.one(call, task, set()), seen
+
+
+def test_a_session_is_given_its_arms_review_and_its_row_says_what_each_sub_agent_ran_on_and_cost(monkeypatch, tmp_path):
+    """The arm is only as good as its sub-agents' model: each row counts the model each was started on, and what
+    each model cost, so the pilot can say whether the Haiku arm ran on Haiku and what it saved."""
+    reply = {"result": "done", "cost_usd": 0.5, "models": ["claude-haiku-5-5", "claude-sonnet-5-5"], "effort": "medium",
+             "model_usd": {"claude-sonnet-5-5": 0.4, "claude-haiku-5-5": 0.1}, "turns": 9,
+             "agent_inputs": [{"model": "haiku", "prompt": "check L1"}, {"model": "haiku"}, {"prompt": "no model"}]}
+    row, seen = _session(monkeypatch, tmp_path, reply)
+    assert "run each on Haiku (the Agent tool's model: haiku)." in seen["review"]
+    assert row["ok"] and row["usd"] == 0.5 and row["model_usd"] == reply["model_usd"] and row["okl_commit"] == "abc1234"
+    assert row["sub_agents"] == 3 and row["agent_models"] == {"haiku": 2, "None": 1} and row["right_checked"]
+    assert row["review_sha"] == rm.sha(REVIEW) and row["passed"]
+
+
+def test_a_session_with_no_answer_keeps_what_it_cost(monkeypatch, tmp_path):
+    """A session that gave no answer was still paid for (lesson paid-call-cost-and-answer-kept)."""
+    row, _ = _session(monkeypatch, tmp_path, {"error": "usage limit reached", "cost_usd": 0.2, "models": []})
+    assert row["ok"] is False and row["usd"] == 0.2 and row["error"] == "usage limit reached"
+    assert rm.paid.limited(row)                         # the runner stops at it and uses no try
+
+
+def test_the_share_of_sub_agents_on_the_arms_model():
+    """A sub-agent started with no model runs on the session's own, Sonnet: it is not on the Haiku arm's model."""
+    rows = [{"arm": "haiku", "agent_models": {"haiku": 9, "None": 1}}, {"arm": "sonnet", "agent_models": {}}]
+    assert rm.on_model(rows, "haiku") == 0.9 and rm.on_model(rows, "sonnet") is None
+
+
+def _diff(lo, hi):
+    return {"mean": (lo + hi) / 2, "ci95_by_change": (lo, hi)}
+
+
+@pytest.mark.parametrize(("diff", "state", "said"), [
+    (_diff(-0.05, 0.1), (False, {"sonnet": 1, "haiku": 1}, 1.0, True), "not complete"),
+    (_diff(-0.05, 0.1), (True, {"sonnet": 1, "haiku": 0.4}, 1.0, True), "the review's steps were not followed"),
+    (_diff(-0.05, 0.1), (True, {"sonnet": 1, "haiku": 1}, 0.8, True), "the Haiku arm's checks did not run on Haiku"),
+    (_diff(-0.05, 0.1), (True, {"sonnet": 1, "haiku": 1}, None, True), "the Haiku arm's checks did not run on Haiku"),
+    (_diff(-0.10, 0.1), (True, {"sonnet": 1, "haiku": 1}, 0.9, True), "no worse"),
+    (_diff(-0.3, -0.01), (True, {"sonnet": 1, "haiku": 1}, 1.0, True), "worse"),
+    (_diff(-0.2, 0.05), (True, {"sonnet": 1, "haiku": 1}, 1.0, True), "inconclusive"),
+    (_diff(-0.05, 0.1), (True, {"sonnet": 1, "haiku": 1}, 1.0, False), "no worse, and breaks more"),
+])
+def test_the_reading_is_the_one_pre_registered(diff, state, said):
+    """REPORT §4bu's reading, case by case, in the order it is stated."""
+    assert rm.reading(diff, *state) == said
+
+
+@pytest.mark.parametrize(("read", "usd", "proposed"), [
+    ("no worse", {"sonnet": 1.6, "haiku": 0.8}, "Haiku for the third step's checks"),
+    ("no worse", {"sonnet": 1.6, "haiku": 0.81}, "Sonnet stays"),
+    ("inconclusive", {"sonnet": 1.6, "haiku": 0.5}, "Sonnet stays"),
+    ("no worse, and breaks more", {"sonnet": 1.6, "haiku": 0.5}, "Sonnet stays"),
+])
+def test_it_proposes_haiku_only_when_no_worse_quiet_and_at_most_half_the_cost(read, usd, proposed):
+    """The rule fixed in REPORT §4bu: Haiku is proposed only when it is no worse, breaks no more, and costs half."""
+    assert rm.proposes(read, usd) == proposed
+
+
+def test_the_pilots_receipt_prices_each_arm_and_says_what_each_model_cost(monkeypatch, tmp_path, capsys):
+    """The pilot's receipt is prices and fidelity, never a reading."""
+    plan = rm.pilot_calls()
+    out = tmp_path / "pilot.jsonl"
+    rows = [{**c, "ok": True, "passed": False, "harm": [], "edited": True, "seconds": 300.0, "okl_commit": "abc1234",
+             "usd": 1.5 if c["arm"] == "sonnet" else 0.5, "sub_agents": 10,
+             "agent_models": {c["arm"]: 10}, "model_usd": {"claude-sonnet-5-5": 1.5} if c["arm"] == "sonnet" else
+             {"claude-sonnet-5-5": 0.3, "claude-haiku-5-5": 0.2}} for c in plan]
+    out.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    monkeypatch.setattr(rm, "PILOT_OUT", out)
+    monkeypatch.setattr(rm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
+    assert rm.score(True, False) == 0
+    said = capsys.readouterr().out
+    got = json.loads(said[said.index("{"):])
+    assert got["usd_per_session"] == {"sonnet": 1.5, "haiku": 0.5} and got["api_priced_usd"] == 4.0
+    assert got["usd_per_session_by_model"]["haiku"] == {"claude-sonnet-5-5": 0.3, "claude-haiku-5-5": 0.2}
+    assert got["sub_agents_on_the_arms_model"] == {"sonnet": 1.0, "haiku": 1.0} and "reading" not in got
+    assert got["run_commits"] == ["abc1234"]
+
+
+def test_the_manifest_records_a_review_for_every_task():
+    """The reviews themselves are private; what each one was is committed, as §4bj's manifest records its own."""
+    rows = rm.recorded()
+    assert rows is not None and len(rows) == 48 and all(r["review_sha"] and r["lessons_sha256"] for r in rows.values())

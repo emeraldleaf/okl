@@ -187,11 +187,12 @@ def test_a_worktree_of_the_repository_counts_as_inside_it(monkeypatch, tmp_path)
 def test_a_reply_says_how_much_each_model_wrote(monkeypatch, tmp_path):
     """`models` names every model a call used; the output tokens say which of them wrote the answer, so a
     caller can refuse one a background model wrote."""
-    usage = {"claude-haiku-5-5": {"outputTokens": 14, "inputTokens": 900}, "claude-fable-5-1": {"outputTokens": 480},
-             "claude-odd": "not a dict"}
+    usage = {"claude-haiku-5-5": {"outputTokens": 14, "inputTokens": 900, "costUSD": 0.01},
+             "claude-fable-5-1": {"outputTokens": 480, "costUSD": 0.29}, "claude-odd": "not a dict"}
     monkeypatch.setattr(sb.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(
         cmd, 0, stdout=json.dumps({"result": "ok", "modelUsage": usage, "total_cost_usd": 0.3}), stderr=""))
     got = sb.ask(["claude", "-p"], "q", model="fable", effort="medium", timeout=5, cwd=tmp_path)
     assert got["output_tokens"] == {"claude-haiku-5-5": 14, "claude-fable-5-1": 480} and "error" not in got
     assert got["models"] == ["claude-fable-5-1", "claude-haiku-5-5", "claude-odd"]
+    assert got["model_usd"] == {"claude-haiku-5-5": 0.01, "claude-fable-5-1": 0.29}      # what each model cost
 

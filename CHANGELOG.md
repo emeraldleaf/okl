@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **REPORT §4bu, pre-registered: the review's checks on Haiku against Sonnet, in sessions.**
+  `evals/review_model.py` runs today's review after writing on §4bj's 48 tasks in two arms that differ only
+  in the model the third step names for its sub-agents, with its own recorded reviews
+  (`evals/review-model-4bu.json`), so §4bj's are left as they were. Each row keeps the model each sub-agent
+  was started on and what each model cost: `evals/sandbox.ask` now returns `model_usd` beside
+  `output_tokens`. A pilot of four sessions prices it first; the run waits for the maintainer.
 - **The `CLAUDE.md` and `AGENTS.md` that `okl scaffold` writes say what to do with a bug found along
   the way:** report it with its evidence (where it is, what breaks, how you know), neither fixing it
   silently, which widens the change, nor leaving it in a closing summary; whoever owns the work decides

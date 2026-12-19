@@ -8848,6 +8848,66 @@ defect file was whole on 33 of those 41. On the other 8 it was left out and the 
 the defect in the diff alone. Counted after the run from the same inputs, with no call. A later check's row says
 this for itself (`evals/lesson_finding.py::seen`).
 
+## 4bu. PRE-REGISTERED, A PILOT FIRST: the review's checks on Haiku against Sonnet, in sessions (2026-12-18)
+
+Written before any call. §4bl's re-run on whole changes (2026-12-18) found, in single prompts with no tools, that
+Haiku asked the path question said "breaks" on the right lesson 0.558 of the time against Sonnet's 0.465 (+0.093,
+4 tasks of 43, 95% 0.0 to 0.209: not shown), on 1 decoy of 43 as Sonnet did, at $0.034 a check against $0.303.
+The review's third step runs each check on Sonnet and says a smaller model was never tested. A check in a session
+is a sub-agent that reads the repository with tools, which a single prompt does not show. This asks whether the
+review after writing, with its checks on Haiku, gets a broken change fixed as often as with them on Sonnet, and at
+what cost. An agent (Claude) wrote `evals/review_model.py`.
+
+- *Tasks and sessions.* §4bj's 48 tasks: the 43 graded broken ones and its five controls, whose change already
+  followed its lesson. Each session is §4bj's: Sonnet at effort medium in a copy at the frozen commit, asked to get
+  the change ready to merge and to run the review after writing, whose output is in a file; the task's grader
+  reads the tree it leaves. Two sessions a task in each arm, 192 in a seeded order, three at a time, through
+  `evals/paid_calls.py`'s loop (a usage limit stops it, and every session's cost is kept).
+- *The review.* Today's, rendered by §4bj's builder from this checkout's store as it stood at each task's frozen
+  commit: it picks every lesson the change could break, with no set number (§4bt), and asks each check to list
+  every path its lesson's rule covers (§4bl). Recorded in `evals/review-model-4bu.json`: 48 reviews listing 159 to
+  339 lessons, 298 at the median. §4bj's own reviews, which hold November's steps, are left as they were.
+- *The arms.* The third step's sentence on the sub-agents' model ("In Claude Code, run each on Sonnet (the Agent
+  tool's model: sonnet), the model the review was measured with ... and a smaller one was never tested.") is
+  replaced in both arms by one sentence of the same shape naming the arm's model: "In Claude Code, run each on
+  Sonnet (the Agent tool's model: sonnet)." or "In Claude Code, run each on Haiku (the Agent tool's model:
+  haiku)." Nothing else differs, and the session itself runs on Sonnet in both.
+- *Measured, per session.* The grader's pass; harm, a test the real fix touched that the session left failing; the
+  sub-agents it started and the model each was started with; its cost, by model; and its time. A row counts only
+  while the review it read and the run's inputs are the ones its session is planned with now.
+
+**The reading, fixed now.** On the 43 broken tasks, each task's pass rate in each arm over its two sessions, a
+session with no answer counted against Haiku (a fail in its arm, a pass in Sonnet's). The contrast is Haiku minus
+Sonnet, paired by task, with a 95% interval that resamples changes (tasks that share a change move together). In
+this order:
+1. *not complete* when either arm has fewer than 90% of its planned sessions on the broken tasks;
+2. *the review's steps were not followed* when fewer than half of either arm's sessions started a sub-agent;
+3. *the Haiku arm's checks did not run on Haiku* when fewer than 90% of that arm's sub-agents were started on
+   Haiku (one started with no model runs on the session's, Sonnet);
+4. *no worse* when the interval's low end is at least −0.10; *worse* when its top is under 0; else *inconclusive*;
+5. "and breaks more" is added when the Haiku arm broke more than two things more than the Sonnet arm, a control
+   left failing and a session with harm each counting one.
+
+**What it proposes, by a rule fixed now.** Haiku for the third step's checks when the reading is *no worse* with
+nothing added and a Haiku session costs at most half a Sonnet one at API prices; otherwise Sonnet stays. The
+maintainer decides.
+
+**The pilot.** Before the run: two broken tasks drawn by the seed, once in each arm (`run --pilot`), into a rows
+file of its own. It prices a session in each arm and shows whether the Haiku arm's sub-agents run on Haiku; nothing
+reads its passes. A change to this design that the pilot prompts is written here, dated, before the run.
+
+**Price, before the pilot.** In §4bj's 96 review sessions a session cost about $0.29 plus $0.08 a Sonnet sub-agent.
+Today's pick checks 19 lessons at the median (§4bt), so a Sonnet session should cost about $1.50 to $1.80. At
+§4bl's Haiku price a check (0.11 of Sonnet's, with up to 0.35 allowed for a session's tool calls), a Haiku session
+should cost about $0.40 to $0.80. The run is then about $185 to $255 API-priced, on the subscription, and waits for
+the maintainer to choose when.
+
+**Threats.** One repository and its own lessons. 43 broken tasks from fewer changes, so the interval is wide and
+*inconclusive* is a likely reading unless Haiku does about as well or better. The margin of 0.10 is a judgment,
+not derived from what a missed break costs. The arms' sentence is not today's word for word: both drop the reasons
+today's gives. A session may start a sub-agent without the model its review names, which item 3 reads. The
+session's own model is Sonnet in both arms, so this says nothing about a review run in a Haiku session.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
