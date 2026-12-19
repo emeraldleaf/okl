@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""REPORT §4bu: the review after writing with its checks on Haiku against Sonnet, in sessions, on §4bj's tasks.
+"""REPORT §4bu, §4bv and §4bw: the review after writing in sessions on §4bj's tasks, its checks' model and its pick.
 
 §4bl's re-run on whole changes found, in single prompts with no tools, that Haiku asked the path question
 flagged the right lesson about as often as Sonnet (0.558 against 0.465, an interval that reaches 0) and no
@@ -9,8 +9,9 @@ writing in sessions, as §4bj did, in two arms that differ only in the model tha
 sub-agents. The session itself runs on Sonnet in both.
 
     python3 evals/review_model.py build [--store PATH] [--write]   # each task's review as okl prints it today
-    python3 evals/review_model.py run [--pilot | --screen] [--limit N]
-    python3 evals/review_model.py score [--pilot | --screen] [--receipt]
+    python3 evals/review_model.py run [--pilot | --screen | --pick | --pick-pilot] [--limit N]
+    python3 evals/review_model.py score [--pilot | --screen | --pick | --pick-pilot] [--receipt]
+    python3 evals/review_model.py show [--pick | ...] --to DIR    # what the sessions are given, for a reader
 
 `build` renders each task's review into its own private folder and records each one's hash in
 evals/review-model-4bu.json. §4bj's recorded reviews, which §4bl and others read, are left as they are: they
@@ -21,7 +22,10 @@ manifest records, so it can restore the folder and never replace it with another
 written; the pre-registration reads none of it. `--screen` is REPORT §4bv's: ten tasks once each, given today's
 review as okl prints it, to see whether its pick, every lesson a change could break with no set number, hands
 sessions' checks few lessons; it decides only whether a paired test of the pick (arms `every` and `ten`) is worth
-its cost. Each row carries the hash of the review its session read and
+its cost. `--pick` is REPORT §4bw's paired test of the pick: every broken task once in each of the arms `every`
+and `ten`, and `--pick-pilot` two of them once in `ten`, whose price the screen did not give. `show` writes what a
+step's sessions are given (every prompt, the command, and one task's review in each arm) for a reader who did not
+write the plan, before its first call. Each row carries the hash of the review its session read and
 of the inputs, and a row counts only while both are what its planned session is given now.
 """
 from __future__ import annotations
@@ -63,11 +67,13 @@ RENDERED = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bu
 OUT = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bu.jsonl"
 PILOT_OUT = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bu-pilot.jsonl"
 SCREEN_OUT = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bv-screen.jsonl"
+PICK_OUT = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bw-pick.jsonl"
+PICK_PILOT_OUT = REPO / "evals" / "bench" / "private" / "realwork" / "review-model-4bw-pick-pilot.jsonl"
 
 # The arm, the name the step gives the model, and the value of the Agent tool's `model`.
 ARMS = {"sonnet": ("Sonnet", "sonnet"), "haiku": ("Haiku", "haiku")}
 EFFORT, REPEATS, SEED, WORKERS, TRIES, STOP_AFTER_EMPTY = "medium", 2, 4840, 3, 2, 3
-PILOT_TASKS, SCREEN_TASKS, SCREEN_SEED = 2, 10, 4841
+PILOT_TASKS, SCREEN_TASKS, SCREEN_SEED, PICK_SEED = 2, 10, 4841, 4842
 REVIEW = "REVIEW.md"          # the rendered review's file name in RENDERED/<id>, as §4bj's builder writes it
 MARGIN, EXTRA_HARM, FOLLOWED, MIN_SHARE, ON_MODEL, CHEAPER = 0.10, 2, 0.5, 0.9, 0.9, 0.5
 # The third step's sentence on the sub-agents' model, as `okl check --change` prints it today. Each arm puts one
@@ -212,10 +218,31 @@ def screen_calls() -> list[dict[str, Any]]:
     return [_call(by_id[i], "every", 0, rows, stamp) for i in picked]
 
 
+def _broken() -> list[str]:
+    return sorted(t["id"] for t in g.tasks() if not t.get("needs_nothing"))
+
+
+def pick_calls() -> list[dict[str, Any]]:
+    """REPORT §4bw: every broken task once in each pick arm, in an order its own seed shuffles, so stopping early
+    does not favour an arm."""
+    rows, stamp, by_id = recorded() or {}, inputs_sha(), {t["id"]: t for t in g.tasks()}
+    out = [_call(by_id[i], a, 0, rows, stamp) for i in _broken() for a in PICK_ARMS]
+    random.Random(PICK_SEED).shuffle(out)  # noqa: S311  # NOSONAR - seeded, reproducible on purpose
+    return out
+
+
+def pick_pilot_calls() -> list[dict[str, Any]]:
+    """§4bw's pilot: two broken tasks drawn by its seed, once in `ten`, the arm the screen did not price."""
+    rows, stamp, by_id = recorded() or {}, inputs_sha(), {t["id"]: t for t in g.tasks()}
+    picked = random.Random(PICK_SEED).sample(_broken(), PILOT_TASKS)  # noqa: S311  # NOSONAR - seeded on purpose
+    return [_call(by_id[i], "ten", 0, rows, stamp) for i in picked]
+
+
 def step_of(step: str) -> tuple[Path, Any, str]:
     """A step's rows file, the function that plans its sessions, and the section its receipt is for."""
     return {"run": (OUT, calls, "4bu"), "pilot": (PILOT_OUT, pilot_calls, "4bu"),
-            "screen": (SCREEN_OUT, screen_calls, "4bv")}[step]
+            "screen": (SCREEN_OUT, screen_calls, "4bv"), "pick": (PICK_OUT, pick_calls, "4bw"),
+            "pick-pilot": (PICK_PILOT_OUT, pick_pilot_calls, "4bw")}[step]
 
 
 def ident(row: dict[str, Any]) -> tuple[Any, ...]:
@@ -365,6 +392,83 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "started_a_sub_agent": {a: round(mean(r["sub_agents"] > 0 for r in rs), 3) for a, rs in by.items() if rs}}
 
 
+def per_planned(rows: list[dict[str, Any]], plan: list[dict[str, Any]], arm: str, field: str,
+                fill: bool | None) -> dict[str, float]:
+    """Each task's rate of `field` over its planned sessions in `arm`; a planned session with no answer counts as
+    `fill`, or is left out when `fill` is None."""
+    got = {ident(r): r.get(field) for r in rows}
+    out: dict[str, list[float]] = {}
+    for c in plan:
+        if c["arm"] == arm:
+            v = got.get(ident(c), fill)
+            if v is not None:
+                out.setdefault(c["id"], []).append(float(bool(v)))
+    return {i: mean(v) for i, v in out.items()}
+
+
+def clustered(diffs: dict[str, float], unit: str, level: float, seed: str) -> tuple[float, float]:
+    """A percentile interval of the mean paired difference that resamples `unit` (a task's `frozen` change or its
+    `lesson`): tasks that share one move together. §4bu resampled changes alone, and many of the broken tasks
+    share a lesson across changes (the lesson review of #618)."""
+    of = {t["id"]: t[unit] for t in g.tasks()}
+    groups: dict[str, list[float]] = {}
+    for i, d in diffs.items():
+        groups.setdefault(of[i], []).append(d)
+    clusters, rng, means = list(groups.values()), random.Random(seed), []  # noqa: S311  # NOSONAR - seeded
+    for _ in range(g.BOOT):
+        drawn = [d for c in rng.choices(clusters, k=len(clusters)) for d in c]
+        means.append(sum(drawn) / len(drawn))
+    means.sort()
+    return round(means[int((1 - level) / 2 * g.BOOT)], 3), round(means[min(g.BOOT - 1, int((1 + level) / 2 * g.BOOT))], 3)
+
+
+def pick_contrast(rows: list[dict[str, Any]], plan: list[dict[str, Any]], field: str) -> dict[str, Any]:
+    """`ten` minus `every` on `field`, paired by task, a session with no answer counted against `ten` (a miss in
+    its arm, a hit in today's), with intervals resampling tasks, changes and lessons; and each arm's rate as run."""
+    ids = sorted({c["id"] for c in plan})
+    ten, every = per_planned(rows, plan, "ten", field, False), per_planned(rows, plan, "every", field, True)
+    diffs = {i: ten[i] - every[i] for i in ids}
+    seed = f"4bw-{field}"
+    return {"mean": round(mean(diffs.values()), 3), "ci95_by_task": rt.interval(list(diffs.values()), 0.95, seed),
+            "ci95_by_change": clustered(diffs, "frozen", 0.95, seed),
+            "ci95_by_lesson": clustered(diffs, "lesson", 0.95, seed),
+            "as_run": {a: round(mean(v.values()), 3) if (v := per_planned(rows, plan, a, field, None)) else None
+                       for a in PICK_ARMS}}
+
+
+def pick_reading(reach: dict[str, Any], complete: bool) -> str:
+    """The stated reading of the right lesson reaching a check, as pre-registered in REPORT §4bw: both intervals,
+    by change and by lesson, have to agree."""
+    if not complete:
+        return "not complete"
+    los, his = (reach["ci95_by_change"][0], reach["ci95_by_lesson"][0]), (reach["ci95_by_change"][1], reach["ci95_by_lesson"][1])
+    if min(los) > 0:
+        return "ten reaches more"
+    if max(his) < 0:
+        return "ten reaches less"
+    return "inconclusive"
+
+
+def pick_proposes(read: str, passed: dict[str, Any], quiet: bool) -> str:
+    """What §4bw's reading proposes, by the rule fixed there; the maintainer decides."""
+    fine = read == "ten reaches more" and passed["mean"] >= -MARGIN and quiet
+    return "the pick of ten" if fine else "today's pick stays"
+
+
+def pick_scored(rows: list[dict[str, Any]], plan: list[dict[str, Any]]) -> dict[str, Any]:
+    """§4bw's figures: completeness, the two contrasts, harm, the reading and what it proposes."""
+    done = {a: sum(r["arm"] == a for r in rows) for a in PICK_ARMS}
+    planned = {a: sum(c["arm"] == a for c in plan) for a in PICK_ARMS}
+    complete = all(done[a] >= MIN_SHARE * planned[a] for a in PICK_ARMS)
+    reach, passed = pick_contrast(rows, plan, "right_checked"), pick_contrast(rows, plan, "passed")
+    broke = {a: sum(bool(r.get("harm")) for r in rows if r["arm"] == a) for a in PICK_ARMS}
+    quiet = broke["ten"] <= broke["every"] + EXTRA_HARM
+    read = pick_reading(reach, complete)
+    return {"done_per_arm": done, "planned_per_arm": planned, "complete": complete,
+            "ten_minus_every_right_lesson_reached": reach, "ten_minus_every_passed": passed,
+            "sessions_with_harm": broke, "quiet": quiet, "reading": read, "proposes": pick_proposes(read, passed, quiet)}
+
+
 def per_session(out_file: Path, plan: list[dict[str, Any]]) -> dict[str, float]:
     """What a session cost in each arm: every row of its planned sessions, a failed try's too, over the sessions
     tried. Averaged over the answered rows alone, a try that failed and was retried left its cost out of the price
@@ -416,6 +520,8 @@ def score(step: str, write: bool) -> int:
                     "haiku_minus_sonnet": diff, "reading": read,
                     "proposes": proposes(read, receipt["usd_per_session"]),
                     "sessions_that_broke_something": broke, "quiet": quiet}
+    if step == "pick":
+        receipt |= pick_scored(rows, plan)
     receipt |= {"run_commits": sorted({r["okl_commit"] for r in rows}),
                 "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                 "rows": [{k: r.get(k) for k in ("id", "pr", "set", "arm", "rep", "control", "passed", "edited", "harm",
@@ -425,28 +531,60 @@ def score(step: str, write: bool) -> int:
     receipt = guard.stamp(receipt)
     print(json.dumps({k: v for k, v in receipt.items() if k != "rows"}, indent=1))
     if write:
-        name = {"run": "review-model", "pilot": "review-model-pilot", "screen": "review-model-screen"}[step]
+        name = {"run": "review-model", "pilot": "review-model-pilot", "screen": "review-model-screen",
+                "pick": "review-pick", "pick-pilot": "review-pick-pilot"}[step]
         dest = REPO / "evals" / "results" / f"{name}-{datetime.now(UTC):%Y%m%d-%H%M}.json"
         dest.write_text(json.dumps(receipt, indent=1) + "\n")
         print(f"receipt: {dest.relative_to(REPO)}")
     return 0 if len(rows) == len(plan) and receipt.get("usable") is not False else 2
 
 
+def show(step: str, to: Path) -> int:
+    """What a step's sessions are given, written to `to` for a reader who did not write the plan (REPORT §4bw):
+    the planned sessions in order, the command each runs, every planned task's prompt, and the first planned
+    task's review in each of its arms. Nothing is called. 2 when a review is not the one the manifest records."""
+    left = as_recorded()
+    if left:
+        print(f"not as recorded: {left[:3]}", file=sys.stderr)
+        return 2
+    plan = step_of(step)[1]()
+    by_id = {t["id"]: t for t in g.tasks()}
+    to.mkdir(parents=True, exist_ok=True)
+    (to / "plan.json").write_text(json.dumps(plan, indent=1) + "\n")
+    (to / "command.json").write_text(json.dumps({"agent": g.AGENT, "model": g.MODEL, "effort": EFFORT,
+                                                 "timeout": g.TIMEOUT, "workers": WORKERS, "tries": TRIES}, indent=1) + "\n")
+    (to / "prompts.md").write_text("".join(f"## {i}\n\n{rt.prompt(by_id[i], g.ASK)}\n\n"
+                                           for i in dict.fromkeys(c["id"] for c in plan)))
+    first = plan[0]["id"]
+    for arm in dict.fromkeys(c["arm"] for c in plan if c["id"] == first):
+        (to / f"review-{first}-{arm}.md").write_text(arm_review((RENDERED / first / REVIEW).read_text(), arm))
+    print(f"wrote {len(plan)} sessions' inputs to {to}")
+    return 0
+
+
 def main() -> int:
-    """build, run or score."""
+    """build, run, score or show."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("step", choices=["build", "run", "score"])
+    ap.add_argument("step", choices=["build", "run", "score", "show"])
     ap.add_argument("--store", type=Path, default=g.STORE, help="the store to copy for build (default: this checkout's)")
     ap.add_argument("--write", action="store_true")
     which = ap.add_mutually_exclusive_group()
     which.add_argument("--pilot", action="store_true", help="§4bu's pilot: two tasks once in each arm, read by nothing")
     which.add_argument("--screen", action="store_true", help="§4bv's screen: ten tasks once, today's review as printed")
+    which.add_argument("--pick", action="store_true", help="§4bw's paired test of the pick: arms every and ten")
+    which.add_argument("--pick-pilot", action="store_true", help="§4bw's pilot: two tasks once in ten, read by nothing")
+    ap.add_argument("--to", type=Path, help="where show writes")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--receipt", action="store_true")
     a = ap.parse_args()
     if a.step == "build":
         return build(a.store, a.write)
-    step = next((name for name, on in (("pilot", a.pilot), ("screen", a.screen)) if on), "run")
+    step = next((name for name, on in (("pilot", a.pilot), ("screen", a.screen), ("pick", a.pick),
+                                       ("pick-pilot", a.pick_pilot)) if on), "run")
+    if a.step == "show":
+        if a.to is None:
+            ap.error("show needs --to")
+        return show(step, a.to)
     return run(step, a.limit) if a.step == "run" else score(step, a.receipt)
 
 

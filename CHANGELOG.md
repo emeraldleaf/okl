@@ -14,6 +14,12 @@
   its cost. The screen: the sessions started 3 sub-agents at the median (four started none), and the
   right lesson reached one in 2 of 10, so by its rule the paired test is worth running. A session whose grading
   fails after it was paid for now keeps its cost, as a try with no answer.
+- **REPORT §4bw pre-registered, with a pilot and an independent reader before any call: the review's pick in
+  sessions.** `evals/review_model.py --pick` pairs every broken task once in arms `every` (today's review word for
+  word) and `ten` (the second step asks for the ten most likely, nothing else changed); the reading is whether the
+  right lesson reaches a sub-agent more often under `ten`, with intervals resampling changes and lessons, and the
+  rule proposes the pick of ten only when both agree, its passes are no more than 0.10 lower and it breaks no more.
+  `show` writes the sessions' prompts and reviews for the reader; `--pick-pilot` prices a `ten` session.
 - **The `CLAUDE.md` and `AGENTS.md` that `okl scaffold` writes say what to do with a bug found along
   the way:** report it with its evidence (where it is, what breaks, how you know), neither fixing it
   silently, which widens the change, nor leaving it in a closing summary; whoever owns the work decides

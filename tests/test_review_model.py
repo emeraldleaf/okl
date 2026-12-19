@@ -1,4 +1,4 @@
-"""REPORT §4bu's instrument: the two arms' reviews, the sessions it plans, what a row keeps, and the reading.
+"""REPORT §4bu, §4bv and §4bw's instrument: the arms' reviews, the sessions it plans, what a row keeps, and the reading.
 No model is called: the session is stubbed where it would be."""
 from __future__ import annotations
 
@@ -270,3 +270,101 @@ def test_a_session_whose_grading_fails_after_it_was_paid_for_keeps_its_cost(monk
     row = rm.one({**rm.pilot_calls()[0], "id": "t01", "arm": "haiku"},
                  {"id": "t01", "frozen": "f", "base": "b", "lesson": "L1", "title": "a change", "issues": []}, set())
     assert row["ok"] is False and row["usd"] == 0.5 and "the grader could not start" in row["error"]
+
+
+def test_the_paired_pick_test_plans_every_broken_task_once_in_each_pick_arm_in_a_seeded_order():
+    """REPORT §4bw: 86 sessions, paired by task, no control, arms mixed through the order so a stop favours none."""
+    plan = rm.pick_calls()
+    broken = sorted(t["id"] for t in rm.g.tasks() if not t.get("needs_nothing"))
+    assert len(plan) == 2 * len(broken) == 86 and plan == rm.pick_calls()
+    assert sorted((c["id"], c["arm"]) for c in plan) == sorted((i, a) for i in broken for a in ("every", "ten"))
+    assert not any(c["control"] for c in plan) and {c["rep"] for c in plan} == {0}
+    first_half = [c["arm"] for c in plan[:43]]
+    assert 10 < first_half.count("ten") < 33
+
+
+def test_the_pick_pilot_is_two_broken_tasks_once_in_ten():
+    """The screen priced `every`; the pilot prices `ten`, and nothing reads it."""
+    plan = rm.pick_pilot_calls()
+    assert len(plan) == 2 == len({c["id"] for c in plan}) and {c["arm"] for c in plan} == {"ten"}
+    assert rm.step_of("pick-pilot")[0] != rm.step_of("pick")[0]
+
+
+def _reach(change, lesson):
+    return {"ci95_by_change": change, "ci95_by_lesson": lesson}
+
+
+@pytest.mark.parametrize(("change", "lesson", "complete", "said"), [
+    ((0.05, 0.4), (0.02, 0.45), True, "ten reaches more"),
+    ((0.05, 0.4), (-0.01, 0.45), True, "inconclusive"),      # the lessons' interval reaches 0: both must agree
+    ((-0.4, -0.05), (-0.45, -0.02), True, "ten reaches less"),
+    ((-0.4, -0.05), (-0.45, 0.01), True, "inconclusive"),
+    ((0.05, 0.4), (0.02, 0.45), False, "not complete"),
+])
+def test_the_pick_reading_needs_both_resampling_units_to_agree(change, lesson, complete, said):
+    """§4bw reads reach only where the interval resampling changes and the one resampling lessons agree."""
+    assert rm.pick_reading(_reach(change, lesson), complete) == said
+
+
+@pytest.mark.parametrize(("read", "passed", "quiet", "proposed"), [
+    ("ten reaches more", -0.10, True, "the pick of ten"),
+    ("ten reaches more", -0.12, True, "today's pick stays"),
+    ("ten reaches more", 0.2, False, "today's pick stays"),
+    ("inconclusive", 0.3, True, "today's pick stays"),
+])
+def test_it_proposes_the_pick_of_ten_only_when_it_reaches_more_passes_no_less_than_the_margin_and_is_quiet(
+        read, passed, quiet, proposed):
+    """The rule fixed in §4bw: reach first, with a floor on passes and on harm."""
+    assert rm.pick_proposes(read, {"mean": passed}, quiet) == proposed
+
+
+def test_a_planned_session_with_no_answer_counts_against_ten():
+    """A session the run lost cannot make `ten` look better: a miss in its arm, a hit in today's."""
+    plan = [c for c in rm.pick_calls() if c["id"] in ("t04", "t32")]
+    rows = [{**c, "right_checked": False, "passed": False} for c in plan if c["id"] == "t04"]
+    got = rm.pick_contrast(rows, plan, "right_checked")
+    assert got["mean"] == -0.5 and got["as_run"] == {"every": 0.0, "ten": 0.0}
+
+
+def test_resampling_by_lesson_moves_the_tasks_that_share_one_together(monkeypatch):
+    """Four tasks, two lessons: when the lessons' tasks agree within each lesson, the lessons' interval is the
+    two lessons' means drawn, and a constant difference has no width at all."""
+    tasks = [{"id": f"x{i}", "lesson": f"L{i // 2}", "frozen": f"c{i}"} for i in range(4)]
+    monkeypatch.setattr(rm.g, "tasks", lambda: tasks)
+    assert rm.clustered({"x0": 1.0, "x1": 1.0, "x2": 0.0, "x3": 0.0}, "lesson", 0.95, "s") == (0.0, 1.0)
+    assert rm.clustered(dict.fromkeys(("x0", "x1", "x2", "x3"), 0.25), "frozen", 0.95, "s") == (0.25, 0.25)
+
+
+def test_the_paired_pick_tests_receipt_reads_reach_and_proposes_by_its_rule(monkeypatch, tmp_path, capsys):
+    """A run where `ten` hands the right lesson over in every session and today's in none reads as reaching more."""
+    plan = rm.pick_calls()
+    out = tmp_path / "pick.jsonl"
+    rows = [{**c, "ok": True, "passed": c["arm"] == "ten", "harm": [], "edited": True, "seconds": 300.0,
+             "okl_commit": "abc1234", "usd": 1.0, "sub_agents": 10 if c["arm"] == "ten" else 3,
+             "agent_models": {}, "right_checked": c["arm"] == "ten", "model_usd": {}} for c in plan]
+    out.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    monkeypatch.setattr(rm, "PICK_OUT", out)
+    monkeypatch.setattr(rm.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda o: o)})())
+    assert rm.score("pick", False) == 0
+    said = capsys.readouterr().out
+    got = json.loads(said[said.index("{"):])
+    assert got["section"] == "4bw" and got["done_per_arm"] == {"every": 43, "ten": 43} and got["complete"]
+    reach = got["ten_minus_every_right_lesson_reached"]
+    assert reach["mean"] == 1.0 and reach["as_run"] == {"every": 0.0, "ten": 1.0}
+    assert got["reading"] == "ten reaches more" and got["proposes"] == "the pick of ten"
+
+
+def test_show_writes_every_planned_prompt_and_one_tasks_review_in_each_arm(monkeypatch, tmp_path):
+    """What the reader before the first call is given: the review in each arm differs by the pick alone."""
+    plan = rm.pick_calls()
+    rendered = tmp_path / "rendered"
+    (rendered / plan[0]["id"]).mkdir(parents=True)
+    (rendered / plan[0]["id"] / rm.REVIEW).write_text(f"1. Say.\n2. {rm.PICK_TODAY}\n3. {rm.SENTENCE}\n")
+    monkeypatch.setattr(rm, "RENDERED", rendered)
+    monkeypatch.setattr(rm, "as_recorded", lambda: [])
+    assert rm.show("pick", tmp_path / "out") == 0
+    out = tmp_path / "out"
+    assert json.loads((out / "plan.json").read_text()) == plan
+    assert (out / "prompts.md").read_text().count("\n## t") + 1 == 43
+    every, ten = ((out / f"review-{plan[0]['id']}-{a}.md").read_text() for a in ("every", "ten"))
+    assert every.replace(rm.PICK_TODAY, core.pick_step(10)) == ten != every
