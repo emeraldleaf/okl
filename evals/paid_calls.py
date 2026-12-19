@@ -55,11 +55,14 @@ def cost(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],
 
 def cost_beside(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],
                 read: Callable[[Path], list[Row]] = lines) -> float:
-    """What the rows in `out` that are not the planned `calls`' cost: an earlier run's, or a call's read from a
-    prompt since changed. Paid for, and kept beside a receipt's cost rather than in it, so a total over the
-    planned calls never hides what was billed (the lesson review of the fix above)."""
-    want = {ident(c) for c in calls}
-    return round(sum(r.get("usd") or 0.0 for r in read(out) if ident(r) not in want), 2)
+    """What every row in `out` cost that `cost`, given the same `read`, does not count: an earlier run's, a
+    call's read from a prompt since changed, or a row `read` leaves out. Paid for, and kept beside a receipt's cost
+    rather than in it, so the two sum to what the file records as billed and a total over the planned calls never
+    hides any of it (the lesson review of the fix above). Counted over the rows `read` keeps, evals/lesson_finding.py's
+    receipt reported neither the cut run's $42.75, whose rows its reader leaves out, nor where it went (the lesson
+    review of #617)."""
+    billed = sum(r.get("usd") or 0.0 for r in lines(out))
+    return round(billed - sum(r.get("usd") or 0.0 for r in of_calls(out, calls, ident, read)), 2)
 
 
 def no_answer(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],

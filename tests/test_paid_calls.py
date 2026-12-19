@@ -339,4 +339,9 @@ def test_cost_and_calls_with_no_answer_count_only_the_rows_of_the_calls_planned_
     assert paid.cost(out, CALLS, ident) == round(0.1 * len(CALLS), 2)
     assert paid.no_answer(out, CALLS, ident) == {"used_a_try": 0, "in_a_stop": 0}
     assert paid.cost_beside(out, CALLS, ident) == 1.0                               # the earlier rows' cost
+    # A reader that leaves rows out leaves their cost beside, never nowhere (the lesson review of #617).
+    def read(o):
+        return [r for r in paid.lines(o) if r["id"] != "t1"]
+    billed = round(sum(r["usd"] for r in paid.lines(out)), 2)
+    assert round(paid.cost(out, CALLS, ident, read) + paid.cost_beside(out, CALLS, ident, read), 2) == billed
     assert len(paid.lines(out)) == len(CALLS) + 2                                   # the earlier rows stay in the file

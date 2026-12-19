@@ -732,3 +732,33 @@ def test_an_answer_from_before_rows_carried_their_commit_is_asked_again_and_each
     code, got = _scored(lf, capsys)
     assert code == 0 and got["run_commits"] == sorted({r["okl_commit"] for r in counted})
     assert got["api_priced_usd"] == 0.2                            # the unstamped answer's cost is not this run's
+    assert got["api_priced_usd_beside"] == 0.1                     # but it is reported, beside (the review of #617)
+    billed = round(sum(r["usd"] for r in lf.paid.lines(lf.OUT)), 2)
+    assert round(got["api_priced_usd"] + got["api_priced_usd_read_from_other_prompts"]
+                 + got["api_priced_usd_beside"], 2) == billed
+
+
+def test_an_answer_stamped_when_its_commit_could_not_be_read_is_a_try_used_whose_cost_counts(
+        tmp_path, monkeypatch, capsys):
+    """The lesson review of #617: `run_guard.commit()` gives None when HEAD cannot be read, and the reader dropped
+    every row with no commit, so a call paid for in that state left the receipt's cost and was asked and paid again
+    with nothing to say so. Such a row is a try used: its cost is this run's, and its answer is not counted."""
+    lf, _, asked = _finding_run(tmp_path, monkeypatch, lambda here: None)
+    assert lf.run(None) == 0 and asked == ["pick", "check"]
+    rows = lf.paid.lines(lf.OUT)
+    lf.OUT.write_text("".join(json.dumps(r | ({"okl_commit": None} if r["kind"] == "pick" else {})) + "\n"
+                              for r in rows))                 # the pick's commit could not be read
+    assert lf.run(None) == 0 and asked == ["pick", "check", "pick"]
+    code, got = _scored(lf, capsys)
+    assert code == 0 and got["usable"] is True and None not in got["run_commits"]
+    assert (got["api_priced_usd"], got["calls_with_no_answer"]) == (0.3, {"used_a_try": 1, "in_a_stop": 0})
+    assert got["api_priced_usd_beside"] == 0.0
+
+
+def test_a_run_makes_no_call_when_the_commit_cannot_be_read(tmp_path, monkeypatch, capsys):
+    """No row a run writes could say what it ran (#479), so it refuses before it pays for any."""
+    lf, _, asked = _finding_run(tmp_path, monkeypatch, lambda here: None)
+    monkeypatch.setattr(lf.run_guard, "commit", lambda: None)
+    assert lf.run(None) == 2 and asked == []
+    assert "no call made" in capsys.readouterr().err
+
