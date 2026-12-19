@@ -101,9 +101,21 @@ out, max_lines, max_parts = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 
 def unquote(name):
     """A name as git writes it: bare, or in quotes with C escapes, which git uses for a name holding a
-    quote, a backslash, a control character or (by default) any byte past ASCII."""
+    quote, a backslash, a control character or (by default) any byte past ASCII. With core.quotePath
+    false git keeps a byte past ASCII as it is inside the quotes, so only the escapes are undone and the
+    rest stays UTF-8: read through ASCII first, a name holding both a quote and an e-acute came back with
+    ? in its place, naming a file that does not exist (the CodeRabbit sweep before 0.24.1)."""
     if len(name) > 1 and name[0] == name[-1] == "\"":
-        return name[1:-1].encode("ascii", "replace").decode("unicode_escape").encode("latin-1").decode("utf-8", "replace")
+        raw = bytearray()
+        for m in re.finditer(r"\\([0-7]{3}|.)|([^\\]+)", name[1:-1], re.S):
+            if m.group(2) is not None:
+                raw += m.group(2).encode("utf-8", "surrogateescape")
+            elif len(m.group(1)) == 3:
+                raw.append(int(m.group(1), 8))
+            else:
+                raw += {"a": b"\a", "b": b"\b", "t": b"\t", "n": b"\n", "v": b"\v", "f": b"\f", "r": b"\r"}.get(
+                    m.group(1), m.group(1).encode())
+        return raw.decode("utf-8", "replace")
     return name
 
 

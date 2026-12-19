@@ -234,7 +234,8 @@ def _call(task: dict[str, Any], arm: str, rep: int, rows: dict[str, dict[str, An
           r: str = "4bu") -> dict[str, Any]:
     review = rows[task["id"]]["review_sha"] if task["id"] in rows and arm != FLOOR else None
     return {"id": task["id"], "pr": task["pr"], "set": task["set"], "arm": arm, "rep": rep,
-            "control": bool(task.get("needs_nothing")), "review_sha": review, "inputs_sha": stamp, "rendering": r}
+            "control": bool(task.get("needs_nothing")), "review_sha": review, "inputs_sha": stamp, "rendering": r,
+            "effort": EFFORT}
 
 
 def calls() -> list[dict[str, Any]]:
@@ -295,8 +296,10 @@ def step_of(step: str) -> tuple[Path, Any, str]:
 
 
 def ident(row: dict[str, Any]) -> tuple[Any, ...]:
-    """A session, bound to the review it read and the inputs it ran under: one that read another counts as none."""
-    return (row["id"], row["arm"], row["rep"], row.get("review_sha"), row.get("inputs_sha"))
+    """A session, bound to the review it read, the inputs it ran under and the effort it was asked at: one that read
+    another counts as none. The inputs hash leaves the effort out, so a plan at another effort was answered by these
+    sessions and scored as run at it (the CodeRabbit sweep before 0.24.1); every row saved before says medium."""
+    return (row["id"], row["arm"], row["rep"], row.get("review_sha"), row.get("inputs_sha"), row.get("effort"))
 
 
 def one(call: dict[str, Any], task: dict[str, Any], before: set[str]) -> dict[str, Any]:

@@ -1137,6 +1137,18 @@ def test_review_agent_names_a_file_git_quoted_past_its_parts(tmp_path):
     assert "not reviewed, past 2 part(s) of 20 lines: caf\u00e9.py" in r.stdout, r.stdout
 
 
+def test_review_agent_names_a_quoted_file_whole_when_git_keeps_its_non_ascii_bytes(tmp_path):
+    """With core.quotePath false git writes caf\u00e9 as it is inside quotes it still uses for a quote in the
+    name. The name was read through ASCII, so the file past the parts was named with ? for its \u00e9, a file
+    that does not exist (the CodeRabbit sweep before 0.24.1)."""
+    big = "".join(f"line {i}\n" for i in range(12))
+    base = _review_repo(tmp_path, {"a.py": big, "b.py": big, 'caf\u00e9 "q".py': big})
+    r, _ = _run_review(tmp_path, base, [_verdict(None)], REVIEW_MAX_LINES="20", REVIEW_MAX_PARTS="2",
+                       GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.quotePath", GIT_CONFIG_VALUE_0="false")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert 'not reviewed, past 2 part(s) of 20 lines: caf\u00e9 "q".py' in r.stdout, r.stdout
+
+
 def test_review_agent_reviews_a_diff_that_is_not_utf8(tmp_path):
     """A changed file in another encoding ended the split into parts with a traceback: no part was
     written, and the loop ran on the unmatched pattern (CodeRabbit's sweep before 0.20.0). The bytes

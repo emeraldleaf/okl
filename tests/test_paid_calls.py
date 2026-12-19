@@ -61,6 +61,20 @@ def test_an_unanswered_call_gets_one_more_try_and_no_more_and_keeps_what_it_cost
     assert paid.cost(out, CALLS, ident) == 0.7 and len(paid.answered(out)) == 5                # five answers and two failed tries
 
 
+def test_a_call_with_no_answer_keeps_which_models_replied(tmp_path):
+    """A row with no answer kept only its cost, error and commit, so the models that replied were dropped and a
+    receipt built from such rows said `"models": []` though a model had answered (realwork_label's judge, the
+    CodeRabbit sweep before 0.24.1)."""
+    out = tmp_path / "rows.jsonl"
+
+    def one(call):
+        return {**call, "okl_commit": "abc1234", "ok": False, "error": None, "usd": 0.1, "models": ["claude-x"],
+                "said": "a reply with no label in it"}
+    assert _run(one, out, limit=1) == 0
+    row = paid.lines(out)[0]
+    assert row["unanswered"] is True and row["models"] == ["claude-x"] and "said" not in row
+
+
 def test_a_limit_runs_only_that_many(tmp_path):
     """A limit is a smoke run."""
     out = tmp_path / "rows.jsonl"

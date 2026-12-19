@@ -314,6 +314,27 @@ def test_a_long_change_is_cut_after_its_code_not_in_gits_path_order(setup):
     assert re.search(r"\[\.\.\. \d+ more lines are not shown, in " + re.escape(named), shown), shown
 
 
+def test_a_quoted_name_keeps_its_non_ascii_bytes_when_git_writes_them_as_they_are(setup):
+    """With core.quotePath false git writes café as it is inside the quotes it still uses for a quote in
+    the name. Read through ASCII, the name past the cut came back with ? for its é, a file that does not
+    exist (the CodeRabbit sweep before 0.24.1)."""
+    repo = setup["repo"]
+    _git(repo, "config", "core.quotePath", "false")
+    for path, text in (("docs/guide.md", "".join(f"DOC-LINE {i}\n" for i in range(40))),
+                       ('data/café "q".json', "".join(f'{{"row": {i}}}\n' for i in range(40)))):
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(text)
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "a quoted name with a byte past ASCII")
+    assert '"b/data/café \\"q\\".json"' in _git(repo, "diff", setup["env"]["REVIEW_BASE_REF"])
+    r = setup["run"](PICKED=json.dumps(["l-alpha"]), VERDICTS=json.dumps({"l-alpha": "holds"}), REVIEW_MAX_LINES="20")
+    assert r.returncode == 0, r.stdout + r.stderr
+    pick = next(p for _c, p in setup["prompts"]() if "--- THE LESSONS, ONE LINE EACH ---" in p)
+    shown = pick.split("--- THE CHANGE (a diff against where it started) ---")[1].split("--- THE LESSONS")[0]
+    assert re.search(r"\[\.\.\. \d+ more lines are not shown, in "
+                     + re.escape('data/café "q".json: read them in the repository]'), shown), shown
+
+
 def test_a_broken_lesson_fails_the_job_only_when_told_to_block(setup):
     """A check in CI has no measured false-alarm rate, so a broken lesson blocks only with
     LESSON_REVIEW_BLOCKING=1, and a lesson with no bearing never does."""

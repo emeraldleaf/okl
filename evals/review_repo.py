@@ -322,8 +322,15 @@ def pump(name: str, todo: Callable[[], list[tuple]], work: Callable[..., list[di
     with path.open("a") as sink, ThreadPoolExecutor(max_workers=WORKERS) as pool:
 
         def keep(future: Future, read: set[Future]) -> list[dict]:
-            rows = future.result()
             read.add(future)
+            try:
+                rows = future.result()
+            except Exception as e:  # noqa: BLE001 - a call that raised is a call with no answer, not the end of the run
+                # Re-raised here, one call that raised ended the run by traceback, in this loop or in the drain at a
+                # stop, and the paid rows of the calls read after it were never written (the CodeRabbit sweep before
+                # 0.24.1). It counts toward a stop like any call with no answer, and the next round asks it again.
+                print(f"{name}: a call raised {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+                return []
             for row in rows:
                 sink.write(json.dumps({**row, "input": wi.VERSION}, ensure_ascii=False) + "\n")
             sink.flush()

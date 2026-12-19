@@ -25,7 +25,10 @@ from pathlib import Path
 from typing import Any
 
 Row = dict[str, Any]
-SPENT = ("okl_commit", "error", "usd", "output_tokens")   # what a call with no answer still keeps
+# What a call with no answer still keeps: its cost, and which models replied. Without `models`, a receipt built
+# from rows with no answer said `"models": []` though a model had answered (realwork_label's judge, the CodeRabbit
+# sweep before 0.24.1).
+SPENT = ("okl_commit", "error", "usd", "output_tokens", "models")
 
 
 def lines(out: Path) -> list[Row]:

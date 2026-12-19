@@ -682,7 +682,9 @@ def judge(receipt: Path, db: Path) -> int:
         print(f"RESULTS NOT USABLE: {len(out) - answered} of {len(out)} events have no verdict", file=sys.stderr)
     print(f"{answered} of {len(out)} events judged; the judge agrees with the check on {agree} of them; "
           f"receipt: {path.relative_to(REPO)}")
-    return 0 if usable else 2
+    # The stamp also marks a run whose checkout moved not usable: the exit says what the receipt says, where the
+    # count of verdicts alone gave 0 beside a receipt marked not usable (the CodeRabbit sweep before 0.24.1).
+    return 0 if result["usable"] else 2
 
 
 if __name__ == "__main__":

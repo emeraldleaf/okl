@@ -75,6 +75,17 @@ def test_a_session_counts_only_for_the_review_and_inputs_its_planned_session_is_
     assert rm.ident({**call, "inputs_sha": "another"}) != rm.ident(call)
 
 
+def test_a_session_at_another_effort_answers_no_planned_session(monkeypatch):
+    """The inputs hash leaves the effort out, so a plan at high would have been answered by sessions run at medium,
+    and scored as high (the CodeRabbit sweep before 0.24.1). Each planned session carries its effort; the rows saved
+    so far all ran at medium, so they still answer today's plan."""
+    call = rm.pilot_calls()[0]
+    assert call["effort"] == rm.EFFORT == "medium"
+    monkeypatch.setattr(rm, "EFFORT", "high")
+    assert rm.ident(rm.pilot_calls()[0]) != rm.ident(call)
+    assert rm.ident({**call, "effort": "high"}) == rm.ident(rm.pilot_calls()[0])
+
+
 def _session(monkeypatch, tmp_path, reply):
     """`one` over a made-up built review, with the room, the session and the grading stubbed; returns the row and
     the review the session was given."""

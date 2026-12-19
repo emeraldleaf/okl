@@ -755,6 +755,26 @@ def test_an_answer_stamped_when_its_commit_could_not_be_read_is_a_try_used_whose
     assert got["api_priced_usd_beside"] == 0.0
 
 
+def test_a_call_that_raised_uses_a_try_and_is_not_asked_past_its_tries(tmp_path, monkeypatch):
+    """paid_calls writes a call that raised from its planned fields alone, and a planned call carried no commit, so
+    `saved` read its row as one from before rows had one: the try was never counted and every resume asked again
+    (the CodeRabbit sweep before 0.24.1). Each planned call carries the run's commit, so the row counts as a try."""
+    lf, _, asked = _finding_run(tmp_path, monkeypatch, lambda here: None)
+    answer = lf.sb.ask
+
+    def ask(argv, text, **kw):
+        if '"picked"' not in text:
+            asked.append("check raised")
+            raise OSError("the CLI could not start")
+        return answer(argv, text, **kw)
+    monkeypatch.setattr(lf.sb, "ask", ask)
+    for _ in range(3):
+        lf.run(None)
+    assert asked.count("check raised") == lf.TRIES == 2, asked
+    raised = [r for r in lf.paid.lines(lf.OUT) if r["kind"] == "check"]
+    assert all(r["okl_commit"] and r["unanswered"] for r in raised), raised
+
+
 def test_a_run_makes_no_call_when_the_commit_cannot_be_read(tmp_path, monkeypatch, capsys):
     """No row a run writes could say what it ran (#479), so it refuses before it pays for any."""
     lf, _, asked = _finding_run(tmp_path, monkeypatch, lambda here: None)

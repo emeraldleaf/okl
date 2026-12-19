@@ -424,6 +424,25 @@ def test_every_reader_of_a_changed_file_names_it_after_the_change(tmp_path, monk
     assert [e["file"] for e in radj.excerpts(diff, ["+added after the rename"])] == [new]
 
 
+def test_a_renamed_file_whose_old_path_holds_b_slash_is_named_by_its_rename_lines(tmp_path, monkeypatch):
+    """Git does not quote a path for a space, so `diff --git a/src/old b/name.py b/src/new.py` can split at either
+    " b/", and the split at the first named the new path `name.py b/src/new.py`, a file that does not exist (the
+    CodeRabbit sweep before 0.24.1). The rename's own lines name each path whole."""
+    old, new = "src/old b/name.py", "src/new.py"
+    _git(tmp_path, ["status"])                                  # the repo, with QUOTED_PATHS written
+    (tmp_path / old).parent.mkdir(parents=True)
+    (tmp_path / old).write_text("".join(f"line {i}\n" for i in range(20)))
+    _git(tmp_path, ["add", "--", *QUOTED_PATHS, old], ["commit", "-q", "-m", "files"], ["mv", "--", old, new])
+    (tmp_path / new).write_text((tmp_path / new).read_text() + "added after the rename\n")
+    diff = _git(tmp_path, ["add", "--", new], ["diff", "--cached", "-M"])
+    assert f"diff --git a/{old} b/{new}" in diff and f"rename to {new}" in diff
+    assert wi.paths_in(diff) == [old] and wi.paths_in(diff, after=True) == wi.kept(diff) == [new]
+    assert aus.dm_files(diff) == [new] and [c["file"] for c in pf.chunks(diff)] == [new]
+    monkeypatch.setattr(ba.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, diff, ""))
+    assert ba.file_texts({"base": "b", "commit": "c", "paths": [new]})[new].endswith("added after the rename")
+    assert wi.path_of(f"diff --git a/{old} b/{new}\n") == "src/old"       # a header alone: the split it always made
+
+
 def test_a_file_kept_with_no_plus_line_is_still_kept(tmp_path):
     """A +++ line alone missed a changed binary file and a rename with no edit, which have none, though the change
     keeps both (found with #614). A deleted file still is not kept."""

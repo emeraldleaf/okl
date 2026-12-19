@@ -69,13 +69,13 @@ def file_texts(task: dict) -> dict[str, str]:
     diff = subprocess.run(["git", "diff", "--no-color", task["base"], task["commit"]], cwd=REPO,
                           capture_output=True, text=True, check=True).stdout
     added: dict[str, list[str]] = {}
-    current = None
-    for line in diff.splitlines():
-        if line.startswith("diff --git "):
-            current = wi.sides(line)[1]     # the text after " b/" kept a quoted path's quotes (#613)
-            added.setdefault(current, [])
-        elif current and line.startswith("+") and not line.startswith("+++"):
-            added[current].append(line[1:])
+    # Each file's whole part, not its header alone: the text after " b/" kept a quoted path's quotes (#613), and a
+    # renamed file whose old path holds " b/" is named only by its "rename to" line (the CodeRabbit sweep before
+    # 0.24.1).
+    for part in wi.FILE_START.split(diff):
+        if current := wi.path_of(part, after=True):
+            added.setdefault(current, []).extend(
+                line[1:] for line in part.splitlines()[1:] if line.startswith("+") and not line.startswith("+++"))
     out = {}
     for path in task["paths"]:
         body = re.sub(r"\s+", " ", " ".join(added.get(path, []))).strip()

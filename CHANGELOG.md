@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.24.1
 
 - **REPORT §4bu, pre-registered: the review's checks on Haiku against Sonnet, in sessions.**
   `evals/review_model.py` runs today's review after writing on §4bj's 48 tasks in two arms that differ only
@@ -34,6 +34,20 @@
   and one was first named only in passing. `okl scaffold` writes each file only where it is missing
   (unless `--force`), so a `CLAUDE.md` or `AGENTS.md` a repo already has keeps its own text.
 
+- **Both reviews name a quoted file whole when git keeps its non-ASCII bytes.** With `core.quotePath` false,
+  git still quotes a name holding a quote or a backslash but writes a byte past ASCII as it is, and
+  `ci/review-agent.sh` and `ci/lesson-review.sh` read the quoted name through ASCII: `café "q".py` was named
+  `caf? "q".py`, a file that does not exist, among the files a review did not reach. Only the escapes are undone
+  now, and the rest is read as UTF-8 (the CodeRabbit sweep before 0.24.1).
+- **Six fixes to eval harnesses from the same sweep; none changes a committed receipt or a published figure.**
+  `evals/drift_replay.py --judge` exits 2 when its receipt is stamped not usable because the checkout moved.
+  `evals/review_model.py` binds each session to the effort it was asked at, so a plan at another effort is not
+  answered by sessions run at medium. A call that raised in `evals/lesson_finding.py` now uses a try, where every
+  resume asked it again. A row with no answer keeps which models replied (`evals/paid_calls.py`), so
+  `evals/realwork_label.py`'s receipt no longer says `"models": []` when the judge answered. A call that raised in
+  `evals/review_repo.py` no longer ends the run, nor loses the paid rows read after it at a stop. A renamed file
+  whose old path holds ` b/` is named by its rename lines (`evals/whole_input.py`, `evals/briefing_arms.py`); no
+  frozen task's diff has one.
 - **The architecture review names a file it did not reach even when git quoted its path.** `ci/review-agent.sh`
   read each file's path from its `diff --git` line with a pattern that fails on a quoted path, so a file whose
   name holds a quote, a backslash or a byte past ASCII was listed as `?` among the files past

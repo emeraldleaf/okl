@@ -613,3 +613,31 @@ def test_a_stopped_pump_keeps_the_rows_of_calls_already_running_and_exits_2(tmp_
     assert stop.value.code == 2 and "usage limit" in capsys.readouterr().err
     kept = [json.loads(line) for line in (tmp_path / "rows.jsonl").read_text().splitlines() if line]
     assert [r["job"] for r in kept] == ["running"]
+
+
+def test_a_call_that_raises_neither_ends_the_pump_nor_loses_the_rows_read_after_it(tmp_path, monkeypatch, capsys):
+    """keep() re-raised a call's exception, in the pump's loop and in the drain at a stop, so one call that raised
+    ended the run by traceback and the paid rows of the calls read after it were never written (the CodeRabbit sweep
+    before 0.24.1). A call that raised is a call with no answer: it is said, and the rest are kept."""
+    import json
+    import threading
+    rr = _load("review_repo")
+    monkeypatch.setattr(rr.W, "home", tmp_path)
+    monkeypatch.setattr(rr, "WORKERS", 3)
+    monkeypatch.setattr(rr, "STOP_AFTER_EMPTY", 1)
+    refused = threading.Event()
+
+    def work(job):
+        if job == "refused":
+            refused.set()
+            return []
+        refused.wait(5)
+        if job == "raises":
+            raise OSError("the CLI could not start")
+        return [{"job": job}]
+    with pytest.raises(SystemExit) as stop:
+        rr.pump("rows.jsonl", lambda: [("raises",), ("running",), ("refused",)], work)
+    said = capsys.readouterr().err
+    assert stop.value.code == 2 and "OSError: the CLI could not start" in said and "usage limit" in said
+    kept = [json.loads(line) for line in (tmp_path / "rows.jsonl").read_text().splitlines() if line]
+    assert [r["job"] for r in kept] == ["running"]
