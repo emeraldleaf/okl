@@ -9078,6 +9078,69 @@ sessions given today's review start 3 sub-agents at the median and hand the righ
 an open question, for a design that does not leave the pick to the session or for tasks no section has read.
 `run --pick` and `--pick-pilot` refuse, as `run` does for §4bu.
 
+## 4bx. #413's pilot, the part that calls no model: three public repositories mined, paired and sized (2026-12-19)
+
+Not a test: it reads no reach and counts no verified pair. Every real-work section so far (§4ak to §4bw) used this
+repository's own pull requests against its own lessons, written by the same agent. #413 tests the review after
+writing on repositories okl did not write, with a human label: a reviewer who makes the same point on a later pull
+request as on an earlier one gives a lesson (the earlier comment, dated) and a label (the later change broke it).
+Its paid steps are a model filter that also writes each comment's one-line lesson, a judge asking whether a later
+comment requests the same change for the same reason as an earlier one, a person checking each pair the judge
+accepts, and the review's pick and check on each pair. This part measures what those steps would read, so the paid
+pilot can be priced and planned from measured sizes and not from guesses. An agent (Claude) wrote the harness
+(`evals/public_repeats.py`) and chose the repositories from a pricing pass that sampled seven.
+
+**Method.** `public_repeats.py mine` read, through gh, every merged pull request created from 2025-12-19 to
+2026-12-18 in tokio-rs/tokio (Rust, strictly code), prometheus/prometheus (Go) and django/django (Python with docs),
+a month at a time, and the first comment of each review thread; no month read short of what its search found.
+`dry-run` drops bots, AI reviewers, a PR's own author and comments that ask for nothing (a trivial reply, or fewer
+than three content words), counting each. A later comment is one on a PR created from 2026-06-19 whose thread
+GitHub marks outdated (the lines it was left on changed afterwards, #413's "addressed"). Its earlier candidates are
+comments left before the later PR was created, on other PRs: those sharing a link first, then the most alike by
+tf-idf cosine. It then builds every prompt the paid steps would send and counts characters: the filter's for every
+kept comment, the judge's at one, two and three candidates, and, for each reviewed commit a later comment was left
+on, lesson_finding's pick (the change as the reviewer saw it, from GitHub's compare of the PR's base with that
+commit, beside a line per earlier comment) and check (the first candidate, the change and the changed files'
+sizes at that commit), by whole_input's rooms. Receipt `public-repeats-dryrun-20261219-1448.json`, made at e710702.
+
+| | tokio | prometheus | django |
+|---|---|---|---|
+| merged PRs / review threads | 579 / 770 | 1,496 / 2,096 | 754 / 1,708 |
+| comments kept (dropped: asks for nothing; the PR's author; bot or AI, or a bot's PR) | 618 (128; 23; 1) | 1,472 (426; 110; 88) | 1,350 (206; 148; 4) |
+| comments on later PRs / of them addressed | 344 / 241 | 484 / 320 | 463 / 349 |
+| addressed, best earlier match by words at least 0.3 / 0.4 / 0.5 / 0.6 | 62 / 20 / 10 / 3 | 112 / 45 / 11 / 3 | 107 / 41 / 14 / 5 |
+| addressed, sharing a link with an earlier comment | 1 | 0 | 0 |
+| filter prompt, characters, median / p90 | 1,276 / 3,347 | 1,558 / 7,191 | 1,230 / 2,854 |
+| judge prompt with 1 / 3 candidates, median | 2,262 / 4,483 | 2,815 / 6,972 | 2,236 / 4,698 |
+| reviewed commits with a candidate (each a pick and a check) | 155 | 178 | 173 |
+| earlier comments a pick would list, median (an upper bound) | 398 | 1,124 | 1,032 |
+| pick prompt, median / p90 | 119,296 / 185,667 | 299,492 / 362,947 | 283,999 / 331,687 |
+| check prompt, median / p90 | 59,194 / 210,967 | 108,156 / 163,957 | 93,397 / 150,753 |
+
+**What it says for the paid pilot.**
+- **Calls.** The filter reads 3,440 comments. The judge reads 910 later addressed comments, one call each whatever
+  the number of candidates shown. A pick and a check run only on pairs a person verified, at most one per reviewed
+  commit above (506).
+- **Links do not find repeats here.** One later comment in 910 shares a link with an earlier one: #413's first
+  route, a shared URL, finds almost nothing in these projects, so the earlier counterpart is found by search and the
+  judge.
+- **Strong word matches are few.** 35 addressed comments have an earlier comment alike at 0.5 or more and 106 at
+  0.4 or more. That bounds nothing, since a repeat can share few words and alike words need not be a repeat; it is
+  consistent with the pricing pass's guess of 30 to 90 verified pairs, and far from #413's 300.
+- **The pick's list is the cost.** Listing every earlier kept comment at 249 characters a line (the median lesson
+  line in §4bj's built reviews, okl's own format, standing in for the filter's one-line lessons) makes prometheus's
+  and django's picks about 300,000 characters. The filter will drop comments that hold no lesson, so these are upper
+  bounds; the filter's drop rate is the first figure the paid pilot should report.
+
+**What it cannot say.** How many pairs are real: that needs the judge and a person, and under docs/EVALUATION.md
+item 7 a judge counts only once validated against human labels. "Addressed" is GitHub's outdated mark, which an
+unrelated edit to the same lines also sets. File sizes are bytes, so a file with text past ASCII is counted a little
+long. Word weights are counted over every comment, later ones too; they add no earlier comment.
+
+**Next.** The paid pilot's pre-registration: its repositories (these three), the filter's and judge's words (drafts
+in the harness), the judge's model and how many candidates it reads, who checks the pairs, and a budget, written
+before any call; then a three-call price check per kind.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
