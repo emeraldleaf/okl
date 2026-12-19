@@ -164,7 +164,7 @@ def test_a_call_with_no_pick_keeps_what_it_cost(monkeypatch, tmp_path):
     monkeypatch.setattr(po.sb, "ask", lambda *a, **k: ask(*a, **k) | {"cost_usd": 0.1})
     assert po.run(None) == 0 and po.run(None) == 0                  # the second run gives the lost call its other try
     assert len(po.read_rows()) == 6 and sum(bool(r.get("unanswered")) for r in po._lines()) == 1
-    assert po.cost() == 0.7                                         # six answers and the try that gave none
+    assert po.paid.cost(po.OUT, po.calls(), po.ident) == 0.7                                         # six answers and the try that gave none
 
 
 def test_a_stop_keeps_the_answers_of_calls_it_could_not_cancel(monkeypatch, tmp_path):
@@ -192,7 +192,7 @@ def test_a_stop_keeps_the_answers_of_calls_it_could_not_cancel(monkeypatch, tmp_
     lines = po._lines()
     assert len(po.read_rows()) == 1                                 # the held call's answer, kept
     assert sum(bool(r.get("stopped")) for r in lines) == len(started) - 1 >= 3 and not any(r.get("unanswered") for r in lines)
-    assert po.cost() == round(0.1 * len(started), 2)                # every call that ran, answered or not
+    assert po.paid.cost(po.OUT, po.calls(), po.ident) == round(0.1 * len(started), 2)                # every call that ran, answered or not
 
 
 def test_a_usage_limit_between_answers_stops_the_run_and_uses_no_try(monkeypatch, tmp_path):

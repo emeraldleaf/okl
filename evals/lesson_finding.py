@@ -15,6 +15,7 @@ building, not a default: none of its figures says what a review session would do
 
     python3 evals/lesson_finding.py run [--limit N]     # again to give each unanswered call its one more try
     python3 evals/lesson_finding.py score [--receipt]
+    python3 evals/lesson_finding.py table <receipt> <receipt>   # REPORT's table of one run against another
 
 The change goes in whole, code first, through evals/whole_input.py, and each row names what its prompt left out.
 §4bl's own run read it cut at 60,000 characters in git's order (#533): its receipt is scored at its commit.
@@ -221,13 +222,32 @@ def planned() -> list[dict[str, Any]]:
     return [c | {"prompt_sha256": sha(prompt(c, by_id[c["id"]]))} for c in calls()]
 
 
+def saved(out: Path) -> list[dict[str, Any]]:
+    """The rows this script wrote since it stamps each with the commit its call ran at. It stamped none until
+    2026-12-18, so a row from before cannot say what it ran (#479): it answers no call, its call is asked again,
+    and the receipt reports its cost beside its own. §4bl's re-run on whole input reused four of the cut run's pick
+    answers, whose prompts had not changed, and their commit was not recorded.
+
+    A row stamped when the commit could not be read (`run_guard.commit()` gives None when HEAD cannot be) was
+    still paid for. Dropped as unstamped, its cost left the receipt and its call was asked and paid again (the
+    lesson review of #617): it is read as a try used, so its cost counts and its answer does not."""
+    rows = []
+    for r in paid.lines(out):
+        if "okl_commit" not in r:
+            continue
+        if not r["okl_commit"] and not r.get("unanswered") and not r.get("stopped"):
+            r = {**r, "unanswered": True}
+        rows.append(r)
+    return rows
+
+
 def counted(plan: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
     """The answers that count, one a planned call at most, each read from the prompt its call is sent today; and
     how many answers in the file were left out, for a call no longer planned or a prompt since changed."""
     want = {bound(c) for c in plan}
     got: dict[tuple[str, str, str, str, str | None], dict[str, Any]] = {}
     left_out = 0
-    for r in paid.answered(OUT):
+    for r in paid.answered(OUT, saved):
         if bound(r) in want and bound(r) not in got:
             got[bound(r)] = r
         else:
@@ -252,10 +272,11 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path) -> dict[str, Any
     """One call, and its row: the ids picked or the answer given."""
     model = "sonnet" if call["kind"] == "pick" else CHECKERS[call["variant"]][0]
     argv = [a.replace("{model}", model) for a in ARGV]
+    commit = run_guard.commit()   # before the prompt is built, so the row names the code its prompt came from
     text = prompt(call, task)
     got = sb.ask(argv, text, model=model, effort=EFFORT, timeout=TIMEOUT, cwd=room)
     row = {**call, "model": model, "effort": EFFORT, "prompt_sha256": sha(text), "models": got.get("models"),
-           "usd": got.get("cost_usd") or 0.0, "error": got.get("error"),
+           "usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "okl_commit": commit,
            **seen(task, call["kind"])}
     reply = got.get("result") or ""
     if call["kind"] == "pick":
@@ -284,12 +305,16 @@ def run(limit: int | None) -> int:
     if wrong:
         print(f"the reviews are not the ones the manifest records: {wrong[:3]}", file=sys.stderr)
         return 2
+    if not run_guard.commit():
+        print("the commit this code runs at cannot be read, so no row could say what it ran (#479): no call made",
+              file=sys.stderr)
+        return 2
     by_id = {t["id"]: t for t in tasks()}
     plan = planned()
     start = len(paid.lines(OUT))
     with tempfile.TemporaryDirectory(prefix="okl-4bl-") as room:
         code = paid.run(plan, lambda c: one(c, by_id[c["id"]], Path(room)), OUT, bound, workers=WORKERS, tries=TRIES,
-                        stop_after=STOP_AFTER_EMPTY, limit=limit, say=lambda s: print(s, flush=True))
+                        stop_after=STOP_AFTER_EMPTY, limit=limit, say=lambda s: print(s, flush=True), read=saved)
     # `built` checks a task once a process, so a review rebuilt mid-run is read unchecked; the row says so, by a
     # prompt that is not the one planned for its call at the start.
     want = {bound(c) for c in plan}
@@ -371,11 +396,21 @@ def score(write: bool) -> int:
                          {**{f"pick {v}": rs for v, rs in pick.items()},
                           **{f"check {v}": [r for (vv, _), rr in check.items() if vv == v for r in rr]
                              for v in CHECKERS}}.items() if rs},
-        "api_priced_usd": paid.cost(OUT),            # every row's: a try used, a stopped call and one left out were paid for
-        "calls_with_no_answer": paid.no_answer(OUT),
+        # What the figures cost: each planned call's rows for the prompt it sends now, a try used and a stop too.
+        "api_priced_usd": paid.cost(OUT, plan, bound, saved),
+        # Paid for and kept, but read from another prompt: a review changed mid-run, or an earlier run's. Summed
+        # with the rest, the cut run's $42.75 was counted in §4bl's whole-input re-run's cost (2026-12-18).
+        "api_priced_usd_read_from_other_prompts": round(paid.cost(OUT, plan, ident, saved)
+                                                        - paid.cost(OUT, plan, bound, saved), 2),
+        # The rest of the file: rows from before rows carried a commit, and calls no longer planned. With the two
+        # above it sums to what the file records as billed.
+        "api_priced_usd_beside": paid.cost_beside(OUT, plan, ident, saved),
+        "calls_with_no_answer": paid.no_answer(OUT, plan, bound, saved),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+        "run_commits": sorted({r["okl_commit"] for r in rows}),
         "rows": [{k: r.get(k) for k in ("id", "kind", "variant", "role", "lesson", "n", "model", "models", "effort",
-                                        "prompt_sha256", "picked", "reached", "breaks", "usd")} for r in rows],
+                                        "prompt_sha256", "picked", "reached", "breaks", "usd", "okl_commit",
+                                        "okl_commit_from")} for r in rows],
     }
     out = guard.stamp(out)          # a run whose code moved is marked not usable there; it never marks one usable
     print(json.dumps({k: v for k, v in out.items() if k != "rows"}, indent=1))
@@ -386,13 +421,54 @@ def score(write: bool) -> int:
     return 0 if complete and out.get("usable") is not False else 2
 
 
+# REPORT's rows: a label and where in a receipt its figure is. A pair is a right lesson and its decoy.
+TABLE: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
+    ("pick 10 holds the right lesson", (("reach", "n10"),)),
+    ("pick 30 holds it", (("reach", "n30"),)),
+    ("Sonnet, today's question: right / decoy", (("said_breaks", "sonnet-ask right"),
+                                                 ("said_breaks", "sonnet-ask decoy"))),
+    ("Sonnet, listing every path first: right / decoy", (("said_breaks", "sonnet-paths right"),
+                                                         ("said_breaks", "sonnet-paths decoy"))),
+    ("Haiku, listing every path first: right / decoy", (("said_breaks", "haiku-paths right"),
+                                                        ("said_breaks", "haiku-paths decoy"))),
+    ("pick 10, Sonnet with today's question", (("pick_then_check", "pick 10, sonnet-ask (today)"),)),
+    ("pick 10, Sonnet listing every path", (("pick_then_check", "pick 10, sonnet-paths"),)),
+    ("pick 30, Sonnet listing every path", (("pick_then_check", "pick 30, sonnet-paths"),)),
+    ("pick 30, Haiku listing every path", (("pick_then_check", "pick 30, haiku-paths"),)),
+    ("pick 30, Haiku screens, Sonnet confirms", (("pick_then_check", "pick 30, haiku-paths screen then sonnet-paths"),)),
+)
+
+
+def table(receipts: list[tuple[str, dict[str, Any]]]) -> str:
+    """REPORT's table of runs side by side, each column one receipt's figures as it holds them, so the table says
+    what the receipts say and a test holds it to them. A cell over fewer tasks than the most any cell has says how
+    many: §4bl's cut run answered 343 of its 344 calls, so four of its cells are over 42 tasks, and a typed table
+    left that out (the lesson review of #617)."""
+    most = max(c["tasks"] for _, r in receipts for _, cells in TABLE for k, v in cells for c in [r[k][v]])
+
+    def cell(c: dict[str, Any]) -> str:
+        # A receipt scored before every call answered holds no rate for a group with no answer yet.
+        rate = "no answer" if c["rate"] is None else f"{c['rate']:.3f}"
+        return rate + ("" if c["tasks"] == most else f" ({c['tasks']} tasks)")
+
+    lines = ["| | " + " | ".join(f"`{name}`" for name, _ in receipts) + " |",
+             "|---|" + "---|" * len(receipts)]
+    lines += [f"| {label} | " + " | ".join(" / ".join(cell(r[k][v]) for k, v in cells) for _, r in receipts) + " |"
+              for label, cells in TABLE]
+    return "\n".join(lines)
+
+
 def main() -> int:
-    """run or score."""
+    """run, score, or table."""
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("step", choices=["run", "score"])
+    ap.add_argument("step", choices=["run", "score", "table"])
+    ap.add_argument("receipts", nargs="*", help="for table: receipt files in evals/results/, in column order")
     ap.add_argument("--limit", type=int)
     ap.add_argument("--receipt", action="store_true")
     a = ap.parse_args()
+    if a.step == "table":
+        print(table([(n, json.loads((REPO / "evals" / "results" / n).read_text())) for n in a.receipts]))
+        return 0
     return run(a.limit) if a.step == "run" else score(a.receipt)
 
 

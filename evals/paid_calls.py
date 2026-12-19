@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import itertools
 import json
+import tempfile
 from collections import Counter, deque
 from collections.abc import Callable, Hashable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
@@ -37,14 +38,44 @@ def answered(out: Path, read: Callable[[Path], list[Row]] = lines) -> list[Row]:
     return [r for r in read(out) if not r.get("unanswered") and not r.get("stopped")]
 
 
-def cost(out: Path) -> float:
-    """What every call cost at API prices, the ones with no answer too: a try that failed was still paid for."""
-    return round(sum(r.get("usd") or 0.0 for r in lines(out)), 2)
+def of_calls(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],
+             read: Callable[[Path], list[Row]] = lines) -> list[Row]:
+    """The rows in `out` of the calls planned now, answered or not. A rows file keeps every run's rows, and a run
+    whose prompts changed since leaves the earlier run's there: §4bl's re-run on whole input counted the cut run's
+    $42.75 in its own cost (2026-12-18). Which run a row is of, its call's identity says."""
+    want = {ident(c) for c in calls}
+    return [r for r in read(out) if ident(r) in want]
 
 
-def no_answer(out: Path) -> dict[str, int]:
-    """How many calls gave no answer, by whether they used a try."""
-    got = lines(out)
+def cost(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],
+         read: Callable[[Path], list[Row]] = lines) -> float:
+    """What the planned `calls` cost at API prices, the ones with no answer too: a try that failed was still paid
+    for. A row of a call not planned now, an earlier run's for another prompt, is not this run's cost."""
+    return round(sum(r.get("usd") or 0.0 for r in of_calls(out, calls, ident, read)), 2)
+
+
+def cost_beside(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],
+                read: Callable[[Path], list[Row]] = lines) -> float:
+    """What every row in `out` cost that `cost`, given the same `read`, does not count: an earlier run's, a
+    call's read from a prompt since changed, or a row `read` leaves out. Paid for, and kept beside a receipt's cost
+    rather than in it, so the two sum to what the file records as billed and a total over the planned calls never
+    hides any of it (the lesson review of the fix above). Counted over the rows `read` keeps, evals/lesson_finding.py's
+    receipt reported neither the cut run's $42.75, whose rows its reader leaves out, nor where it went (the lesson
+    review of #617)."""
+    with tempfile.TemporaryDirectory(prefix="okl-rows-") as room:
+        # Both sums read one copy of the file: read twice, a row a run appended between the two reads was in the
+        # planned calls' sum only, and the rest came out below zero (the CodeRabbit review of #617).
+        rows = Path(room) / out.name
+        if out.exists():
+            rows.write_bytes(out.read_bytes())
+        billed = sum(r.get("usd") or 0.0 for r in lines(rows))
+        return round(billed - sum(r.get("usd") or 0.0 for r in of_calls(rows, calls, ident, read)), 2)
+
+
+def no_answer(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],
+              read: Callable[[Path], list[Row]] = lines) -> dict[str, int]:
+    """How many of the planned `calls` gave no answer, by whether they used a try."""
+    got = of_calls(out, calls, ident, read)
     return {"used_a_try": sum(bool(r.get("unanswered")) for r in got), "in_a_stop": sum(bool(r.get("stopped")) for r in got)}
 
 

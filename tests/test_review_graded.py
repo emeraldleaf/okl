@@ -679,11 +679,14 @@ def test_a_run_whose_reviews_change_under_it_keeps_every_answer_and_neither_a_re
         (here / p).write_text(text)
     code, got = _scored(lf, capsys)
     assert code == 2 and got["usable"] is False and (got["calls"], got["of"], got["answers_left_out"]) == (1, 2, 1)
-    assert got["api_priced_usd"] == 0.2
+    # The check that read the damaged review was paid for and is kept, beside the figures' cost, not in it: an
+    # earlier run's rows for an older prompt are told apart the same way (§4bl's re-run, 2026-12-18).
+    assert (got["api_priced_usd"], got["api_priced_usd_read_from_other_prompts"]) == (0.1, 0.1)
     assert lf.run(None) == 0 and asked == ["pick", "check", "check"]         # the resume asks the check again, only
     code, got = _scored(lf, capsys)
     assert code == 0 and got["usable"] is True and (got["calls"], got["of"], got["answers_left_out"]) == (2, 2, 1)
-    assert len(lf.paid.lines(lf.OUT)) == 3 and got["api_priced_usd"] == 0.3      # the answer left out stays, and its cost
+    assert len(lf.paid.lines(lf.OUT)) == 3                                    # the answer left out stays, and its cost
+    assert (got["api_priced_usd"], got["api_priced_usd_read_from_other_prompts"]) == (0.2, 0.1)
 
 
 def test_a_run_whose_review_and_manifest_row_are_both_replaced_under_it_exits_2_and_counts_only_answers_that_read_the_new_review(
@@ -709,3 +712,79 @@ def test_a_run_whose_review_and_manifest_row_are_both_replaced_under_it_exits_2_
     assert lf.run(None) == 0 and asked == ["pick", "check", "pick"]
     code, got = _scored(lf, capsys)
     assert code == 0 and (got["calls"], got["of"], got["answers_left_out"]) == (2, 2, 1)
+
+
+def test_an_answer_from_before_rows_carried_their_commit_is_asked_again_and_each_receipt_row_names_its_commit(
+        tmp_path, monkeypatch, capsys):
+    """#479: a receipt scored after its run shows what the run ran only through each row's own commit, and
+    lesson_finding wrote none until 2026-12-18; §4bl's whole-input re-run reused four cut-run pick answers whose
+    commit nobody recorded. An answer with no commit answers no call: its call is asked again, and every row the
+    receipt counts names the commit it ran at."""
+    lf, _, asked = _finding_run(tmp_path, monkeypatch, lambda here: None)
+    assert lf.run(None) == 0 and asked == ["pick", "check"]
+    rows = lf.paid.lines(lf.OUT)
+    assert all(r["okl_commit"] for r in rows)
+    lf.OUT.write_text("".join(json.dumps({k: v for k, v in r.items() if k != "okl_commit" or r["kind"] == "check"})
+                              + "\n" for r in rows))              # the pick's answer, as the cut run wrote it
+    assert lf.run(None) == 0 and asked == ["pick", "check", "pick"]
+    counted, _ = lf.counted(lf.planned())
+    assert len(counted) == 2 and all(r["okl_commit"] for r in counted)
+    code, got = _scored(lf, capsys)
+    assert code == 0 and got["run_commits"] == sorted({r["okl_commit"] for r in counted})
+    assert got["api_priced_usd"] == 0.2                            # the unstamped answer's cost is not this run's
+    assert got["api_priced_usd_beside"] == 0.1                     # but it is reported, beside (the review of #617)
+    billed = round(sum(r["usd"] for r in lf.paid.lines(lf.OUT)), 2)
+    assert round(got["api_priced_usd"] + got["api_priced_usd_read_from_other_prompts"]
+                 + got["api_priced_usd_beside"], 2) == billed
+
+
+def test_an_answer_stamped_when_its_commit_could_not_be_read_is_a_try_used_whose_cost_counts(
+        tmp_path, monkeypatch, capsys):
+    """The lesson review of #617: `run_guard.commit()` gives None when HEAD cannot be read, and the reader dropped
+    every row with no commit, so a call paid for in that state left the receipt's cost and was asked and paid again
+    with nothing to say so. Such a row is a try used: its cost is this run's, and its answer is not counted."""
+    lf, _, asked = _finding_run(tmp_path, monkeypatch, lambda here: None)
+    assert lf.run(None) == 0 and asked == ["pick", "check"]
+    rows = lf.paid.lines(lf.OUT)
+    lf.OUT.write_text("".join(json.dumps(r | ({"okl_commit": None} if r["kind"] == "pick" else {})) + "\n"
+                              for r in rows))                 # the pick's commit could not be read
+    assert lf.run(None) == 0 and asked == ["pick", "check", "pick"]
+    code, got = _scored(lf, capsys)
+    assert code == 0 and got["usable"] is True and None not in got["run_commits"]
+    assert (got["api_priced_usd"], got["calls_with_no_answer"]) == (0.3, {"used_a_try": 1, "in_a_stop": 0})
+    assert got["api_priced_usd_beside"] == 0.0
+
+
+def test_a_run_makes_no_call_when_the_commit_cannot_be_read(tmp_path, monkeypatch, capsys):
+    """No row a run writes could say what it ran (#479), so it refuses before it pays for any."""
+    lf, _, asked = _finding_run(tmp_path, monkeypatch, lambda here: None)
+    monkeypatch.setattr(lf.run_guard, "commit", lambda: None)
+    assert lf.run(None) == 2 and asked == []
+    assert "no call made" in capsys.readouterr().err
+
+
+
+def test_every_4bl_table_of_runs_side_by_side_is_the_one_its_receipts_generate():
+    """The lesson review of #617: §4bl's table of the cut run against the whole-input re-run was typed from the
+    two receipts, and left out that four of the cut run's cells are over 42 tasks, not 43. A table that names its
+    receipts in its header row is `lesson_finding.table` of them, as it stands in REPORT."""
+    import re
+    lf = _load("lesson_finding")
+    report = (REPO / "evals" / "REPORT.md").read_text()
+    headers = [line for line in report.splitlines() if re.fullmatch(r"\| \|( `lesson-finding-[\d-]+\.json` \|)+", line)]
+    assert headers
+    for header in headers:
+        names = re.findall(r"`(lesson-finding-[\d-]+\.json)`", header)
+        got = lf.table([(n, json.loads((REPO / "evals" / "results" / n).read_text())) for n in names])
+        assert got in report, f"REPORT's table of {names} is not the one they generate:\n{got}"
+
+
+def test_a_table_of_a_receipt_scored_before_every_call_answered_says_which_cells_have_no_answer():
+    """The CodeRabbit review of #617: `score --receipt` after `run --limit 1` writes a receipt whose groups with no
+    answer hold no rate, and the table formatted that as a number and crashed."""
+    lf = _load("lesson_finding")
+    full = json.loads((REPO / "evals" / "results" / "lesson-finding-20261219-0050.json").read_text())
+    part = json.loads(json.dumps(full))
+    part["said_breaks"]["haiku-paths decoy"] = {"tasks": 0, "rate": None}
+    got = lf.table([("part.json", part), ("full.json", full)])
+    assert "| Haiku, listing every path first: right / decoy | 0.558 / no answer (0 tasks) | 0.558 / 0.023 |" in got

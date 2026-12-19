@@ -15,6 +15,21 @@
   `REVIEW_MAX_PARTS`, on the PR and in the log. It now reads the path by git's grammar, as
   `ci/lesson-review.sh` does (#614).
 
+- **The review's instructions quote the path question's figures from whole changes.** The third step said a
+  checker asked to list every path found the break 0.429 of the time against 0.279, from §4bl's run on changes
+  cut to 60,000 characters. Run again with each change whole (#572), it found 0.465 against 0.326, with no more
+  false alarms; README and REPORT §4bl say so too. The step's words changed, so the review's fingerprint did,
+  and a session reviewed before the upgrade is asked once more.
+- **An eval receipt's cost is its own run's.** Seven harnesses totalled the cost of every row in their rows
+  file, which keeps every run's rows, so a re-run over an earlier run's file reported both: §4bl's re-run on
+  whole input counted the November run's $42.75 as its own. `evals/paid_calls.py`'s `cost` and `no_answer` now
+  take the calls planned now and count only their rows, and each receipt keeps what the other rows cost beside
+  its own cost (`cost_beside`), not in it. `cost_beside` counts the rows a harness's reader leaves out too, so
+  the two sum to what the rows file records as billed: §4bl's receipt reports the November run's cost there.
+  A row `evals/lesson_finding.py` wrote when the commit could not be read is a try used whose cost counts, not
+  a row dropped and paid for again, and a run refuses before any call when the commit cannot be read.
+  `lesson_finding.py table` prints REPORT §4bl's table of the two runs from their receipts, and a test holds
+  REPORT to it.
 - **Two eval harnesses keep what each model call cost and which model answered.** `evals/realwork_label.py`
   (REPORT §4al's judge, which §4ap's and §4aq's keys also label with) and `evals/drift_replay.py --judge`
   (§4ae's second judge) called the CLI directly, at its default effort. No row kept a call's cost or the

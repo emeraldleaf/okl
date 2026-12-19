@@ -211,8 +211,9 @@ def test_the_contract_changes_the_reviews_fingerprint_and_only_when_there_is_one
     """A review without a contract keeps the fingerprint it had; one with a contract gets another."""
     result = {"repo": "r", "files": ["a.py"], "governing": [], "lessons": [{"id": "x", "title": "t", "fix": ""}]}
     before = core.review_fingerprint(result)
-    # Pinned so a change to the fingerprint is seen: this result's since the steps went into it (#588).
-    assert before == "5b499b56"
+    # Pinned so a change to the fingerprint is seen: this result's since the steps went into it (#588). Moved on
+    # 2026-12-18, when the third step's figures became §4bl's whole-change ones (#572).
+    assert before == "51300059"
     assert before == core.review_fingerprint(dict(result, contract=None))
     planned = dict(result, contract={"path": "p", "lessons": [{"id": "x", "title": "t", "break": "b", "check": ""}]})
     assert core.review_fingerprint(planned) != before

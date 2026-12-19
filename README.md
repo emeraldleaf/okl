@@ -605,7 +605,8 @@ with no review, a gain of 0.244 (95% interval 0.14 to 0.36), just under the 0.25
 an interval that includes it, and 0.145 on the 31 bugs whose lesson was written before the change
 ([REPORT §4bj](evals/REPORT.md), receipt `review-graded-20261116-0321.json`). That measured the review's steps
 before 0.19.0, which asks each check to list every path the lesson's rule covers first: on single prompts that
-found the break 0.429 of the time against 0.279 ([REPORT §4bl](evals/REPORT.md)), not yet measured in sessions.
+found the break 0.465 of the time against 0.326 on the whole change ([REPORT §4bl](evals/REPORT.md), receipt
+`lesson-finding-20261219-0050.json`), not yet measured in sessions.
 `okl init --no-review-after-writing` turns it off; `OKL_REVIEW_AFTER_WRITING=0` skips it for one session.
 The same review runs with any model's CLI, whoever wrote the change: `ci/lesson-review.sh`
 makes one call to pick every lesson the change could break and one fresh call per lesson, off unless set up. On a pull request it

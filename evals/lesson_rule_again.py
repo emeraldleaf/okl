@@ -121,8 +121,9 @@ def write(limit: int | None) -> int:
         return 2
     LINES.write_text(json.dumps({
         "section": "4bq", "asked_characters": lr.ASKED, "cap": lr.CAP, "model": MODEL, "effort": EFFORT,
-        "written_at_commit": sorted({r["okl_commit"] for r in rows}), "api_priced_usd": paid.cost(WRITTEN),
-        "calls_with_no_answer": paid.no_answer(WRITTEN),
+        "written_at_commit": sorted({r["okl_commit"] for r in rows}), "api_priced_usd": paid.cost(WRITTEN, write_calls(), lr.ident),
+        "api_priced_usd_beside": paid.cost_beside(WRITTEN, write_calls(), lr.ident),
+        "calls_with_no_answer": paid.no_answer(WRITTEN, write_calls(), lr.ident),
         "lines": {r["id"]: r["line"] for r in sorted(rows, key=lambda r: r["id"])}}, indent=1) + "\n")
     print(f"lines: {LINES.relative_to(REPO)} (commit it before any pick)")
     return 0
@@ -337,7 +338,10 @@ def score(write_receipt: bool) -> int:
         "lines_sha256": sorted({r["lines_sha256"] for r in rows}), "first_sitting": FIRST, "surface": SURFACE,
         "same_model_as_the_first_sitting": sorted({m for r in rows for m in r.get("models") or []})
         == sorted({m for r in first_sitting() for m in r.get("models") or []}),
-        "api_priced_usd": {"picks": paid.cost(OUT), "lines": paid.cost(WRITTEN)}, "calls_with_no_answer": paid.no_answer(OUT),
+        "api_priced_usd": {"picks": paid.cost(OUT, planned, ident), "lines": paid.cost(WRITTEN, write_calls(), lr.ident)},
+        "api_priced_usd_beside": {"picks": paid.cost_beside(OUT, planned, ident),
+                                  "lines": paid.cost_beside(WRITTEN, write_calls(), lr.ident)},
+        "calls_with_no_answer": paid.no_answer(OUT, planned, ident),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "run_commits": sorted({r["okl_commit"] for r in rows}),
         "rows": [{k: r.get(k) for k in ("id", "part", "arm", "repeat", "okl_commit", "model", "models", "effort", "prompt_sha256",

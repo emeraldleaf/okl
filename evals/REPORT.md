@@ -3538,6 +3538,19 @@ gate read.
   `formats undocumented: ['json', 'hook']`.
 - So on this kind of break the judge is the weaker instrument. It does not show that a check
   passed on a lesson that had gone wrong.
+- **Read again on whole input (2026-12-18, #572).** Every pass above gave the judge each commit's
+  diff cut to 12,000 characters, and 11 events were longer, holding 6 of the 8 dissents. A fourth
+  pass read every diff whole (no event left anything out): receipt
+  `drift-replay-20261101-0143-judge-3.json`, from a31360b, through `evals/sandbox.ask` at effort
+  medium. The earlier passes ran at the CLI's default effort, which they did not record, so this
+  is a change of judge as well as of input, and its receipt says so. It agrees on 36 of 40
+  (77%–96%): all 36 unneeded events, and none of the 4 needed ones. The 4 verdicts that moved are
+  the 4 unneeded dissents above, the one the cut hid among them. On the needed side, reading the
+  whole README, it still says the README names the formats, while at 198fc81 the check prints
+  them undocumented: the cut did not cause that miss. The judge moves 2 or 3 verdicts a pass on
+  the same prompts, so the rise is one or two verdicts beyond its noise. Nothing above changes:
+  precision is the check's verdict, and on this kind of break the judge is the weaker instrument.
+  The 40 calls cost $1.16 at API prices.
 
 **Context: catches before a commit.** On this machine, since the check log began (okl review R3),
 the 12 lessons logged 4 failed runs among 1,332 (run 3's copy of the log). These are the catches
@@ -7548,6 +7561,56 @@ The check prompt gives the cut change and the changed files' text up to a size, 
 tasks neither holds a file with the defect: 9 of the eleven above (on t01 and t47 the changed files' text has
 the file) and t22 and t29, whose defect file is not in the change at all. Sonnet's path question said "breaks"
 on the right lesson on 16 of the other 32 tasks, and on 2 of the 10 it answered among these 11.
+
+*Re-run on the whole change, 2026-12-18 (#572).* The same 344 calls on the same 43 tasks, with each change
+given whole, code first, through `evals/whole_input.py`: no source or doc file was left out of any prompt
+(76 of the 348 rows left out a committed receipt, a diagram's `.svg` or `.excalidraw`, or a lockfile).
+Sonnet and Haiku at effort medium, as before. Receipt `lesson-finding-20261219-0050.json`, 344 of 344
+answered, usable. The calls ran at 8f4c992 in a worktree that never moved, and each row's commit was filled in
+from it after the run, marked so: the script stamped none until then (#479). Four pick prompts had not changed,
+and their cut-run answers, whose commit nobody recorded, were asked again at 8cdd668 and reached the same
+lessons, so the receipt's rows name two commits. Scored at 3ae574b, after a fix to how receipts total cost: the
+first score had added the cut run's rows. It cost $79.53 at API prices, against $42.75 for the cut run, which
+the receipt reports beside its own. The receipts' `words` hashes differ because that hash covers the wording of
+every review step, and this change rewrote the third; these prompts read only the first, and every answer
+counted was read from the prompt its call sends at the scoring commit.
+
+The table is `python3 evals/lesson_finding.py table` of the cut run's receipt and this one, and a test holds it
+to them. A cell over fewer than 43 tasks says how many: the cut run answered 343 of its 344 calls.
+
+| | `lesson-finding-20261117-0441.json` | `lesson-finding-20261219-0050.json` |
+|---|---|---|
+| pick 10 holds the right lesson | 0.628 | 0.698 |
+| pick 30 holds it | 0.791 | 0.860 |
+| Sonnet, today's question: right / decoy | 0.279 / 0.047 | 0.326 / 0.023 |
+| Sonnet, listing every path first: right / decoy | 0.429 (42 tasks) / 0.070 | 0.465 / 0.023 |
+| Haiku, listing every path first: right / decoy | 0.535 / 0.256 | 0.558 / 0.023 |
+| pick 10, Sonnet with today's question | 0.256 | 0.279 |
+| pick 10, Sonnet listing every path | 0.333 (42 tasks) | 0.395 |
+| pick 30, Sonnet listing every path | 0.333 (42 tasks) | 0.442 |
+| pick 30, Haiku listing every path | 0.465 | 0.512 |
+| pick 30, Haiku screens, Sonnet confirms | 0.310 (42 tasks) | 0.442 |
+
+- **The path question holds.** Within this run, paired on its 43 tasks, it found the break on 0.14 more of the
+  right lessons than today's question, 6 tasks (0.047 to 0.256, against 0.167 cut), and said "breaks" on one
+  decoy of 43, as today's question did.
+- **Haiku's false alarms fell to Sonnet's.** In this run it flags 1 decoy of 43, as Sonnet does, not 11 as in
+  the cut run. The bullet above that Haiku is not ready to check 30 lessons alone rested on its decoy rate,
+  which this run does not reproduce; whether a Haiku check does as well in a review session is untested. Its
+  lead over Sonnet listing paths on the right lessons, 0.093, is 4 tasks with an interval that reaches 0 (0.0 to
+  0.209): not shown.
+- **A wider pick is not shown to add where Sonnet checks it.** Thirty against ten is 19 tasks against 17. Today's
+  question moved by as many, 12 to 14, between the two sittings, and nothing here measures a sitting's noise.
+- **Thirty still reaches more than ten**: 0.163 more of the right lessons in this run, 7 tasks (0.07 to 0.279).
+  Each pick size reached 3 more tasks than in the cut run (0.698 and 0.860), in the direction §4bo's eleven
+  tasks suggested; across two sittings, that is a direction, not a finding.
+- The two columns are two sittings a month apart as well as two inputs, though the same model names answered
+  both, so a move between them is not the input's alone. The only prompts asked in both sittings, four picks,
+  reached the same lessons both times: too few to measure a sitting's noise (on §4ae's judge, identical prompts
+  moved 2 or 3 verdicts of 40 a pass). The contrasts within this run, the path question's 6 tasks among them,
+  are paired on its tasks; its answers are one sitting but four picks, asked again at 8cdd668 the same evening.
+  §4bt's 0.535 for the path question on whole changes is another harness's, with another pick.
+- README and the review's instructions (`core.REVIEW_STEPS`) quote the whole-change figures from this run.
 
 ## 4bm. EXPLORATORY, NOT PRE-REGISTERED: can a lesson's own text say when it applies? (2026-11-25)
 

@@ -59,6 +59,8 @@ Each figure names its receipt in `evals/results/`.
 
 ## History
 
+- **2026-12-18.** §4bl, the run the entry below names, was read again on whole changes
+  (`lesson-finding-20261219-0050.json`, #572). The page quotes §4bt, so no figure here changed.
 - **2026-12-15.** What the review catches is now quoted from a run that read each change whole
   (§4bt). The figure here before, one check catching 0.333 of the lessons a change broke
   (`lesson-finding-20261117-0441.json`, §4bl), came from changes cut short and from a pick of ten,
