@@ -481,6 +481,7 @@ def score(write: bool) -> int:
         stages["candidates"].append(final["shown"])
     kinds = {"whole": ["whole"], "whole-high": ["whole-high"], "page": [f"page{p}" for p in range(1, PAGES + 1)], "final": ["final"]}
     spent = {k: [r["usd"] for r in rows if r["variant"] in v and not r.get("no_call")] for k, v in kinds.items()}
+    every_call = [*first_calls(), *({"id": t["id"], "variant": "final"} for t in lf.tasks())]
     out = {
         "section": "4bn", "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "inputs": g.inputs(),
         "read_through": wi.read_through(rows),
@@ -499,8 +500,8 @@ def score(write: bool) -> int:
                          "pages": round((sum(spent["page"]) + sum(spent["final"])) / max(1, stages["tasks"]), 4)},
         # Every row's cost: a try used and a call caught in a stop were paid for too, and summing the answered
         # rows alone left them out (the review of the follow-ups to #555).
-        "api_priced_usd": paid.cost(OUT, [*first_calls(), *({"id": t["id"], "variant": "final"} for t in lf.tasks())],
-                                    ident),
+        "api_priced_usd": paid.cost(OUT, every_call, ident),
+        "api_priced_usd_beside": paid.cost_beside(OUT, every_call, ident),   # an earlier run's rows
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "run_commits": sorted({r["okl_commit"] for r in rows}),
         "rows": [{k: r.get(k) for k in ("id", "variant", "effort", "page", "okl_commit", "model", "models", "prompt_sha256",

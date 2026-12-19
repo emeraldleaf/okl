@@ -382,8 +382,8 @@ def score(write: bool) -> int:
         # What the figures cost: each planned call's rows for the prompt it sends now, a try used and a stop too.
         "api_priced_usd": paid.cost(OUT, plan, bound, saved),
         # Paid for and kept, but read from another prompt: a review changed mid-run, or an earlier run's. Summed
-        # with the rest, the cut run's $42.75 made §4bl's whole-input re-run say $121.92 for a run that cost
-        # $79.17 (2026-12-18). Rows from before rows carried a commit are in neither.
+        # with the rest, the cut run's $42.75 was counted in §4bl's whole-input re-run's cost (2026-12-18). Rows
+        # from before rows carried a commit are in neither: their own run's receipt counts them.
         "api_priced_usd_read_from_other_prompts": round(paid.cost(OUT, plan, ident, saved)
                                                         - paid.cost(OUT, plan, bound, saved), 2),
         "calls_with_no_answer": paid.no_answer(OUT, plan, bound, saved),

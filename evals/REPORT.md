@@ -7587,16 +7587,20 @@ rows. It cost $79.53 at API prices, against $42.75 for the cut run.
 
 - **The path question holds.** It found the break on 0.14 more of the right lessons than today's question
   (0.047 to 0.256, against 0.167 cut), and said "breaks" on one decoy of 43, as today's question did.
-- **Haiku's false alarms were the cut's.** On the whole change it flags 1 decoy of 43, as Sonnet does, not 11,
-  and finds 0.093 more of the right lessons than Sonnet listing paths (0.0 to 0.209). The bullet above that
-  Haiku is not ready to check 30 lessons alone rested on its decoy rate, so on this run it no longer holds;
-  whether a Haiku check does as well in a review session is untested.
-- **A wider pick now adds where Sonnet checks it**: 0.442 against 0.395, where cut it added nothing.
-- **The pick reaches more with the whole change** (0.698 and 0.860), as §4bo's eleven tasks suggested, and
+- **Haiku's false alarms fell to Sonnet's.** In this run it flags 1 decoy of 43, as Sonnet does, not 11, and
+  finds 0.093 more of the right lessons than Sonnet listing paths (0.0 to 0.209). The bullet above that Haiku is
+  not ready to check 30 lessons alone rested on its decoy rate, which this run does not reproduce; whether a
+  Haiku check does as well in a review session is untested.
+- **A wider pick adds where Sonnet checks it in this run**: 0.442 against 0.395, where the cut run's added nothing.
+- **The pick reaches more in this run** (0.698 and 0.860), in the direction §4bo's eleven tasks suggested, and
   thirty still adds 0.163 over ten (0.07 to 0.279).
-- These are two sittings a month apart as well as two inputs, and the same model names answered both: a
-  difference between the columns is not the input's alone. Within the whole column, every figure is one sitting.
-  §4bt's 0.535 for the path question on whole changes is another harness's, with another pick.
+- The two columns are two sittings a month apart as well as two inputs, though the same model names answered
+  both, so a move between them is not the input's alone, and no sitting repeated the same prompts, so how much
+  of each move is a sitting's noise is not measured (on §4ae's judge, identical prompts moved 2 or 3 verdicts of
+  40 a pass). The contrasts within the whole column, the path question's +0.14 among them, are paired on its
+  tasks; its answers are one sitting but four picks, asked again at 8cdd668 the same evening. The table is typed
+  from the two receipts, not generated. §4bt's 0.535 for the path question on whole changes is another harness's,
+  with another pick.
 - README and the review's instructions (`core.REVIEW_STEPS`) quote the whole-change figures from this run.
 
 ## 4bm. EXPLORATORY, NOT PRE-REGISTERED: can a lesson's own text say when it applies? (2026-11-25)

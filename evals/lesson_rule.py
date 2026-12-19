@@ -197,6 +197,7 @@ def write(limit: int | None) -> int:
     LINES.write_text(json.dumps({
         "section": "4bp", "asked_characters": ASKED, "cap": CAP, "model": MODEL, "effort": EFFORT,
         "written_at_commit": sorted({r["okl_commit"] for r in rows}), "api_priced_usd": paid.cost(WRITTEN, write_calls(), ident),
+        "api_priced_usd_beside": paid.cost_beside(WRITTEN, write_calls(), ident),
         "calls_with_no_answer": paid.no_answer(WRITTEN, write_calls(), ident), "lines": lines}, indent=1) + "\n")
     print(f"lines: {LINES.relative_to(REPO)} (commit it before any pick)")
     return 0
@@ -425,6 +426,8 @@ def score(write_receipt: bool) -> int:
                         "calls": sum(r["arm"] == arm for r in rows)} for arm in ARMS},
         "per_task": {i: {arm: reach[arm][i] for arm in ARMS} for i in ids},
         "api_priced_usd": {"picks": paid.cost(OUT, calls(), ident), "lines": paid.cost(WRITTEN, write_calls(), ident)},
+        "api_priced_usd_beside": {"picks": paid.cost_beside(OUT, calls(), ident),
+                                  "lines": paid.cost_beside(WRITTEN, write_calls(), ident)},
         "calls_with_no_answer": paid.no_answer(OUT, calls(), ident),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "run_commits": sorted({r["okl_commit"] for r in rows}),

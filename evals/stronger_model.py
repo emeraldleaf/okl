@@ -315,6 +315,7 @@ def score(write_receipt: bool) -> int:
         "api_priced_usd": {m: {k: round(sum(r.get("usd") or 0.0 for r in paid.of_calls(OUT, planned, ident)
                                             if r["model"] == m and r["kind"] == k), 2)
                                for k in ("pick", "check")} for m in MODELS},
+        "api_priced_usd_beside": paid.cost_beside(OUT, planned, ident),   # an earlier run's rows
         "calls_with_no_answer": paid.no_answer(OUT, planned, ident),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "run_commits": sorted({r["okl_commit"] for r in rows}),

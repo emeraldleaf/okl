@@ -20,11 +20,11 @@
   cut to 60,000 characters. Run again with each change whole (#572), it found 0.465 against 0.326, with no more
   false alarms; README and REPORT §4bl say so too. The step's words changed, so the review's fingerprint did,
   and a session reviewed before the upgrade is asked once more.
-- **An eval receipt's cost is its own run's.** Seven harnesses totalled the cost of every row in their rows
+- **An eval receipt's cost is its own run's.** Eight harnesses totalled the cost of every row in their rows
   file, which keeps every run's rows, so a re-run over an earlier run's file reported both: §4bl's re-run on
-  whole input said $121.92 for a run that cost $79.17, the rest being the November run's. `evals/paid_calls.py`'s
-  `cost` and `no_answer` now take the calls planned now and count only their rows, and §4bl's receipt keeps what
-  was paid for answers read from another prompt beside the figures' cost, not in it.
+  whole input counted the November run's $42.75 as its own. `evals/paid_calls.py`'s `cost` and `no_answer` now
+  take the calls planned now and count only their rows, and each receipt keeps what the other rows cost beside
+  its own cost (`cost_beside`), not in it, so nothing billed goes unreported.
 - **Two eval harnesses keep what each model call cost and which model answered.** `evals/realwork_label.py`
   (REPORT §4al's judge, which §4ap's and §4aq's keys also label with) and `evals/drift_replay.py --judge`
   (§4ae's second judge) called the CLI directly, at its default effort. No row kept a call's cost or the

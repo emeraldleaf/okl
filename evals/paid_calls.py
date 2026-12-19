@@ -40,8 +40,8 @@ def answered(out: Path, read: Callable[[Path], list[Row]] = lines) -> list[Row]:
 def of_calls(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],
              read: Callable[[Path], list[Row]] = lines) -> list[Row]:
     """The rows in `out` of the calls planned now, answered or not. A rows file keeps every run's rows, and a run
-    whose prompts changed since leaves the earlier run's there: §4bl's re-run on whole input reported $121.92,
-    its own $79.17 and the cut run's $42.75 (2026-12-18). Which run a row is of, its call's identity says."""
+    whose prompts changed since leaves the earlier run's there: §4bl's re-run on whole input counted the cut run's
+    $42.75 in its own cost (2026-12-18). Which run a row is of, its call's identity says."""
     want = {ident(c) for c in calls}
     return [r for r in read(out) if ident(r) in want]
 
@@ -51,6 +51,15 @@ def cost(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],
     """What the planned `calls` cost at API prices, the ones with no answer too: a try that failed was still paid
     for. A row of a call not planned now, an earlier run's for another prompt, is not this run's cost."""
     return round(sum(r.get("usd") or 0.0 for r in of_calls(out, calls, ident, read)), 2)
+
+
+def cost_beside(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],
+                read: Callable[[Path], list[Row]] = lines) -> float:
+    """What the rows in `out` that are not the planned `calls`' cost: an earlier run's, or a call's read from a
+    prompt since changed. Paid for, and kept beside a receipt's cost rather than in it, so a total over the
+    planned calls never hides what was billed (the lesson review of the fix above)."""
+    want = {ident(c) for c in calls}
+    return round(sum(r.get("usd") or 0.0 for r in read(out) if ident(r) not in want), 2)
 
 
 def no_answer(out: Path, calls: list[Row], ident: Callable[[Row], Hashable],

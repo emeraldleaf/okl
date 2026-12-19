@@ -363,6 +363,7 @@ def score(write: bool) -> int:
         "calls_per_review": {"ten": 11, "relevant": (1 + med) if med is not None else None, "all": median(lists)},
         "usd_per_call": usd,
         "api_priced_usd": paid.cost(OUT, plan, bound),
+        "api_priced_usd_beside": paid.cost_beside(OUT, plan, bound),   # an earlier run's rows, or another prompt's
         "calls_with_no_answer": paid.no_answer(OUT, plan, bound),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "run_commits": sorted({r.get("okl_commit") or "?" for r in rows}),

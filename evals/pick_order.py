@@ -271,11 +271,6 @@ def read_rows() -> list[dict[str, Any]]:
     return [r for r in _lines() if not r.get("unanswered") and not r.get("stopped")]
 
 
-def cost() -> float:
-    """What every call cost at API prices, the ones with no pick too: a try that failed was still paid for."""
-    return round(sum(r.get("usd") or 0.0 for r in _lines()), 2)
-
-
 def run(limit: int | None) -> int:
     """Every call not yet answered that has a try left, three at a time. A call with no pick it can read
     is written as a try used and gets one more; three in a row look like a usage limit, stop the run and
@@ -319,7 +314,6 @@ def score(write: bool) -> int:
     entire = {t["id"]: {arm: whole(t, change(t, arm)) for arm in ARMS} for t in todo}
     every = {group_name: sum(whole(t, change(t, "as-cut")) for t in lf.tasks() if group(t) == group_name)
              for group_name in sorted({group(t) for t in lf.tasks()})}
-    lines = _lines()
     complete = len(rows) == len(calls())
     if not complete:
         # Said before any figure: a rate over the calls that happened to answer is not the run's rate
@@ -340,9 +334,11 @@ def score(write: bool) -> int:
                                     "better": sum(d > 0 for d in diffs), "worse": sum(d < 0 for d in diffs)},
         "by_change": {"changes": len(changes), "mean": round(mean(changes), 3) if changes else None,
                       "interval95": list(rt.interval(changes, 0.95, f"{SECTION}-change")) if changes else None},
-        "api_priced_usd": cost(),
-        "calls_with_no_pick": {"used_a_try": sum(bool(r.get("unanswered")) for r in lines),
-                               "in_a_stop": sum(bool(r.get("stopped")) for r in lines)},
+        # The planned calls' rows only: the rows file keeps every run's (the lesson review on #617, which found
+        # this the one total the sweep missed), and the rest is kept beside, not in, the cost.
+        "api_priced_usd": paid.cost(OUT, calls(), ident),
+        "api_priced_usd_beside": paid.cost_beside(OUT, calls(), ident),
+        "calls_with_no_pick": paid.no_answer(OUT, calls(), ident),
         "script_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         "run_commits": sorted({r["okl_commit"] for r in rows}),
         "rows": [{k: r.get(k) for k in ("id", "arm", "repeat", "okl_commit", "model", "models", "effort", "prompt_sha256",

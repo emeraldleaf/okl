@@ -329,12 +329,14 @@ def test_finished_calls_are_read_in_the_order_they_finished_so_a_success_breaks_
 
 
 def test_cost_and_calls_with_no_answer_count_only_the_rows_of_the_calls_planned_now(tmp_path):
-    """A rows file keeps every run's rows. §4bl's re-run on whole input reported $121.92: its own $79.17 and the
-    cut run's $42.75, whose prompts no call planned now sends (2026-12-18). A row's call identity says its run."""
+    """A rows file keeps every run's rows. §4bl's re-run on whole input counted the cut run's $42.75, whose prompts
+    no call planned now sends, as its own (2026-12-18). A row's call identity says its run, and what the other rows
+    cost is kept beside the receipt's cost, so nothing billed goes unreported."""
     out = tmp_path / "rows.jsonl"
     earlier = [{"id": "t1", "arm": "old", "usd": 0.5, "stopped": True}, {"id": "t9", "arm": "a", "usd": 0.5, "unanswered": True}]
     out.write_text("".join(json.dumps(r) + "\n" for r in earlier))
     assert _run(_one(lambda n, c: 1), out) == 0
     assert paid.cost(out, CALLS, ident) == round(0.1 * len(CALLS), 2)
     assert paid.no_answer(out, CALLS, ident) == {"used_a_try": 0, "in_a_stop": 0}
+    assert paid.cost_beside(out, CALLS, ident) == 1.0                               # the earlier rows' cost
     assert len(paid.lines(out)) == len(CALLS) + 2                                   # the earlier rows stay in the file
