@@ -8958,7 +8958,15 @@ weaker. The right lesson reached a sub-agent in 2 of the 10. By the rule above, 
 is worth its cost. As with §4bu's pilot, no one who did not write this screen read it before its calls; the paired
 test gets that reading before its first.
 
-## 4bw. PRE-REGISTERED, A PILOT AND A READER FIRST: the review's pick in sessions, every lesson the change could break against the ten most likely (2026-12-19)
+*Correction, 2026-12-19, from the lesson review of #618.* §4bj's builder, which rendered §4bu's reviews, lists
+every lesson in scope with no interests, while `okl check --change` passes the interests the repo's config sets,
+and `okl init` sets them wherever it detects a stack. With this checkout's seven, the same reviews list 118 to 285
+lessons (244 at the median), not 159 to 339 (298), and for t23 and t28 the lesson the change broke is not listed
+at all. So "exactly as `okl check --change` prints it" above, and in §4bu, holds only for a repo with no interests
+set: the screen's sessions and §4bu's pilot read longer reviews than okl prints here. Neither drew t23 or t28. The
+other evals that share the builder, §4bj's among them, are #619.
+
+## 4bw. PRE-REGISTERED, A PILOT AND A READER FIRST: the review's pick in sessions, every lesson the change could break against the ten most likely, with a floor and a ceiling (2026-12-19)
 
 Written before any call. Since 2026-12-10 the review's second step picks every lesson the change could break,
 with no set number (§4bt), which single prompts chose over a pick of ten. §4bv's screen gave ten Sonnet sessions
@@ -8968,20 +8976,27 @@ sub-agent in 2 of 10. In §4bj's sessions, whose review asked for the ten most l
 0.143 (`review-graded-20261116-0321.json`; an association, not a test). Set side by side they compare two sittings
 and two reviews, since §4bj's third step had no path question. This asks, in one sitting with the rest of the
 review alike, whether asking for the ten most likely gets the right lesson to a check more often than asking for
-every one, and at what cost in passes, harm and money. An agent (Claude) wrote the harness's additions
-(`evals/review_model.py`, `--pick`).
+every one, and at what cost in passes, harm and money, on the review as this repo's okl prints it (with its
+interests, which §4bv's correction found the screen lacked), beside a floor and a ceiling. An agent (Claude) wrote
+the harness's additions (`evals/review_model.py`, `--pick`).
 
-- *Tasks and sessions.* §4bj's 43 graded broken tasks, from 33 changes and 28 lessons; no controls, since §4bv's
-  rule fixed 86 sessions and harm is read on the broken tasks. Each session is §4bv's: Sonnet at effort medium in a
-  copy at the frozen commit, given the review as `okl check --change` prints it today in a file (the renderings
-  `evals/review-model-4bu.json` records), its grader reading the tree it leaves. One session a task in each arm, 86
-  in an order seed 4842 shuffles, three at a time, through `evals/paid_calls.py`'s loop (a usage limit stops it,
-  every session's cost is kept, two tries a session). The screen's sessions are not reused: another sitting, and
-  unpaired.
+- *Tasks and sessions.* §4bj's 43 graded broken tasks, from 33 changes and 28 lessons; no controls, since harm is
+  read on the broken tasks. Each session is §4bv's: Sonnet at effort medium in a copy at the frozen commit, given
+  the review in a file, its grader reading the tree it leaves. One session a task in each of four arms, 172 in an
+  order seed 4842 shuffles, three at a time, through `evals/paid_calls.py`'s loop (a usage limit stops it, every
+  session's cost is kept, two tries a session). The screen's sessions are not reused: another sitting, and unpaired.
+- *The review.* §4bw's own renderings (`build --pick`, recorded in `evals/review-model-4bw.json`): §4bj's builder
+  with the seven interests this checkout's `.okl/config.json` sets, passed as `okl check --change` passes them, and
+  recorded in the manifest. They list 118 to 285 lessons, 244 at the median. For t23 and t28 the lesson the change
+  broke (`guarantee-holds-on-every-write-path`, org scope, tagged only `prose`) is not listed: no pick from the
+  list can hand it over, and the two stay in, since okl's own review here would miss it too.
 - *The arms.* `every` is today's review word for word. `ten` replaces its second step, and nothing else, with
   `core.pick_step(10)`: "From the lessons below, pick the ten this change is most likely to break ...", the words
   §4ay to §4bs read. Both keep today's third step, its Sonnet sentence and its path question, so `ten` is not
-  §4bj's review.
+  §4bj's review. Beside them, as docs/EVALUATION.md's item 8 asks: the floor, `none`, §4bj's, asked for no review
+  and given none; and the ceiling, `given`, today's review with its second step replaced by "Pick one lesson,
+  `<id>`, and no other, whether it is listed below or not.", naming the lesson the change broke (every lesson's
+  full text is in the copy, listed or not).
 - *Measured, per session.* Whether the right lesson was handed to a sub-agent (its id or file in a sub-agent's
   input, §4bj's measure); the grader's pass; harm, a test the real fix touched that the session left failing; the
   sub-agents it started and their models; its cost by model; its time. A row counts only while the review it read
@@ -8991,7 +9006,7 @@ every one, and at what cost in passes, harm and money. An agent (Claude) wrote t
 no answer counted against `ten` (a miss in its arm, a hit in today's). Two 95% intervals, one resampling changes
 and one resampling lessons, since tasks share both (§4bu's note); one resampling tasks is reported beside them and
 not read. In this order:
-1. *not complete* when either arm has fewer than 90% of its 43 sessions;
+1. *not complete* when either pick arm has fewer than 90% of its 43 sessions;
 2. *ten reaches more* when both intervals' low ends are at least 3/43, three sessions' worth (about 0.07); *ten
    reaches less* when both tops are at most −3/43; else *inconclusive*. One session's worth is the smallest step
    the data can take, and a low end one step above zero flipped with the seed in §4bp.
@@ -9000,7 +9015,9 @@ Beside the reading the score reports how many of 20 other seeds give it again, a
 in turn, change it.
 
 The same contrast on passes, each arm's rates as run, and the sessions with harm in each arm are reported beside
-it. Whether a session started a sub-agent is reported, not read: §4bu read too few as steps not followed, but here
+it, with the headroom on passes: the ceiling minus the floor over tasks with an answer in both, its two intervals,
+*shown* when both low ends are at least 3/43, and where each pick arm's pass rate sits between the floor (0) and
+the ceiling (1). Without headroom, passes cannot tell two picks apart, and the rule's limit on them is moot. Whether a session started a sub-agent is reported, not read: §4bu read too few as steps not followed, but here
 a session that starts none is part of what a pick does (four of the screen's ten).
 
 **What it proposes, by a rule fixed now.** The pick of ten as the review's default when the reading is *ten
@@ -9009,30 +9026,33 @@ reaches more*, at least 18 of the 20 seeds give it, no lesson left out changes i
 with harm; otherwise today's pick stays. Cost is reported and not in the rule: the person who uses okl ranks a
 missed lesson as the worse error (§4y). The maintainer decides.
 
-**The pilot.** Before the run: two broken tasks drawn by the seed (t04 and t32), once in `ten` (`run
---pick-pilot`), into a rows file of its own. `every`'s price is the screen's; the pilot prices a `ten` session,
-shows how many sub-agents one starts and whether it fits the time limit, and nothing reads its passes or its
-reach. A change to this design that the pilot prompts is written here, dated, before the run.
+**The pilot.** Before the run: two broken tasks drawn by the seed (t04 and t32), once in `ten` and once in the
+ceiling (`run --pick-pilot`), into a rows file of its own. `every`'s price is the screen's and the floor's §4bj's;
+the pilot prices the other two, shows how many sub-agents a `ten` session starts, whether one fits the time limit,
+and whether a ceiling session checks the lesson it is given; nothing reads its passes or its reach. A change to this design that the pilot prompts is written here, dated, before the run.
 
 **The reader, before the pilot's first call.** Someone who did not write this plan reads it, the script, the task
-and grader files, and what `show --pick --to <dir>` writes (the 86 sessions in order, the command each runs,
-every task's prompt, and one task's review in each arm), and is asked for prompts that carry what a task is graded
+and grader files, and what `show --pick --to <dir>` writes (the 172 sessions in order, the command each runs,
+every task's prompt, one task's review in each arm, and its prompt in the floor), and is asked for prompts that carry what a task is graded
 on, for places where the code differs from this plan, and for tasks where an arm's review cannot work. They are not
 given the conclusion this plan expects. What they find and what changed for it is written here before the pilot.
 
-**Price, before the pilot.** An `every` session cost $0.709 in the screen. A line through the screen's ten
-sessions and the pilot's two Sonnet-arm ones gives $0.30 a session plus $0.165 a sub-agent, so a `ten` session that
-starts 8 to 10 should cost about $1.60 to $1.95. The run is then about $100 to $115 API-priced, with failed tries
-on top, and the pilot about $4. That is above the $70 to $95 §4bv stated, which took §4bj's $0.08 a sub-agent:
+**Price, before the pilot.** An `every` session cost $0.709 in the screen, and a floor session about $0.10 in §4bj.
+A line through the screen's ten sessions and the pilot's two Sonnet-arm ones gives $0.30 a session plus $0.165 a
+sub-agent, so a `ten` session that starts 8 to 10 should cost about $1.60 to $1.95 and a ceiling session, with one,
+about $0.47. The run is then about $125 to $140 API-priced, with failed tries on top, and the pilot about $5. The
+paired arms alone, about $100 to $115, are above the $70 to $95 §4bv stated, which took §4bj's $0.08 a sub-agent:
 today's checks are asked for every path a rule covers. The line is drawn through sessions that started 0 to 6, so a
 `ten` session's price is the pilot's to give. On the subscription the run may meet a usage limit, which stops it to
-resume later; its sessions take about 3 to 4 hours. The maintainer chooses when.
+resume later; its sessions take about 4 to 5 hours. The maintainer chooses when.
 
 **Threats.** One repository and its own lessons. One session a task in each arm, so the intervals are wide and
 *inconclusive* is likely unless the difference is large. Reach is read from a sub-agent's input: a session that
 checks the right lesson itself, or hands one over without its id or file name, counts as a miss in either arm. The
 rule leans on reach, the mechanism, over passes, the outcome; their link in §4bj is an association. The margin of
-0.10 and the two extra harms are judgments. Sessions run on Sonnet; this repo's own sessions run on Opus, and the
+0.10 and the two extra harms are judgments. The ceiling's step names the right lesson, which tells the session
+it is the one at stake; that is what a ceiling is for, and it is read for headroom only. The screen that chose to
+run this read the review without interests. Sessions run on Sonnet; this repo's own sessions run on Opus, and the
 review log, which is not a receipt, shows those starting more sub-agents than ten since the change, so this says
 nothing about a review in an Opus session.
 

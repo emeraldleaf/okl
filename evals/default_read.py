@@ -92,10 +92,12 @@ def full_text(db: Path) -> dict[str, str]:
     return out
 
 
-def review_text(task: dict, db: Path, files: list[str]) -> str:
-    """What `okl check --change` prints for the task, from its store as it stood."""
+def review_text(task: dict, db: Path, files: list[str], interests: list[str] | None = None) -> str:
+    """What `okl check --change` prints for the task, from its store as it stood, in a repo whose config sets
+    `interests` (none by default: the evals that call this measured okl's menu with no interests set, while
+    `okl init` sets them wherever it detects a stack)."""
     nodes = Store(f"sqlite:///{db}").all_nodes()
-    lessons = core.review_menu(nodes, "okl", None)
+    lessons = core.review_menu(nodes, "okl", interests)
     listed = {e["id"] for e in lessons}
     governed = sorted(n.id for n in core.governing(nodes, "okl", set(files)) if n.id in listed)
     return core.render_review({"repo": "okl", "base": "main", "merge_base": task["base"], "files": files,

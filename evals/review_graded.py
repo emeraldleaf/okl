@@ -146,13 +146,13 @@ def as_they_stood(snapshot: Path, db: Path, task: dict[str, Any]) -> dict[str, A
     return {"right_written_later": later, "dropped_citing_the_change": dropped}
 
 
-def build_one(task: dict[str, Any], snapshot: Path, side: Path) -> dict[str, Any]:
-    """One task's review, rendered as `okl check --change` prints it, into side/built/<id> (`install` puts it
-    in BUILT); its manifest row."""
+def build_one(task: dict[str, Any], snapshot: Path, side: Path, interests: list[str] | None = None) -> dict[str, Any]:
+    """One task's review, rendered as `okl check --change` prints it with `interests` (none for §4bj's), into
+    side/built/<id> (`install` puts it in BUILT); its manifest row."""
     db = side / f"store-{task['id']}.db"
     facts = as_they_stood(snapshot, db, task)
     files = dr.changed_files(o.git("diff", task["base"], task["frozen"]))
-    text = dr.review_text(task, db, files)
+    text = dr.review_text(task, db, files, interests)
     words = dr.full_text(db)
     here = side / "built" / task["id"]
     (here / "lessons").mkdir(parents=True)

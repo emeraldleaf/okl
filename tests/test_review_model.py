@@ -193,7 +193,7 @@ def test_a_session_whose_inputs_changed_while_it_ran_keeps_its_cost_and_answers_
     later plan it never ran under."""
     reply = {"result": "done", "cost_usd": 0.5, "models": ["claude-sonnet-5-5"], "agent_inputs": []}
     stamps = iter(["planned", "changed"])                  # at the plan, then at the session's end
-    monkeypatch.setattr(rm, "inputs_sha", lambda: next(stamps))
+    monkeypatch.setattr(rm, "inputs_sha", lambda r="4bu": next(stamps))
     row, _ = _session(monkeypatch, tmp_path, reply)
     assert row["ok"] is False and row["usd"] == 0.5 and "inputs changed" in row["error"]
     assert row["inputs_sha"] == "planned"
@@ -272,22 +272,74 @@ def test_a_session_whose_grading_fails_after_it_was_paid_for_keeps_its_cost(monk
     assert row["ok"] is False and row["usd"] == 0.5 and "the grader could not start" in row["error"]
 
 
-def test_the_paired_pick_test_plans_every_broken_task_once_in_each_pick_arm_in_a_seeded_order():
-    """REPORT §4bw: 86 sessions, paired by task, no control, arms mixed through the order so a stop favours none."""
+def test_the_paired_pick_test_plans_every_broken_task_once_in_each_pick_arm_the_floor_and_the_ceiling():
+    """REPORT §4bw: 172 sessions on §4bw's renderings, paired by task, no control, arms mixed through the order so
+    a stop favours none."""
     plan = rm.pick_calls()
     broken = sorted(t["id"] for t in rm.g.tasks() if not t.get("needs_nothing"))
-    assert len(plan) == 2 * len(broken) == 86 and plan == rm.pick_calls()
-    assert sorted((c["id"], c["arm"]) for c in plan) == sorted((i, a) for i in broken for a in ("every", "ten"))
+    arms = ("every", "ten", "none", "given")
+    assert len(plan) == 4 * len(broken) == 172 and plan == rm.pick_calls()
+    assert sorted((c["id"], c["arm"]) for c in plan) == sorted((i, a) for i in broken for a in arms)
     assert not any(c["control"] for c in plan) and {c["rep"] for c in plan} == {0}
-    first_half = [c["arm"] for c in plan[:43]]
-    assert 10 < first_half.count("ten") < 33
+    assert {c["rendering"] for c in plan} == {"4bw"} and all((c["review_sha"] is None) == (c["arm"] == "none") for c in plan)
+    first_half = [c["arm"] for c in plan[:86]]
+    assert all(10 < first_half.count(a) < 33 for a in arms)
 
 
-def test_the_pick_pilot_is_two_broken_tasks_once_in_ten():
-    """The screen priced `every`; the pilot prices `ten`, and nothing reads it."""
+def test_the_pick_pilot_is_two_broken_tasks_once_in_ten_and_the_ceiling():
+    """The screen priced `every` and §4bj the floor; the pilot prices `ten` and the ceiling, and nothing reads it."""
     plan = rm.pick_pilot_calls()
-    assert len(plan) == 2 == len({c["id"] for c in plan}) and {c["arm"] for c in plan} == {"ten"}
+    assert len({c["id"] for c in plan}) == 2 and sorted(c["arm"] for c in plan) == ["given", "given", "ten", "ten"]
     assert rm.step_of("pick-pilot")[0] != rm.step_of("pick")[0]
+
+
+def test_the_ceilings_review_names_the_right_lesson_in_place_of_the_pick_and_changes_nothing_else():
+    """The ceiling is the pick made for the session: the second step names the lesson, listed or not."""
+    text = f"1. Say.\n2. {rm.PICK_TODAY}\n3. {rm.SENTENCE}\n- [L1] a lesson\n"
+    given = rm.arm_review(text, "given", "L9")
+    assert given == text.replace(rm.PICK_TODAY, "Pick one lesson, `L9`, and no other, whether it is listed below or not.")
+
+
+def test_the_floor_is_asked_for_no_review_and_given_none(monkeypatch, tmp_path):
+    """As §4bj's floor: the task's words alone, with no review file or lessons in the copy."""
+    room, seen = tmp_path / "room", {}
+
+    @contextlib.contextmanager
+    def room_at(commit):
+        room.mkdir()
+        yield room
+
+    def ask(argv, prompt, **kw):
+        seen.update(prompt=prompt, files=sorted(f.name for f in room.iterdir()))
+        return {"result": "done", "cost_usd": 0.1, "models": ["claude-sonnet-5-5"], "agent_inputs": []}
+
+    monkeypatch.setattr(rm.o, "room_at", room_at)
+    monkeypatch.setattr(rm.o, "git", lambda *a: "+ the change")
+    monkeypatch.setattr(rm.sb, "ask", ask)
+    monkeypatch.setattr(rm.g, "finish", lambda room, task, before: {"passed": False, "harm": [], "edited": False})
+    monkeypatch.setattr(rm.run_guard, "commit", lambda: "abc1234")
+    monkeypatch.setattr(rm, "inputs_sha", lambda r="4bu": "same")
+    task = {"id": "t01", "frozen": "f", "base": "b", "lesson": "L1", "title": "a change", "issues": []}
+    row = rm.one({**rm.pick_calls()[0], "id": "t01", "arm": "none", "inputs_sha": "same"}, task, set())
+    assert row["ok"] and row["review_sha"] is None and seen["files"] == ["CHANGE.diff"]
+    assert rm.dr.LIST_FILE not in seen["prompt"] and "review after writing" not in seen["prompt"]
+
+
+def test_section_4bws_reviews_are_rendered_with_the_interests_this_repos_config_sets():
+    """`okl check --change` lists what the repo's interests let through; §4bj's builder listed every lesson. The
+    manifest records which interests rendered it, and where the right lesson is not listed at all."""
+    m = json.loads(rm.MANIFEST_4BW.read_text())
+    assert m["interests"] and len(m["tasks"]) == 48 and all(r["review_sha"] for r in m["tasks"])
+    unlisted = sorted(r["id"] for r in m["tasks"] if r["right_listed_at"] is None)
+    assert unlisted == ["t23", "t28"]
+    assert "interests" not in json.loads(rm.MANIFEST.read_text())      # §4bu's, as its receipts read it
+
+
+def test_building_section_4bws_reviews_refuses_a_checkout_whose_config_sets_no_interests(monkeypatch, tmp_path):
+    """Built without interests, §4bw's reviews would repeat the gap it was built to close."""
+    monkeypatch.setattr(rm, "CONFIG", tmp_path / "config.json")
+    with pytest.raises(SystemExit, match="sets no interests"):
+        rm.build(tmp_path / "store.db", False, "4bw")
 
 
 def _reach(change, lesson):
@@ -342,9 +394,9 @@ def test_a_lesson_whose_leaving_out_changes_the_reading_is_named(monkeypatch):
 def test_a_planned_session_with_no_answer_counts_against_ten():
     """A session the run lost cannot make `ten` look better: a miss in its arm, a hit in today's."""
     plan = [c for c in rm.pick_calls() if c["id"] in ("t04", "t32")]
-    rows = [{**c, "right_checked": False, "passed": False} for c in plan if c["id"] == "t04"]
+    rows = [{**c, "right_checked": False, "passed": False} for c in plan if c["id"] == "t04" and c["arm"] in ("every", "ten")]
     got = rm.pick_contrast(rows, plan, "right_checked")
-    assert got["mean"] == -0.5 and got["as_run"] == {"every": 0.0, "ten": 0.0}
+    assert got["mean"] == -0.5 and got["as_run"] == {"every": 0.0, "ten": 0.0, "none": None, "given": None}
 
 
 def test_resampling_by_lesson_moves_the_tasks_that_share_one_together(monkeypatch):
@@ -360,9 +412,9 @@ def test_the_paired_pick_tests_receipt_reads_reach_and_proposes_by_its_rule(monk
     """A run where `ten` hands the right lesson over in every session and today's in none reads as reaching more."""
     plan = rm.pick_calls()
     out = tmp_path / "pick.jsonl"
-    rows = [{**c, "ok": True, "passed": c["arm"] == "ten", "harm": [], "edited": True, "seconds": 300.0,
+    rows = [{**c, "ok": True, "passed": c["arm"] in ("ten", "given"), "harm": [], "edited": True, "seconds": 300.0,
              "okl_commit": "abc1234", "usd": 1.0, "sub_agents": 10 if c["arm"] == "ten" else 3,
-             "agent_models": {}, "right_checked": c["arm"] == "ten", "model_usd": {}} for c in plan]
+             "agent_models": {}, "right_checked": c["arm"] in ("ten", "given"), "model_usd": {}} for c in plan]
     out.write_text("".join(json.dumps(r) + "\n" for r in rows))
     monkeypatch.setattr(rm, "PICK_OUT", out)
     monkeypatch.setattr(rm.g, "BOOT", 400)
@@ -370,9 +422,12 @@ def test_the_paired_pick_tests_receipt_reads_reach_and_proposes_by_its_rule(monk
     assert rm.score("pick", False) == 0
     said = capsys.readouterr().out
     got = json.loads(said[said.index("{"):])
-    assert got["section"] == "4bw" and got["done_per_arm"] == {"every": 43, "ten": 43} and got["complete"]
+    assert got["section"] == "4bw" and got["rendering"] == "4bw" and got["complete"]
+    assert got["done_per_arm"] == {"every": 43, "ten": 43, "none": 43, "given": 43}
     reach = got["ten_minus_every_right_lesson_reached"]
-    assert reach["mean"] == 1.0 and reach["as_run"] == {"every": 0.0, "ten": 1.0}
+    assert reach["mean"] == 1.0 and reach["as_run"] == {"every": 0.0, "ten": 1.0, "none": 0.0, "given": 1.0}
+    room = got["headroom_on_passes"]
+    assert room["ceiling_minus_floor"]["mean"] == 1.0 and room["shown"] and room["place"] == {"every": 0.0, "ten": 1.0}
     assert got["reading"] == "ten reaches more" and got["proposes"] == "the pick of ten"
     assert got["reading_held"] == {"seeds_kept": 20, "of_seeds": 20, "lessons_whose_leaving_out_changes_it": []}
 
@@ -380,14 +435,17 @@ def test_the_paired_pick_tests_receipt_reads_reach_and_proposes_by_its_rule(monk
 def test_show_writes_every_planned_prompt_and_one_tasks_review_in_each_arm(monkeypatch, tmp_path):
     """What the reader before the first call is given: the review in each arm differs by the pick alone."""
     plan = rm.pick_calls()
+    first = plan[0]["id"]
     rendered = tmp_path / "rendered"
-    (rendered / plan[0]["id"]).mkdir(parents=True)
-    (rendered / plan[0]["id"] / rm.REVIEW).write_text(f"1. Say.\n2. {rm.PICK_TODAY}\n3. {rm.SENTENCE}\n")
-    monkeypatch.setattr(rm, "RENDERED", rendered)
-    monkeypatch.setattr(rm, "as_recorded", lambda: [])
+    (rendered / first).mkdir(parents=True)
+    (rendered / first / rm.REVIEW).write_text(f"1. Say.\n2. {rm.PICK_TODAY}\n3. {rm.SENTENCE}\n")
+    monkeypatch.setattr(rm, "RENDERED_4BW", rendered)
+    monkeypatch.setattr(rm, "as_recorded", lambda r="4bu": [])
     assert rm.show("pick", tmp_path / "out") == 0
     out = tmp_path / "out"
     assert json.loads((out / "plan.json").read_text()) == plan
     assert (out / "prompts.md").read_text().count("\n## t") + 1 == 43
-    every, ten = ((out / f"review-{plan[0]['id']}-{a}.md").read_text() for a in ("every", "ten"))
+    every, ten, given = ((out / f"review-{first}-{a}.md").read_text() for a in ("every", "ten", "given"))
     assert every.replace(rm.PICK_TODAY, core.pick_step(10)) == ten != every
+    lesson = next(t["lesson"] for t in rm.g.tasks() if t["id"] == first)
+    assert f"`{lesson}`" in given and "review after writing" not in (out / f"prompt-{first}-none.md").read_text()

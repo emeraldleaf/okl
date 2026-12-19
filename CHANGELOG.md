@@ -15,11 +15,15 @@
   right lesson reached one in 2 of 10, so by its rule the paired test is worth running. A session whose grading
   fails after it was paid for now keeps its cost, as a try with no answer.
 - **REPORT §4bw pre-registered, with a pilot and an independent reader before any call: the review's pick in
-  sessions.** `evals/review_model.py --pick` pairs every broken task once in arms `every` (today's review word for
-  word) and `ten` (the second step asks for the ten most likely, nothing else changed); the reading is whether the
-  right lesson reaches a sub-agent more often under `ten`, with intervals resampling changes and lessons, and the
-  rule proposes the pick of ten only when both agree, its passes are no more than 0.10 lower and it breaks no more.
-  `show` writes the sessions' prompts and reviews for the reader; `--pick-pilot` prices a `ten` session.
+  sessions.** `evals/review_model.py --pick` runs every broken task once in arms `every` (today's review word for
+  word) and `ten` (the second step asks for the ten most likely, nothing else changed), beside a floor with no
+  review and a ceiling whose pick names the right lesson. Its reviews are rendered (`build --pick`) with the
+  interests this repo's config sets, as `okl check --change` passes them, which §4bj's builder never did (#619;
+  `default_read.review_text` and `review_graded.build_one` take `interests`, none by default). The reading is
+  whether the right lesson reaches a sub-agent more often under `ten`, with intervals resampling changes and
+  lessons that must each clear zero by three sessions, read again under 20 seeds and with each lesson left out;
+  the rule proposes the pick of ten only then, with its passes no more than 0.10 lower and no more harm. `show`
+  writes the sessions' prompts and reviews for the reader; `--pick-pilot` prices `ten` and the ceiling.
 - **The `CLAUDE.md` and `AGENTS.md` that `okl scaffold` writes say what to do with a bug found along
   the way:** report it with its evidence (where it is, what breaks, how you know), neither fixing it
   silently, which widens the change, nor leaving it in a closing summary; whoever owns the work decides
