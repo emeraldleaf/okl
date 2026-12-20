@@ -9402,6 +9402,14 @@ call:
 
 It also noted that `score` writes the accepted pairs to the private folder even without `--receipt`, as §4by's did.
 
+CodeRabbit's review of the change, also before any call, found that a §4by not usable on its own rule would still
+have fed the comparison and the cost choice; such a §4by now makes the rerun not usable. §4by's is usable.
+
+**The price check (2026-12-20, receipt `public-repeats-price-shown-10-20261220-2346.json`, at 088515f).** Three
+judge calls, all answered by `claude-opus-5-5`, §4by's model, $0.20 in all: $0.052 to $0.075 each, on prompts of
+12,628 to 21,368 characters. They estimate the judge at $68.60 by character ($52.43 by call), within $87.50, so the
+run starts.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
