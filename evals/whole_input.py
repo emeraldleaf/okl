@@ -30,6 +30,14 @@ PICK_ROOM, DIFF_ROOM, FILES_ROOM = 300_000, 160_000, 120_000
 # What a path is, for the order alone: code a reviewer reads first, prose, then files nobody reads as a diff.
 DRAWN = re.compile(r"(?:\.(?:svg|excalidraw|json|jsonl|txt|png|lock|csv|html)$)|(?:^evals/results/)|(?:^seed/)")
 CODE = re.compile(r"(?:^(?:src|tests|ci|hooks|gates|\.github|\.claude)/)|(?:\.(?:py|sh|toml|ya?ml|cfg)$)")
+# Code in other languages, by extension or build file. CODE knew okl's own layout only, so in #413's public
+# repositories tokio's .rs and prometheus's .go ranked as prose and git's path order decided what a cut left out: the
+# check's files room dropped a commented file in 146 of 498 reviewed commits (REPORT §4bx). VERSION stands: of every
+# path in okl's history only examples/dotnet-minimal-api's three .cs files rank higher (tests/test_whole_input.py
+# holds that), and no stored eval input held a change to them when this rule came in (searched once, 2026-12-20).
+LANGUAGE = re.compile(r"\.(?:rs|go|c|h|cc|cpp|cxx|hpp|hh|hxx|m|mm|java|kt|kts|scala|groovy|cs|fs|fsx|vb|swift|js|jsx|mjs"
+                      r"|cjs|ts|tsx|mts|cts|rb|php|pl|pm|lua|dart|ex|exs|erl|hrl|hs|ml|mli|clj|cljs|zig|nim|jl|sql|ps1"
+                      r"|bash|zsh|fish|proto|gradle|cmake|vue|svelte|pyi|pyx)$|(?:^|/)(?:Makefile|Dockerfile)$")
 # A file's part of a diff starts at "diff --git ". Git quotes a path in that line, C-style, when it holds a quote, a
 # backslash, a control character or a byte past ASCII; split at "diff --git a/", a quoted header joined its file to
 # the one before (the CodeRabbit sweep before 0.24.0, #613).
@@ -51,7 +59,7 @@ COMMIT = re.compile(r"(?m)^(?=commit [0-9a-f]{7,40}\b)")
 
 def rank(path: str) -> int:
     """0 for code, 1 for prose, 2 for drawn files, receipts and snapshots."""
-    return 2 if DRAWN.search(path) else 0 if CODE.search(path) else 1
+    return 2 if DRAWN.search(path) else 0 if CODE.search(path) or LANGUAGE.search(path) else 1
 
 
 def files_of(diff: str) -> list[tuple[str, str]]:

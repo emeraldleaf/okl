@@ -380,9 +380,8 @@ def pick_and_check(repo: str, comments: list[dict[str, Any]], pairs: list[dict[s
 
     A change or its files larger than their room are cut, and each cut is counted, with the cuts that left out a file
     a comment on that commit was left on (any of them: many of these commits have comments on more than one file).
-    The check cannot find a lesson broken in a file it was not shown. whole_input's code-first order knows okl's own
-    layout only, so in these repositories git's path order decides what a cut leaves out (#413, to settle before the
-    paid pilot)."""
+    The check cannot find a lesson broken in a file it was not shown. whole_input ranks these repositories' code
+    ahead of their prose since its order learned other languages (#413: before, .rs and .go ranked as prose)."""
     import lesson_finding as lf  # its import reads the graded set's modules; only this step needs it
 
     from okl import core

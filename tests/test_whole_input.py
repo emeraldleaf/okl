@@ -162,6 +162,44 @@ def test_a_change_goes_in_code_first_with_every_file_whole_or_named_and_never_cu
     assert wi.change("", 10) == ("", [])
 
 
+def _part(path, body):
+    return f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-x\n+{body}\n"
+
+
+def test_code_in_another_language_goes_in_before_the_docs_a_cut_would_keep_instead():
+    """okl's order knew okl's layout only, so tokio's .rs and prometheus's .go ranked as prose, and git's path order
+    let CHANGELOG and docs take the room (#413: a commented file left out in 146 of 498 reviewed commits)."""
+    log, guide = _part("CHANGELOG.md", "c" * 50), _part("docs/guide.md", "g" * 50)
+    rust, go = _part("tokio/src/io/read_line.rs", "r" * 50), _part("tsdb/head.go", "h" * 50)
+    text, left = wi.change(log + guide + rust + go, len(rust) + len(go))
+    assert text.startswith(rust + go) and left == ["CHANGELOG.md", "docs/guide.md"]
+    assert [wi.rank(p) for p in ("web/app.tsx", "lib/x.rb", "Makefile", "build/Dockerfile", "docs/ref/models.txt",
+                                 "README.md")] == [0, 0, 0, 0, 2, 1]
+
+
+# CODE before #413 named code for okl's layout only; every path in okl's history still ranks by it, but these. No
+# stored eval input held a change to them when the rule changed (a one-time search of every input, 2026-12-20, for
+# the two PRs and six commits that touched them). Another path moving means a prompt okl's evals have built may
+# change: bump whole_input.VERSION, or search the saved inputs for the path first and add it here.
+OKL_CODE_BEFORE = re.compile(r"(?:^(?:src|tests|ci|hooks|gates|\.github|\.claude)/)|(?:\.(?:py|sh|toml|ya?ml|cfg)$)")
+MOVED_ON_PURPOSE = {"examples/dotnet-minimal-api/src/Program.cs", "examples/dotnet-minimal-api/src/Store.cs",
+                    "examples/dotnet-minimal-api/tests/ApiTests.cs"}
+
+
+def test_no_path_in_okls_history_moves_in_the_order_but_those_checked():
+    """VERSION says what a saved answer was read through, so a rule change that moves one of okl's paths would change
+    prompts its evals have built under the same version. Every path a commit reachable from here ever touched is read,
+    not only those tracked now: an eval builds its prompts from past changes (CI checks out the whole history). The
+    language rule moves none but three .cs files; a new one fails here before a run reads it."""
+    def before(p):
+        return 2 if wi.DRAWN.search(p) else 0 if OKL_CODE_BEFORE.search(p) else 1
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, check=True).stdout.split("\n")
+    paths = set(git("log", "--name-only", "--format=", "HEAD")) | set(git("ls-files"))
+    assert len(paths) > 1000, "the history is shallow: this reads too few paths to say anything"
+    assert {p for p in paths if p and wi.rank(p) != before(p)} == MOVED_ON_PURPOSE
+
+
 def test_files_after_a_change_follow_the_same_order_and_rule():
     """Each with its path above it."""
     parts = [("README.md", "r"), ("src/a.py", "a"), ("src/b.py", "b" * 90)]
