@@ -377,8 +377,8 @@ def pick_and_check(repo: str, comments: list[dict[str, Any]], pairs: list[dict[s
     The PR's base is the one it had when merged, so a commit whose PR's base branch was changed after its first
     comment was reviewed against another base: it is counted and left out, as the paid pilot must leave it out.
 
-    A change or its files larger than their room are cut, and each cut is counted, with the cuts that left out the file
-    the comment was left on: the check cannot find a lesson broken in a file it was not shown. whole_input's code-first
+    A change or its files larger than their room are cut, and each cut is counted, with the cuts that left out a file
+    a comment on that commit was left on (any of them: a quarter of these commits have comments on more than one): the check cannot find a lesson broken in a file it was not shown. whole_input's code-first
     order knows okl's own layout only, so in these repositories git's path order decides what a cut leaves out (#413,
     to settle before the paid pilot)."""
     import lesson_finding as lf  # its import reads the graded set's modules; only this step needs it
@@ -386,12 +386,14 @@ def pick_and_check(repo: str, comments: list[dict[str, Any]], pairs: list[dict[s
     from okl import core
     first: dict[tuple[int, str], dict[str, Any]] = {}
     reviewed: dict[tuple[int, str], str] = {}
+    commented: dict[tuple[int, str], set[str]] = collections.defaultdict(set)   # every file a comment was left on
     for p in pairs:
         c = comments[p["later"]]
         if p["earlier"] and c["commit"] and c["base"]:
             key = (c["pr"], c["commit"])
             first.setdefault(key, p)
             reviewed[key] = min(reviewed.get(key, c["at"]), c["at"])
+            commented[key].add(c["path"])
     moved = last_base_change(repo, sorted({key[0] for key in first})) if first else {}
     picks, checks, lessons, gone, retargeted = [], [], [], 0, 0
     cut = dict.fromkeys(("pick", "check", "files_after"), 0)
@@ -417,7 +419,7 @@ def pick_and_check(repo: str, comments: list[dict[str, Any]], pairs: list[dict[s
         for step, left in (("pick", left_out(diff, pick_left)), ("check", left_out(diff, check_left)),
                            ("files_after", set(files_left))):
             cut[step] += bool(left)
-            commented_cut[step] += c["path"] in left
+            commented_cut[step] += bool(commented[key] & left)
     return {"pick": spread(picks), "check": spread(checks), "lessons_listed": spread(lessons),
             "commits_gone": gone, "base_changed_after_review": retargeted, "cut": cut,
             "commented_file_cut": commented_cut, "pick_includes_lesson_lines": per_line is not None}
@@ -432,7 +434,7 @@ def dry_run(repos: list[str], *, fetch: bool = True) -> dict[str, Any]:
                            "lesson_line": per_line,
                            "lesson_line_from": per_line_from, "repos": {}}
     for repo in repos:
-        mined = json.loads((PRIVATE / f"{repo.replace('/', '__')}.json").read_text())
+        mined = json.loads(mined_file(repo).read_text())
         comments, dropped = clean(mined)
         pairs = candidates(comments)
         later = [p for p in pairs if p["earlier"]]
@@ -457,6 +459,35 @@ def dry_run(repos: list[str], *, fetch: bool = True) -> dict[str, Any]:
     return out
 
 
+def mined_file(repo: str) -> Path:
+    """Where `mine` keeps a repository's threads."""
+    return PRIVATE / f"{repo.replace('/', '__')}.json"
+
+
+def write_whole(path: Path, text: str) -> None:
+    """Write `text` to `path` whole or not at all: beside it first, then moved into place, so an interrupted write
+    leaves the file that was there, or none, and never half of one for the dry run to read (review of #624)."""
+    part = path.with_name(path.name + ".part")
+    try:
+        part.write_text(text)
+        part.replace(path)
+    finally:
+        part.unlink(missing_ok=True)
+
+
+def not_mined(repo: str) -> str | None:
+    """Why a dry run has nothing whole to read for `repo`, or None."""
+    if not NAME.fullmatch(repo):
+        return "not OWNER/NAME"
+    if not mined_file(repo).is_file():
+        return "not mined"
+    try:
+        json.loads(mined_file(repo).read_text())
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return "its mined file is not whole JSON"
+    return None
+
+
 def refuse(why: str) -> int:
     """Exit 2 with the reason on stderr and nothing on stdout: the step did not run (lesson n_e7988ff536fb)."""
     print(f"public_repeats: {why}", file=sys.stderr)
@@ -477,7 +508,7 @@ def mine_step(repos: list[str]) -> int:
             got = mine(repo)
         except GhError as e:
             return refuse(f"{repo}: {e}")
-        (PRIVATE / f"{repo.replace('/', '__')}.json").write_text(json.dumps(got))
+        write_whole(mined_file(repo), json.dumps(got))
         short = [w for w in got["windows"] if w["read"] < w["found"]]
         print(f"{repo}: {len(got['prs'])} merged PRs, {sum(len(p['threads']) for p in got['prs'])} review threads"
               + (f"; read short in {short}" if short else ""))
@@ -493,9 +524,9 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     if a.step == "mine":
         return mine_step(a.repos)
-    unmined = [r for r in a.repos if not NAME.fullmatch(r) or not (PRIVATE / f"{r.replace('/', '__')}.json").is_file()]
+    unmined = [f"{r} ({why})" for r in a.repos if (why := not_mined(r))]
     if unmined:
-        return refuse(f"not mined: {', '.join(unmined)}; run `mine` on each first. No receipt written")
+        return refuse(f"cannot size {', '.join(unmined)}; run `mine` on each first. No receipt written")
     guard = run_guard.start()
     try:
         sized = dry_run(a.repos, fetch=not a.no_fetch)

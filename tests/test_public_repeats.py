@@ -86,11 +86,11 @@ def test_a_person_whose_login_starts_like_an_ai_service_is_kept_on_both_sides_of
     """An AI service is named by its whole login, never a prefix: django's reviewer claudep, a person, was dropped as
     an AI by `^claude` (review of #413's pilot). A service that comments as a User is still dropped."""
     mined = {"repo": "o/n", "prs": [
-        _pr(1, "2026-01-01T00:00:00Z", [_comment(login="claudep"), _comment(login="cursorial"),
+        _pr(1, "2026-01-01T00:00:00Z", [_comment(login="claudep"), _comment(login="copilotfan"),
                                          _comment(login="coderabbitai"), _comment(login="Copilot")]),
-        _pr(2, "2026-01-01T00:00:00Z", [_comment()], author="devinmorgan")]}
-    kept, dropped = pr.clean(mined)
-    assert [(c["pr"], c["login"]) for c in kept] == [(1, "claudep"), (1, "cursorial"), (2, "ana")]
+        _pr(2, "2026-01-01T00:00:00Z", [_comment()], author="codecov-watcher")]}
+    kept, dropped = pr.clean(mined)       # copilotfan and codecov-watcher start with a service's login
+    assert [(c["pr"], c["login"]) for c in kept] == [(1, "claudep"), (1, "copilotfan"), (2, "ana")]
     assert dropped == {"a bot or an AI reviewer": 2}
 
 
@@ -267,6 +267,13 @@ def test_each_cut_is_counted_with_the_cuts_that_left_out_the_commented_file(tmp_
     assert r["cut"] == {"pick": 0, "check": 1, "files_after": 1}
     assert r["commented_file_cut"] == {"pick": 0, "check": 1, "files_after": 0}   # the comment is on src/a.rs
     assert pr.left_out(small + renamed, ["src/old.rs"]) == {"src/old.rs", "src/a.rs"}
+    # A second comment on the same commit, on the file the files room left out: the commit counts once, by any file.
+    mined = json.loads((tmp_path / "o__n.json").read_text())
+    mined["prs"][2]["threads"].append(_comment(body=mined["prs"][2]["threads"][0]["comments"]["nodes"][0]["body"],
+                                                at="2026-07-02T01:00:00Z", commit="c9", path="docs/b.md"))
+    (tmp_path / "o__n.json").write_text(json.dumps(mined))
+    r = pr.dry_run(["o/n"])["repos"]["o/n"]
+    assert r["pick"]["n"] == 1 and r["commented_file_cut"] == {"pick": 0, "check": 1, "files_after": 1}
 
 
 def test_a_repository_github_does_not_have_under_that_name_is_refused_before_any_mining(monkeypatch, capsys):
@@ -277,7 +284,7 @@ def test_a_repository_github_does_not_have_under_that_name_is_refused_before_any
         repo = args[1].removeprefix("repos/")
         if repo == "o/gone":
             raise pr.GhError("gh api repos/o/gone: HTTP 404: Not Found")
-        return {"o/moved": "o/new\n"}.get(repo, repo + "\n")
+        return {"o/moved": "o/new\n", "O/N": "o/n\n"}.get(repo, repo + "\n")   # GitHub answers its own case
     monkeypatch.setattr(pr, "gh", gh)
     monkeypatch.setattr(pr, "mine", lambda repo: pytest.fail("nothing is mined after a refusal"))
     assert pr.unknown("o/n") is None and pr.unknown("O/N") is None
@@ -296,9 +303,24 @@ def test_a_dry_run_of_a_repository_not_mined_is_refused_without_a_receipt(tmp_pa
     no receipt; a traceback's exit 1 is this CLI's 'ran and found something' (review of #624)."""
     monkeypatch.setattr(pr, "PRIVATE", tmp_path)
     monkeypatch.setattr(pr.run_guard, "start", lambda: pytest.fail("no run starts"))
-    assert pr.main(["dry-run", "o/unmined", "nosuchrepo", "--no-fetch"]) == 2
+    (tmp_path / "o__half.json").write_text('{"repo": "o/half", "prs": [')
+    assert pr.main(["dry-run", "o/unmined", "nosuchrepo", "o/half", "--no-fetch"]) == 2
     out, err = capsys.readouterr()
-    assert out == "" and "not mined: o/unmined, nosuchrepo" in err and "No receipt written" in err
+    assert out == "" and "No receipt written" in err
+    assert ("o/unmined (not mined), nosuchrepo (not OWNER/NAME), o/half (its mined file is not whole JSON)") in err
+
+
+def test_mining_leaves_a_whole_file_or_none(tmp_path, monkeypatch):
+    """An interrupted mine must not leave half a file for the dry run to read: a write that fails part way leaves the
+    file that was there whole, and no stray part (review of #624). Text that cannot be encoded fails the write after
+    the file is opened, as a full disk would; a write straight to the file would have emptied it."""
+    monkeypatch.setattr(pr, "PRIVATE", tmp_path)
+    path = pr.mined_file("o/n")
+    pr.write_whole(path, '{"repo": "o/n", "prs": []}')
+    with pytest.raises(UnicodeEncodeError):
+        pr.write_whole(path, '{"repo": "o/n", "prs": ["' + "x" * 100_000 + '\udc80"]}')
+    assert json.loads(path.read_text()) == {"repo": "o/n", "prs": []} and pr.not_mined("o/n") is None
+    assert [f.name for f in tmp_path.iterdir()] == ["o__n.json"]
 
 
 def test_gh_missing_or_answering_with_no_json_is_a_failure_to_read_github(tmp_path, monkeypatch):
