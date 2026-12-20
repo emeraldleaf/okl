@@ -1,0 +1,78 @@
+{
+ "issue": 413,
+ "section": "4by",
+ "step": "price check",
+ "made": "2026-12-20T18:07:56.593878+00:00",
+ "usable": true,
+ "repos": [
+  "tokio-rs/tokio",
+  "prometheus/prometheus",
+  "django/django"
+ ],
+ "effort": "medium",
+ "asked": {
+  "filter": "haiku",
+  "judge": "opus"
+ },
+ "shown": 3,
+ "models": [
+  "claude-haiku-5-5",
+  "claude-opus-5-5"
+ ],
+ "run_commits": [
+  "1a114ec"
+ ],
+ "calls": 6,
+ "answered": 6,
+ "api_priced_usd": 0.17,
+ "filter": {
+  "answered": 3,
+  "usd": [
+   0.0007,
+   0.0007,
+   0.0008
+  ],
+  "chars": [
+   1050,
+   1554,
+   1009
+  ],
+  "output_tokens": [
+   446,
+   234,
+   453
+  ],
+  "planned_calls": 3441,
+  "planned_chars": 8945063,
+  "by_call": 2.51,
+  "by_char": 5.42,
+  "estimate": 5.42
+ },
+ "judge": {
+  "answered": 3,
+  "usd": [
+   0.0286,
+   0.1131,
+   0.0224
+  ],
+  "chars": [
+   4648,
+   29971,
+   4522
+  ],
+  "output_tokens": [
+   113,
+   91,
+   107
+  ],
+  "planned_calls": 910,
+  "planned_chars": 6970765,
+  "by_call": 49.76,
+  "by_char": 29.21,
+  "estimate": 49.76
+ },
+ "stage_a_estimate_usd": 55.18,
+ "okl_commit_at_start": "1a114ec",
+ "okl_commit": "1a114ec",
+ "model_env": "sandbox.clean_env (#446)"
+}

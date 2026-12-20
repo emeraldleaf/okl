@@ -9275,6 +9275,14 @@ problems, and each was fixed before any call:
 It also noted that every call through `claude -p` keeps its session's transcript, reviewers' words included, under
 `~/.claude/projects`. This stage's calls now keep none; the other harnesses that call `claude -p` are unchanged.
 
+**The price check (2026-12-20, receipt `public-repeats-price-20261220-1807.json`, at 1a114ec).** Six calls, all
+answered, each by the model it asked for, $0.17 in all. The filter's three cost $0.0007 to $0.0008 each, mostly
+claude's own words (about 3,300 tokens a call against prompts of about 1,000 to 1,500 characters), and estimate the
+filter at $5.42 (by character; $2.51 by call). The judge's three cost $0.022 to $0.113, the dearest the one with a
+30,000-character prompt, and estimate the judge at $49.76 over the dry run's 910 calls (by call; $29.21 by character).
+The stage is estimated at $55.18 at most: the judge runs only on the later comments the filter passes, and how many
+that is, the filter will say. All three judge answers were none; three calls say nothing about the yield.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
