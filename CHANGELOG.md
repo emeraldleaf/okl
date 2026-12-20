@@ -12,7 +12,10 @@
   `whole_input.VERSION` is `code-first-one-room-2`. `sandbox.ask` returns each model's input tokens and reported
   context, the check harnesses keep both in each row, and their receipts say how many calls had less context
   than the room assumes. A test reads the room's figures from the receipt; another fails a harness that gives a
-  part a room of its own.
+  part a room of its own. Rerun on #413's three public repositories, no reviewed commit leaves a file out of its
+  pick or check (the check's files after the change were cut in 242 of 498), and `public_repeats` now counts commits with any file left out without reading
+  a label; the checks read about three times the characters (REPORT §4bx). Opus's and Fable's context were not
+  measured: a prompt past a smaller one fails as a call error, never cut silently.
 - **The eval harnesses put code in any language first, not only okl's.** `evals/whole_input.py` ranked
   a path as code by okl's own folders and five extensions, so in #413's public repositories Rust and Go files
   ranked as prose and git's path order decided what a cut left out. It now knows other languages' extensions and

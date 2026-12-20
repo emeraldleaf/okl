@@ -9163,6 +9163,28 @@ table's other cells only the check prompt's move a little, tokio's p90 to 160,79
 median to 107,619 (from 108,121); the rest are unchanged. Before the paid pilot's first call, the check's files need a
 rule that keeps the file the comment was left on, or a room set on these repositories' changes.
 
+*Since, 2026-12-20, later: one room, set by the measured context.* The rooms above were numbers chosen on okl's own
+changes, the check's files given 120,000 characters of their own. I measured what `claude -p` gives the model instead
+(receipt `check-context-20261220.json`, six calls on Sonnet 5.5 and Haiku 5.5, which counted the same prompt at
+188,913 tokens each, net of each one's own overhead): a 1,000,000-token context with 128,000 kept for the answer, at most 2,885 tokens of the call's
+own, and 2.11 characters a token on prometheus's Go, the fewest of the three repositories (tokio's Rust 2.41, django's
+Python 2.7). `whole_input` now has one room, 1,833,832 characters, that every part of a prompt shares: its own words
+and its lesson or lesson list first, then the change, code first, then the files after it, each whole or named as left
+out. Every harness reads through it, under a new version (`code-first-one-room-2`), and a `.txt` file in a docs folder
+now ranks as prose (django's docs) while okl's text receipts stay last. Rerun on that code (receipt
+`public-repeats-dryrun-20261220-1633.json`, made at 13f8e3c), none of the 498 reviewed commits leaves out any file,
+commented or not, from the pick or the check: every cut count is 0, and so is `check_any`, which counts a commit with
+any file left out and reads no label. The check prompts grow to hold the files. Their median / p90 / longest are
+47,318 / 432,541 / 1,101,293 characters for tokio, 311,967 / 691,370 / 1,797,781 for prometheus and 141,779 / 757,148
+/ 1,735,667 for django, and all checks together come to 132,101,990 characters (from 45,093,131), so the paid pilot's
+checks read about three times what the old rooms gave them. The picks barely move: django's nine cut picks now go
+whole, and all picks together come to 121,474,010 characters (from 120,010,461). Two things this does not settle.
+First, whether a model reads a prompt this long as well as a short one: each check row now keeps the tokens its prompt
+took and the context its model reported, so the pilot can read its answers by length. Second, the room assumes what
+was not measured: the context of Opus and Fable, which some harnesses use (a prompt past a smaller context fails as a
+call error and is never cut silently, and the check receipts count calls that reported less), and characters a token
+on drawn files and data such as JSON and SVG, which the room now admits whole.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
