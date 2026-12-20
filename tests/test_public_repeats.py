@@ -223,9 +223,30 @@ def test_the_last_base_change_is_read_from_the_event_not_from_totalcount(monkeyp
     assert asked == [2, 1]
 
 
-def test_github_saying_a_thing_does_not_exist_is_not_tried_again():
-    """A commit pushed over answers 404: that is an answer, not a failure to wait out and ask again."""
-    assert pr.GhError("gh api: HTTP 404: Not Found").missing and not pr.GhError("gh api: HTTP 502").missing
+def _fake_gh(tmp_path, monkeypatch, said):
+    """A gh on PATH that fails saying `said`, and counts how often it was run."""
+    gh = tmp_path / "gh"
+    gh.write_text(f'#!/bin/sh\necho run >> "{tmp_path}/runs"\necho "{said}" >&2\nexit 1\n')
+    gh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    monkeypatch.setattr(pr, "PAUSE", 0)
+    return lambda: len((tmp_path / "runs").read_text().splitlines())
+
+
+def test_github_saying_a_thing_does_not_exist_is_not_tried_again(tmp_path, monkeypatch):
+    """A commit pushed over answers 404: that is an answer, so gh is run once and the change reads as gone; any other
+    failure is tried again, TRIES times in all, and raised (review of #624: the test read only GhError's flag)."""
+    runs = _fake_gh(tmp_path, monkeypatch, "HTTP 404: Not Found (https://api.github.com/repos/o/n/compare/b...c)")
+    assert pr.change("o/n", "b", "c") is None and runs() == 1
+    with pytest.raises(pr.GhError) as raised:
+        pr.gh(["api", "repos/o/n"])
+    assert raised.value.missing and runs() == 2
+    again = tmp_path / "again"
+    again.mkdir()
+    runs = _fake_gh(again, monkeypatch, "HTTP 502: Bad Gateway")
+    with pytest.raises(pr.GhError, match="502") as raised:
+        pr.change("o/n", "b", "c")
+    assert not raised.value.missing and runs() == pr.TRIES
 
 
 def test_files_after_stand_in_at_their_size_and_leave_out_what_has_no_file(monkeypatch):

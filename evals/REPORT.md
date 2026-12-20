@@ -9088,7 +9088,7 @@ Its paid steps are a model filter that also writes each comment's one-line lesso
 comment requests the same change for the same reason as an earlier one, a person checking each pair the judge
 accepts, and the review's pick and check on each pair. This part measures what those steps would read, so the paid
 pilot can be priced and planned from measured sizes and not from guesses. An agent (Claude) wrote the harness
-(`evals/public_repeats.py`) and chose the repositories from a pricing pass that sampled seven.
+(`evals/public_repeats.py`) and chose the repositories.
 
 **Method.** `public_repeats.py mine` read, through gh, every merged pull request created from 2025-12-19 to
 2026-12-18 in tokio-rs/tokio (Rust, strictly code), prometheus/prometheus (Go) and django/django (Python with docs),
@@ -9130,8 +9130,8 @@ its path after the change. Receipt `public-repeats-dryrun-20261220-0242.json`, m
   route, a shared URL, finds almost nothing in these projects, so the earlier counterpart is found by search and the
   judge.
 - **Strong word matches are few.** 36 addressed comments have an earlier comment alike at 0.5 or more and 107 at
-  0.4 or more. That bounds nothing, since a repeat can share few words and alike words need not be a repeat; it is
-  consistent with the pricing pass's guess of 30 to 90 verified pairs, and far from #413's 300.
+  0.4 or more. That bounds nothing, since a repeat can share few words and alike words need not be a repeat, but it
+  is far from #413's target of 300 pairs.
 - **The check's files room leaves out the file under review.** whole_input's rooms were set on okl's own changes,
   and its code-first order knows okl's layout only (`.rs` and `.go` rank as prose). Here the files after the change,
   at 120,000 characters, are cut in 32 of tokio's 148 sized commits, 122 of prometheus's 177 and 88 of django's 173,

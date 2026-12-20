@@ -42,7 +42,7 @@ import run_guard  # noqa: E402
 import whole_input as wi  # noqa: E402
 
 PRIVATE = REPO / "evals" / "bench" / "private" / "public-repeats"
-# The pricing pass of 2026-12-19 chose these three, of seven sampled: each has enough human inline review, and
+# Chosen on 2026-12-19: each has human inline review, and
 # they differ in shape (Rust and strictly code; Go; Python with docs). Any other can be mined by name.
 REPOS = ("tokio-rs/tokio", "prometheus/prometheus", "django/django")
 # Twelve months back from the pricing pass; a later comment is one on a PR created in the last six. Fixed dates, so
@@ -50,6 +50,7 @@ REPOS = ("tokio-rs/tokio", "prometheus/prometheus", "django/django")
 SINCE, SPLIT, UNTIL = date(2025, 12, 19), date(2026, 6, 19), date(2026, 12, 19)
 JUDGE_READS = (1, 2, 3)        # how many earlier candidates the judge is shown: the paid pilot chooses, so all are sized
 PAGE, TRIES = 50, 3
+PAUSE = 5                      # seconds before a failed gh call is tried again, times the try it was
 NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")    # OWNER/NAME, as GitHub allows them
 
 # Accounts that are not a person reviewing, matched whole: GitHub's bots (type Bot, or a login ending [bot]) and AI
@@ -126,7 +127,7 @@ def gh(args: list[str]) -> str:
         if failed.missing:
             raise failed
         if attempt + 1 < TRIES:
-            time.sleep(5 * (attempt + 1))
+            time.sleep(PAUSE * (attempt + 1))
     raise failed
 
 
@@ -378,9 +379,10 @@ def pick_and_check(repo: str, comments: list[dict[str, Any]], pairs: list[dict[s
     comment was reviewed against another base: it is counted and left out, as the paid pilot must leave it out.
 
     A change or its files larger than their room are cut, and each cut is counted, with the cuts that left out a file
-    a comment on that commit was left on (any of them: a quarter of these commits have comments on more than one): the check cannot find a lesson broken in a file it was not shown. whole_input's code-first
-    order knows okl's own layout only, so in these repositories git's path order decides what a cut leaves out (#413,
-    to settle before the paid pilot)."""
+    a comment on that commit was left on (any of them: many of these commits have comments on more than one file).
+    The check cannot find a lesson broken in a file it was not shown. whole_input's code-first order knows okl's own
+    layout only, so in these repositories git's path order decides what a cut leaves out (#413, to settle before the
+    paid pilot)."""
     import lesson_finding as lf  # its import reads the graded set's modules; only this step needs it
 
     from okl import core
