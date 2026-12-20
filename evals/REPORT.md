@@ -9273,7 +9273,9 @@ problems, and each was fixed before any call:
   1,280 of the 3,441 kept, contain a question mark.
 
 It also noted that every call through `claude -p` keeps its session's transcript, reviewers' words included, under
-`~/.claude/projects`. This stage's calls now keep none; the other harnesses that call `claude -p` are unchanged.
+`~/.claude/projects`. This stage's calls keep none, and since the same day no call through `sandbox.ask` keeps one
+unless a script reads it back: review_graded's and replay_turn_look's do. The harnesses that run `claude` without
+`sandbox.ask` still keep theirs.
 
 **The price check (2026-12-20, receipt `public-repeats-price-20261220-1807.json`, at 1a114ec).** Six calls, all
 answered, each by the model it asked for, $0.17 in all. The filter's three cost $0.0007 to $0.0008 each, mostly

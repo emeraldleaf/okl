@@ -213,6 +213,11 @@ def test_a_point_said_again_and_again_is_one_lesson_dated_from_its_first_saying(
     assert [a["later"] for a in p.capped(accepted)] == ["B", "C", "D", "Y"]
 
 
-def test_no_call_keeps_its_session_on_disk():
+def test_no_call_keeps_its_session_on_disk(monkeypatch, tmp_path):
     """Each prompt quotes reviewers; claude -p would otherwise keep every session's transcript under ~/.claude."""
-    assert "--no-session-persistence" in p.ARGV
+    seen = []
+    monkeypatch.setattr(p.sb.subprocess, "run", lambda cmd, **kw: seen.append(cmd) or p.sb.subprocess.CompletedProcess(
+        cmd, 0, stdout=json.dumps({"result": '{"lesson": false}', "modelUsage": {"claude-haiku-5-5": {}}}), stderr=""))
+    monkeypatch.setattr(p.run_guard, "commit", lambda: "abc1234")
+    p.one({"kind": "filter", "repo": "o/n", "url": "u"}, "prompt", tmp_path)
+    assert seen and p.sb.SESSION_OFF in seen[0]

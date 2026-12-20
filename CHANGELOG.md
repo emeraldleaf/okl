@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **An eval call keeps no session on disk unless a script reads it back.** `claude -p` saves every headless
+  session's transcript, its prompt included, under `~/.claude/projects`, and the eval calls had left 1,596 folders
+  there. `sandbox.ask` now passes `--no-session-persistence` unless the call sets `keep_session=True`, which
+  review_graded (read back by review_graded_diagnose) and replay_turn_look (its `dismissals`) do. A test names every
+  script that reads saved sessions and the harnesses it reads, and fails a harness among them that keeps none.
+  Harnesses that run `claude` without `sandbox.ask` are unchanged.
 - **#413's pilot has its paid first stage, pre-registered and not yet run.** `evals/public_repeats_paid.py` runs a
   Haiku filter on every comment the dry run keeps, and an Opus judge on each later addressed comment that passed the
   filter. The judge is shown the three earlier comments that passed and rank highest, in a seeded order, and may say

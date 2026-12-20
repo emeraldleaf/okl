@@ -63,8 +63,9 @@ def session(call: dict, task: dict, before: set[str]) -> dict | None:
     start = time.monotonic()
     with o.room_at(task["frozen"]) as room:
         (room / "CHANGE.diff").write_text(o.git("diff", task["base"], task["frozen"]))
+        # keep_session: `dismissals` reads these sessions back for what each said of the right lesson.
         got = sb.ask(o.AGENT, o.PROMPT.format(task=o.task_words(task), lesson=section(task, call["rep"])),
-                     model=MODEL, effort=EFFORT, timeout=o.TIMEOUT, cwd=room, tree=room)
+                     model=MODEL, effort=EFFORT, timeout=o.TIMEOUT, cwd=room, tree=room, keep_session=True)
         if got.get("error"):
             print(f"  #{call['pr']} turn{call['rep']}: {got['error'][-200:]!r}", file=sys.stderr, flush=True)
             return None

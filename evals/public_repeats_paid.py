@@ -53,10 +53,9 @@ MOST_UNANSWERED = 0.01      # past this share of a step's calls with no answer a
 BANDS = (0.2, 0.4)          # word-score bands the judge's acceptances are counted in (docs/EVALUATION.md item 7)
 GO_REPOS, COSTLY_REPOS = 12, 30                             # the bands of REPORT §4by's reading
 PRICE_CALLS, PRICE_SEED = 3, 413
-# --no-session-persistence: each call's prompt quotes reviewers, and claude -p otherwise keeps every session's
-# transcript under ~/.claude/projects, outside evals/bench/private/ (the independent read of §4by).
+# Each call's prompt quotes reviewers, so no session is kept on disk: sandbox.ask keeps none unless asked to.
 ARGV = ["claude", "-p", "--model", "{model}", "--output-format", "json", "--restricted", "--strict-mcp-config",
-        "--no-session-persistence", "--tools", ""]
+        "--tools", ""]
 FILTER_OUT = pr.PRIVATE / "filter.jsonl"
 JUDGE_OUT = pr.PRIVATE / "judge.jsonl"
 PRICE_OUT = pr.PRIVATE / "price.jsonl"

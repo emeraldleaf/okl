@@ -4,6 +4,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -211,3 +212,41 @@ def test_a_reply_says_what_each_model_read_and_the_context_it_had(monkeypatch, t
     got = sb.ask(["claude", "-p"], "q", model="sonnet", effort="medium", timeout=5, cwd=tmp_path)
     assert got["input_tokens"] == {"claude-sonnet-5-5": 2061, "claude-haiku-5-5": 300} and "error" not in got
     assert got["context_window"] == {"claude-sonnet-5-5": 1_000_000, "claude-haiku-5-5": None}
+
+
+def test_a_call_keeps_no_session_on_disk_unless_a_script_reads_it_back(monkeypatch, tmp_path):
+    """claude -p saves each session's transcript, its prompt included, under ~/.claude/projects; the eval calls had
+    left 1,596 folders there by 2026-12-20. The flag goes after the effort, before any flag that takes the rest of
+    the line, and is never doubled."""
+    seen = []
+    monkeypatch.setattr(sb.subprocess, "run", lambda cmd, **kw: seen.append(cmd) or subprocess.CompletedProcess(
+        cmd, 0, stdout=_envelope(["claude-sonnet-5-5"]), stderr=""))
+    argv = ["claude", "-p", "--model", "sonnet", "--allowedTools", "Read", "Bash"]
+    sb.ask(argv, "q", model="sonnet", effort="low", timeout=5, cwd=tmp_path)
+    sb.ask(argv, "q", model="sonnet", effort="low", timeout=5, cwd=tmp_path, keep_session=True)
+    sb.ask([*argv[:2], sb.SESSION_OFF, *argv[2:]], "q", model="sonnet", effort="low", timeout=5, cwd=tmp_path)
+    off, kept, given = seen
+    assert off[:5] == ["claude", "-p", "--effort", "low", sb.SESSION_OFF] and off[-3:] == argv[-3:]
+    assert sb.SESSION_OFF not in kept and given.count(sb.SESSION_OFF) == 1
+
+
+# Each eval script that reads saved sessions back from ~/.claude/projects, and the harnesses whose sessions it reads.
+# A harness among them that calls sandbox.ask must keep its sessions, or the reader finds nothing.
+SESSION_READERS = {
+    "review_graded_diagnose": ("review_graded",),
+    "replay_turn_look": ("replay_turn_look",),
+    "harness_transcripts": ("drift_mutate", "rule_mutate"),
+    "e2e_read_briefing": ("e2e_read_briefing",),
+}
+
+
+def test_a_harness_whose_sessions_are_read_back_keeps_them():
+    """A script that reads ~/.claude/projects names the harness it reads, and that harness keeps its sessions: with
+    sandbox.ask keeping none by default, a reader left out would find nothing and say so only as a zero."""
+    evals = ROOT / "evals"
+    readers = {p.stem for p in evals.glob("*.py")
+               if re.search(r'Path\.home\(\)\s*/\s*"\.claude"\s*/\s*"projects"', p.read_text())}
+    assert readers == set(SESSION_READERS)
+    for harness in {h for hs in SESSION_READERS.values() for h in hs}:
+        text = (evals / f"{harness}.py").read_text()
+        assert not re.search(r"\b(?:sb|sandbox)\.ask\(", text) or "keep_session=True" in text, harness
