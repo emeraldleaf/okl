@@ -247,7 +247,9 @@ def test_a_harness_whose_sessions_are_read_back_keeps_them():
     evals = ROOT / "evals"
     tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--", "evals/*.py"],
                              capture_output=True, text=True, check=True).stdout.split()
-    readers = {Path(p).stem for p in tracked if p.count("/") == 1
+    # A tracked script deleted on disk is skipped, as the folder's glob skipped it; the text read is the one about to
+    # be committed, so an uncommitted removal of keep_session=True fails here before it reaches main.
+    readers = {Path(p).stem for p in tracked if p.count("/") == 1 and (ROOT / p).exists()
                and re.search(r'Path\.home\(\)\s*/\s*"\.claude"\s*/\s*"projects"', (ROOT / p).read_text())}
     assert readers == set(SESSION_READERS)
     for harness in {h for hs in SESSION_READERS.values() for h in hs}:
