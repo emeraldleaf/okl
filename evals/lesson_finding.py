@@ -113,17 +113,26 @@ def diff(task: dict[str, Any], room: int = wi.ROOM) -> str:
     return wi.change(full(task), room)[0]
 
 
-def pick_text(template: str, task: dict[str, Any], **fields: Any) -> tuple[str, int]:
+def pick_text(template: str, task: dict[str, Any], fits: int = wi.ROOM, **fields: Any) -> tuple[str, int]:
     """`template` with the task's change in its {diff}, sharing the room with every other field, the lesson list
-    whole among them; and the room the change had, for the row's `seen`."""
-    room = wi.room(template.format(diff="", **fields))
+    whole among them; and the room the change had, for the row's `seen`. `fits` is the room every arm of the
+    comparison gives the change (`wi.shared`), so each arm is shown the same change."""
+    room = min(wi.room(template.format(diff="", **fields)), fits)
     return template.format(diff=diff(task, room), **fields), room
+
+
+def check_fits(task: dict[str, Any]) -> int:
+    """The room a check's change and files have on `task`, whichever of its lessons it checks: what the prompt with
+    the paths line and the task's longest lesson leaves (`wi.shared`'s rule). A check of the right lesson and one of
+    a decoy or a draw are arms of one comparison, so each is shown the same change and files."""
+    longest = max((lesson_text(task, i) for i in diag.LISTED.findall(lessons_section(task))), key=len, default="")
+    return wi.room(CHECK.format(paths=PATHS, lesson=longest, diff="", files="(none)"))
 
 
 def check_text(task: dict[str, Any], lesson: str, paths: str = "") -> tuple[str, int]:
     """A check's prompt: the lesson whole, then the change and the files after it sharing what is left of the room
     (`wi.check`); and that room, for the row's `seen`."""
-    room = wi.room(CHECK.format(paths=paths, lesson=lesson, diff="", files="(none)"))
+    room = min(wi.room(CHECK.format(paths=paths, lesson=lesson, diff="", files="(none)")), check_fits(task))
     change, files, _, _ = wi.check(full(task), after_parts(task), room)
     return CHECK.format(paths=paths, lesson=lesson, diff=change, files=files or "(none)"), room
 
@@ -224,7 +233,9 @@ def prompt(call: dict[str, Any], task: dict[str, Any]) -> str:
 def fitted(call: dict[str, Any], task: dict[str, Any]) -> tuple[str, int]:
     """The one prompt a call sends, and the room its change, and a check's files, shared."""
     if call["kind"] == "pick":
-        return pick_text(PICK, task, step1=core.REVIEW_STEPS[0], n=call["n"], lessons=lessons_section(task))
+        step1, section = core.REVIEW_STEPS[0], lessons_section(task)
+        fits = wi.shared(PICK.format(diff="", step1=step1, n=n, lessons=section) for n in PICKS)
+        return pick_text(PICK, task, fits, step1=step1, n=call["n"], lessons=section)
     return check_text(task, lesson_text(task, call["lesson"]), PATHS if CHECKERS[call["variant"]][1] else "")
 
 

@@ -183,6 +183,13 @@ def test_a_prompts_parts_share_what_its_own_words_leave_of_the_room():
     assert wi.room() == wi.ROOM and wi.room("abc", "de") == wi.ROOM - 5 and wi.room("x" * (wi.ROOM + 1)) == 0
 
 
+def test_the_arms_of_one_comparison_share_the_room_their_longest_prompt_leaves():
+    """A page of lessons and the whole list, or a check of one lesson and of a decoy, are shown one change: each
+    fitted to its own room would show the shorter prompt more of it (CodeRabbit, on the one-room change)."""
+    assert wi.shared(["ab", "abcd", ""]) == wi.room("abcd") == wi.ROOM - 4
+    assert wi.shared([]) == wi.ROOM
+
+
 def test_a_checks_change_and_files_share_one_room_the_change_first():
     """The files after the change get what the change leaves, not a room of their own: with room for the whole
     change and one file, the change goes in whole and the larger file is left out and named."""

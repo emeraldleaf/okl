@@ -7,6 +7,7 @@ the run meets (lesson qz_fixtures).
 import importlib.util
 import itertools
 import json
+import re
 import sys
 import threading
 from pathlib import Path
@@ -96,10 +97,12 @@ def test_the_last_pick_reads_what_the_pages_picked_in_the_lists_order():
 
 
 def test_the_prompts_differ_only_where_the_design_says(monkeypatch):
-    """A page call gets the same change and step as the whole-list call, and its own page of the list."""
+    """A page call gets the same change and step as the whole-list call, and its own page of the list. The change
+    is fitted to one room for every variant: a page's shorter list would leave it more, and show it more of the
+    change than the whole list (CodeRabbit, on the one-room change)."""
     section = _section(23, 3)
     monkeypatch.setattr(pp.lf, "lessons_section", lambda task: section)
-    monkeypatch.setattr(pp.lf, "diff", lambda task, room=0: "+ the change")
+    monkeypatch.setattr(pp.lf, "diff", lambda task, room=0: f"+ the change, fitted to {room}")
     whole = pp.prompt({"variant": "whole", "effort": "medium"}, {})
     high = pp.prompt({"variant": "whole-high", "effort": "high"}, {})
     page = pp.prompt({"variant": "page3", "effort": "medium", "page": 3}, {})
@@ -108,8 +111,11 @@ def test_the_prompts_differ_only_where_the_design_says(monkeypatch):
     assert pp.ids_in(whole) == pp.ids_in(section)
     assert pp.ids_in(page) == pp.ids_in(pp.pages(section)[2])
     assert pp.ids_in(final) == pp.ids_in(section)[:12]
+    rooms = {int(re.search(r"\+ the change, fitted to (\d+)", text)[1]) for text in (whole, page, final)}
+    assert len(rooms) == 1                                    # one change for every variant
+    assert rooms.pop() <= pp.wi.room(pp.lf.PICK.format(diff="", step1=core.REVIEW_STEPS[0], n=pp.FINAL_N, lessons=section))
     for text in (whole, page, final):
-        assert "+ the change" in text and core.REVIEW_STEPS[0] in text
+        assert core.REVIEW_STEPS[0] in text
     assert "at most 5" in page and "page 3 of 4" in page and "exactly 10" in final and "exactly 10" in whole
 
 

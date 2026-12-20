@@ -8,7 +8,9 @@
   and Haiku 5.5 have 1,000,000 tokens and #413's code runs 2.11 to 2.70 characters a token. The room is now that
   context less the longest answer and claude's own words, at the fewest characters a token (1,833,832), and every
   part a prompt carries shares it: a check's change and files, a pick's change and lesson list, a judge's change
-  and lesson. A `.txt` file in a docs folder ranks as prose (django's documentation ranked with the receipts).
+  and lesson. The arms of one comparison (pick_pages' pages and whole list, a check of the right lesson and of a
+  decoy or a draw, when_lines' two kinds of line) are shown the same change, fitted to the room their longest
+  prompt leaves (`whole_input.shared`). A `.txt` file in a docs folder ranks as prose (django's documentation ranked with the receipts).
   `whole_input.VERSION` is `code-first-one-room-2`. `sandbox.ask` returns each model's input tokens and reported
   context, the check harnesses keep both in each row, and their receipts say how many calls had less context
   than the room assumes. A test reads the room's figures from the receipt; another fails a harness that gives a

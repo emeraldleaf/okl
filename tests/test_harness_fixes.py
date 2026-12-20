@@ -4,6 +4,7 @@ from __future__ import annotations
 import ast
 import contextlib
 import importlib.util
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -252,6 +253,26 @@ def test_the_state_sorter_is_given_the_change_fitted_code_first_never_whole_past
     rs.sort_batch({"pr": 1, "title": "t", "issues": []}, ["L1"], {(1, "L1"): "the line"}, {"L1": "a lesson"}, change=change, room="")
     assert code in sent[0] and "+p\n+p\n" not in sent[0]
     assert "[left out for room, not shown: docs/notes.md]" in sent[0] and len(sent[0]) <= rs.wi.ROOM + 100
+
+
+def test_the_when_lines_arms_on_a_change_are_shown_it_in_one_room(monkeypatch, tmp_path):
+    """The lines with "applies when" are longer than the plain ones; each arm fitted to its own room would show the
+    plain arm more of the change, and the arms would differ in more than the lines."""
+    wl = _load("when_lines")
+    task = {"pr": 1, "set": "4al", "base": "b", "frozen": "f", "lesson": "L1"}
+    lines = tmp_path / "lines.json"
+    lines.write_text(json.dumps({"L1": "a condition long enough to move the room " * 9}))
+    monkeypatch.setattr(wl, "LINES", lines)
+    monkeypatch.setattr(wl.es, "tasks_of", lambda half: [task])
+    monkeypatch.setattr(wl.es, "lesson_lines", lambda half, t: ["L1 | one", "L2 | two"])
+    monkeypatch.setattr(wl.o, "git", lambda *a: "the change")
+    monkeypatch.setattr(wl.pr, "ask", lambda argv, prompt: '["L1"]')
+    rooms = []
+    monkeypatch.setattr(wl.wi, "change", lambda diff, room: (rooms.append(room) or diff, []))
+    for arm in ("diff_plain", "diff_when"):
+        assert wl.pick({"pr": 1, "arm": arm, "rep": 0}, task, {})["hit"]
+    assert len(rooms) == 2 and rooms[0] == rooms[1] < wl.wi.room(wl.pr.PICK_PROMPT.format(
+        kind=wl.pr.KIND["diff"], k=wl.pr.K, change="", lessons="L1 | one\nL2 | two"))
 
 
 def test_a_breaker_never_works_on_a_tree_that_is_not_clean_at_base(tmp_path):

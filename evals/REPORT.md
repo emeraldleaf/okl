@@ -9170,7 +9170,9 @@ changes, the check's files given 120,000 characters of their own. I measured wha
 own, and 2.11 characters a token on prometheus's Go, the fewest of the three repositories (tokio's Rust 2.41, django's
 Python 2.7). `whole_input` now has one room, 1,833,832 characters, that every part of a prompt shares: its own words
 and its lesson or lesson list first, then the change, code first, then the files after it, each whole or named as left
-out. Every harness reads through it, under a new version (`code-first-one-room-2`), and a `.txt` file in a docs folder
+out; the arms of one comparison (a page of lessons and the whole list, a check of the right lesson and of a decoy)
+are shown the same change, fitted to the room their longest prompt leaves. Every harness reads through it, under a
+new version (`code-first-one-room-2`), and a `.txt` file in a docs folder
 now ranks as prose (django's docs) while okl's text receipts stay last. Rerun on that code (receipt
 `public-repeats-dryrun-20261220-1633.json`, made at 13f8e3c), none of the 498 reviewed commits leaves out any file,
 commented or not, from the pick or the check: every cut count is 0, and so is `check_any`, which counts a commit with

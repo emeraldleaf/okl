@@ -24,7 +24,8 @@ from collections.abc import Iterable
 from typing import Any
 
 # 2: one room set by the measured context, where three rooms of 300,000, 160,000 and 120,000 characters were set by
-# a guess at the context; and a .txt file in a docs folder ranks as prose.
+# a guess at the context, the arms of one comparison shown one change (`shared`); and a .txt file in a docs folder
+# ranks as prose.
 VERSION = "code-first-one-room-2"
 BEFORE = "not recorded: before evals/whole_input.py (#572), most cut"
 # A prompt's room, in characters, from what claude -p reported for the models these evals call, measured 2026-12-20
@@ -199,6 +200,14 @@ def room(*rest: str) -> int:
     of their own, left out a commented file in 142 of #413's 498 reviewed commits). The line that names what a fit
     left out is not counted."""
     return max(ROOM - sum(map(len, rest)), 0)
+
+
+def shared(rests: Iterable[str]) -> int:
+    """The room a part has in every arm of one comparison: what the longest arm's prompt, with that part empty,
+    leaves (`room`). Each arm fitted to its own room would show a shorter prompt more of the change, and the arms
+    would differ in what they read as well as in the arm (a page of lessons against the whole list, a check of one
+    lesson against a decoy's)."""
+    return min(map(room, rests), default=ROOM)
 
 
 def check(diff: str, after: list[tuple[str, str]], room: int) -> tuple[str, str, list[str], list[str]]:

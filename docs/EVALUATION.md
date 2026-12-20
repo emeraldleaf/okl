@@ -207,7 +207,9 @@ for Building Rigorous Agentic Benchmarks*, 2025; Yu et al., ACL 2025.
 - **What a prompt carries is built in `evals/whole_input.py`:** code first, each file whole or named as left out,
   never cut at a size. A cut hid the file with the defect on 11 of 43 tasks (REPORT §4bo). A prompt has one room,
   the context claude -p reports for its model, measured, less room for the answer: a change, the files after it
-  and a lesson list share it, and no part has a room of its own (REPORT §4bx). A section says what its prompts left
+  and a lesson list share it, and no part has a room of its own (REPORT §4bx). The arms of one comparison (a page
+  and the whole list, a check of the right lesson and of a decoy) are shown the same change, fitted to the room
+  their longest prompt leaves. A section says what its prompts left
   out, and on how many tasks that held a file with the defect. `sandbox.ask` returns the context each call's model
   reported and the tokens its prompt took; lesson_finding, uncapped_pick, stronger_model and pick_pages keep both
   in each row.

@@ -142,18 +142,21 @@ def defect_whole(call: dict[str, Any]) -> bool:
     return po.whole(_by_id()[call["id"]], prompt(call))
 
 
-def rest(call: dict[str, Any]) -> str:
-    """A call's prompt with its change, and a check's files, empty: what they share the room with."""
+def fits(call: dict[str, Any]) -> int:
+    """The room a call's change, and a check's files, have: what the longest prompt of its kind on the task leaves
+    with them empty (`wi.shared`), so the two picks are shown the same change, and every check, of the right lesson
+    or a draw, the same change and files (`lf.check_fits`)."""
     task = _by_id()[call["id"]]
     if call["kind"] == "pick":
-        return PICK.format(step1=core.REVIEW_STEPS[0], step2=core.pick_step(PICKS[call["variant"]]),
-                           how=HOW[call["variant"]], diff="", lessons=lf.lessons_section(task))
-    return lf.CHECK.format(paths=lf.PATHS, lesson=lf.lesson_text(task, call["lesson"]), diff="", files="(none)")
+        return wi.shared(PICK.format(step1=core.REVIEW_STEPS[0], step2=core.pick_step(PICKS[v]), how=HOW[v], diff="",
+                                     lessons=lf.lessons_section(task)) for v in PICKS)
+    return min(wi.room(lf.CHECK.format(paths=lf.PATHS, lesson=lf.lesson_text(task, call["lesson"]), diff="", files="(none)")),
+               lf.check_fits(task))
 
 
 def prompt(call: dict[str, Any]) -> str:
-    """The one prompt a call sends: the change, and a check's files, in what the rest leaves of the room."""
-    task, room = _by_id()[call["id"]], wi.room(rest(call))
+    """The one prompt a call sends: the change, and a check's files, in the room `fits` gives them."""
+    task, room = _by_id()[call["id"]], fits(call)
     if call["kind"] == "pick":
         return PICK.format(step1=core.REVIEW_STEPS[0], step2=core.pick_step(PICKS[call["variant"]]),
                            how=HOW[call["variant"]], diff=change(task["id"], room),
@@ -237,7 +240,7 @@ def one(call: dict[str, Any], room: Path) -> dict[str, Any]:
     row = {**call, "model": MODEL, "effort": EFFORT, "prompt_sha256": sha(text), "models": got.get("models"),
            "usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "okl_commit": run_guard.commit(),
            "input_tokens": got.get("input_tokens"), "context_window": got.get("context_window"),
-           **lf.seen(_by_id()[call["id"]], call["kind"], wi.room(rest(call)))}
+           **lf.seen(_by_id()[call["id"]], call["kind"], fits(call))}
     reply = got.get("result") or ""
     if call["kind"] == "pick":
         ids, unknown = on_list(lf.picked(reply), listed(call["id"]))

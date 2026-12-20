@@ -84,6 +84,18 @@ def test_both_models_are_sent_the_same_prompt(small):
             assert "exactly 10 ids" in text and "- [L1] one" in text
 
 
+def test_a_check_of_the_right_lesson_and_one_of_the_decoy_are_given_one_room(small, monkeypatch):
+    """Each check fitted to the room its own lesson leaves would show a shorter lesson more of the change and the
+    files: the arms would differ in what they read, not only in the lesson (CodeRabbit, on the one-room change)."""
+    long = "a lesson longer than the decoy's " * 40
+    monkeypatch.setattr(sm.lf, "lesson_text", lambda task, lesson: long if lesson == "L1" else "short")
+    rooms = []
+    monkeypatch.setattr(sm.lf.wi, "check", lambda diff, after, room: (rooms.append(room) or "the change", "", [], []))
+    for role, lesson in (("right", "L1"), ("decoy", "L4")):
+        sm.fitted({"id": "t1", "model": "sonnet", "kind": "check", "role": role, "lesson": lesson}, TASKS[0])
+    assert rooms[0] == rooms[1] == sm.lf.wi.room(sm.lf.CHECK.format(paths=sm.lf.PATHS, lesson=long, diff="", files="(none)"))
+
+
 def _reply(model: str, text: str, *, other: int = 0) -> dict:
     return {"result": text, "models": sorted([sm.MODELS[model], "claude-haiku-5-5"]), "cost_usd": 0.2,
             "output_tokens": {sm.MODELS[model]: 100, "claude-haiku-5-5": other}}

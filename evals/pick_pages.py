@@ -255,14 +255,20 @@ def prompt(call: dict[str, Any], task: dict[str, Any], cands: list[str] | None =
 
 
 def fitted(call: dict[str, Any], task: dict[str, Any], cands: list[str] | None = None) -> tuple[str, int]:
-    """The one prompt a call sends, and the room its change shared with the lessons it lists."""
+    """The one prompt a call sends, and the room its change shared with the lessons it lists: the room the longest
+    variant leaves (`wi.shared`), so a page, the final pick and the whole list are shown the same change. The final
+    pick's list is bounded by the whole list, which holds its candidates."""
     section, step1 = lf.lessons_section(task), core.REVIEW_STEPS[0]
+    fits = wi.shared([lf.PICK.format(diff="", step1=step1, n=FINAL_N, lessons=section),
+                      FINAL.format(diff="", step1=step1, n=FINAL_N, count=len(ids_in(section)), lessons=section),
+                      *(PAGE.format(diff="", step1=step1, n=PER_PAGE, page=k, pages=PAGES, lessons=p)
+                        for k, p in enumerate(pages(section), 1))])
     if call["variant"].startswith("whole"):
-        return lf.pick_text(lf.PICK, task, step1=step1, n=FINAL_N, lessons=section)
+        return lf.pick_text(lf.PICK, task, fits, step1=step1, n=FINAL_N, lessons=section)
     if call["variant"] == "final":
-        return lf.pick_text(FINAL, task, step1=step1, n=FINAL_N, count=len(cands or []),
+        return lf.pick_text(FINAL, task, fits, step1=step1, n=FINAL_N, count=len(cands or []),
                             lessons=lines_of(section, cands or []))
-    return lf.pick_text(PAGE, task, step1=step1, n=PER_PAGE, page=call["page"], pages=PAGES,
+    return lf.pick_text(PAGE, task, fits, step1=step1, n=PER_PAGE, page=call["page"], pages=PAGES,
                         lessons=pages(section)[call["page"] - 1])
 
 

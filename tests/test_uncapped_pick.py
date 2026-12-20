@@ -31,6 +31,19 @@ def test_a_file_that_does_not_fit_is_left_out_whole_and_named_never_cut_mid_file
     assert u.wi.named(left) == "\n[left out for room, not shown: docs/big.md]\n" and u.wi.named([]) == ""
 
 
+def test_both_picks_and_every_check_on_a_task_are_given_one_room(monkeypatch):
+    """The two picks differ in their step and how, and the checks in their lesson; each fitted to its own room
+    would show one arm more of the change than another (CodeRabbit, on the one-room change)."""
+    task = {"id": "t1", "lesson": "L1"}
+    monkeypatch.setattr(u, "_by_id", lambda: {"t1": task})
+    monkeypatch.setattr(u.lf, "lessons_section", lambda t: "### Lessons\n- [L1] one\n- [L2] two\n")
+    monkeypatch.setattr(u.lf, "lesson_text", lambda t, lesson: "a long lesson " * 90 if lesson == "L2" else "short")
+    picks = {u.fits({"id": "t1", "kind": "pick", "variant": v}) for v in u.PICKS}
+    checks = {u.fits({"id": "t1", "kind": "check", "variant": "right", "lesson": x}) for x in ("L1", "L2")}
+    assert len(picks) == 1 and len(checks) == 1
+    assert checks.pop() == u.wi.room(u.lf.CHECK.format(paths=u.lf.PATHS, lesson="a long lesson " * 90, diff="", files="(none)"))
+
+
 def test_the_picks_are_the_reviews_own_words_and_the_reading_is_fixed():
     """The pick's step 2 is the review's (core.pick_step), so the proxy measures the words that ship; a
     contrast reads better only with a gain of BAR and both low ends at CLEAR, no better with both tops under
