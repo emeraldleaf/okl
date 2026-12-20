@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The eval harnesses put code in any language first, not only okl's.** `evals/whole_input.py` ranked
+  a path as code by okl's own folders and five extensions, so in #413's public repositories Rust and Go files
+  ranked as prose and git's path order decided what a cut left out. It now knows other languages' extensions and
+  build files. No input okl's evals have read moves (of every path in okl's history only three example .cs files
+  rank higher, and no task set holds a change to them), so `whole_input.VERSION` stands; a test fails if one of
+  okl's own paths moves in the order without that check.
 - **REPORT §4bx: #413's pilot, the part that calls no model.** `evals/public_repeats.py mine` reads, through gh,
   every merged pull request of a year in public repositories (tokio, prometheus and django) and the first comment of
   each review thread; `dry-run` drops bots, AI review services (by whole login), a PR's own author and comments that
