@@ -245,20 +245,23 @@ def read_through(rows: Iterable[dict[str, Any]]) -> list[str]:
 def context_of(rows: Iterable[dict[str, Any]]) -> dict[str, Any]:
     """What the calls' own reports say of the room, for a receipt: the context each model said it had, how many
     calls said less than ROOM assumes, and the tokens their prompts took (longer prompts read worse: Chroma's
-    Context Rot, 2025; NoLiMa, ICML 2025). A row from before sandbox.ask recorded these says nothing, and is
-    counted as such."""
+    Context Rot, 2025; NoLiMa, ICML 2025). The prompt's reader is the model that took the most input tokens: claude
+    -p also runs a small model on a few hundred, whose context says nothing of the prompt's. A call whose reader
+    reported no context, or a row from before sandbox.ask recorded these, is counted as reporting none, never as
+    fitting (the push review of #626: a row with tokens and no context was counted nowhere)."""
     windows: dict[int, int] = {}
     tokens, below, unsaid = [], 0, 0
     for r in rows:
-        seen = [w for w in (r.get("context_window") or {}).values() if isinstance(w, int)]
-        used = [t for t in (r.get("input_tokens") or {}).values() if isinstance(t, int)]
-        if not seen and not used:
+        used = {m: t for m, t in (r.get("input_tokens") or {}).items() if isinstance(t, int)}
+        reader = max(used, key=used.__getitem__) if used else None
+        window = (r.get("context_window") or {}).get(reader)
+        if reader is not None:
+            tokens.append(used[reader])
+        if not isinstance(window, int):
             unsaid += 1
             continue
-        for w in seen:
-            windows[w] = windows.get(w, 0) + 1
-        below += any(w < CONTEXT_TOKENS for w in seen)
-        tokens += [max(used)] if used else []
+        windows[window] = windows.get(window, 0) + 1
+        below += window < CONTEXT_TOKENS
     tokens.sort()
     return {"room_chars": ROOM, "context_assumed": CONTEXT_TOKENS, "windows_reported": dict(sorted(windows.items())),
             "calls_below_the_context_assumed": below, "calls_that_report_none": unsaid,

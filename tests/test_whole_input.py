@@ -205,16 +205,21 @@ def test_a_checks_change_and_files_share_one_room_the_change_first():
 
 def test_a_receipt_says_what_context_the_calls_had_and_how_long_their_prompts_were():
     """Longer prompts read worse, so a receipt can read answers by prompt length; and a model that had less context
-    than the room assumes is counted, never assumed away. A row from before the calls said either counts as saying
-    nothing."""
+    than the room assumes is counted, never assumed away. The context that counts is the prompt's reader's, the
+    model with the most input tokens; a call whose reader reported none, though a background model did, or a row
+    from before the calls said either, counts as reporting none (the push review of #626 found such a row counted
+    nowhere)."""
     rows = [{"context_window": {"claude-sonnet-5-5": 1_000_000, "claude-haiku-5-5": 1_000_000},
              "input_tokens": {"claude-sonnet-5-5": 150_000, "claude-haiku-5-5": 300}},
             {"context_window": {"claude-opus-5-5": 200_000}, "input_tokens": {"claude-opus-5-5": 90_000}},
             {"context_window": {"claude-sonnet-5-5": None}, "input_tokens": {"claude-sonnet-5-5": 2_000}},
+            {"context_window": {"claude-sonnet-5-5": None, "claude-haiku-5-5": 1_000_000},
+             "input_tokens": {"claude-sonnet-5-5": 50_000, "claude-haiku-5-5": 300}},
             {"id": "an old row"}]
     got = wi.context_of(rows)
-    assert got["windows_reported"] == {200_000: 1, 1_000_000: 2} and got["calls_below_the_context_assumed"] == 1
-    assert got["calls_that_report_none"] == 1 and got["input_tokens"] == {"n": 3, "median": 90_000, "p90": 90_000, "max": 150_000}
+    assert got["windows_reported"] == {200_000: 1, 1_000_000: 1} and got["calls_below_the_context_assumed"] == 1
+    assert got["calls_that_report_none"] == 3
+    assert got["input_tokens"] == {"n": 4, "median": 70_000, "p90": 90_000, "max": 150_000}
     assert got["room_chars"] == wi.ROOM and wi.context_of([])["input_tokens"] == {"n": 0}
 
 
