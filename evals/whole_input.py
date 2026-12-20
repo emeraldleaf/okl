@@ -32,9 +32,9 @@ DRAWN = re.compile(r"(?:\.(?:svg|excalidraw|json|jsonl|txt|png|lock|csv|html)$)|
 CODE = re.compile(r"(?:^(?:src|tests|ci|hooks|gates|\.github|\.claude)/)|(?:\.(?:py|sh|toml|ya?ml|cfg)$)")
 # Code in other languages, by extension or build file. CODE knew okl's own layout only, so in #413's public
 # repositories tokio's .rs and prometheus's .go ranked as prose and git's path order decided what a cut left out: the
-# check's files room dropped a commented file in 146 of 498 reviewed commits (REPORT §4bx). VERSION stands, because no
-# input okl's evals have read moves: of every path in okl's history only examples/dotnet-minimal-api's three .cs
-# files rank higher, and no task set holds a change to them (tests/test_whole_input.py holds okl's paths to that).
+# check's files room dropped a commented file in 146 of 498 reviewed commits (REPORT §4bx). VERSION stands: of every
+# path in okl's history only examples/dotnet-minimal-api's three .cs files rank higher (tests/test_whole_input.py
+# holds that), and no stored eval input held a change to them when this rule came in (searched once, 2026-12-20).
 LANGUAGE = re.compile(r"\.(?:rs|go|c|h|cc|cpp|cxx|hpp|hh|hxx|m|mm|java|kt|kts|scala|groovy|cs|fs|fsx|vb|swift|js|jsx|mjs"
                       r"|cjs|ts|tsx|mts|cts|rb|php|pl|pm|lua|dart|ex|exs|erl|hrl|hs|ml|mli|clj|cljs|zig|nim|jl|sql|ps1"
                       r"|bash|zsh|fish|proto|gradle|cmake|vue|svelte|pyi|pyx)$|(?:^|/)(?:Makefile|Dockerfile)$")

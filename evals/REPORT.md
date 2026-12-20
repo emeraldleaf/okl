@@ -9153,13 +9153,15 @@ in the harness), the judge's model and how many candidates it reads, who checks 
 before any call; then a three-call price check per kind.
 
 *Since, 2026-12-20: code in any language first, and the room is what drops the file.* `whole_input` now ranks other
-languages' code ahead of prose (`.rs`, `.go`, `.ts` and others, and build files); no input okl's evals have read moves
-in the order, so its version stands. Rerun on that code (receipt `public-repeats-dryrun-20261220-0401.json`, made at
-2294e1c), the cuts that leave out a commented file from the check's files after the change fall from 22 / 76 / 48 to
-19 / 75 / 48: 142 of 498. The commented files are code, as the other changed files are, so the order among them is
-still git's and the 120,000-character room decides. Every other figure above is unchanged. Before the paid pilot's
-first call, the check's files need a rule that keeps the file the comment was left on, or a room set on these
-repositories' changes.
+languages' code ahead of prose (`.rs`, `.go`, `.ts` and others, and build files). Its version stands: of every path in
+okl's history only three example `.cs` files move in the order (tests/test_whole_input.py holds that), and no stored
+eval input holds a change to them (checked once, the same day). Rerun on that code (receipt
+`public-repeats-dryrun-20261220-0401.json`, made at 2294e1c), the cuts that leave out a commented file from the
+check's files after the change fall from 22 / 76 / 48 to 19 / 75 / 48: 142 of 498. The commented files are code, as
+the other changed files are, so the order among them is still git's and the 120,000-character room decides. Of the
+table's other cells only the check prompt's move a little, tokio's p90 to 160,797 (from 160,567) and prometheus's
+median to 107,619 (from 108,121); the rest are unchanged. Before the paid pilot's first call, the check's files need a
+rule that keeps the file the comment was left on, or a room set on these repositories' changes.
 
 ## 5. Findings
 

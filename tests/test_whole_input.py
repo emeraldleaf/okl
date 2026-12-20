@@ -177,23 +177,27 @@ def test_code_in_another_language_goes_in_before_the_docs_a_cut_would_keep_inste
                                  "README.md")] == [0, 0, 0, 0, 2, 1]
 
 
-# CODE before #413 named code for okl's layout only; every path okl tracks still ranks by it, but these, which no
-# task set has read a change to (checked over every eval input on 2026-12-20). Another path moving means a prompt
-# okl's evals have built may change: bump whole_input.VERSION, or check no saved input holds the path and add it.
+# CODE before #413 named code for okl's layout only; every path in okl's history still ranks by it, but these. No
+# stored eval input held a change to them when the rule changed (a one-time search of every input, 2026-12-20, for
+# the two PRs and six commits that touched them). Another path moving means a prompt okl's evals have built may
+# change: bump whole_input.VERSION, or search the saved inputs for the path first and add it here.
 OKL_CODE_BEFORE = re.compile(r"(?:^(?:src|tests|ci|hooks|gates|\.github|\.claude)/)|(?:\.(?:py|sh|toml|ya?ml|cfg)$)")
 MOVED_ON_PURPOSE = {"examples/dotnet-minimal-api/src/Program.cs", "examples/dotnet-minimal-api/src/Store.cs",
                     "examples/dotnet-minimal-api/tests/ApiTests.cs"}
 
 
-def test_no_path_okl_tracks_moves_in_the_order_but_those_checked():
-    """VERSION says what a saved answer was read through, so a rule change that moves one of okl's own paths would
-    change prompts its evals have built under the same version. The language rule moves none but three .cs files
-    no task set has read a change to; a new one fails here before a run reads it."""
+def test_no_path_in_okls_history_moves_in_the_order_but_those_checked():
+    """VERSION says what a saved answer was read through, so a rule change that moves one of okl's paths would change
+    prompts its evals have built under the same version. Every path a commit reachable from here ever touched is read,
+    not only those tracked now: an eval builds its prompts from past changes (CI checks out the whole history). The
+    language rule moves none but three .cs files; a new one fails here before a run reads it."""
     def before(p):
         return 2 if wi.DRAWN.search(p) else 0 if OKL_CODE_BEFORE.search(p) else 1
-    tracked = subprocess.run(["git", "ls-files"], cwd=REPO, capture_output=True, text=True, check=True).stdout.split("\n")
-    moved = {p for p in tracked if p and wi.rank(p) != before(p)}
-    assert moved == MOVED_ON_PURPOSE & set(tracked)
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, check=True).stdout.split("\n")
+    paths = set(git("log", "--name-only", "--format=", "HEAD")) | set(git("ls-files"))
+    assert len(paths) > 1000, "the history is shallow: this reads too few paths to say anything"
+    assert {p for p in paths if p and wi.rank(p) != before(p)} == MOVED_ON_PURPOSE
 
 
 def test_files_after_a_change_follow_the_same_order_and_rule():
