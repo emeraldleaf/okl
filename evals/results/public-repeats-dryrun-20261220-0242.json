@@ -1,7 +1,7 @@
 {
  "issue": 413,
  "step": "dry-run, no model called",
- "made": "2026-12-19T23:42:32.903789+00:00",
+ "made": "2026-12-20T02:42:40.467591+00:00",
  "since": "2025-12-19",
  "split": "2026-06-19",
  "until": "2026-12-19",
@@ -91,7 +91,7 @@
    "commented_file_cut": {
     "pick": 0,
     "check": 0,
-    "files_after": 20
+    "files_after": 22
    },
    "pick_includes_lesson_lines": true
   },
@@ -177,7 +177,7 @@
    "commented_file_cut": {
     "pick": 0,
     "check": 0,
-    "files_after": 61
+    "files_after": 76
    },
    "pick_includes_lesson_lines": true
   },
@@ -260,13 +260,13 @@
     "files_after": 88
    },
    "commented_file_cut": {
-    "pick": 0,
+    "pick": 1,
     "check": 4,
-    "files_after": 35
+    "files_after": 48
    },
    "pick_includes_lesson_lines": true
   }
  },
- "okl_commit_at_start": "66c57f1",
- "okl_commit": "66c57f1"
+ "okl_commit_at_start": "47c1067",
+ "okl_commit": "47c1067"
 }
