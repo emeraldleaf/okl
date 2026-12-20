@@ -9287,6 +9287,29 @@ can miss the dearer prompts, and a call asked again costs twice. Fewer judge cal
 runs only on the later comments the filter passes, and how many that is, the filter will say. All three judge
 answers were none; three calls say nothing about the yield.
 
+**Result (2026-12-20, receipt `public-repeats-stage-a-20261220-2031.json`, every call at aa49148).** Usable: all
+3,441 filter calls and 796 judge calls answered, none ran out of tries, and every answer came from committed code. It
+cost $30.01 API-priced ($1.90 the filter, $28.11 the judge), and the price check $0.17 more. A usage limit on the
+account stopped the judge once, after 651 calls; the run resumed after the reset and used no try for it.
+- **The filter** passed 2,841 of the 3,441 comments (83%): 533 of 618 in tokio, 1,246 of 1,472 in prometheus and 1,062
+  of 1,351 in django. Of the 910 later addressed comments, 796 passed, and each had an earlier comment that passed to
+  be shown, so the judge read 796.
+- **The judge** named a pair in 77 (9.7%), said none in 715 and unsure in 4. Counted from each point's first saying
+  and capped at three pairs a lesson, that is 73 pairs and 63 lessons: 15 and 14 in tokio, 30 and 22 in prometheus,
+  28 and 27 in django.
+- **The reading: costly.** R = max(8, ⌈300 × 3 / 73⌉ = 13, ⌈100 × 3 / 63⌉ = 5) = 13 repositories, one past the go
+  band. This stage over 13 would cost about $130 at this run's cost a repository. As the plan says, the user decides.
+- **Where the judge's yes fell.**
+  - By the place a comment was shown at, evenly: 25 first, 24 second, 28 third. The shuffled order shows no lean to
+    a place.
+  - By rank, toward the closest match: 44 of the 77 named the highest-ranked comment shown, 18 the second, 15 the
+    third.
+  - By the named comment's word score: 14 at 0.4 or more, 44 from 0.2 to 0.4, 18 under 0.2, and 1 by a shared link.
+    At least 14 of the 82 calls that showed a comment scoring 0.4 or more said yes (17%), against 77 of 796 overall.
+  - So the yes leans to shared words. No check here can say whether that is because repeats share words, or because
+    the judge over-labels shared words, which docs/EVALUATION.md item 7 warns of.
+- Every figure here is a candidate: no person and no second model checked a pair.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
