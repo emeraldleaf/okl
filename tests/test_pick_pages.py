@@ -99,7 +99,7 @@ def test_the_prompts_differ_only_where_the_design_says(monkeypatch):
     """A page call gets the same change and step as the whole-list call, and its own page of the list."""
     section = _section(23, 3)
     monkeypatch.setattr(pp.lf, "lessons_section", lambda task: section)
-    monkeypatch.setattr(pp.lf, "diff", lambda task: "+ the change")
+    monkeypatch.setattr(pp.lf, "diff", lambda task, room=0: "+ the change")
     whole = pp.prompt({"variant": "whole", "effort": "medium"}, {})
     high = pp.prompt({"variant": "whole-high", "effort": "high"}, {})
     page = pp.prompt({"variant": "page3", "effort": "medium", "page": 3}, {})
@@ -160,8 +160,8 @@ def test_a_call_keeps_only_picks_from_what_it_was_shown_and_says_whether_the_rig
         return {"result": reply, "models": ["m"], "cost_usd": 0.5}
 
     monkeypatch.setattr(pp.lf, "lessons_section", lambda task: section)
-    monkeypatch.setattr(pp.lf, "diff", lambda task: "+ the change")
-    monkeypatch.setattr(pp.lf, "seen", lambda task: {"left_out": ["docs/a.md"], "defect_whole": True})
+    monkeypatch.setattr(pp.lf, "diff", lambda task, room=0: "+ the change")
+    monkeypatch.setattr(pp.lf, "seen", lambda task, room=0: {"left_out": ["docs/a.md"], "defect_whole": True})
     monkeypatch.setattr(pp.sb, "ask", ask)
     monkeypatch.setattr(pp.run_guard, "commit", lambda: "abc1234")
     row = pp.one({"id": "t1", "variant": "page2", "effort": "medium", "page": 2}, {"id": "t1", "lesson": on_two[1]}, tmp_path)
@@ -214,8 +214,8 @@ def _a_run(monkeypatch, tmp_path, answers):
     monkeypatch.setattr(pp.g, "built_as_recorded", lambda: [])
     monkeypatch.setattr(pp.lf, "tasks", lambda: [task])
     monkeypatch.setattr(pp.lf, "lessons_section", lambda t: section)
-    monkeypatch.setattr(pp.lf, "diff", lambda t: "+ the change")
-    monkeypatch.setattr(pp.lf, "seen", lambda t: {"left_out": [], "defect_whole": True})
+    monkeypatch.setattr(pp.lf, "diff", lambda t, room=0: "+ the change")
+    monkeypatch.setattr(pp.lf, "seen", lambda t, room=0: {"left_out": [], "defect_whole": True})
     monkeypatch.setattr(pp.sb, "ask", ask)
     monkeypatch.setattr(pp.run_guard, "commit", lambda: "abc1234")
     monkeypatch.setattr(pp, "WORKERS", 1)

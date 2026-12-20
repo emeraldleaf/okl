@@ -205,8 +205,11 @@ for Building Rigorous Agentic Benchmarks*, 2025; Yu et al., ACL 2025.
   recorded effort; and a check of which model answered. A breaker that must work in a tree of the
   repository works with its git link hidden.
 - **What a prompt carries is built in `evals/whole_input.py`:** code first, each file whole or named as left out,
-  never cut at a size. A cut hid the file with the defect on 11 of 43 tasks (REPORT §4bo). A section says what its
-  prompts left out, and on how many tasks that held a file with the defect.
+  never cut at a size. A cut hid the file with the defect on 11 of 43 tasks (REPORT §4bo). A prompt has one room,
+  the context claude -p reports for its model, measured, less room for the answer: a change, the files after it
+  and a lesson list share it, and no part has a room of its own (REPORT §4bx). A section says what its prompts left
+  out, and on how many tasks that held a file with the defect; each call's row records the context its model
+  reported and the tokens its prompt took.
 
 Sources: Kapoor et al., *AI Agents That Matter*, TMLR 2025; Gelman and Loken, *The garden of forking
 paths*, 2013; Nosek et al., PNAS 2018.

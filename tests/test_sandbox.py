@@ -196,3 +196,18 @@ def test_a_reply_says_how_much_each_model_wrote(monkeypatch, tmp_path):
     assert got["models"] == ["claude-fable-5-1", "claude-haiku-5-5", "claude-odd"]
     assert got["model_usd"] == {"claude-haiku-5-5": 0.01, "claude-fable-5-1": 0.29}      # what each model cost
 
+
+
+def test_a_reply_says_what_each_model_read_and_the_context_it_had(monkeypatch, tmp_path):
+    """whole_input's room is set by the context claude -p reported once (2026-12-20), so each call says the context
+    its own model had and the tokens its prompt took, cached or not (lesson check-room-set-by-context). The keys are
+    those of claude's own report in that measurement."""
+    usage = {"claude-sonnet-5-5": {"inputTokens": 2, "cacheReadInputTokens": 649, "cacheCreationInputTokens": 1410,
+                                   "outputTokens": 4, "costUSD": 0.006, "contextWindow": 1_000_000,
+                                   "maxOutputTokens": 128_000},
+             "claude-haiku-5-5": {"inputTokens": 300, "outputTokens": 9, "costUSD": 0.0001}}
+    monkeypatch.setattr(sb.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(
+        cmd, 0, stdout=json.dumps({"result": "OK", "modelUsage": usage, "total_cost_usd": 0.006}), stderr=""))
+    got = sb.ask(["claude", "-p"], "q", model="sonnet", effort="medium", timeout=5, cwd=tmp_path)
+    assert got["input_tokens"] == {"claude-sonnet-5-5": 2061, "claude-haiku-5-5": 300} and "error" not in got
+    assert got["context_window"] == {"claude-sonnet-5-5": 1_000_000, "claude-haiku-5-5": None}

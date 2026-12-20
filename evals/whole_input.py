@@ -6,8 +6,9 @@ and receipts came before `src/`. On 11 of §4bj's 43 graded tasks the 60,000-cha
 the defect (#533), and a figure read through it was low for the harness's reason and not the model's.
 
 Here the code comes first (§4bo's order) and each file goes in whole while the prompt has room. A file there is
-no room for is left out whole and named in the prompt, never cut partway. The room is the model's context with
-space for the answer, not a number chosen for cost.
+no room for is left out whole and named in the prompt, never cut partway. The room is the context claude -p gives
+the model, measured, less space for the answer: one room a prompt's parts share, not a number chosen for cost or a
+part's own share (`ROOM`, `room`, lesson check-room-set-by-context).
 
 `VERSION` goes in every saved answer whose resume key does not already hold the whole prompt. A run never adds
 answers read through this input to a file of answers read through another (`same_input`); those still score, as
@@ -17,18 +18,30 @@ tests/test_whole_input.py fails a harness that cuts its input anywhere else.
 from __future__ import annotations
 
 import re
+import statistics
 import sys
 from collections.abc import Iterable
 from typing import Any
 
-VERSION = "code-first-whole-files-1"
+# 2: one room set by the measured context, where three rooms of 300,000, 160,000 and 120,000 characters were set by
+# a guess at the context; and a .txt file in a docs folder ranks as prose.
+VERSION = "code-first-one-room-2"
 BEFORE = "not recorded: before evals/whole_input.py (#572), most cut"
-# Characters, about four to a token, each well inside a 200,000-token context (REPORT §4bt): a change beside a
-# list of lessons of up to 85,000; and, where a prompt carries both, the change and the changed files after it.
-PICK_ROOM, DIFF_ROOM, FILES_ROOM = 300_000, 160_000, 120_000
+# A prompt's room, in characters, from what claude -p reported for the models these evals call, measured 2026-12-20
+# in six calls (evals/results/check-context-20261220.json): Sonnet 5.5 and Haiku 5.5 each have a 1,000,000-token
+# context and up to 128,000 output tokens, and the two share one tokenizer; claude's own words before a prompt took
+# 2,061 and 2,885 tokens; #413's code ran 2.11 (Go), 2.41 (Rust) and 2.70 (Python) characters a token. The rooms
+# before assumed four characters a token and a 200,000-token context, both wrong. The room is the context less the
+# longest answer and the larger overhead, at the fewest characters a token. Opus and Fable were not measured; each
+# call's row records the context its model reported and the tokens its prompt took (sandbox.ask, `context_of`).
+CONTEXT_TOKENS, ANSWER_TOKENS, OVERHEAD_TOKENS, CHARS_PER_TOKEN = 1_000_000, 128_000, 2_885, 2.11
+ROOM = int((CONTEXT_TOKENS - ANSWER_TOKENS - OVERHEAD_TOKENS) * CHARS_PER_TOKEN)      # 1,833,832
 
 # What a path is, for the order alone: code a reviewer reads first, prose, then files nobody reads as a diff.
 DRAWN = re.compile(r"(?:\.(?:svg|excalidraw|json|jsonl|txt|png|lock|csv|html)$)|(?:^evals/results/)|(?:^seed/)")
+# A .txt file in a docs folder is prose: django writes its documentation that way, and it ranked with the receipts
+# (REPORT §4bx). okl's history has none, and its own .txt files are receipts and data.
+DOCS_TEXT = re.compile(r"(?:^|/)docs?/(?:[^/]+/)*[^/]+\.txt$")
 CODE = re.compile(r"(?:^(?:src|tests|ci|hooks|gates|\.github|\.claude)/)|(?:\.(?:py|sh|toml|ya?ml|cfg)$)")
 # Code in other languages, by extension or build file. CODE knew okl's own layout only, so in #413's public
 # repositories tokio's .rs and prometheus's .go ranked as prose and git's path order decided what a cut left out: the
@@ -59,6 +72,8 @@ COMMIT = re.compile(r"(?m)^(?=commit [0-9a-f]{7,40}\b)")
 
 def rank(path: str) -> int:
     """0 for code, 1 for prose, 2 for drawn files, receipts and snapshots."""
+    if DOCS_TEXT.search(path):
+        return 1
     return 2 if DRAWN.search(path) else 0 if CODE.search(path) or LANGUAGE.search(path) else 1
 
 
@@ -173,6 +188,24 @@ def files(parts: list[tuple[str, str]], room: int) -> tuple[str, list[str]]:
     return text + named(left), left
 
 
+def room(*rest: str) -> int:
+    """What is left of ROOM for the parts a prompt fits, once its own words and every part it carries whole are
+    counted: `rest` is the prompt with each fitted part empty. A change, the files after it and a lesson list share
+    the one room this way, and no part has a room of its own (REPORT §4bx: a check's files, given 120,000 characters
+    of their own, left out a commented file in 142 of #413's 498 reviewed commits). The line that names what a fit
+    left out is not counted."""
+    return max(ROOM - sum(map(len, rest)), 0)
+
+
+def check(diff: str, after: list[tuple[str, str]], room: int) -> tuple[str, str, list[str], list[str]]:
+    """A check's change and the files it touched as they are after it, sharing `room`: the change first, code first
+    and every file whole while it fits, then the files after it, by the same rule, in what the change left. Each
+    text names what it left out; then the paths each left out."""
+    diff_text, diff_left = change(diff, room)
+    files_text, files_left = files(after, room - len(diff_text))
+    return diff_text, files_text, diff_left, files_left
+
+
 def history(log: str, room: int) -> tuple[str, list[str]]:
     """`git log -p` as a prompt carries it: in time order, which the reader needs, every commit whole while it
     fits, with those left out named; and their names."""
@@ -194,6 +227,30 @@ def same_input(rows: Iterable[dict[str, Any]], where: object) -> None:
 def read_through(rows: Iterable[dict[str, Any]]) -> list[str]:
     """The inputs saved answers were read through, for a receipt."""
     return sorted({r.get("input") or BEFORE for r in rows})
+
+
+def context_of(rows: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """What the calls' own reports say of the room, for a receipt: the context each model said it had, how many
+    calls said less than ROOM assumes, and the tokens their prompts took (longer prompts read worse: Chroma's
+    Context Rot, 2025; NoLiMa, ICML 2025). A row from before sandbox.ask recorded these says nothing, and is
+    counted as such."""
+    windows: dict[int, int] = {}
+    tokens, below, unsaid = [], 0, 0
+    for r in rows:
+        seen = [w for w in (r.get("context_window") or {}).values() if isinstance(w, int)]
+        used = [t for t in (r.get("input_tokens") or {}).values() if isinstance(t, int)]
+        if not seen and not used:
+            unsaid += 1
+            continue
+        for w in seen:
+            windows[w] = windows.get(w, 0) + 1
+        below += any(w < CONTEXT_TOKENS for w in seen)
+        tokens += [max(used)] if used else []
+    tokens.sort()
+    return {"room_chars": ROOM, "context_assumed": CONTEXT_TOKENS, "windows_reported": dict(sorted(windows.items())),
+            "calls_below_the_context_assumed": below, "calls_that_report_none": unsaid,
+            "input_tokens": {"n": len(tokens), "median": round(statistics.median(tokens)),
+                             "p90": tokens[int(0.9 * (len(tokens) - 1))], "max": tokens[-1]} if tokens else {"n": 0}}
 
 
 def pieces(text: str, size: int) -> list[str]:

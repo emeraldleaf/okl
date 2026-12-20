@@ -35,7 +35,8 @@ different model from the generator; the harness refuses to run otherwise.
   it; the scripts written before the guard are listed there and come off as they adopt it.
 - **A model is shown all of its input, or told what it was not** (`no-arbitrary-cap-on-decision-data`): a script
   that puts a change or its files in a prompt builds them in `whole_input.py` (code first, every file whole while
-  there is room, the rest named) and writes `whole_input.VERSION` in each row, so a later run never adds to
+  the prompt's one room lasts, the rest named; the room is the measured context less the answer, shared by every
+  part) and writes `whole_input.VERSION` in each row, so a later run never adds to
   answers read through another input. `tests/test_whole_input.py` fails a script that cuts its input anywhere else.
 
 ## Usage

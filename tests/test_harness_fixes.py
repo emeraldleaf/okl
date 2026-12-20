@@ -228,12 +228,16 @@ def test_a_patch_carries_the_files_the_agent_created(tmp_path):
 
 def test_the_judge_is_told_when_a_diff_is_cut():
     """§4bf judged a control on the first 12,000 of 172,615 characters, with no word that it was cut. A diff that
-    long goes in whole now, and a file past the judge's room is left out whole and named (#572)."""
+    long goes in whole now, and a file past what the judge's prompt and lesson leave of the room is left out whole
+    and named (#572; one room since the context was measured, lesson check-room-set-by-context)."""
     dm = _load("drift_mutate")
     part = "diff --git a/src/a.py b/src/a.py\n+x\n"
-    assert dm.for_judge(part) == (part, []) and dm.for_judge(part + "+x\n" * 50_000) == (part + "+x\n" * 50_000, [])
-    long = "diff --git a/big.txt b/big.txt\n" + "+x\n" * 60_000
-    assert dm.for_judge(long + part) == (part + "\n[left out for room, not shown: big.txt]\n", ["big.txt"])
+    assert dm.for_judge(part) == (part, []) and dm.for_judge(part + "+x\n" * 60_000) == (part + "+x\n" * 60_000, [])
+    left = dm.wi.room(dm.JUDGE_PROMPT.format(lesson="the lesson", diff=""))
+    fits = "diff --git a/big.txt b/big.txt\n" + "+x\n" * ((left - 31) // 3)
+    assert len(fits) <= left and dm.for_judge(fits, "the lesson") == (fits, [])
+    long = fits + "+x\n"
+    assert dm.for_judge(long + part, "the lesson") == (part + "\n[left out for room, not shown: big.txt]\n", ["big.txt"])
 
 
 def test_a_breaker_never_works_on_a_tree_that_is_not_clean_at_base(tmp_path):

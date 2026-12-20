@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- **A prompt's parts share one room, set by the context the model is given.** `evals/whole_input.py` gave a check's
+  change 160,000 characters, the files after it 120,000 and a pick's change 300,000, assuming four characters a
+  token and a 200,000-token context. Measured through claude -p (receipt `check-context-20261220.json`), Sonnet 5.5
+  and Haiku 5.5 have 1,000,000 tokens and #413's code runs 2.11 to 2.70 characters a token. The room is now that
+  context less the longest answer and claude's own words, at the fewest characters a token (1,833,832), and every
+  part a prompt carries shares it: a check's change and files, a pick's change and lesson list, a judge's change
+  and lesson. A `.txt` file in a docs folder ranks as prose (django's documentation ranked with the receipts).
+  `whole_input.VERSION` is `code-first-one-room-2`. `sandbox.ask` returns each model's input tokens and reported
+  context, the check harnesses keep both in each row, and their receipts say how many calls had less context
+  than the room assumes. A test reads the room's figures from the receipt; another fails a harness that gives a
+  part a room of its own.
 - **The eval harnesses put code in any language first, not only okl's.** `evals/whole_input.py` ranked
   a path as code by okl's own folders and five extensions, so in #413's public repositories Rust and Go files
   ranked as prose and git's path order decided what a cut left out. It now knows other languages' extensions and

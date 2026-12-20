@@ -71,8 +71,9 @@ def load_tasks() -> tuple[list[dict], list[dict]]:
 
 
 def change_of(task: dict) -> str:
-    """The task's frozen change, as the judge is given it. §4ao's own run read it cut at `rl.CUT`."""
-    return wi.change(rl.git("diff", f"{task['base']}..{task['commit']}"), wi.PICK_ROOM)[0]
+    """The task's frozen change, whole: `one` fits it to what each prompt leaves of the room. §4ao's own run read
+    it cut at `rl.CUT`."""
+    return rl.git("diff", f"{task['base']}..{task['commit']}")
 
 
 def ask(prompt: str, room: Path) -> tuple[list | None, dict]:
@@ -104,10 +105,11 @@ def resolve(given: str, ids: list[str]) -> str | None:
     return hits[0] if len(hits) == 1 else None
 
 
-def one(task: dict, ids: list[str], change: str, texts: dict[str, str], room: Path) -> tuple[list[dict], dict]:
-    """One call: the answers it gave for `ids`, and its cost."""
+def one(task: dict, ids: list[str], diff: str, texts: dict[str, str], room: Path) -> tuple[list[dict], dict]:
+    """One call: the answers it gave for `ids`, and its cost. The change shares the room with the lessons asked."""
     issues = "\n\n".join(f"#{i['number']} {i['title']}\n{i['body']}" for i in task["issues"]) or "(none)"
-    prompt = PROMPT.format(title=task["title"], issues=issues, change=change, lessons="\n\n".join(texts[i] for i in ids))
+    fields = {"title": task["title"], "issues": issues, "lessons": "\n\n".join(texts[i] for i in ids)}
+    prompt = PROMPT.format(change=wi.change(diff, wi.room(PROMPT.format(change="", **fields)))[0], **fields)
     got, use = ask(prompt, room)
     wanted, rows = set(ids), []
     for item in got or []:

@@ -10,7 +10,7 @@ reason, a person checking every pair the judge accepts, and then the review's pi
 
 This step reads GitHub through gh (GraphQL and REST, read-only) and calls no model. It answers only what the paid
 steps cost and whether they are worth running: how many later comments were addressed and have an earlier
-candidate, and how large each kind of prompt is, built with lesson_finding's own words and whole_input's rooms. It
+candidate, and how large each kind of prompt is, built with lesson_finding's own words and whole_input's room. It
 reports no reach and no count of verified pairs, which need the judge and a person.
 
     python3 evals/public_repeats.py mine [OWNER/NAME ...]   # each repository's merged PRs and review threads
@@ -332,13 +332,12 @@ def last_base_change(repo: str, numbers: list[int]) -> dict[int, str | None]:
     return out
 
 
-def files_after(repo: str, commit: str, paths: list[str]) -> tuple[str, list[str]]:
-    """Text the length of the changed files' text after the change as the check's prompt carries it (whole_input's
-    `files`, by its rule), and the paths its room left out: each file stands in at its size in bytes, which is its
-    length for ASCII text. A path with no file at the commit (deleted) is left out, as lesson_finding leaves it out."""
+def files_after(repo: str, commit: str, paths: list[str]) -> list[tuple[str, str]]:
+    """Each changed file after the change, by path, as text of its length for the check's prompt to carry: its size
+    in bytes stands in, which is its length for ASCII text. A path with no file at the commit (deleted) is left
+    out, as lesson_finding leaves it out."""
     known = sizes_at(repo, commit, paths) if paths else {}
-    text, left = wi.files([(path, "x" * size) for path, size in known.items() if size is not None], wi.FILES_ROOM)
-    return text or "(none)", left
+    return [(path, "x" * size) for path, size in known.items() if size is not None]
 
 
 def left_out(diff: str, left: list[str]) -> set[str]:
@@ -372,16 +371,18 @@ def spread(xs: list[int]) -> dict[str, int]:
 def pick_and_check(repo: str, comments: list[dict[str, Any]], pairs: list[dict[str, Any]],
                    per_line: int | None) -> dict[str, Any]:
     """The pick's and the right lesson's check's prompt sizes for each reviewed commit a later comment with a
-    candidate was left on, built with lesson_finding's words and whole_input's rooms. The change is fetched whole;
-    the files after it are counted by size, their text not fetched.
+    candidate was left on, built with lesson_finding's words and whole_input's room. The change is fetched whole;
+    the files after it are counted by size, their text not fetched. The pick's change shares the room with its
+    lesson list, and the check's change with the lesson and the files after it.
 
     The PR's base is the one it had when merged, so a commit whose PR's base branch was changed after its first
     comment was reviewed against another base: it is counted and left out, as the paid pilot must leave it out.
 
-    A change or its files larger than their room are cut, and each cut is counted, with the cuts that left out a file
-    a comment on that commit was left on (any of them: many of these commits have comments on more than one file).
-    The check cannot find a lesson broken in a file it was not shown. whole_input ranks these repositories' code
-    ahead of their prose since its order learned other languages (#413: before, .rs and .go ranked as prose)."""
+    A prompt whose parts outgrow the room leaves files out, and each cut is counted, with the cuts that left out a
+    file a comment on that commit was left on (any of them: many of these commits have comments on more than one
+    file). The check cannot find a lesson broken in a file it was not shown. `check_any` counts the commits whose
+    check left out any file, which reads no label, so the paid pilot can report them apart from the rest; the
+    commented count reads the label and is for this receipt alone (lesson check-room-set-by-context)."""
     import lesson_finding as lf  # its import reads the graded set's modules; only this step needs it
 
     from okl import core
@@ -397,8 +398,9 @@ def pick_and_check(repo: str, comments: list[dict[str, Any]], pairs: list[dict[s
             commented[key].add(c["path"])
     moved = last_base_change(repo, sorted({key[0] for key in first})) if first else {}
     picks, checks, lessons, gone, retargeted = [], [], [], 0, 0
-    cut = dict.fromkeys(("pick", "check", "files_after"), 0)
-    commented_cut = dict.fromkeys(("pick", "check", "files_after"), 0)
+    cut = dict.fromkeys(("pick", "check", "files_after", "check_any"), 0)
+    commented_cut = dict.fromkeys(("pick", "check", "files_after", "check_any"), 0)
+    pick_rest = lf.PICK.format(step1=core.REVIEW_STEPS[0], n=10, diff="", lessons="")
     for key, p in first.items():
         c = comments[p["later"]]
         if (moved.get(c["pr"]) or "") > reviewed[key]:
@@ -409,16 +411,17 @@ def pick_and_check(repo: str, comments: list[dict[str, Any]], pairs: list[dict[s
             gone += 1
             continue
         lessons.append(p["pool"])
-        pick_diff, pick_left = wi.change(diff, wi.PICK_ROOM)
-        check_diff, check_left = wi.change(diff, wi.DIFF_ROOM)
-        files, files_left = files_after(repo, c["commit"], wi.kept(diff))
-        picks.append(len(lf.PICK.format(step1=core.REVIEW_STEPS[0], n=10, diff=pick_diff, lessons=""))
-                     + (per_line or 0) * p["pool"])
-        lesson = comments[p["earlier"][0]["at"]]
-        checks.append(len(lf.CHECK.format(paths=lf.PATHS, lesson=f"{lesson['hunk']}\n{lesson['body']}",
-                                          diff=check_diff, files=files)))
+        listed = (per_line or 0) * p["pool"]                    # the lesson list, at a line's length a lesson
+        pick_diff, pick_left = wi.change(diff, max(wi.room(pick_rest) - listed, 0))
+        picks.append(len(lf.PICK.format(step1=core.REVIEW_STEPS[0], n=10, diff=pick_diff, lessons="")) + listed)
+        earlier = comments[p["earlier"][0]["at"]]
+        lesson = f"{earlier['hunk']}\n{earlier['body']}"
+        check_rest = lf.CHECK.format(paths=lf.PATHS, lesson=lesson, diff="", files="(none)")
+        check_diff, files, check_left, files_left = wi.check(diff, files_after(repo, c["commit"], wi.kept(diff)),
+                                                             wi.room(check_rest))
+        checks.append(len(lf.CHECK.format(paths=lf.PATHS, lesson=lesson, diff=check_diff, files=files or "(none)")))
         for step, left in (("pick", left_out(diff, pick_left)), ("check", left_out(diff, check_left)),
-                           ("files_after", set(files_left))):
+                           ("files_after", set(files_left)), ("check_any", left_out(diff, check_left) | set(files_left))):
             cut[step] += bool(left)
             commented_cut[step] += bool(commented[key] & left)
     return {"pick": spread(picks), "check": spread(checks), "lessons_listed": spread(lessons),
@@ -432,6 +435,10 @@ def dry_run(repos: list[str], *, fetch: bool = True) -> dict[str, Any]:
     be shown, and, with `fetch`, the pick's and the check's from each reviewed change."""
     per_line, per_line_from = line_length()
     out: dict[str, Any] = {"since": str(SINCE), "split": str(SPLIT), "until": str(UNTIL), "read_through": wi.VERSION,
+                           "room_chars": wi.ROOM, "room_from": {"context_tokens": wi.CONTEXT_TOKENS,
+                                                                "answer_tokens": wi.ANSWER_TOKENS,
+                                                                "overhead_tokens": wi.OVERHEAD_TOKENS,
+                                                                "chars_per_token": wi.CHARS_PER_TOKEN},
                            "lesson_line": per_line,
                            "lesson_line_from": per_line_from, "repos": {}}
     for repo in repos:

@@ -113,8 +113,8 @@ def with_effort(argv: list[str], effort: str) -> list[str]:
 def ask(argv: list[str], prompt: str, *, model: str, effort: str, timeout: int, cwd: Path,
         tree: Path | None = None, unset: tuple[str, ...] = ()) -> dict[str, Any]:
     """One headless session, run from `cwd` (never this checkout) with a clean environment and a
-    pinned effort. Returns its text, cost, the models that answered, its turns and the effort, or
-    an `error` when it timed out, gave no readable reply, failed, or was not answered by `model`
+    pinned effort. Returns its text, cost, the models that answered, its turns and the effort, and for
+    each model the tokens it read and the context it reported having; or an `error` when it timed out, gave no readable reply, failed, or was not answered by `model`
     (a usage limit looks like that). The caller records `models` and `effort` with each row.
 
     `tree` puts that copy's code first on PYTHONPATH, for an agent that runs the copy's tests: without
@@ -141,12 +141,19 @@ def ask(argv: list[str], prompt: str, *, model: str, effort: str, timeout: int, 
     if envelope is None:
         return {**base, "error": (p.stderr or p.stdout or f"exit {p.returncode}, no output")[-300:]}
     models = sorted(envelope.get("modelUsage") or {})
+    usage = {m: u for m, u in (envelope.get("modelUsage") or {}).items() if isinstance(u, dict)}
     # What each model wrote, in output tokens: the CLI can make a small call on another model beside the
     # one asked for, and `models` alone cannot say which of them wrote the answer.
-    wrote = {m: (u or {}).get("outputTokens") for m, u in (envelope.get("modelUsage") or {}).items() if isinstance(u, dict)}
+    wrote = {m: u.get("outputTokens") for m, u in usage.items()}
     # And what each cost: a session whose sub-agents run on another model is priced in two parts (REPORT §4bu).
-    paid = {m: u.get("costUSD") for m, u in (envelope.get("modelUsage") or {}).items() if isinstance(u, dict)}
+    paid = {m: u.get("costUSD") for m, u in usage.items()}
+    # And what each read, cached or not, against the context it said it had: whole_input's room is set by that
+    # context, measured once, so each row says whether its own call had it (lesson check-room-set-by-context).
+    read = {m: sum(u.get(k) or 0 for k in ("inputTokens", "cacheReadInputTokens", "cacheCreationInputTokens"))
+            for m, u in usage.items()}
+    window = {m: u.get("contextWindow") for m, u in usage.items()}
     out = {**base, "result": envelope.get("result") or "", "models": models, "output_tokens": wrote, "model_usd": paid,
+           "input_tokens": read, "context_window": window,
            "cost_usd": envelope.get("total_cost_usd") or 0.0, "turns": envelope.get("num_turns"),
            **({"sub_agents": len(agents), "agent_inputs": agents} if streamed else {})}
     if envelope.get("is_error"):

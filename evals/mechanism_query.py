@@ -44,6 +44,7 @@ import realwork_tasks as rw
 import review_graded as g
 import run_guard
 import sandbox as sb
+import whole_input as wi
 
 from okl import core, semantic
 
@@ -343,8 +344,8 @@ def main() -> int:
     queries: dict[str, str] = {}
     jobs = []
     for t in tasks:
-        text = lf.diff(t)
-        jobs.append({"id": t["id"], "source": "diff", "prompt": prompt("diff", text), **lf.seen(t)})
+        room = wi.room(prompt("diff", ""))          # the change shares the room with the prompt's own words
+        jobs.append({"id": t["id"], "source": "diff", "prompt": prompt("diff", lf.diff(t, room)), **lf.seen(t, room=room)})
         if t["issues"]:
             numbers = issue_numbers(t)
             found = {n: first_filed(n) for n in numbers}

@@ -251,14 +251,19 @@ def page_picks(task_id: str, rows: list[dict[str, Any]]) -> list[list[str] | Non
 
 def prompt(call: dict[str, Any], task: dict[str, Any], cands: list[str] | None = None) -> str:
     """The one prompt a call sends."""
+    return fitted(call, task, cands)[0]
+
+
+def fitted(call: dict[str, Any], task: dict[str, Any], cands: list[str] | None = None) -> tuple[str, int]:
+    """The one prompt a call sends, and the room its change shared with the lessons it lists."""
     section, step1 = lf.lessons_section(task), core.REVIEW_STEPS[0]
     if call["variant"].startswith("whole"):
-        return lf.PICK.format(step1=step1, n=FINAL_N, diff=lf.diff(task), lessons=section)
+        return lf.pick_text(lf.PICK, task, step1=step1, n=FINAL_N, lessons=section)
     if call["variant"] == "final":
-        return FINAL.format(step1=step1, n=FINAL_N, diff=lf.diff(task), count=len(cands or []),
+        return lf.pick_text(FINAL, task, step1=step1, n=FINAL_N, count=len(cands or []),
                             lessons=lines_of(section, cands or []))
-    return PAGE.format(step1=step1, n=PER_PAGE, page=call["page"], pages=PAGES, diff=lf.diff(task),
-                       lessons=pages(section)[call["page"] - 1])
+    return lf.pick_text(PAGE, task, step1=step1, n=PER_PAGE, page=call["page"], pages=PAGES,
+                        lessons=pages(section)[call["page"] - 1])
 
 
 def one(call: dict[str, Any], task: dict[str, Any], room: Path, cands: list[str] | None = None) -> dict[str, Any]:
@@ -270,13 +275,13 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path, cands: list[str]
         allowed, limit = ids_in(section), FINAL_N
     else:
         allowed, limit = ids_in(pages(section)[call["page"] - 1]), PER_PAGE
-    text = prompt(call, task, cands)
+    text, fits = fitted(call, task, cands)
     argv = [a.replace("{model}", MODEL) for a in lf.ARGV]
     got = sb.ask(argv, text, model=MODEL, effort=call["effort"], timeout=TIMEOUT, cwd=room)
     reply = got.get("result") or ""
     raw = lf.picked(reply)
     picked = kept(raw, allowed, limit)
-    return {**call, "okl_commit": run_guard.commit(), "input": wi.VERSION, **lf.seen(task),
+    return {**call, "okl_commit": run_guard.commit(), "input": wi.VERSION, **lf.seen(task, room=fits),
             "model": MODEL, "models": got.get("models"),
             "prompt_sha256": hashlib.sha256(text.encode()).hexdigest()[:16], "shown": len(allowed),
             "right_shown": task["lesson"] in allowed, "raw": raw, "picked": picked, "ok": picked is not None,

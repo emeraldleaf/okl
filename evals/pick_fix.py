@@ -116,10 +116,10 @@ def chunks(diff: str) -> list[dict]:
     return out
 
 
-def view(diff: str) -> str:
-    """The change as the picker reads it: result and data files left out, the rest code first."""
+def view(diff: str, room: int = wi.ROOM) -> str:
+    """The change as the picker reads it: result and data files left out, the rest code first, in `room`."""
     blocks = [b for b in re.split(r"(?m)^(?=diff --git )", diff) if b and not DATA.search(wi.path_of(b, after=True))]
-    return wi.change("".join(blocks), wi.PICK_ROOM)[0]
+    return wi.change("".join(blocks), room)[0]
 
 
 def fuse(lists: list[list[str]]) -> list[str]:
@@ -190,7 +190,8 @@ def prep_one(half: str, task: dict) -> dict | None:
         governed = sorted(n.id for n in core.governing(nodes, "okl", changed))
         chunk_lists = [search(db, part["text"], lessons) for part in parts]
         order = sorted(enumerate(parts, 1), key=lambda p: wi.rank(p[1]["file"]))
-        body, left = wi.fit([(f"part {i} in {p['file']}", f"[{i}] {p['file']}\n{p['text']}\n\n") for i, p in order], wi.PICK_ROOM)
+        body, left = wi.fit([(f"part {i} in {p['file']}", f"[{i}] {p['file']}\n{p['text']}\n\n") for i, p in order],
+                            wi.room(DESC_PROMPT.format(parts="")))
         raw = ask(HAIKU, DESC_PROMPT.format(parts=body + wi.named(left)), "haiku") if parts else "{}"
         obj = last_object(raw or "") or {}
         desc = {int(k): v for k, v in obj.items() if str(k).isdecimal()}
@@ -198,7 +199,8 @@ def prep_one(half: str, task: dict) -> dict | None:
             return None
         desc_lists = [search(db, s, lessons) for _, s in sorted(desc.items())]
     lines = es.lesson_lines(half, task)
-    picked = pr.last_array(ask(SONNET, pr.PICK_PROMPT.format(kind=pr.KIND["diff"], k=K, change=view(diff), lessons="\n".join(lines)), "sonnet") or "")
+    rest = pr.PICK_PROMPT.format(kind=pr.KIND["diff"], k=K, change="", lessons="\n".join(lines))
+    picked = pr.last_array(ask(SONNET, pr.PICK_PROMPT.format(kind=pr.KIND["diff"], k=K, change=view(diff, wi.room(rest)), lessons="\n".join(lines)), "sonnet") or "")
     if not picked:
         return None
     known = {line.split(" | ", 1)[0] for line in lines}

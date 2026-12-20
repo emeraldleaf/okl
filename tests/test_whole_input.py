@@ -118,6 +118,7 @@ def _harnesses() -> dict[str, str]:
 
 def test_no_harness_cuts_its_input_outside_the_shared_helper():
     """A cut at a number of a harness's own hid the file with the defect on 11 of 43 graded tasks (#533)."""
+    # (the rooms themselves: test_no_harness_gives_a_part_a_room_of_its_own)
     code = _harnesses()
     elsewhere: dict[str, int] = {}
     for n, text in code.items():
@@ -152,6 +153,94 @@ def test_the_check_sees_the_ways_a_harness_has_cut_its_input(code, seen):
 
 
 DOC, SRC, TEST = (f"diff --git a/{p} b/{p}\n+{'x' * n}\n" for p, n in (("docs/a.md", 40), ("src/a.py", 200), ("tests/t.py", 20)))
+CONTEXT_RECEIPT = REPO / "evals" / "results" / "check-context-20261220.json"
+
+
+def test_the_room_is_the_measured_context_less_the_answer_at_the_fewest_characters_a_token():
+    """The three rooms before assumed four characters a token and a 200,000-token context; claude -p reported
+    1,000,000 tokens and #413's code ran 2.11 to 2.70 characters a token. Each figure the room is made of is the
+    committed receipt's, so a new measurement moves the room or fails here (lesson check-room-set-by-context)."""
+    calls = json.loads(CONTEXT_RECEIPT.read_text())["calls"]
+    assert len(calls) == 6 and not any(c["error"] for c in calls)
+    assert {c["model"] for c in calls} == {"claude-sonnet-5-5", "claude-haiku-5-5"}
+    assert {c["context_window"] for c in calls} == {wi.CONTEXT_TOKENS}
+    assert {c["max_output_tokens"] for c in calls} == {wi.ANSWER_TOKENS}
+    assert max(c["input_tokens"] for c in calls if c["prompt"] == "tiny") == wi.OVERHEAD_TOKENS
+    assert min(c["chars_per_token"] for c in calls if "chars_per_token" in c) == wi.CHARS_PER_TOKEN
+    assert wi.ROOM == int((wi.CONTEXT_TOKENS - wi.ANSWER_TOKENS - wi.OVERHEAD_TOKENS) * wi.CHARS_PER_TOKEN) == 1_833_832
+    assert wi.VERSION != "code-first-whole-files-1"            # every saved answer read through the three rooms says so
+
+
+def test_a_prompts_parts_share_what_its_own_words_leave_of_the_room():
+    """A part with a room of its own left out a commented file in 142 of #413's 498 commits while the prompt had
+    room to spare (REPORT §4bx). The room is what is left once the prompt's words and its whole parts are counted."""
+    assert wi.room() == wi.ROOM and wi.room("abc", "de") == wi.ROOM - 5 and wi.room("x" * (wi.ROOM + 1)) == 0
+
+
+def test_a_checks_change_and_files_share_one_room_the_change_first():
+    """The files after the change get what the change leaves, not a room of their own: with room for the whole
+    change and one file, the change goes in whole and the larger file is left out and named."""
+    after = [("src/a.py", "a" * 90), ("tests/t.py", "t")]
+    whole = len(SRC + TEST + DOC)
+    assert wi.check(DOC + SRC + TEST, after, 10_000) == (SRC + TEST + DOC, "--- src/a.py\n" + "a" * 90 + "\n--- tests/t.py\nt\n", [], [])
+    diff, files, left, gone = wi.check(DOC + SRC + TEST, after, whole + 20)
+    assert (diff, left, gone) == (SRC + TEST + DOC, [], ["src/a.py"])
+    assert files == "--- tests/t.py\nt\n\n[left out for room, not shown: src/a.py]\n"
+    diff, files, left, gone = wi.check(DOC + SRC + TEST, after, len(TEST + DOC))     # a change that fills the room
+    assert left == ["src/a.py"] and gone == ["src/a.py", "tests/t.py"]
+
+
+def test_a_receipt_says_what_context_the_calls_had_and_how_long_their_prompts_were():
+    """Longer prompts read worse, so a receipt can read answers by prompt length; and a model that had less context
+    than the room assumes is counted, never assumed away. A row from before the calls said either counts as saying
+    nothing."""
+    rows = [{"context_window": {"claude-sonnet-5-5": 1_000_000, "claude-haiku-5-5": 1_000_000},
+             "input_tokens": {"claude-sonnet-5-5": 150_000, "claude-haiku-5-5": 300}},
+            {"context_window": {"claude-opus-5-5": 200_000}, "input_tokens": {"claude-opus-5-5": 90_000}},
+            {"context_window": {"claude-sonnet-5-5": None}, "input_tokens": {"claude-sonnet-5-5": 2_000}},
+            {"id": "an old row"}]
+    got = wi.context_of(rows)
+    assert got["windows_reported"] == {200_000: 1, 1_000_000: 2} and got["calls_below_the_context_assumed"] == 1
+    assert got["calls_that_report_none"] == 1 and got["input_tokens"] == {"n": 3, "median": 90_000, "p90": 90_000, "max": 150_000}
+    assert got["room_chars"] == wi.ROOM and wi.context_of([])["input_tokens"] == {"n": 0}
+
+
+FITS = ("change", "files", "history", "fit", "check")
+
+
+def rooms_of_their_own(source: str, elsewhere: dict[str, int]) -> list[str]:
+    """Each call that fits a part to a room given as a number: written out, or a name the code gives a number."""
+    tree = ast.parse(source)
+    known = {**elsewhere, **_numbers(tree)}
+    out = []
+    for n in ast.walk(tree):
+        if (isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)
+                and n.func.value.id == "wi" and n.func.attr in FITS):
+            at = 2 if n.func.attr == "check" else 1                 # check(diff, after, room); the rest (x, room)
+            room = n.args[at] if len(n.args) > at else next((k.value for k in n.keywords if k.arg == "room"), None)
+            either = [room.body, room.orelse] if isinstance(room, ast.IfExp) else [room]
+            if room is not None and any(_number(r, known) is not None for r in either):
+                out.append(ast.unparse(n))
+    return out
+
+
+def test_no_harness_gives_a_part_a_room_of_its_own():
+    """Three rooms of 300,000, 160,000 and 120,000 characters were set by a guess at the context, and the files after
+    a change, in theirs, left out the commented file in 142 of 498 commits (REPORT §4bx). Every harness fits a part to
+    `wi.room(...)`, what the prompt's other text leaves of the one room, or to a room handed to it."""
+    code = _harnesses()
+    elsewhere: dict[str, int] = {}
+    for n, text in code.items():
+        for name, got in (_numbers(ast.parse(text)) if n.endswith(".py") else {}).items():
+            if name.isupper():      # a constant another script can import: `wi.PICK_ROOM` was one
+                elsewhere[name] = max(got, elsewhere.get(name, got))
+    found = {n: rooms_of_their_own(text, elsewhere) for n, text in code.items() if n.endswith(".py")}
+    assert {n: f for n, f in found.items() if f} == {}
+    assert rooms_of_their_own("x = wi.change(diff, 160_000)\nROOM = 5\ny = wi.files(p, ROOM)\nz = wi.check(d, a, room=9)", {}) == [
+        "wi.change(diff, 160000)", "wi.files(p, ROOM)", "wi.check(d, a, room=9)"]
+    assert rooms_of_their_own("x = wi.change(d, wi.DIFF_ROOM if check else wi.PICK_ROOM)", {"PICK_ROOM": 300_000}) == [
+        "wi.change(d, wi.DIFF_ROOM if check else wi.PICK_ROOM)"]                    # lesson_finding's, before
+    assert rooms_of_their_own("x = wi.change(diff, wi.room(rest))\ny = wi.files(p, room)", {}) == []
 
 
 def test_a_change_goes_in_code_first_with_every_file_whole_or_named_and_never_cut():
@@ -173,13 +262,24 @@ def test_code_in_another_language_goes_in_before_the_docs_a_cut_would_keep_inste
     rust, go = _part("tokio/src/io/read_line.rs", "r" * 50), _part("tsdb/head.go", "h" * 50)
     text, left = wi.change(log + guide + rust + go, len(rust) + len(go))
     assert text.startswith(rust + go) and left == ["CHANGELOG.md", "docs/guide.md"]
-    assert [wi.rank(p) for p in ("web/app.tsx", "lib/x.rb", "Makefile", "build/Dockerfile", "docs/ref/models.txt",
-                                 "README.md")] == [0, 0, 0, 0, 2, 1]
+    assert [wi.rank(p) for p in ("web/app.tsx", "lib/x.rb", "Makefile", "build/Dockerfile", "README.md")] == [0, 0, 0, 0, 1]
+
+
+def test_a_text_file_in_a_docs_folder_is_prose_and_okls_text_receipts_stay_last():
+    """django writes its documentation as .txt files under docs/, and they ranked with the receipts and drawings,
+    after every other change (#413, REPORT §4bx). okl's own .txt files are receipts and data, and stay where they were."""
+    assert [wi.rank(p) for p in ("docs/ref/models/fields.txt", "docs/releases/6.0.txt", "doc/notes.txt",
+                                 "pkg/docs/guide.txt")] == [1, 1, 1, 1]
+    assert [wi.rank(p) for p in ("evals/results/admission-grid-20261024.txt", "evals/rule_mutate_control.txt",
+                                 "examples/python-fastapi/receipts/rate_limiter/arms.txt",
+                                 "src/okl/scaffold/registries/tombstones.txt", "docs/arch/overview.svg",
+                                 "mydocs/x.txt")] == [2, 2, 2, 2, 2, 2]
 
 
 # CODE before #413 named code for okl's layout only; every path in okl's history still ranks by it, but these. No
 # stored eval input held a change to them when the rule changed (a one-time search of every input, 2026-12-20, for
-# the two PRs and six commits that touched them). Another path moving means a prompt okl's evals have built may
+# the two PRs and six commits that touched them). VERSION 2 (one measured room) also ranks a .txt file in a docs
+# folder as prose, and okl's history holds none. Another path moving means a prompt okl's evals have built may
 # change: bump whole_input.VERSION, or search the saved inputs for the path first and add it here.
 OKL_CODE_BEFORE = re.compile(r"(?:^(?:src|tests|ci|hooks|gates|\.github|\.claude)/)|(?:\.(?:py|sh|toml|ya?ml|cfg)$)")
 MOVED_ON_PURPOSE = {"examples/dotnet-minimal-api/src/Program.cs", "examples/dotnet-minimal-api/src/Store.cs",
@@ -323,11 +423,11 @@ def test_a_row_says_whether_a_file_holding_the_defect_went_in_whole(monkeypatch)
     monkeypatch.setattr(lf, "after_parts", lambda task: [("src/a.py", "a" * 90), ("tests/t.py", "t")])
     task = {"fix_files": ["src/a.py"]}
     assert lf.seen(task) == {"left_out": [], "defect_whole": True} and lf.diff(task) == SRC + TEST + DOC
-    monkeypatch.setattr(lf.wi, "PICK_ROOM", len(TEST) + len(DOC))
-    assert lf.seen(task) == {"left_out": ["src/a.py"], "defect_whole": False}
+    assert lf.seen(task, room=len(TEST) + len(DOC)) == {"left_out": ["src/a.py"], "defect_whole": False}
     assert lf.seen({"fix_files": ["src/other.py"]})["defect_whole"] is None
-    monkeypatch.setattr(lf.wi, "FILES_ROOM", 50)                # a check carries the files after the change too
-    assert lf.seen(task, "check") == {"left_out": [], "defect_whole": True, "after_left_out": ["src/a.py"], "defect_after_whole": False}
+    # A check's files share the room with its change: 50 characters are left them, and src/a.py's text takes 104.
+    assert lf.seen(task, "check", len(SRC + TEST + DOC) + 50) == {
+        "left_out": [], "defect_whole": True, "after_left_out": ["src/a.py"], "defect_after_whole": False}
 
 
 def test_the_prefilter_encodes_each_hunk_and_lesson_with_no_length_limit():

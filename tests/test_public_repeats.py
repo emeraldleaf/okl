@@ -250,11 +250,10 @@ def test_github_saying_a_thing_does_not_exist_is_not_tried_again(tmp_path, monke
 
 
 def test_files_after_stand_in_at_their_size_and_leave_out_what_has_no_file(monkeypatch):
-    """The files after the change are counted by size in the check's prompt, by whole_input's rule; a path with no
-    file at the commit is left out."""
+    """The files after the change stand in at their size, for the check's prompt to fit by whole_input's rule; a path
+    with no file at the commit is left out."""
     monkeypatch.setattr(pr, "sizes_at", lambda repo, commit, paths: {"a.py": 10, "gone.py": None})
-    text, left = pr.files_after("o/n", "c", ["a.py", "gone.py"])
-    assert text == "--- a.py\n" + "x" * 10 + "\n" and left == [] and pr.files_after("o/n", "c", []) == ("(none)", [])
+    assert pr.files_after("o/n", "c", ["a.py", "gone.py"]) == [("a.py", "x" * 10)] and pr.files_after("o/n", "c", []) == []
 
 
 def test_the_lesson_line_is_read_only_from_reviews_the_manifest_records(monkeypatch, tmp_path):
@@ -273,20 +272,21 @@ def test_the_lesson_line_is_read_only_from_reviews_the_manifest_records(monkeypa
 def test_each_cut_is_counted_with_the_cuts_that_left_out_the_commented_file(tmp_path, monkeypatch):
     """A change larger than its room is cut, and the check cannot find a lesson broken in a file it was not shown:
     every cut is counted, and those that left out the file the comment was left on, named by its path after a rename
-    (lesson cut-diff-keeps-the-file-under-test, review of #624)."""
+    (lesson cut-diff-keeps-the-file-under-test, review of #624). The check's change and files share one room: here
+    the change's code is left out, and the files after it get what the change's prose and its note leave (71)."""
     _mined(tmp_path, monkeypatch)
     monkeypatch.setattr(pr, "line_length", lambda: (100, "made up"))
     monkeypatch.setattr(pr, "last_base_change", lambda repo, numbers: dict.fromkeys(numbers))
     monkeypatch.setattr(pr, "sizes_at", lambda repo, commit, paths: {p: 50 for p in paths})
-    monkeypatch.setattr(pr.wi, "DIFF_ROOM", 300)
-    monkeypatch.setattr(pr.wi, "FILES_ROOM", 80)
+    room = pr.wi.room
+    monkeypatch.setattr(pr.wi, "room", lambda *rest: 200 if "does this change break this lesson" in rest[0] else room(*rest))
     small = "diff --git a/docs/b.md b/docs/b.md\n--- a/docs/b.md\n+++ b/docs/b.md\n@@ -1 +1 @@\n-x\n+y\n"
     renamed = ("diff --git a/src/old.rs b/src/a.rs\nsimilarity index 90%\nrename from src/old.rs\nrename to src/a.rs\n"
                "--- a/src/old.rs\n+++ b/src/a.rs\n@@ -1 +1 @@\n-x\n+" + "y" * 400 + "\n")
     monkeypatch.setattr(pr, "change", lambda repo, base, commit: small + renamed)
     r = pr.dry_run(["o/n"])["repos"]["o/n"]
-    assert r["cut"] == {"pick": 0, "check": 1, "files_after": 1}
-    assert r["commented_file_cut"] == {"pick": 0, "check": 1, "files_after": 0}   # the comment is on src/a.rs
+    assert r["cut"] == {"pick": 0, "check": 1, "files_after": 1, "check_any": 1}
+    assert r["commented_file_cut"] == {"pick": 0, "check": 1, "files_after": 0, "check_any": 1}   # on src/a.rs
     assert pr.left_out(small + renamed, ["src/old.rs"]) == {"src/old.rs", "src/a.rs"}
     # A second comment on the same commit, on the file the files room left out: the commit counts once, by any file.
     mined = json.loads((tmp_path / "o__n.json").read_text())
@@ -294,7 +294,7 @@ def test_each_cut_is_counted_with_the_cuts_that_left_out_the_commented_file(tmp_
                                                 at="2026-07-02T01:00:00Z", commit="c9", path="docs/b.md"))
     (tmp_path / "o__n.json").write_text(json.dumps(mined))
     r = pr.dry_run(["o/n"])["repos"]["o/n"]
-    assert r["pick"]["n"] == 1 and r["commented_file_cut"] == {"pick": 0, "check": 1, "files_after": 1}
+    assert r["pick"]["n"] == 1 and r["commented_file_cut"] == {"pick": 0, "check": 1, "files_after": 1, "check_any": 1}
 
 
 def test_a_repository_github_does_not_have_under_that_name_is_refused_before_any_mining(monkeypatch, capsys):

@@ -35,9 +35,10 @@ def small(monkeypatch):
     monkeypatch.setattr(sm.lf, "tasks", lambda: TASKS)
     monkeypatch.setattr(sm.lf, "lessons_section", lambda task: LIST)
     monkeypatch.setattr(sm.lf, "lesson_text", lambda task, lesson: f"the text of {lesson}")
-    monkeypatch.setattr(sm.lf, "changed_after", lambda task: "--- a.py\nx = 1")
+    monkeypatch.setattr(sm.lf, "after_parts", lambda task: [("a.py", "x = 1")])
+    monkeypatch.setattr(sm.lf, "full", lambda task: f"the change of {task['id']}")
     monkeypatch.setattr(sm.lf, "diff", lambda task, room=0: f"the change of {task['id']}")
-    monkeypatch.setattr(sm.lf, "seen", lambda task, kind="pick": {"left_out": [], "defect_whole": True})
+    monkeypatch.setattr(sm.lf, "seen", lambda task, kind="pick", room=0: {"left_out": [], "defect_whole": True})
     monkeypatch.setattr(sm.run_guard, "commit", lambda: "abc1234")
 
 
