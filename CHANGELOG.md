@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- **REPORT §4bx: #413's pilot, the part that calls no model.** `evals/public_repeats.py mine` reads, through gh,
+  every merged pull request of a year in public repositories (tokio, prometheus and django) and the first comment of
+  each review thread; `dry-run` drops bots, AI review services (by whole login), a PR's own author and comments that
+  ask for nothing, pairs each later comment that was addressed with earlier ones on other PRs, and builds every
+  prompt the paid steps would send to count its size, leaving out a reviewed commit whose PR's base was changed
+  after the review. The receipt holds counts and sizes only, and what it mines stays private. Of 910
+  later addressed comments, one shares a link with an earlier comment and 36 have one alike by words at 0.5 or more;
+  the review's pick would list a median of over 1,000 earlier comments in the two larger repositories. The check's
+  files room, set on okl's own changes, would leave out a commented file in 146 of 498 reviewed commits.
+
 ## 0.24.1
 
 - **REPORT §4bu, pre-registered: the review's checks on Haiku against Sonnet, in sessions.**
