@@ -1,0 +1,161 @@
+"""#413's pilot, the paid first stage: the filter and the judge, with the model and GitHub stood in for."""
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(REPO / "evals"), str(REPO / "src")]
+import public_repeats_paid as p  # noqa: E402
+
+SAFETY = "this unsafe block needs a safety comment explaining why the pointer stays valid"
+
+
+def _comment(body, at, *, outdated=True, path="src/a.rs"):
+    return {"isOutdated": outdated, "path": path, "line": 1, "comments": {"nodes": [{
+        "author": {"login": "secret-login", "__typename": "User"}, "body": body, "createdAt": at,
+        "url": f"https://example.invalid/{at}", "diffHunk": "@@ -1 +1 @@\n+x", "originalCommit": {"oid": "c1"}}]}}
+
+
+def _pr(number, created, *threads):
+    return {"number": number, "createdAt": created, "mergedAt": created, "baseRefOid": "base",
+            "author": {"login": "bo", "__typename": "User"}, "threads": list(threads)}
+
+
+class _Guard:
+    def stamp(self, receipt):
+        return receipt
+
+
+@pytest.fixture
+def mined(tmp_path, monkeypatch):
+    """One repository: an earlier comment the filter passes (PASS), one alike that it does not, a later addressed
+    comment that passes, and a later addressed one that does not, most like the earlier one that does not. Every model call is stood in for: the filter
+    passes a comment that says PASS, the judge names the first earlier comment it is shown."""
+    monkeypatch.setattr(p.pr, "PRIVATE", tmp_path)
+    for name in ("FILTER_OUT", "JUDGE_OUT", "PRICE_OUT", "PAIRS_OUT"):
+        monkeypatch.setattr(p, name, tmp_path / getattr(p, name).name)
+    monkeypatch.setattr(p, "REPO", tmp_path)
+    (tmp_path / "evals" / "results").mkdir(parents=True)
+    monkeypatch.setattr(p.run_guard, "commit", lambda: "abc1234")
+    monkeypatch.setattr(p.run_guard, "start", lambda: _Guard())
+    mined = {"repo": "o/n", "windows": [], "prs": [
+        _pr(1, "2026-01-01T00:00:00Z", _comment(SAFETY + " PASS", "2026-01-02T00:00:00Z")),
+        _pr(2, "2026-01-05T00:00:00Z", _comment(SAFETY + " about the pointer staying valid", "2026-01-06T00:00:00Z")),
+        _pr(9, "2026-07-01T00:00:00Z", _comment(SAFETY + " again PASS", "2026-07-02T00:00:00Z")),
+        _pr(8, "2026-07-05T00:00:00Z", _comment(SAFETY + " staying put once more", "2026-07-06T00:00:00Z"))]}
+    (tmp_path / "o__n.json").write_text(json.dumps(mined))
+    sent = []
+
+    def ask(argv, text, *, model, effort, timeout, cwd):
+        assert effort == p.EFFORT and model in argv and not str(cwd).startswith(str(REPO))
+        sent.append((model, text))
+        reply = (json.dumps({"lesson": "PASS" in text.split("COMMENT:")[-1], "line": "keep a safety comment"})
+                 if model == p.FILTER_MODEL else json.dumps({"same": "1", "why": "the same request"}))
+        return {"result": reply, "cost_usd": 0.01, "models": [f"claude-{model}-5-5"], "error": None,
+                "input_tokens": {f"claude-{model}-5-5": 900}, "context_window": {f"claude-{model}-5-5": 1_000_000},
+                "output_tokens": {f"claude-{model}-5-5": 40}}
+    monkeypatch.setattr(p.sb, "ask", ask)
+    return sent
+
+
+def test_neither_step_runs_on_the_model_of_the_review_it_labels(mined, monkeypatch):
+    """The review under test runs on Sonnet: a filter or judge on it would grade its own model (qz_judge_self)."""
+    assert p.REVIEW_MODEL not in (p.FILTER_MODEL, p.JUDGE_MODEL)
+    monkeypatch.setattr(p, "JUDGE_MODEL", p.REVIEW_MODEL)
+    assert p.main(["filter", "o/n"]) == 2 and mined == [] and not p.FILTER_OUT.exists()
+
+
+def test_nothing_is_sent_from_uncommitted_or_unnamed_code(mined, monkeypatch):
+    """A row must say what code it ran, and the score counts no answer from uncommitted code: such a run is refused
+    before any call, not paid for and thrown away."""
+    for commit in ("abc1234+dirty", None):
+        monkeypatch.setattr(p.run_guard, "commit", lambda c=commit: c)
+        assert p.main(["filter", "o/n"]) == 2 and p.main(["price", "o/n"]) == 2
+    assert mined == [] and not list(p.REPO.glob("evals/results/*"))
+
+
+def test_the_answers_are_read_strictly():
+    """A filter answer counts only as a yes with its line or a plain no; a judge answer only as "none" or the number
+    of an earlier comment it was shown. Anything else is no answer, and the call gets its one more try."""
+    assert p.read_filter('so {"lesson": true, "line": "  keep  it  "}') == (True, "keep it")
+    assert p.read_filter('{"lesson": false, "line": "ignored"}') == (False, "")
+    assert p.read_filter('{"lesson": true, "line": ""}') == p.read_filter('{"lesson": "yes"}') == (None, "")
+    assert p.read_judge('{"same": "2", "why": "w"}', 3) == (2, "w") and p.read_judge('{"same": "None"}', 3)[0] == 0
+    for bad in ('{"same": 4}', '{"same": 0}', '{"same": true}', '{"same": "EARLIER 1"}', "no json"):
+        assert p.read_judge(bad, 3) == (None, "")
+
+
+def test_the_judge_waits_for_the_filter_and_sees_only_comments_that_passed_it(mined):
+    """Until every filter call has an answer the judge is refused, calling nothing. Then a later comment is judged
+    only if it passed, against the earlier comments that passed: here one call, shown the first comment and not the
+    second, alike as it is."""
+    assert p.main(["judge", "o/n"]) == 2 and mined == []
+    assert p.main(["filter", "o/n"]) == 0 and len(mined) == 4
+    assert p.main(["judge", "o/n"]) == 0
+    judged = [text for model, text in mined if model == p.JUDGE_MODEL]
+    assert len(judged) == 1 and "again PASS" in judged[0] and SAFETY + " PASS" in judged[0]
+    assert "staying" not in judged[0] and "once more" not in judged[0]
+    assert p.main(["judge", "o/n"]) == 0 and len(mined) == 5          # answered: not asked again
+
+
+def test_an_answer_counts_only_for_the_prompt_its_call_sends_today(mined, monkeypatch):
+    """A row binds the hash of the prompt it read. Once a prompt changes, its old answer counts for nothing and the
+    call is asked again; the old row's cost is kept beside the receipt's."""
+    assert p.main(["filter", "o/n"]) == 0
+    monkeypatch.setattr(p.pr, "FILTER", p.pr.FILTER + "\nOne more sentence.\n")
+    plan, _ = p.filter_plan(["o/n"])
+    got, left_out = p.counted(p.FILTER_OUT, plan)
+    assert got == {} and left_out == 4
+    assert p.main(["filter", "o/n"]) == 0 and len(mined) == 8
+
+
+def test_the_score_is_counts_only_and_not_usable_until_every_call_answered(mined, capsys):
+    """Before the judge runs the score says RESULTS NOT USABLE; after, its receipt holds counts and no reviewer's
+    words or links, and the accepted pairs go to the private file."""
+    assert p.main(["filter", "o/n"]) == 0
+    assert p.main(["score", "o/n"]) == 2 and "RESULTS NOT USABLE" in capsys.readouterr().err
+    assert p.main(["judge", "o/n"]) == 0 and p.main(["score", "o/n", "--receipt"]) == 0
+    [path] = list(p.REPO.glob("evals/results/public-repeats-stage-a-*.json"))
+    receipt = json.loads(path.read_text())
+    assert receipt["usable"] is True and receipt["run_commits"] == ["abc1234"]
+    assert receipt["per_repo"]["o/n"].items() >= {"kept": 4, "passed": 2, "later_addressed": 2, "later_passed": 1,
+                                                 "judged": 1, "accepted": 1, "pairs": 1, "lessons": 1}.items()
+    assert receipt["api_priced_usd"] == {"filter": 0.04, "judge": 0.01} and receipt["reading"]["band"] == "stop"
+    text = path.read_text()
+    assert "example.invalid" not in text and "safety" not in text and "secret-login" not in text
+    pairs = json.loads(p.PAIRS_OUT.read_text())
+    assert [a["earlier"] for a in pairs["capped"]] == ["https://example.invalid/2026-01-02T00:00:00Z"]
+
+
+def test_a_lesson_keeps_its_three_earliest_pairs():
+    """#413 counts at most three pairs a lesson, so one lesson repeated often cannot fill the set: the three later
+    comments left first are kept."""
+    accepted = [{"earlier": "e", "later": f"l{i}", "later_at": f"2026-07-0{9 - i}"} for i in range(5)]
+    accepted.append({"earlier": "f", "later": "m", "later_at": "2026-08-01"})
+    kept = p.capped(accepted)
+    assert sorted(a["later"] for a in kept if a["earlier"] == "e") == ["l2", "l3", "l4"] and len(kept) == 4
+
+
+def test_the_reading_names_the_repositories_needed_and_its_band():
+    """At the pilot's yield a repository, #413's 300 pairs and 100 lessons over 8 repositories at least: go at 12 or
+    fewer, costly at 30 or fewer, stop past that or with no pair."""
+    assert p.reading(150, 60, 3, 30.0).items() >= {"repos_needed": 8, "band": "go", "stage_a_usd_over_them": 80.0}.items()
+    assert p.reading(75, 25, 3, 30.0)["repos_needed"] == 12 and p.reading(75, 24, 3, 30.0)["band"] == "costly"
+    assert p.reading(30, 10, 3, 30.0)["band"] == "costly" and p.reading(29, 29, 3, 30.0)["band"] == "stop"
+    assert p.reading(0, 0, 3, 30.0).items() >= {"repos_needed": None, "band": "stop"}.items()
+
+
+def test_the_price_check_keeps_its_calls_apart_and_writes_a_receipt(mined, monkeypatch):
+    """Three calls of each kind, drawn with a fixed seed, into a file no run reads; the judge's from the plan with
+    every comment passing, since no filter answer exists yet. Its receipt estimates the whole stage."""
+    monkeypatch.setattr(p, "PRICE_CALLS", 1)
+    assert p.main(["price", "o/n"]) == 0
+    assert sorted(m for m, _ in mined) == sorted([p.FILTER_MODEL, p.JUDGE_MODEL]) and not p.FILTER_OUT.exists()
+    [path] = list(p.REPO.glob("evals/results/public-repeats-price-*.json"))
+    receipt = json.loads(path.read_text())
+    assert (receipt["filter"]["answered"], receipt["filter"]["planned_calls"], receipt["judge"]["planned_calls"]) == (1, 4, 2)
+    assert receipt["filter"]["by_call"] == 0.04 and receipt["judge"]["by_call"] == 0.02
+    assert receipt["stage_a_estimate_usd"] >= 0.06 and receipt["usable"] is not False
+    assert "example.invalid" not in path.read_text()

@@ -6,7 +6,8 @@ the earlier comments each later one may repeat, and every prompt the paid steps 
 later pull request as on an earlier one gives a lesson (the earlier comment, dated) and a human label (the later
 comment says the later change broke it). The paid steps are a model filter that also writes each comment's
 one-line lesson, a judge asking whether a later comment and an earlier one request the same change for the same
-reason, a person checking every pair the judge accepts, and then the review's pick and check on each pair.
+reason, and then the review's pick and check on each pair; the first two are evals/public_repeats_paid.py, and no
+person checks the pairs the judge accepts (REPORT §4by).
 
 This step reads GitHub through gh (GraphQL and REST, read-only) and calls no model. It answers only what the paid
 steps cost and whether they are worth running: how many later comments were addressed and have an earlier
@@ -84,7 +85,7 @@ MORE_THREADS = """query($owner:String!,$name:String!,$n:Int!,$after:String){repo
  pullRequest(number:$n){reviewThreads(first:100,after:$after){pageInfo{hasNextPage endCursor} nodes{THREAD}}}}}""".replace(
     "THREAD", THREAD)
 
-# Draft wording of the two paid steps this sizes; the pre-registration of the paid pilot fixes the words it runs.
+# The words of the two paid steps this sizes and evals/public_repeats_paid.py sends, fixed by REPORT §4by.
 FILTER = """Below is one comment a reviewer left on a pull request, with the lines it was left on. Is it a request
 to change the code for a reason that could hold for other changes too (not a question, praise, a typo in this
 change alone, or a note to the author)? If it is, write that reason as one line a later reviewer could check a

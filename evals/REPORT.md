@@ -9187,6 +9187,64 @@ was not measured: the context of Opus and Fable, which some harnesses use (a pro
 call error and is never cut silently, and the check receipts count calls that reported less), and characters a token
 on drawn files and data such as JSON and SVG, which the room now admits whole.
 
+## 4by. PRE-REGISTERED: #413's pilot, the paid first stage: a filter and a judge on three public repositories (2026-12-20)
+
+Not a test of the review. It counts the pairs a later test of the review would read, and what finding them costs.
+Written before any call. An agent (Claude) wrote the harness (`evals/public_repeats_paid.py`) and this plan.
+
+**The user's choices (2026-12-20, on #413).** Haiku runs the filter and Opus the judge, each judge call is shown
+three earlier comments, and no person and no second model checks the pairs the judge accepts. The filter and judge
+run first; the review's pick and check on each pair (Sonnet) are planned only after this yield is read.
+
+**What runs.** On the comments §4bx's dry run keeps, from the same mined files (tokio-rs/tokio, prometheus/prometheus,
+django/django; 3,441 comments, of which 910 are later and addressed):
+- **The filter.** Haiku (`--model haiku`), effort medium, one call per kept comment, with `public_repeats.FILTER`'s
+  words. It asks whether the comment requests a change for a reason that could hold for other changes, and if so for
+  that reason as one line. A yes with its line passes; a no does not; anything else is no answer.
+- **The judge.** Opus (`--model opus`), effort medium, one call per later comment that was addressed and passed the
+  filter, with `public_repeats.JUDGE`'s words. It is shown the three earlier comments that passed the filter and rank
+  highest by §4bx's pairing: a shared link first, then tf-idf cosine, the word weights counted over every kept comment
+  so the filter's answers move none. A later comment with no such earlier comment is not judged. The judge names the
+  earlier comment the later one repeats, or none; anything else is no answer.
+- **Both.** Each call runs outside the checkout, with no tools and no MCP server, through `evals/paid_calls.py`: a
+  call with no answer it can read is asked once more, a usage limit stops the run and uses no try, and every row
+  keeps its commit, its prompt's hash, the models that answered, its cost and its tokens. Only an answer to the
+  prompt its call sends today, from committed code, counts; a run from uncommitted code is refused before any call.
+  The judge's step is refused until every filter call has an answer. Neither step runs on Sonnet: the review
+  these pairs will label runs on it, and a judge must not grade its own model (qz_judge_self).
+
+**What it reports.** Receipt `public-repeats-stage-a-<stamp>.json`, counts only (the rows and the accepted pairs
+quote reviewers and stay in `evals/bench/private/public-repeats/`). For each repository: the kept comments, how many
+passed the filter, the later addressed comments, how many of them passed, how many were judged, how many the judge
+accepted, the pairs left under #413's cap of three a lesson (a lesson's three earliest later comments), the distinct
+lessons among them, and pairs per 1,000 comments that passed. Also the accepted pairs by the position of the earlier
+comment the judge named, and by link; and the cost of each step.
+
+**The reading, fixed now.** #413's set is 300 pairs and 100 lessons over eight repositories at least. With P pairs
+and L lessons over these three after the cap, the repositories the set needs are
+R = max(8, ⌈300 × 3 / P⌉, ⌈100 × 3 / L⌉), and the receipt gives this stage's cost over R at its own cost a
+repository.
+- **R of 12 or fewer: go.** I show the user the yield and propose the second stage on these pairs, and mining
+  R − 3 more repositories.
+- **R from 13 to 30: costly.** I show the user the yield and what this stage would cost over R repositories, and the
+  user decides.
+- **R over 30, or no pair: stop.** This pairing does not find a set worth its cost; I propose no second stage on it.
+The bands were chosen now, before any call, not derived: twelve is half again #413's floor of eight, and past thirty
+this stage alone costs more than ten times this pilot's.
+
+**What it cannot say.** Every pair is the judge's word only. Under docs/EVALUATION.md item 7 a judge counts once it is
+validated against human labels, and this one is not, so the pair count is an upper bound and every figure read from
+it is a candidate. In the other direction, a repeat whose earlier comment ranks below three, shares no weighted
+word, or did not pass the filter is not found. The count is what this pairing finds, not how often reviewers repeat
+a point. "Addressed" is GitHub's outdated mark, which an unrelated edit to the same lines also sets (§4bx). The three
+repositories were chosen by an agent.
+
+**Before the run.** First, a read of this plan, the sets and both prompts by an agent that did not write them.
+Second, a price check: three calls of each kind, drawn with seed 413 into a file no run reads (`price`). Its receipt
+estimates the stage as the larger of the mean cost per call and the cost per character, times the planned calls; the
+judge's planned count is the dry run's 910, an upper bound, since no filter answer exists yet. Then the user is told
+the estimate and says when to run.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every

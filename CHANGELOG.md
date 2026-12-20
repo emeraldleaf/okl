@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **#413's pilot has its paid first stage, pre-registered and not yet run.** `evals/public_repeats_paid.py` runs a
+  Haiku filter on every comment the dry run keeps, and an Opus judge on each later addressed comment that passed the
+  filter. The judge is shown the three earlier comments that passed and rank highest. Its receipt counts pairs and
+  lessons under #413's cap of three pairs a lesson, and reads how many repositories the set would need. Neither step
+  runs on Sonnet, the model of the review the pairs will label. A run from uncommitted code is refused before any
+  call. No person checks the pairs, so every figure is a candidate (REPORT §4by).
 - **A prompt's parts share one room, set by the context the model is given.** `evals/whole_input.py` gave a check's
   change 160,000 characters, the files after it 120,000 and a pick's change 300,000, assuming four characters a
   token and a 200,000-token context. Measured through claude -p (receipt `check-context-20261220.json`), Sonnet 5.5
