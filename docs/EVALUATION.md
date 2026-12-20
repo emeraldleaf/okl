@@ -208,8 +208,9 @@ for Building Rigorous Agentic Benchmarks*, 2025; Yu et al., ACL 2025.
   never cut at a size. A cut hid the file with the defect on 11 of 43 tasks (REPORT §4bo). A prompt has one room,
   the context claude -p reports for its model, measured, less room for the answer: a change, the files after it
   and a lesson list share it, and no part has a room of its own (REPORT §4bx). A section says what its prompts left
-  out, and on how many tasks that held a file with the defect; each call's row records the context its model
-  reported and the tokens its prompt took.
+  out, and on how many tasks that held a file with the defect. `sandbox.ask` returns the context each call's model
+  reported and the tokens its prompt took; lesson_finding, uncapped_pick, stronger_model and pick_pages keep both
+  in each row.
 
 Sources: Kapoor et al., *AI Agents That Matter*, TMLR 2025; Gelman and Loken, *The garden of forking
 paths*, 2013; Nosek et al., PNAS 2018.

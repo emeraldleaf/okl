@@ -160,12 +160,18 @@ def test_the_room_is_the_measured_context_less_the_answer_at_the_fewest_characte
     """The three rooms before assumed four characters a token and a 200,000-token context; claude -p reported
     1,000,000 tokens and #413's code ran 2.11 to 2.70 characters a token. Each figure the room is made of is the
     committed receipt's, so a new measurement moves the room or fails here (lesson check-room-set-by-context)."""
+    tracked = subprocess.run(["git", "-C", str(REPO), "ls-files", "--error-unmatch", "--", str(CONTEXT_RECEIPT.relative_to(REPO))],
+                             capture_output=True, text=True)
+    assert tracked.returncode == 0, "the receipt the room is made of is not committed"     # audits read the repo
     calls = json.loads(CONTEXT_RECEIPT.read_text())["calls"]
     assert len(calls) == 6 and not any(c["error"] for c in calls)
     assert {c["model"] for c in calls} == {"claude-sonnet-5-5", "claude-haiku-5-5"}
     assert {c["context_window"] for c in calls} == {wi.CONTEXT_TOKENS}
     assert {c["max_output_tokens"] for c in calls} == {wi.ANSWER_TOKENS}
     assert max(c["input_tokens"] for c in calls if c["prompt"] == "tiny") == wi.OVERHEAD_TOKENS
+    tiny = {c["model"]: c["input_tokens"] for c in calls if c["prompt"] == "tiny"}
+    same = {c["model"]: c["input_tokens"] - tiny[c["model"]] for c in calls if c["prompt"] == "prometheus/prometheus"}
+    assert len(same) == 2 and len(set(same.values())) == 1          # one tokenizer: the same file, the same count
     assert min(c["chars_per_token"] for c in calls if "chars_per_token" in c) == wi.CHARS_PER_TOKEN
     assert wi.ROOM == int((wi.CONTEXT_TOKENS - wi.ANSWER_TOKENS - wi.OVERHEAD_TOKENS) * wi.CHARS_PER_TOKEN) == 1_833_832
     assert wi.VERSION != "code-first-whole-files-1"            # every saved answer read through the three rooms says so

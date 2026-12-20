@@ -288,7 +288,7 @@ def test_each_cut_is_counted_with_the_cuts_that_left_out_the_commented_file(tmp_
     assert r["cut"] == {"pick": 0, "check": 1, "files_after": 1, "check_any": 1}
     assert r["commented_file_cut"] == {"pick": 0, "check": 1, "files_after": 0, "check_any": 1}   # on src/a.rs
     assert pr.left_out(small + renamed, ["src/old.rs"]) == {"src/old.rs", "src/a.rs"}
-    # A second comment on the same commit, on the file the files room left out: the commit counts once, by any file.
+    # A second comment on the same commit, on the file the shared room left out: the commit counts once, by any file.
     mined = json.loads((tmp_path / "o__n.json").read_text())
     mined["prs"][2]["threads"].append(_comment(body=mined["prs"][2]["threads"][0]["comments"]["nodes"][0]["body"],
                                                 at="2026-07-02T01:00:00Z", commit="c9", path="docs/b.md"))

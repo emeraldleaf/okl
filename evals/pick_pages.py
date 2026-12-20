@@ -282,7 +282,8 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path, cands: list[str]
     raw = lf.picked(reply)
     picked = kept(raw, allowed, limit)
     return {**call, "okl_commit": run_guard.commit(), "input": wi.VERSION, **lf.seen(task, room=fits),
-            "model": MODEL, "models": got.get("models"),
+            "model": MODEL, "models": got.get("models"), "input_tokens": got.get("input_tokens"),
+            "context_window": got.get("context_window"),
             "prompt_sha256": hashlib.sha256(text.encode()).hexdigest()[:16], "shown": len(allowed),
             "right_shown": task["lesson"] in allowed, "raw": raw, "picked": picked, "ok": picked is not None,
             "exact": None if raw is None else task["lesson"] in raw[:limit],

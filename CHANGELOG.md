@@ -17,7 +17,8 @@
   a path as code by okl's own folders and five extensions, so in #413's public repositories Rust and Go files
   ranked as prose and git's path order decided what a cut left out. It now knows other languages' extensions and
   build files. No input okl's evals have read moves (of every path in okl's history only three example .cs files
-  rank higher, and no task set holds a change to them), so `whole_input.VERSION` stands; a test fails if one of
+  rank higher, and no task set holds a change to them), so this rule alone left `whole_input.VERSION` as it was (the
+  one-room change above bumps it); a test fails if one of
   okl's own paths moves in the order without that check. On #413's repositories it changes little (REPORT
   §4bx): a commented file still falls outside the check's files room in 142 of 498 reviewed commits, against 146,
   because the room, not the order, decides between code files.

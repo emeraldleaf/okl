@@ -86,11 +86,12 @@ def ask(prompt: str, room: str) -> list:
 
 def sort_batch(task: dict, ids: list[str], evidence: dict[tuple[int, str], str], texts: dict[str, str],
                *, change: str, room: str) -> list[dict]:
-    """One call: the states it gave for `ids`."""
+    """One call: the states it gave for `ids`, the whole `change` fitted, code first, in what the rest of the prompt leaves."""
     issues = "\n\n".join(f"#{i['number']} {i['title']}\n{i['body']}" for i in task["issues"]) or "(none)"
     lessons = "\n\n".join(f"{texts[i]}\nTHE PART OF THE CHANGE IT RESTS ON: {evidence[(task['pr'], i)] or '(none given)'}" for i in ids)
+    fields = {"title": task["title"], "issues": issues, "lessons": lessons}
     out = []
-    for item in ask(PROMPT.format(title=task["title"], issues=issues, change=change, lessons=lessons), room):
+    for item in ask(PROMPT.format(change=wi.change(change, wi.room(PROMPT.format(change="", **fields)))[0], **fields), room):
         if isinstance(item, dict) and item.get("state") in STATES and isinstance(item.get("id"), str):
             lesson = lr.resolve(item["id"], ids)
             if lesson:

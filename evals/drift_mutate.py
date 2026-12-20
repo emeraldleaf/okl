@@ -176,9 +176,10 @@ def overlaps(path: str, governed: list[str]) -> bool:
                or fnmatch.fnmatch(path, g) for g in governed)
 
 
-def for_judge(diff: str, lesson: str = "") -> tuple[str, list[str]]:
+def for_judge(diff: str, lesson: str) -> tuple[str, list[str]]:
     """The diff as the judge sees it beside `lesson`, in what the prompt leaves of the room, and the files it was not
-    shown for room. Before #446 a long diff was cut silently, and §4bf judged one control on 7% of it; until #572 it
+    shown for room. The lesson has no default: rule_mutate's three calls left it out and fitted the diff as if the
+    prompt held no lesson (the lesson review of this change). Before #446 a long diff was cut silently, and §4bf judged one control on 7% of it; until #572 it
     was cut at 12,000 characters and said so. Opus's context was not measured (whole_input.ROOM)."""
     return wi.change(diff, wi.room(JUDGE_PROMPT.format(lesson=lesson, diff="")))
 

@@ -232,12 +232,26 @@ def test_the_judge_is_told_when_a_diff_is_cut():
     and named (#572; one room since the context was measured, lesson check-room-set-by-context)."""
     dm = _load("drift_mutate")
     part = "diff --git a/src/a.py b/src/a.py\n+x\n"
-    assert dm.for_judge(part) == (part, []) and dm.for_judge(part + "+x\n" * 60_000) == (part + "+x\n" * 60_000, [])
-    left = dm.wi.room(dm.JUDGE_PROMPT.format(lesson="the lesson", diff=""))
+    assert dm.for_judge(part, "") == (part, []) and dm.for_judge(part + "+x\n" * 60_000, "") == (part + "+x\n" * 60_000, [])
+    lesson = "a lesson longer than the part after the big file " * 20       # a for_judge that ignored it would fit both
+    left = dm.wi.room(dm.JUDGE_PROMPT.format(lesson=lesson, diff=""))
     fits = "diff --git a/big.txt b/big.txt\n" + "+x\n" * ((left - 31) // 3)
-    assert len(fits) <= left and dm.for_judge(fits, "the lesson") == (fits, [])
+    assert len(fits) <= left and dm.for_judge(fits, lesson) == (fits, [])
     long = fits + "+x\n"
-    assert dm.for_judge(long + part, "the lesson") == (part + "\n[left out for room, not shown: big.txt]\n", ["big.txt"])
+    assert dm.for_judge(long + part, lesson) == (part + "\n[left out for room, not shown: big.txt]\n", ["big.txt"])
+
+
+def test_the_state_sorter_is_given_the_change_fitted_code_first_never_whole_past_the_room(monkeypatch):
+    """lesson_review.change_of gives the whole diff (its own judge fits it); the sorter took it as it came,
+    so a change past the context failed the call and its pairs went unsorted."""
+    rs = _load("review_state_detail")
+    sent = []
+    monkeypatch.setattr(rs, "ask", lambda prompt, room: sent.append(prompt) or [])
+    code = "diff --git a/src/a.py b/src/a.py\n+code\n"
+    change = "diff --git a/docs/notes.md b/docs/notes.md\n" + "+p\n" * (rs.wi.ROOM // 3) + code
+    rs.sort_batch({"pr": 1, "title": "t", "issues": []}, ["L1"], {(1, "L1"): "the line"}, {"L1": "a lesson"}, change=change, room="")
+    assert code in sent[0] and "+p\n+p\n" not in sent[0]
+    assert "[left out for room, not shown: docs/notes.md]" in sent[0] and len(sent[0]) <= rs.wi.ROOM + 100
 
 
 def test_a_breaker_never_works_on_a_tree_that_is_not_clean_at_base(tmp_path):

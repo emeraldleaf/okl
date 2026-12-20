@@ -32,8 +32,11 @@ BEFORE = "not recorded: before evals/whole_input.py (#572), most cut"
 # context and up to 128,000 output tokens, and the two share one tokenizer; claude's own words before a prompt took
 # 2,061 and 2,885 tokens; #413's code ran 2.11 (Go), 2.41 (Rust) and 2.70 (Python) characters a token. The rooms
 # before assumed four characters a token and a 200,000-token context, both wrong. The room is the context less the
-# longest answer and the larger overhead, at the fewest characters a token. Opus and Fable were not measured; each
-# call's row records the context its model reported and the tokens its prompt took (sandbox.ask, `context_of`).
+# longest answer and the larger overhead, at the fewest characters a token. Opus and Fable were not measured, nor
+# characters a token on drawn files and data (JSON, SVG), which the room now admits whole. sandbox.ask returns the
+# context each call's model reported and the tokens its prompt took; lesson_finding, uncapped_pick, stronger_model and
+# pick_pages keep both in each row, and the first three's receipts count the calls that had less context than this
+# (`context_of`).
 CONTEXT_TOKENS, ANSWER_TOKENS, OVERHEAD_TOKENS, CHARS_PER_TOKEN = 1_000_000, 128_000, 2_885, 2.11
 ROOM = int((CONTEXT_TOKENS - ANSWER_TOKENS - OVERHEAD_TOKENS) * CHARS_PER_TOKEN)      # 1,833,832
 
@@ -45,9 +48,10 @@ DOCS_TEXT = re.compile(r"(?:^|/)docs?/(?:[^/]+/)*[^/]+\.txt$")
 CODE = re.compile(r"(?:^(?:src|tests|ci|hooks|gates|\.github|\.claude)/)|(?:\.(?:py|sh|toml|ya?ml|cfg)$)")
 # Code in other languages, by extension or build file. CODE knew okl's own layout only, so in #413's public
 # repositories tokio's .rs and prometheus's .go ranked as prose and git's path order decided what a cut left out: the
-# check's files room dropped a commented file in 146 of 498 reviewed commits (REPORT §4bx). VERSION stands: of every
-# path in okl's history only examples/dotnet-minimal-api's three .cs files rank higher (tests/test_whole_input.py
-# holds that), and no stored eval input held a change to them when this rule came in (searched once, 2026-12-20).
+# check's files, in a room of their own then, dropped a commented file in 146 of 498 reviewed commits (REPORT §4bx).
+# This rule alone left VERSION 1 as it was: of every path in okl's history only examples/dotnet-minimal-api's three
+# .cs files rank higher (tests/test_whole_input.py holds that), and no stored eval input held a change to them when
+# it came in (searched once, 2026-12-20).
 LANGUAGE = re.compile(r"\.(?:rs|go|c|h|cc|cpp|cxx|hpp|hh|hxx|m|mm|java|kt|kts|scala|groovy|cs|fs|fsx|vb|swift|js|jsx|mjs"
                       r"|cjs|ts|tsx|mts|cts|rb|php|pl|pm|lua|dart|ex|exs|erl|hrl|hs|ml|mli|clj|cljs|zig|nim|jl|sql|ps1"
                       r"|bash|zsh|fish|proto|gradle|cmake|vue|svelte|pyi|pyx)$|(?:^|/)(?:Makefile|Dockerfile)$")
