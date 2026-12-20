@@ -51,8 +51,13 @@ def mined(tmp_path, monkeypatch):
     def ask(argv, text, *, model, effort, timeout, cwd):
         assert effort == p.EFFORT and model in argv and not str(cwd).startswith(str(REPO))
         sent.append((model, text))
-        reply = (json.dumps({"lesson": "PASS" in text.split("COMMENT:")[-1], "line": "keep a safety comment"})
-                 if model == p.FILTER_MODEL else json.dumps({"same": "1", "why": "the same request"}))
+        if model == p.FILTER_MODEL:
+            body = text.split("COMMENT:")[-1]
+            reply = "no json" if "NEVER" in body else json.dumps({"lesson": "PASS" in body, "line": "keep it"})
+        else:           # the judge names the first earlier comment shown that says PASS, wherever it is shown
+            blocks = text.split("\nEARLIER ")[1:]
+            reply = json.dumps({"same": next((b.split(",", 1)[0] for b in blocks if "PASS" in b), "none"),
+                                "why": "the same request"})
         return {"result": reply, "cost_usd": 0.01, "models": [f"claude-{model}-5-5"], "error": None,
                 "input_tokens": {f"claude-{model}-5-5": 900}, "context_window": {f"claude-{model}-5-5": 1_000_000},
                 "output_tokens": {f"claude-{model}-5-5": 40}}
@@ -77,12 +82,13 @@ def test_nothing_is_sent_from_uncommitted_or_unnamed_code(mined, monkeypatch):
 
 
 def test_the_answers_are_read_strictly():
-    """A filter answer counts only as a yes with its line or a plain no; a judge answer only as "none" or the number
-    of an earlier comment it was shown. Anything else is no answer, and the call gets its one more try."""
+    """A filter answer counts only as a yes with its line or a plain no; a judge answer only as "none", "unsure" or
+    the number of an earlier comment it was shown. Anything else is no answer, and the call gets its one more try."""
     assert p.read_filter('so {"lesson": true, "line": "  keep  it  "}') == (True, "keep it")
     assert p.read_filter('{"lesson": false, "line": "ignored"}') == (False, "")
     assert p.read_filter('{"lesson": true, "line": ""}') == p.read_filter('{"lesson": "yes"}') == (None, "")
-    assert p.read_judge('{"same": "2", "why": "w"}', 3) == (2, "w") and p.read_judge('{"same": "None"}', 3)[0] == 0
+    assert p.read_judge('{"same": "2", "why": "w"}', 3) == (2, "w") and p.read_judge('{"same": "None"}', 3)[0] == "none"
+    assert p.read_judge('{"same": " Unsure", "why": "w"}', 3) == ("unsure", "w")
     for bad in ('{"same": 4}', '{"same": 0}', '{"same": true}', '{"same": "EARLIER 1"}', "no json"):
         assert p.read_judge(bad, 3) == (None, "")
 
@@ -159,3 +165,54 @@ def test_the_price_check_keeps_its_calls_apart_and_writes_a_receipt(mined, monke
     assert receipt["filter"]["by_call"] == 0.04 and receipt["judge"]["by_call"] == 0.02
     assert receipt["stage_a_estimate_usd"] >= 0.06 and receipt["usable"] is not False
     assert "example.invalid" not in path.read_text()
+
+
+def test_a_call_out_of_tries_settles_as_not_passed_and_one_run_spends_every_try(mined, tmp_path, capsys):
+    """A filter call that never gives an answer it can read is asked twice in one run, then settles as not passed
+    and is counted; the judge is not held up by it, and the receipt is usable while such calls are 1% or fewer
+    (here one of five is not)."""
+    mined_file = tmp_path / "o__n.json"
+    data = json.loads(mined_file.read_text())
+    data["prs"].append(_pr(3, "2026-02-01T00:00:00Z", _comment(SAFETY + " NEVER", "2026-02-02T00:00:00Z")))
+    mined_file.write_text(json.dumps(data))
+    assert p.main(["filter", "o/n"]) == 0
+    assert sum("NEVER" in text for _, text in mined) == p.TRIES
+    passed, why = p.filter_passed(["o/n"])
+    assert why == "" and len(passed) == 2
+    assert p.main(["judge", "o/n"]) == 0 and p.main(["score", "o/n"]) == 2
+    err = capsys.readouterr().err
+    assert "RESULTS NOT USABLE" in err and "1 of 5 filter calls" in err and "try left" not in err
+    assert json.loads(p.PAIRS_OUT.read_text())["capped"]
+
+
+def test_the_judge_is_shown_its_candidates_in_a_seeded_order_and_each_keeps_its_rank(monkeypatch):
+    """Shown best first, the judge's preferred place and the best rank are one figure. The order is drawn from the
+    later comment's own link, the same on every run, and each shown comment keeps its rank and score."""
+    bodies = ["rename the shared helper", "rename the shared helper", "rename the shared helper", "rename the helper",
+              "bump the version number", "typo in this docstring", "rename the shared helper"]
+    comments = [{"url": f"u{i}", "at": f"2026-0{i}-02", "pr": i, "pr_created": f"2026-0{i}-01", "addressed": True,
+                 "path": "a", "hunk": "", "body": b, "base": "b", "commit": "c"} for i, b in enumerate(bodies, 1)]
+    comments[-1] |= {"at": "2026-07-02", "pr_created": "2026-07-01"}
+    monkeypatch.setattr(p, "kept", lambda repo: comments)
+    orders = set()
+    for later in (f"https://example.invalid/{n}" for n in range(12)):
+        comments[-1]["url"] = later
+        [call], _, _ = p.judge_plan(["o/n"], None)
+        assert sorted(call["rank"]) == [1, 2, 3] and len(call["score"]) == 3
+        assert p.judge_plan(["o/n"], None)[0][0]["rank"] == call["rank"]
+        orders.add(tuple(call["rank"]))
+    assert len(orders) > 1
+
+
+def test_a_point_said_again_and_again_is_one_lesson_dated_from_its_first_saying():
+    """Pairs B->A and C->B are one point, first said at A: one lesson, with one cap of three between them."""
+    accepted = [{"earlier": "A", "later": "B", "later_at": "1"}, {"earlier": "B", "later": "C", "later_at": "2"},
+                {"earlier": "C", "later": "D", "later_at": "3"}, {"earlier": "A", "later": "E", "later_at": "4"},
+                {"earlier": "X", "later": "Y", "later_at": "5"}]
+    assert [a["lesson"] for a in p.rooted(accepted)] == ["A", "A", "A", "A", "X"]
+    assert [a["later"] for a in p.capped(accepted)] == ["B", "C", "D", "Y"]
+
+
+def test_no_call_keeps_its_session_on_disk():
+    """Each prompt quotes reviewers; claude -p would otherwise keep every session's transcript under ~/.claude."""
+    assert "--no-session-persistence" in p.ARGV

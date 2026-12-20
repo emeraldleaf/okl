@@ -6,7 +6,8 @@ The filter (Haiku) asks whether a comment requests a change for a reason that co
 writes that reason as one line: the lesson a review's pick would list. The judge (Opus) asks whether a later comment
 requests the same change for the same reason as one of the earlier comments it is shown. An accepted pair is a lesson
 (the earlier comment) and a label (the later change broke it). No person and no second model checks the pairs: the
-count is an upper bound, and every figure read from it is a candidate (docs/EVALUATION.md item 7). The review under
+judge can accept a false pair and miss a real one, so the count bounds nothing and every figure read from it is a
+candidate (docs/EVALUATION.md item 7). The review under
 test runs on Sonnet in the stage after this one, so neither step does: a judge must not grade its own model
 (qz_judge_self).
 
@@ -48,10 +49,14 @@ TRIES = 2                   # a call with no answer it can read is run again onc
 SHOWN = 3                   # earlier comments a judge call is shown (the user's choice, 2026-12-20)
 PER_LESSON = 3              # #413: at most three pairs a lesson, the earliest three later comments
 TARGET_PAIRS, TARGET_LESSONS, TARGET_REPOS = 300, 100, 8     # #413's set
+MOST_UNANSWERED = 0.01      # past this share of a step's calls with no answer after their tries, not usable
+BANDS = (0.2, 0.4)          # word-score bands the judge's acceptances are counted in (docs/EVALUATION.md item 7)
 GO_REPOS, COSTLY_REPOS = 12, 30                             # the bands of REPORT §4by's reading
 PRICE_CALLS, PRICE_SEED = 3, 413
+# --no-session-persistence: each call's prompt quotes reviewers, and claude -p otherwise keeps every session's
+# transcript under ~/.claude/projects, outside evals/bench/private/ (the independent read of §4by).
 ARGV = ["claude", "-p", "--model", "{model}", "--output-format", "json", "--restricted", "--strict-mcp-config",
-        "--tools", ""]
+        "--no-session-persistence", "--tools", ""]
 FILTER_OUT = pr.PRIVATE / "filter.jsonl"
 JUDGE_OUT = pr.PRIVATE / "judge.jsonl"
 PRICE_OUT = pr.PRIVATE / "price.jsonl"
@@ -99,6 +104,16 @@ def counted(out: Path, plan: list[Row]) -> tuple[dict[tuple[str, str], Row], int
     return got, left_out
 
 
+def settled(out: Path, plan: list[Row]) -> tuple[dict[tuple[str, str], Row], list[Row], list[Row]]:
+    """Each planned call's answer to today's prompt; the calls that used every try with no answer it could read
+    (REPORT §4by: a filter call so is not passed, a judge call so is no pair, and both are counted); and the calls
+    with a try still left, which settle nothing yet."""
+    got, _ = counted(out, plan)
+    waiting = paid.left(plan, out, bound, TRIES, saved)
+    pending = {ident(c) for c in waiting}
+    return got, [c for c in plan if ident(c) not in got and ident(c) not in pending], waiting
+
+
 def filter_plan(repos: list[str]) -> tuple[list[Row], dict[tuple[str, str], str]]:
     """Every filter call, one for each kept comment, and the prompt each sends."""
     calls, prompts = [], {}
@@ -118,8 +133,10 @@ def judge_plan(repos: list[str], passed: set[str] | None) -> tuple[list[Row], di
     comments were addressed, how many of them passed, and how many of those had an earlier comment to be shown.
 
     Earlier comments are ranked as the dry run ranks them, with word weights over every kept comment, so the
-    filter's answers move no weight, and those that did not pass are skipped. `passed` None passes every comment:
-    the dry run's plan, which the price check reads before any filter answer exists."""
+    filter's answers move no weight, and those that did not pass are skipped. They are shown in an order drawn for
+    each later comment from its own link, and each keeps its rank and score: shown best first, the place the judge
+    picked could not be told from the rank (the independent read of §4by). `passed` None passes every comment: the
+    dry run's plan, which the price check reads before any filter answer exists."""
     calls, prompts, counts = [], {}, {}
     for repo in repos:
         cs = kept(repo)
@@ -137,9 +154,12 @@ def judge_plan(repos: list[str], passed: set[str] | None) -> tuple[list[Row], di
             if not shown:
                 continue
             n["judged"] += 1
-            text = pr.judge_prompt(later, [cs[e["at"]] for e in shown])
+            ranked = [{**e, "rank": r} for r, e in enumerate(shown, 1)]
+            random.Random(sha(later["url"])).shuffle(ranked)   # noqa: S311 - a seeded order, reproducible on purpose
+            text = pr.judge_prompt(later, [cs[e["at"]] for e in ranked])
             call = {"kind": "judge", "repo": repo, "url": later["url"], "at": later["at"],
-                    "shown": [cs[e["at"]]["url"] for e in shown], "by": [e["by"] for e in shown],
+                    "shown": [cs[e["at"]]["url"] for e in ranked], "by": [e["by"] for e in ranked],
+                    "rank": [e["rank"] for e in ranked], "score": [e["score"] for e in ranked],
                     "prompt_sha256": sha(text)}
             calls.append(call)
             prompts[ident(call)] = text
@@ -174,15 +194,15 @@ def read_filter(reply: str) -> tuple[bool | None, str]:
     return obj["lesson"], line if obj["lesson"] else ""
 
 
-def read_judge(reply: str, shown: int) -> tuple[int | None, str]:
-    """The judge's answer: which earlier comment the later one repeats, 1 to `shown`, or 0 for none; None when it
-    cannot be read."""
+def read_judge(reply: str, shown: int) -> tuple[int | str | None, str]:
+    """The judge's answer: which earlier comment the later one repeats, 1 to `shown`, or "none" or "unsure"; None when
+    it cannot be read. Unsure counts against the pair (docs/EVALUATION.md item 7)."""
     obj = last_object(reply, "same")
     if obj is None:
         return None, ""
     v, why = obj["same"], obj.get("why") if isinstance(obj.get("why"), str) else ""
-    if isinstance(v, str) and v.strip().lower() == "none":
-        return 0, why
+    if isinstance(v, str) and v.strip().lower() in ("none", "unsure"):
+        return v.strip().lower(), why
     number = (v if isinstance(v, int) and not isinstance(v, bool)
               else int(v) if isinstance(v, str) and v.strip().isdecimal() else None)
     return (number, why) if number is not None and 1 <= number <= shown else (None, "")
@@ -244,17 +264,26 @@ def send(plan: list[Row], prompts: dict[tuple[str, str], str], out: Path, limit:
     # paid_calls writes a call that raised from its planned fields alone: with the commit among them, its row is a
     # try used and not one from before rows had one.
     stamped = [{**c, "okl_commit": commit} for c in plan]
+    # paid_calls gives a call that failed its try its next one only in a later run: run again, while a call has a
+    # try left, so one run settles every call it can (the independent read of §4by: `filter` exited 0 with a call
+    # still unsettled).
+    code = 0
     with tempfile.TemporaryDirectory(prefix="okl-413-") as room:
-        return paid.run(stamped, lambda c: one(c, prompts[ident(c)], Path(room)), out, bound, workers=WORKERS,
-                        tries=TRIES, stop_after=STOP_AFTER_EMPTY, limit=limit, say=say, read=saved)
+        for _ in range(TRIES if limit is None else 1):
+            code = paid.run(stamped, lambda c: one(c, prompts[ident(c)], Path(room)), out, bound, workers=WORKERS,
+                            tries=TRIES, stop_after=STOP_AFTER_EMPTY, limit=limit, say=say, read=saved)
+            if code or not paid.left(stamped, out, bound, TRIES, saved):
+                break
+    return code
 
 
 def filter_passed(repos: list[str]) -> tuple[set[str] | None, str]:
-    """The comments the filter passed, once every filter call has an answer to today's prompt; else None and why."""
+    """The comments the filter passed, once every filter call is settled: answered to today's prompt, or out of
+    tries, and then not passed. Else None and why."""
     plan, _ = filter_plan(repos)
-    got, _ = counted(FILTER_OUT, plan)
-    if len(got) < len(plan):
-        return None, f"{len(plan) - len(got)} of {len(plan)} filter calls have no answer to today's prompt"
+    got, _, waiting = settled(FILTER_OUT, plan)
+    if waiting:
+        return None, f"{len(waiting)} of {len(plan)} filter calls have no answer to today's prompt and a try left"
     return {r["url"] for r in got.values() if r["lesson"]}, ""
 
 
@@ -317,21 +346,46 @@ def price(repos: list[str]) -> int:
     return code or (0 if receipt.get("usable") is not False else 2)
 
 
+def rooted(accepted: list[Row]) -> list[Row]:
+    """Each accepted pair with its lesson: the comment that first made the point. A later comment the judge paired
+    can be the earlier one of another pair, and #413 dates a lesson from when it was first said; counted by the
+    comment each pair names, one point said three times made two lessons, each with a cap of its own (the
+    independent read of §4by: 323 of 910 judge calls show such a comment)."""
+    repeats = {a["later"]: a["earlier"] for a in accepted}
+
+    def first(url: str) -> str:
+        seen = {url}
+        while url in repeats and repeats[url] not in seen:   # earlier is always older, so no loop; held anyway
+            url = repeats[url]
+            seen.add(url)
+        return url
+    return [{**a, "lesson": first(a["earlier"])} for a in accepted]
+
+
 def capped(accepted: list[Row]) -> list[Row]:
-    """The accepted pairs, at most PER_LESSON a lesson: each lesson's earliest later comments, by when they were left."""
+    """The accepted pairs, at most PER_LESSON a lesson (see `rooted`): each lesson's earliest later comments, by when
+    they were left."""
     per, out = collections.Counter[str](), []
-    for a in sorted(accepted, key=lambda a: (a["later_at"], a["later"])):
-        if per[a["earlier"]] < PER_LESSON:
-            per[a["earlier"]] += 1
+    for a in sorted(rooted(accepted), key=lambda a: (a["later_at"], a["later"])):
+        if per[a["lesson"]] < PER_LESSON:
+            per[a["lesson"]] += 1
             out.append(a)
     return out
+
+
+def band(score: float | None) -> str:
+    """The word-score band a shown comment falls in: by link (no score), or below, between or above BANDS."""
+    if score is None:
+        return "link"
+    low, high = BANDS
+    return f"under {low}" if score < low else f"{low} to {high}" if score < high else f"{high} or more"
 
 
 def reading(pairs: int, lessons: int, repos: int, usd: float) -> dict[str, Any]:
     """REPORT §4by's reading. #413's set needs TARGET_PAIRS pairs and TARGET_LESSONS lessons over TARGET_REPOS
     repositories at least. At this run's yield a repository, the repositories that takes, what this stage would cost
     over them at this run's cost a repository, and the band: go (GO_REPOS or fewer), costly (COSTLY_REPOS or fewer),
-    stop (more, or no pair). An upper bound: no pair the judge accepted was checked."""
+    stop (more, or no pair). A candidate: no pair the judge accepted or turned down was checked."""
     need = [TARGET_REPOS] + [math.ceil(want * repos / got) if got else math.inf
                              for got, want in ((pairs, TARGET_PAIRS), (lessons, TARGET_LESSONS))]
     r = max(need)
@@ -341,78 +395,112 @@ def reading(pairs: int, lessons: int, repos: int, usd: float) -> dict[str, Any]:
             "stage_a_usd_over_them": None if math.isinf(r) else round(usd / repos * r, 2), "band": band}
 
 
-def score(repos: list[str], write: bool) -> int:
-    """Counts only: the filter's pass rate, the judge's calls and accepted pairs, lessons, pairs under #413's cap and
-    the reading; the accepted pairs themselves go to PAIRS_OUT, private. Not usable until every planned call has an
-    answer read from the prompt it sends today, each from committed code."""
-    guard = run_guard.start()
-    fplan, _ = filter_plan(repos)
-    fgot, f_left = counted(FILTER_OUT, fplan)
-    passed = {r["url"] for r in fgot.values() if r["lesson"]}
-    filtered = len(fgot) == len(fplan)
-    jplan, _, counts = judge_plan(repos, passed) if filtered else ([], {}, {})
-    jgot, j_left = counted(JUDGE_OUT, jplan)
-    commits = sorted({r["okl_commit"] for r in [*fgot.values(), *jgot.values()]})
-    complete = filtered and len(jgot) == len(jplan)
-    clean = not any("dirty" in c for c in commits)
-    if not (complete and clean):
-        # Said before any figure: a rate over the calls that happened to answer is not the run's rate.
-        print(f"RESULTS NOT USABLE: filter {len(fgot)} of {len(fplan)} answered; judge {len(jgot)} of "
-              f"{len(jplan) if filtered else 'unplanned'}" + ("" if clean else f"; rows ran on uncommitted code {commits}"),
-              file=sys.stderr)
-    accepted = []
+def accepted_pairs(jplan: list[Row], jgot: dict[tuple[str, str], Row]) -> list[Row]:
+    """Each pair the judge accepted, with the place, rank and score of the earlier comment it named."""
+    out = []
     for c in jplan:
         r = jgot.get(ident(c))
-        if r and r["same"]:
-            accepted.append({"repo": c["repo"], "later": c["url"], "later_at": c["at"],
-                             "earlier": c["shown"][r["same"] - 1], "by": c["by"][r["same"] - 1], "position": r["same"]})
-    kept_pairs = capped(accepted)
-    usd = {"filter": paid.cost(FILTER_OUT, fplan, bound, saved), "judge": paid.cost(JUDGE_OUT, jplan, bound, saved)}
-    per_repo = {}
+        if r and isinstance(r["same"], int):
+            i = r["same"] - 1
+            out.append({"repo": c["repo"], "later": c["url"], "later_at": c["at"], "earlier": c["shown"][i],
+                        "by": c["by"][i], "position": r["same"], "rank": c["rank"][i], "score": c["score"][i]})
+    return out
+
+
+def tally(xs: list[Any]) -> dict[str, int]:
+    """How many of each, in order."""
+    return {str(k): n for k, n in sorted(collections.Counter(xs).items(), key=lambda kn: str(kn[0]))}
+
+
+def per_repo(repos: list[str], *, fplan: list[Row], fgot: dict[tuple[str, str], Row], f_out: list[Row],
+             jgot: dict[tuple[str, str], Row], j_out: list[Row], counts: dict[str, dict[str, int]],
+             accepted: list[Row], pairs: list[Row]) -> dict[str, dict[str, Any]]:
+    """Each repository's counts, from the filter's calls to the pairs under the cap and their lessons."""
+    passed = {r["url"] for r in fgot.values() if r["lesson"]}
+    out = {}
     for repo in repos:
+        mine = [a for a in pairs if a["repo"] == repo]
         n_passed = sum(1 for c in fplan if c["repo"] == repo and c["url"] in passed)
-        mine = [a for a in kept_pairs if a["repo"] == repo]
-        per_repo[repo] = {
+        said = [r["same"] for r in jgot.values() if r["repo"] == repo]
+        out[repo] = {
             "kept": sum(1 for c in fplan if c["repo"] == repo),
-            "filter_answered": sum(1 for r in fgot.values() if r["repo"] == repo), "passed": n_passed, **counts.get(repo, {}),
-            "judge_answered": sum(1 for r in jgot.values() if r["repo"] == repo),
+            "filter_answered": sum(1 for r in fgot.values() if r["repo"] == repo),
+            "filter_out_of_tries": sum(1 for c in f_out if c["repo"] == repo), "passed": n_passed,
+            **counts.get(repo, {}),
+            "judge_answered": len(said), "judge_out_of_tries": sum(1 for c in j_out if c["repo"] == repo),
+            "none": said.count("none"), "unsure": said.count("unsure"),
             "accepted": sum(1 for a in accepted if a["repo"] == repo), "pairs": len(mine),
-            "lessons": len({a["earlier"] for a in mine}),
+            "lessons": len({a["lesson"] for a in mine}),
             "pairs_per_1000_passed": round(1000 * len(mine) / n_passed, 1) if n_passed else None}
-    total = {k: sum(v.get(k) or 0 for v in per_repo.values())
-             for k in ("kept", "filter_answered", "passed", "later_addressed", "later_passed", "judged",
-                       "judge_answered", "accepted", "pairs", "lessons")}
+    return out
+
+
+def score(repos: list[str], write: bool) -> int:
+    """Counts only: the filter's pass rate, the judge's calls and answers, accepted pairs by place, rank and word
+    score, lessons and pairs under #413's cap, and the reading; the accepted pairs themselves go to PAIRS_OUT,
+    private. Usable once every planned call is settled (answered to the prompt it sends today, or out of tries), no
+    more than MOST_UNANSWERED of either step's calls are out of tries, and every answer came from committed code."""
+    guard = run_guard.start()
+    fplan, _ = filter_plan(repos)
+    fgot, f_out, f_wait = settled(FILTER_OUT, fplan)
+    passed = {r["url"] for r in fgot.values() if r["lesson"]}
+    jplan, _, counts = judge_plan(repos, passed) if not f_wait else ([], {}, {})
+    jgot, j_out, j_wait = settled(JUDGE_OUT, jplan)
+    commits = sorted({r["okl_commit"] for r in [*fgot.values(), *jgot.values()]})
+    why = [w for w, bad in (
+        (f"{len(f_wait)} filter calls have a try left", f_wait),
+        (f"{len(j_wait)} judge calls have a try left", j_wait),
+        (f"{len(f_out)} of {len(fplan)} filter calls and {len(j_out)} of {len(jplan)} judge calls have no answer "
+         f"after their tries (at most {MOST_UNANSWERED:.0%} of each)",
+         len(f_out) > MOST_UNANSWERED * len(fplan) or len(j_out) > MOST_UNANSWERED * len(jplan)),
+        (f"rows ran on uncommitted code {commits}", any("dirty" in c for c in commits))) if bad]
+    if why:
+        # Said before any figure: a rate over the calls that happened to answer is not the run's rate.
+        print(f"RESULTS NOT USABLE: {'; '.join(why)}", file=sys.stderr)
+    accepted = accepted_pairs(jplan, jgot)
+    pairs = capped(accepted)
+    usd = {"filter": paid.cost(FILTER_OUT, fplan, bound, saved), "judge": paid.cost(JUDGE_OUT, jplan, bound, saved)}
+    repo_counts = per_repo(repos, fplan=fplan, fgot=fgot, f_out=f_out, jgot=jgot, j_out=j_out, counts=counts,
+                           accepted=accepted, pairs=pairs)
+    total = {k: sum(v.get(k) or 0 for v in repo_counts.values()) for k in next(iter(repo_counts.values()))
+             if k != "pairs_per_1000_passed"}
     out = {
         "issue": 413, "section": "4by", "step": "filter and judge", "made": datetime.now(UTC).isoformat(),
-        "usable": complete and clean, "repos": repos, "effort": EFFORT, "shown": SHOWN, "per_lesson": PER_LESSON,
+        "usable": not why, "repos": repos, "effort": EFFORT, "shown": SHOWN, "per_lesson": PER_LESSON,
         "asked": {"filter": FILTER_MODEL, "judge": JUDGE_MODEL},
         "models": {"filter": sorted({m for r in fgot.values() for m in r.get("models") or []}),
                    "judge": sorted({m for r in jgot.values() for m in r.get("models") or []})},
         "run_commits": commits,
-        "calls": {"filter": {"planned": len(fplan), "answered": len(fgot), "answers_left_out": f_left,
-                             "no_answer": paid.no_answer(FILTER_OUT, fplan, bound, saved)},
-                  "judge": {"planned": len(jplan) if filtered else None, "answered": len(jgot),
-                            "answers_left_out": j_left, "no_answer": paid.no_answer(JUDGE_OUT, jplan, bound, saved)}},
+        "calls": {"filter": {"planned": len(fplan), "answered": len(fgot), "out_of_tries": len(f_out),
+                             "try_left": len(f_wait), "answers_left_out": counted(FILTER_OUT, fplan)[1]},
+                  "judge": {"planned": None if f_wait else len(jplan), "answered": len(jgot),
+                            "out_of_tries": len(j_out), "try_left": len(j_wait),
+                            "answers_left_out": counted(JUDGE_OUT, jplan)[1]}},
         "api_priced_usd": usd,
         "api_priced_usd_beside": round(paid.cost_beside(FILTER_OUT, fplan, bound, saved)
                                        + paid.cost_beside(JUDGE_OUT, jplan, bound, saved), 2),
+        # Where the judge's yes fell: by the place it was shown at, by rank, by word score, and every judged call by
+        # its best shown score. A judge that says yes to shared words shows it here (docs/EVALUATION.md item 7).
+        "accepted_at_position": tally([a["position"] for a in accepted]),
+        "accepted_at_rank": tally([a["rank"] for a in accepted]),
+        "accepted_by_score": tally([band(a["score"]) for a in accepted]),
+        "judged_by_best_score": tally([band(max((s for s in c["score"] if s is not None), default=None))
+                                       for c in jplan]),
         "accepted_by_link": sum(1 for a in accepted if a["by"] == "link"),
-        "accepted_at_position": dict(sorted(collections.Counter(a["position"] for a in accepted).items())),
-        "per_repo": per_repo, "total": total,
+        "per_repo": repo_counts, "total": total,
         "reading": reading(total["pairs"], total["lessons"], len(repos), sum(usd.values())),
     }
     receipt = guard.stamp(out)
-    if not (complete and clean):
+    if why:
         receipt["usable"] = False
     PAIRS_OUT.parent.mkdir(parents=True, exist_ok=True)
-    PAIRS_OUT.write_text(json.dumps({"accepted": accepted, "capped": kept_pairs}, indent=1))
+    PAIRS_OUT.write_text(json.dumps({"accepted": rooted(accepted), "capped": pairs}, indent=1))
     print(json.dumps({"total": total, "reading": out["reading"], "usd": usd}, indent=1))
     if write:
         path = REPO / "evals" / "results" / f"public-repeats-stage-a-{datetime.now(UTC):%Y%m%d-%H%M}.json"
         path.write_text(json.dumps(receipt, indent=1) + "\n")
         print(f"receipt: {path.relative_to(REPO)}")
     return 0 if receipt.get("usable") is not False else 2
-
 
 def main(argv: list[str] | None = None) -> int:
     """price, filter, judge or score: 0 when done, 2 when refused, stopped or not usable."""

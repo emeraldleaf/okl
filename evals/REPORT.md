@@ -9190,7 +9190,8 @@ on drawn files and data such as JSON and SVG, which the room now admits whole.
 ## 4by. PRE-REGISTERED: #413's pilot, the paid first stage: a filter and a judge on three public repositories (2026-12-20)
 
 Not a test of the review. It counts the pairs a later test of the review would read, and what finding them costs.
-Written before any call. An agent (Claude) wrote the harness (`evals/public_repeats_paid.py`) and this plan.
+Written before any call. An agent (Claude) wrote the harness (`evals/public_repeats_paid.py`) and this plan, and a
+second agent that wrote neither read both before any call; what that read changed is listed at the end.
 
 **The user's choices (2026-12-20, on #413).** Haiku runs the filter and Opus the judge, each judge call is shown
 three earlier comments, and no person and no second model checks the pairs the judge accepts. The filter and judge
@@ -9199,26 +9200,35 @@ run first; the review's pick and check on each pair (Sonnet) are planned only af
 **What runs.** On the comments §4bx's dry run keeps, from the same mined files (tokio-rs/tokio, prometheus/prometheus,
 django/django; 3,441 comments, of which 910 are later and addressed):
 - **The filter.** Haiku (`--model haiku`), effort medium, one call per kept comment, with `public_repeats.FILTER`'s
-  words. It asks whether the comment requests a change for a reason that could hold for other changes, and if so for
-  that reason as one line. A yes with its line passes; a no does not; anything else is no answer.
+  words. It asks whether the comment requests a change for a reason that could hold for other changes (not a
+  question that asks for no change, praise, a typo in this change alone, or a note to the author), and if so for that
+  reason as one line. A yes with its line passes; a no does not; anything else is no answer.
 - **The judge.** Opus (`--model opus`), effort medium, one call per later comment that was addressed and passed the
   filter, with `public_repeats.JUDGE`'s words. It is shown the three earlier comments that passed the filter and rank
   highest by §4bx's pairing: a shared link first, then tf-idf cosine, the word weights counted over every kept comment
-  so the filter's answers move none. A later comment with no such earlier comment is not judged. The judge names the
-  earlier comment the later one repeats, or none; anything else is no answer.
-- **Both.** Each call runs outside the checkout, with no tools and no MCP server, through `evals/paid_calls.py`: a
-  call with no answer it can read is asked once more, a usage limit stops the run and uses no try, and every row
-  keeps its commit, its prompt's hash, the models that answered, its cost and its tokens. Only an answer to the
-  prompt its call sends today, from committed code, counts; a run from uncommitted code is refused before any call.
-  The judge's step is refused until every filter call has an answer. Neither step runs on Sonnet: the review
-  these pairs will label runs on it, and a judge must not grade its own model (qz_judge_self).
+  so the filter's answers move none. They are shown in an order drawn for each later comment from its own link, the
+  same on every run, and each call keeps the rank and score of every comment it shows. A later comment with no such
+  earlier comment is not judged. The judge names the earlier comment the later one repeats, or says none or unsure;
+  unsure counts as no pair (docs/EVALUATION.md item 7); anything else is no answer.
+- **Both.** Each call runs outside the checkout, with no tools, no MCP server and no session kept on disk, through
+  `evals/paid_calls.py`: a call with no answer it can read is asked once more in the same run, a usage limit stops the
+  run and uses no try, and every row keeps its commit, its prompt's hash, the models that answered, its cost and its
+  tokens. Only an answer to the prompt its call sends today, from committed code, counts; a run from uncommitted code
+  is refused before any call. A call with no answer after both tries is settled: a filter call so is not passed, a
+  judge call so is no pair, and each is counted. The judge's step is refused until every filter call is settled.
+  Neither step runs on Sonnet: the review these pairs will label runs on it, and a judge must not grade its own model
+  (qz_judge_self).
 
 **What it reports.** Receipt `public-repeats-stage-a-<stamp>.json`, counts only (the rows and the accepted pairs
 quote reviewers and stay in `evals/bench/private/public-repeats/`). For each repository: the kept comments, how many
-passed the filter, the later addressed comments, how many of them passed, how many were judged, how many the judge
-accepted, the pairs left under #413's cap of three a lesson (a lesson's three earliest later comments), the distinct
-lessons among them, and pairs per 1,000 comments that passed. Also the accepted pairs by the position of the earlier
-comment the judge named, and by link; and the cost of each step.
+passed the filter, the later addressed comments, how many of them passed, how many were judged, the judge's answers
+(a pair, none, unsure), the calls with no answer after their tries, the pairs left under #413's cap of three a
+lesson, the distinct lessons among them, and pairs per 1,000 comments that passed. A lesson is the comment that first
+made the point: when the judge pairs B with A and C with B, both pairs are lesson A's, so one point said three times
+is one lesson with one cap. The cap keeps a lesson's three earliest later comments. Also: the accepted pairs by the
+place the named comment was shown at, by its rank, and by its word score (link, under 0.2, 0.2 to 0.4, 0.4 or
+more), every judged call by its best shown score, and the cost of each step. The receipt is usable once every call is
+settled, no more than 1% of either step's calls end with no answer, and every answer came from committed code.
 
 **The reading, fixed now.** #413's set is 300 pairs and 100 lessons over eight repositories at least. With P pairs
 and L lessons over these three after the cap, the repositories the set needs are
@@ -9232,18 +9242,38 @@ repository.
 The bands were chosen now, before any call, not derived: twelve is half again #413's floor of eight, and past thirty
 this stage alone costs more than ten times this pilot's.
 
-**What it cannot say.** Every pair is the judge's word only. Under docs/EVALUATION.md item 7 a judge counts once it is
-validated against human labels, and this one is not, so the pair count is an upper bound and every figure read from
-it is a candidate. In the other direction, a repeat whose earlier comment ranks below three, shares no weighted
-word, or did not pass the filter is not found. The count is what this pairing finds, not how often reviewers repeat
-a point. "Addressed" is GitHub's outdated mark, which an unrelated edit to the same lines also sets (§4bx). The three
-repositories were chosen by an agent.
+**What it cannot say.** Every pair is the judge's word only, and no person or second model checks it. Under
+docs/EVALUATION.md item 7 a judge counts once it is validated against human labels; this one is not, it reads each
+pair once and in one order, and it can both accept a false pair and turn down a real one. So the count bounds
+nothing in either direction: it is a candidate count, and every figure read from it is a candidate. The receipt's
+counts by word score show whether the judge's yes follows shared words, which item 7 warns of, but do not correct it.
+A repeat whose earlier comment ranks below three, shares no weighted word, or did not pass the filter is not found,
+so the count is what this pairing finds, not how often reviewers repeat a point. "Addressed" is GitHub's outdated mark,
+which an unrelated edit to the same lines also sets (§4bx). The reading assumes each further repository yields what
+these three did, and these three were chosen by an agent for having human inline review. Pairs per 1,000 comments is
+this pairing's yield, not #413's yield of verified pairs.
 
-**Before the run.** First, a read of this plan, the sets and both prompts by an agent that did not write them.
-Second, a price check: three calls of each kind, drawn with seed 413 into a file no run reads (`price`). Its receipt
-estimates the stage as the larger of the mean cost per call and the cost per character, times the planned calls; the
-judge's planned count is the dry run's 910, an upper bound, since no filter answer exists yet. Then the user is told
-the estimate and says when to run.
+**Before the run.** First, a read of this plan, the sets and both prompts by an agent that did not write them (done;
+below). Second, a price check: three calls of each kind, drawn with seed 413 into a file no run reads (`price`). Its
+receipt estimates the stage as the larger of the mean cost per call and the cost per character, times the planned
+calls; the judge's planned count is the dry run's 910, an upper bound, since no filter answer exists yet. Then the
+user is told the estimate and says when to run.
+
+**What the read changed, before any call.** It confirmed the sets: 3,441 filter calls and 910 judge calls, with no
+duplicate comment and no empty one, and both prompts' character totals equal to §4bx's receipt. It found six
+problems, and each was fixed before any call:
+- A call with no answer after both tries held up the judge and the receipt forever, and one run left a failed call
+  its second try unspent. Such a call now settles, as above, and one run spends every try.
+- Lessons were counted by the comment each pair named. In 323 of the 910 judge calls, a comment shown is itself a
+  later comment being judged, so one point said three times made two lessons, each with its own cap.
+- The candidates were shown best first, so the place the judge picked could not be told apart from the rank.
+- The judge could not say unsure.
+- The plan called the count an upper bound, which it is not.
+- The filter's "not a question" would drop a request phrased as a question: 342 of the 910 later comments, and
+  1,280 of the 3,441 kept, contain a question mark.
+
+It also noted that every call through `claude -p` keeps its session's transcript, reviewers' words included, under
+`~/.claude/projects`. This stage's calls now keep none; the other harnesses that call `claude -p` are unchanged.
 
 ## 5. Findings
 

@@ -87,9 +87,9 @@ MORE_THREADS = """query($owner:String!,$name:String!,$n:Int!,$after:String){repo
 
 # The words of the two paid steps this sizes and evals/public_repeats_paid.py sends, fixed by REPORT §4by.
 FILTER = """Below is one comment a reviewer left on a pull request, with the lines it was left on. Is it a request
-to change the code for a reason that could hold for other changes too (not a question, praise, a typo in this
-change alone, or a note to the author)? If it is, write that reason as one line a later reviewer could check a
-change against. Reply as JSON: {{"lesson": true or false, "line": "the one line, or empty"}}.
+to change the code for a reason that could hold for other changes too (not a question that asks for no change,
+praise, a typo in this change alone, or a note to the author)? If it is, write that reason as one line a later
+reviewer could check a change against. Reply as JSON: {{"lesson": true or false, "line": "the one line, or empty"}}.
 
 FILE: {path}
 LINES:
@@ -100,8 +100,8 @@ COMMENT:
 """
 JUDGE = """A reviewer left the LATER comment below. Each EARLIER comment was left on an earlier pull request in the
 same repository. Does the later comment request the same change for the same reason as one of the earlier ones?
-Not the same topic: the same requested change, for the same reason. Reply as JSON: {{"same": "<the earlier
-comment's number>" or "none", "why": "one sentence"}}.
+Not the same topic: the same requested change, for the same reason. If you cannot tell, say unsure. Reply as JSON:
+{{"same": "<the earlier comment's number>", "none" or "unsure", "why": "one sentence"}}.
 
 LATER, on {path}:
 {hunk}
