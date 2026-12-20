@@ -1,6 +1,7 @@
 """#413's pilot, the part that calls no model: mining, cleaning, pairing and sizing, with GitHub stood in for."""
 import importlib.util
 import json
+import subprocess
 import sys
 from datetime import date, timedelta
 from pathlib import Path
@@ -249,24 +250,26 @@ def test_github_saying_a_thing_does_not_exist_is_not_tried_again(tmp_path, monke
     assert not raised.value.missing and runs() == pr.TRIES
 
 
-def test_a_gh_call_with_no_answer_is_stopped_at_the_deadline_and_tried_again(tmp_path, monkeypatch):
+def test_a_gh_call_with_no_answer_is_stopped_at_the_deadline_and_tried_again(monkeypatch):
     """A dry run's gh call hung for eight minutes with no deadline and held the whole run; the retry answered at once.
-    A call past GH_DEADLINE is stopped, not left running, and tried again; one that never answers is raised."""
-    gh = tmp_path / "gh"
-    gh.write_text(f'#!/bin/sh\necho run >> "{tmp_path}/runs"\n'
-                  f'[ "$(wc -l < "{tmp_path}/runs")" -gt 1 ] && {{ echo answered; exit 0; }}\n'
-                  'exec sleep 30\n')
-    gh.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    gh is run with GH_DEADLINE (subprocess.run kills a call past it), a call stopped there is tried again, and one
+    stopped on every try is raised. No real sleep: a timed test is flaky on a loaded runner (CI's review of #626)."""
+    timeouts = []
+
+    def run(argv, **kw):
+        timeouts.append(kw.get("timeout"))
+        if len(timeouts) == 1 or never:
+            raise subprocess.TimeoutExpired(argv, kw["timeout"])
+        return subprocess.CompletedProcess(argv, 0, stdout="answered\n", stderr="")
+    never = False
+    monkeypatch.setattr(pr.subprocess, "run", run)
     monkeypatch.setattr(pr, "PAUSE", 0)
-    monkeypatch.setattr(pr, "GH_DEADLINE", 0.5)
-    assert pr.gh(["api", "repos/o/n"]) == "answered\n"
-    assert len((tmp_path / "runs").read_text().splitlines()) == 2
-    (tmp_path / "runs").write_text("")
-    monkeypatch.setattr(pr, "TRIES", 1)
-    with pytest.raises(pr.GhError, match="no answer in 0.5 s") as raised:
+    assert pr.gh(["api", "repos/o/n"]) == "answered\n" and timeouts == [pr.GH_DEADLINE] * 2
+    timeouts.clear()
+    never = True
+    with pytest.raises(pr.GhError, match=f"no answer in {pr.GH_DEADLINE} s") as raised:
         pr.gh(["api", "repos/o/n"])
-    assert not raised.value.missing
+    assert not raised.value.missing and len(timeouts) == pr.TRIES
 
 
 def test_files_after_stand_in_at_their_size_and_leave_out_what_has_no_file(monkeypatch):
