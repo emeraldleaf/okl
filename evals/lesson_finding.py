@@ -18,7 +18,9 @@ building, not a default: none of its figures says what a review session would do
     python3 evals/lesson_finding.py table <receipt> <receipt>   # REPORT's table of one run against another
 
 The change goes in whole, code first, through evals/whole_input.py, and each row names what its prompt left out.
-§4bl's own run read it cut at 60,000 characters in git's order (#533): its receipt is scored at its commit.
+§4bl's own run read it cut at 60,000 characters in git's order (#533): its receipt is scored at its commit. A
+pick's change shares the room with the lesson list, and a check's change with the files after it (`pick_text`,
+`check_text`); each row records the tokens its prompt took and the context its model reported.
 
 Each row carries the hash of the prompt its call sent. An answer counts, for a resume and for the score, only
 while that hash is the one its planned call's prompt has today: an answer read from a review since rebuilt, or
@@ -105,25 +107,50 @@ def full(task: dict[str, Any]) -> str:
     return g.o.git("diff", task["base"], task["frozen"])
 
 
-def diff(task: dict[str, Any], room: int = wi.PICK_ROOM) -> str:
-    """The change as a prompt carries it: code first, every file whole while it fits, those left out named."""
+def diff(task: dict[str, Any], room: int = wi.ROOM) -> str:
+    """The change as a prompt carries it: code first, every file whole while it fits in `room` (what the rest of
+    the prompt leaves, `wi.room`), those left out named."""
     return wi.change(full(task), room)[0]
 
 
-def seen(task: dict[str, Any], kind: str = "pick") -> dict[str, Any]:
-    """What a row says of the input its prompt carried: the files left out for room, and whether a file holding
-    the defect went in whole (None: the change has no such file). For a check, the same of the files after the
-    change, which are longer than the change. #533 was found by asking this after the run."""
+def pick_text(template: str, task: dict[str, Any], fits: int = wi.ROOM, **fields: Any) -> tuple[str, int]:
+    """`template` with the task's change in its {diff}, sharing the room with every other field, the lesson list
+    whole among them; and the room the change had, for the row's `seen`. `fits` is the room every arm of the
+    comparison gives the change (`wi.shared`), so each arm is shown the same change."""
+    room = min(wi.room(template.format(diff="", **fields)), fits)
+    return template.format(diff=diff(task, room), **fields), room
+
+
+def check_fits(task: dict[str, Any]) -> int:
+    """The room a check's change and files have on `task`, whichever of its lessons it checks: what the prompt with
+    the paths line and the task's longest lesson leaves (`wi.shared`'s rule). A check of the right lesson and one of
+    a decoy or a draw are arms of one comparison, so each is shown the same change and files."""
+    longest = max((lesson_text(task, i) for i in diag.LISTED.findall(lessons_section(task))), key=len, default="")
+    return wi.room(CHECK.format(paths=PATHS, lesson=longest, diff="", files="(none)"))
+
+
+def check_text(task: dict[str, Any], lesson: str, paths: str = "") -> tuple[str, int]:
+    """A check's prompt: the lesson whole, then the change and the files after it sharing what is left of the room
+    (`wi.check`); and that room, for the row's `seen`."""
+    room = min(wi.room(CHECK.format(paths=paths, lesson=lesson, diff="", files="(none)")), check_fits(task))
+    change, files, _, _ = wi.check(full(task), after_parts(task), room)
+    return CHECK.format(paths=paths, lesson=lesson, diff=change, files=files or "(none)"), room
+
+
+def seen(task: dict[str, Any], kind: str = "pick", room: int = wi.ROOM) -> dict[str, Any]:
+    """What a row says of the input its prompt carried, fitted to `room` as its prompt was: the files left out for
+    room, and whether a file holding the defect went in whole (None: the change has no such file). For a check, the
+    same of the files after the change, which share the room with it. #533 was found by asking this after the run."""
     def read(parts: list[tuple[str, str]], left: list[str]) -> bool | None:
         holding = {f for f, _ in parts} & set(task["fix_files"])
         return bool(holding - set(left)) if holding else None
-    _, left = wi.change(full(task), wi.DIFF_ROOM if kind == "check" else wi.PICK_ROOM)
-    out = {"left_out": left, "defect_whole": read(wi.files_of(full(task)), left)}
-    if kind == "check":
-        after = after_parts(task)
-        _, gone = wi.files(after, wi.FILES_ROOM)
-        out |= {"after_left_out": gone, "defect_after_whole": read(after, gone)}
-    return out
+    if kind != "check":
+        _, left = wi.change(full(task), room)
+        return {"left_out": left, "defect_whole": read(wi.files_of(full(task)), left)}
+    after = after_parts(task)
+    _, _, left, gone = wi.check(full(task), after, room)
+    return {"left_out": left, "defect_whole": read(wi.files_of(full(task)), left), "after_left_out": gone,
+            "defect_after_whole": read(after, gone)}
 
 
 def after_parts(task: dict[str, Any]) -> list[tuple[str, str]]:
@@ -139,11 +166,6 @@ def after_parts(task: dict[str, Any]) -> list[tuple[str, str]]:
         except UnicodeDecodeError:      # an image: no text to show
             continue
     return parts
-
-
-def changed_after(task: dict[str, Any]) -> str:
-    """The changed files' text after the change, code first, each whole while it fits, those left out named."""
-    return wi.files(after_parts(task), wi.FILES_ROOM)[0] or "(none)"
 
 
 def lessons_section(task: dict[str, Any]) -> str:
@@ -205,10 +227,16 @@ def bound(c: dict[str, Any]) -> tuple[str, str, str, str, str | None]:
 
 def prompt(call: dict[str, Any], task: dict[str, Any]) -> str:
     """The one prompt a call sends."""
+    return fitted(call, task)[0]
+
+
+def fitted(call: dict[str, Any], task: dict[str, Any]) -> tuple[str, int]:
+    """The one prompt a call sends, and the room its change, and a check's files, shared."""
     if call["kind"] == "pick":
-        return PICK.format(step1=core.REVIEW_STEPS[0], n=call["n"], diff=diff(task), lessons=lessons_section(task))
-    return CHECK.format(paths=PATHS if CHECKERS[call["variant"]][1] else "", lesson=lesson_text(task, call["lesson"]),
-                        diff=diff(task, wi.DIFF_ROOM), files=changed_after(task))
+        step1, section = core.REVIEW_STEPS[0], lessons_section(task)
+        fits = wi.shared(PICK.format(diff="", step1=step1, n=n, lessons=section) for n in PICKS)
+        return pick_text(PICK, task, fits, step1=step1, n=call["n"], lessons=section)
+    return check_text(task, lesson_text(task, call["lesson"]), PATHS if CHECKERS[call["variant"]][1] else "")
 
 
 def sha(text: str) -> str:
@@ -273,11 +301,12 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path) -> dict[str, Any
     model = "sonnet" if call["kind"] == "pick" else CHECKERS[call["variant"]][0]
     argv = [a.replace("{model}", model) for a in ARGV]
     commit = run_guard.commit()   # before the prompt is built, so the row names the code its prompt came from
-    text = prompt(call, task)
+    text, fits = fitted(call, task)
     got = sb.ask(argv, text, model=model, effort=EFFORT, timeout=TIMEOUT, cwd=room)
     row = {**call, "model": model, "effort": EFFORT, "prompt_sha256": sha(text), "models": got.get("models"),
            "usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "okl_commit": commit,
-           **seen(task, call["kind"])}
+           "input_tokens": got.get("input_tokens"), "context_window": got.get("context_window"),
+           **seen(task, call["kind"], fits)}
     reply = got.get("result") or ""
     if call["kind"] == "pick":
         ids = picked(reply)
@@ -382,6 +411,8 @@ def score(write: bool) -> int:
         "section": "4bl", "usable": complete, "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "inputs": g.inputs(),
         "calls": len(rows), "of": len(plan), "answers_left_out": left_out, "effort": EFFORT,
         "models": sorted({m for r in rows for m in r.get("models") or []}),
+        # The room the prompts were fitted to, and what each call's model said it had (lesson check-room-set-by-context).
+        "input": wi.VERSION, "context": wi.context_of(rows),
         "reach": {v: {"tasks": len(r), "rate": round(mean(r.values()), 3) if r else None} for v, r in reach.items()},
         "reach_n30_minus_n10": _paired(reach["n30"], reach["n10"], "4bl-reach"),
         "said_breaks": {f"{v} {role}": {"tasks": len(r), "rate": round(mean(r.values()), 3) if r else None}
@@ -414,7 +445,7 @@ def score(write: bool) -> int:
         "run_commits": sorted({r["okl_commit"] for r in rows}),
         "rows": [{k: r.get(k) for k in ("id", "kind", "variant", "role", "lesson", "n", "model", "models", "effort",
                                         "prompt_sha256", "picked", "reached", "breaks", "usd", "okl_commit",
-                                        "okl_commit_from")} for r in rows],
+                                        "okl_commit_from", "input_tokens", "context_window")} for r in rows],
     }
     out = guard.stamp(out)          # a run whose code moved is marked not usable there; it never marks one usable
     print(json.dumps({k: v for k, v in out.items() if k != "rows"}, indent=1))

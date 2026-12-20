@@ -126,10 +126,15 @@ def ident(c: dict[str, Any]) -> tuple[str, str, str, str]:
 
 def prompt(call: dict[str, Any], task: dict[str, Any]) -> str:
     """The one prompt a call sends: the same text whichever model reads it."""
+    return fitted(call, task)[0]
+
+
+def fitted(call: dict[str, Any], task: dict[str, Any]) -> tuple[str, int]:
+    """The one prompt a call sends, and the room its change, and a check's files, shared (lesson_finding's rule).
+    Fable's and Opus's context were not measured: each row records the context its model reported."""
     if call["kind"] == "pick":
-        return lf.PICK.format(step1=core.REVIEW_STEPS[0], n=N, diff=lf.diff(task), lessons=lf.lessons_section(task))
-    return lf.CHECK.format(paths=lf.PATHS, lesson=lf.lesson_text(task, call["lesson"]),
-                           diff=lf.diff(task, wi.DIFF_ROOM), files=lf.changed_after(task))
+        return lf.pick_text(lf.PICK, task, step1=core.REVIEW_STEPS[0], n=N, lessons=lf.lessons_section(task))
+    return lf.check_text(task, lf.lesson_text(task, call["lesson"]), lf.PATHS)
 
 
 def stranger(got: dict[str, Any], model: str) -> str | None:
@@ -146,7 +151,7 @@ def stranger(got: dict[str, Any], model: str) -> str | None:
 def one(call: dict[str, Any], task: dict[str, Any], room: Path) -> dict[str, Any]:
     """One call and its row. An answer counts only when the model asked for wrote it, and no other did
     but the CLI's background one."""
-    text = prompt(call, task)
+    text, fits = fitted(call, task)
     got = sb.ask([a.replace("{model}", call["model"]) for a in lf.ARGV], text, model=call["model"], effort=EFFORT,
                  timeout=TIMEOUT, cwd=room)
     reply = got.get("result") or ""
@@ -154,7 +159,8 @@ def one(call: dict[str, Any], task: dict[str, Any], room: Path) -> dict[str, Any
     row = {**call, "okl_commit": run_guard.commit(), "effort": EFFORT, "models": got.get("models"),
            "output_tokens": got.get("output_tokens"), "prompt_sha256": hashlib.sha256(text.encode()).hexdigest()[:16],
            "usd": got.get("cost_usd") or 0.0, "error": error, "said": reply[-400:],
-           **lf.seen(task, call["kind"])}
+           "input_tokens": got.get("input_tokens"), "context_window": got.get("context_window"),
+           **lf.seen(task, call["kind"], fits)}
     if call["kind"] == "pick":
         picked = pp.kept(lf.picked(reply), pp.ids_in(lf.lessons_section(task)), N)
         return row | {"picked": picked, "reached": None if picked is None else task["lesson"] in picked,
@@ -309,6 +315,7 @@ def score(write_receipt: bool) -> int:
     out: dict[str, Any] = {
         "section": SECTION, "usable": complete, "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "inputs": g.inputs(),
         "asked_for": MODELS, "output_tokens_on_answered_calls": tokens, "effort": EFFORT, "calls": len(rows), "of": len(planned),
+        "input": wi.VERSION, "context": {m: wi.context_of(r for r in rows if r["model"] == m) for m in MODELS},
         "answered_share": {k: round(v, 3) for k, v in share.items()}, "same_prompts": same_prompts,
         "answers_whose_prompt_is_not_the_one_sent_now": len(old),
         "left_out_of_the_reading": LEAKY, "counts_on_the_clean_tasks": table(clean), "counts_on_all_tasks": table(ids),

@@ -121,10 +121,12 @@ def last_array(text: str) -> list | None:
     return found
 
 
-def prompt_for(task: dict, ids: list[str], texts: dict[str, str], change: str) -> str:
-    """The one prompt that asks the judge about `ids` on `task`."""
+def prompt_for(task: dict, ids: list[str], texts: dict[str, str], diff: str) -> str:
+    """The one prompt that asks the judge about `ids` on `task`: the change, whole, shares the room with them. Opus's
+    context was not measured (whole_input.ROOM)."""
     issues = "\n\n".join(f"#{i['number']} {i['title']}\n{i['body']}" for i in task["issues"]) or "(none)"
-    return PROMPT.format(title=task["title"], issues=issues, change=change, lessons="\n\n".join(texts[i] for i in ids))
+    fields = {"title": task["title"], "issues": issues, "lessons": "\n\n".join(texts[i] for i in ids)}
+    return PROMPT.format(change=wi.change(diff, wi.room(PROMPT.format(change="", **fields)))[0], **fields)
 
 
 def own_id(given: Any, ids: list[str]) -> str | None:
@@ -260,7 +262,7 @@ def label(tasks: list[dict], texts: dict[str, str], workers: int) -> int:
     0 when both rounds ran to the end, 2 when a usage limit, or calls in a row with no answer, stopped it."""
     guard = run_guard.start()
     by_pr = {t["pr"]: t for t in tasks}
-    changes = {t["pr"]: wi.change(git("diff", f"{t['base']}..{t['commit']}"), wi.PICK_ROOM)[0] for t in tasks}
+    changes = {t["pr"]: git("diff", f"{t['base']}..{t['commit']}") for t in tasks}    # fitted to each prompt
     first = first_calls(tasks, texts, changes)
     print(f"{len(tasks)} tasks · {len(first)} calls in the first round · judge {MODEL} at {EFFORT}, prompt {PROMPT_SHA}",
           file=sys.stderr)

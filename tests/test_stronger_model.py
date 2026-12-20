@@ -35,9 +35,10 @@ def small(monkeypatch):
     monkeypatch.setattr(sm.lf, "tasks", lambda: TASKS)
     monkeypatch.setattr(sm.lf, "lessons_section", lambda task: LIST)
     monkeypatch.setattr(sm.lf, "lesson_text", lambda task, lesson: f"the text of {lesson}")
-    monkeypatch.setattr(sm.lf, "changed_after", lambda task: "--- a.py\nx = 1")
+    monkeypatch.setattr(sm.lf, "after_parts", lambda task: [("a.py", "x = 1")])
+    monkeypatch.setattr(sm.lf, "full", lambda task: f"the change of {task['id']}")
     monkeypatch.setattr(sm.lf, "diff", lambda task, room=0: f"the change of {task['id']}")
-    monkeypatch.setattr(sm.lf, "seen", lambda task, kind="pick": {"left_out": [], "defect_whole": True})
+    monkeypatch.setattr(sm.lf, "seen", lambda task, kind="pick", room=0: {"left_out": [], "defect_whole": True})
     monkeypatch.setattr(sm.run_guard, "commit", lambda: "abc1234")
 
 
@@ -81,6 +82,18 @@ def test_both_models_are_sent_the_same_prompt(small):
             assert f"the text of {lesson}" in text and sm.lf.PATHS in text and "--- a.py" in text
         else:
             assert "exactly 10 ids" in text and "- [L1] one" in text
+
+
+def test_a_check_of_the_right_lesson_and_one_of_the_decoy_are_given_one_room(small, monkeypatch):
+    """Each check fitted to the room its own lesson leaves would show a shorter lesson more of the change and the
+    files: the arms would differ in what they read, not only in the lesson (CodeRabbit, on the one-room change)."""
+    long = "a lesson longer than the decoy's " * 40
+    monkeypatch.setattr(sm.lf, "lesson_text", lambda task, lesson: long if lesson == "L1" else "short")
+    rooms = []
+    monkeypatch.setattr(sm.lf.wi, "check", lambda diff, after, room: (rooms.append(room) or "the change", "", [], []))
+    for role, lesson in (("right", "L1"), ("decoy", "L4")):
+        sm.fitted({"id": "t1", "model": "sonnet", "kind": "check", "role": role, "lesson": lesson}, TASKS[0])
+    assert rooms[0] == rooms[1] == sm.lf.wi.room(sm.lf.CHECK.format(paths=sm.lf.PATHS, lesson=long, diff="", files="(none)"))
 
 
 def _reply(model: str, text: str, *, other: int = 0) -> dict:

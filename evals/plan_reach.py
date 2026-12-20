@@ -104,7 +104,7 @@ def change_text(call: dict, task: dict) -> tuple[str | None, list[str] | None]:
     if call["arm"] == "task":
         return o.task_words(task), None
     if call["arm"] == "diff":
-        return wi.change(o.git("diff", task["base"], task["frozen"]), wi.PICK_ROOM)[0], None
+        return o.git("diff", task["base"], task["frozen"]), None      # whole: `pick` fits it beside the lessons
     read_only = [*SONNET, "--tools", "Read,Grep,Glob"]
     with o.room_at(task["base"]) as room:
         text = ask(read_only, PLAN_PROMPT.format(task=o.task_words(task)), cwd=room)
@@ -120,7 +120,10 @@ def pick(call: dict, task: dict) -> dict | None:
         print(f"  #{call['pr']} {call['arm']}{call['rep']}: no plan", file=sys.stderr, flush=True)
         return None
     lines = es.lesson_lines(HALF[task["set"]], frozen)
-    text = ask([*SONNET, "--tools", ""], PICK_PROMPT.format(kind=KIND[call["arm"]], k=K, change=change, lessons="\n".join(lines)))
+    lessons = "\n".join(lines)
+    if call["arm"] == "diff":
+        change = wi.change(change, wi.room(PICK_PROMPT.format(kind=KIND["diff"], k=K, change="", lessons=lessons)))[0]
+    text = ask([*SONNET, "--tools", ""], PICK_PROMPT.format(kind=KIND[call["arm"]], k=K, change=change, lessons=lessons))
     picked = last_array(text or "")
     if not picked:
         print(f"  #{call['pr']} {call['arm']}{call['rep']}: no pick", file=sys.stderr, flush=True)

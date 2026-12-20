@@ -582,11 +582,11 @@ def judge_calls(chosen: list[dict], nodes: dict[str, Node | None]) -> tuple[list
     for e in chosen:
         node = nodes[e["lesson"]]
         paths = event_paths(e, before_c)
+        fields = {"title": node.title if node else e["lesson"], "symptom": (node and node.symptom) or "-",
+                  "fix": (node and node.fix) or "-"}
         diff, left = wi.history(git("log", "-p", "--reverse", "--format=commit %h %s", f"{e['p']}..{e['v']}", "--",
-                                    *paths), wi.DIFF_ROOM) if paths else ("", [])
-        prompt = JUDGE_PROMPT.format(title=node.title if node else e["lesson"],
-                                     symptom=(node and node.symptom) or "-", fix=(node and node.fix) or "-",
-                                     diff=diff)
+                                    *paths), wi.room(JUDGE_PROMPT.format(diff="", **fields))) if paths else ("", [])
+        prompt = JUDGE_PROMPT.format(diff=diff, **fields)
         # The input goes in the call, so a row a stop writes, which keeps only the call's own fields, says it too.
         call = {"lesson": e["lesson"], "c": e["c"], "p": e["p"], "v": e["v"], "check": e["outcome"], "left_out": left,
                 "input": wi.VERSION, "judge_pin": JUDGE_PIN,

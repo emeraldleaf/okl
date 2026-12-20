@@ -90,8 +90,9 @@ def suggest(task: dict, pairs: list[dict], room: Path) -> dict[str, dict]:
     for _ in range(3):
         if not pending:
             break
-        prompt = PROMPT.format(title=task["title"], issues=issues, change=wi.change(task["diff"], wi.PICK_ROOM)[0],
-                               lessons="\n\n".join(lesson_text(p["id"], p["lesson"]) for p in pending))
+        fields = {"title": task["title"], "issues": issues,
+                  "lessons": "\n\n".join(lesson_text(p["id"], p["lesson"]) for p in pending)}
+        prompt = PROMPT.format(change=wi.change(task["diff"], wi.room(PROMPT.format(change="", **fields)))[0], **fields)
         try:
             r = subprocess.run(SUGGESTER, input=prompt, capture_output=True, text=True, timeout=TIMEOUT, cwd=room, env=sb.clean_env())
             got = last_array(json.loads(r.stdout).get("result") or "") or []

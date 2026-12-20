@@ -129,14 +129,18 @@ def pick(call: dict, task: dict, plans: dict[tuple, list[str]]) -> dict | None:
         if not plan:
             return None
         change = "\n".join(f"- {s}" for s in plan)
-    elif start == "diff":
-        change = wi.change(o.git("diff", task["base"], task["frozen"]), wi.PICK_ROOM)[0]
-    else:
+    elif start != "diff":
         change = o.task_words(task)
-    lines = es.lesson_lines(pr.HALF[task["set"]], frozen)
-    if how == "when":
+    plain = es.lesson_lines(pr.HALF[task["set"]], frozen)
+    lines = plain
+    if how == "when" or start == "diff":
         when = json.loads(LINES.read_text())
-        lines = [f"{line} — applies when: {when.get(line.split(' | ', 1)[0], '')}" for line in lines]
+        annotated = [f"{line} — applies when: {when.get(line.split(' | ', 1)[0], '')}" for line in plain]
+        lines = annotated if how == "when" else plain
+    if start == "diff":     # the change shares the room with the lesson lines, the same change in both arms
+        room = wi.shared(pr.PICK_PROMPT.format(kind=pr.KIND[start], k=pr.K, change="", lessons="\n".join(ls))
+                         for ls in (plain, annotated))
+        change = wi.change(o.git("diff", task["base"], task["frozen"]), room)[0]
     text = pr.ask([*pr.SONNET, "--tools", ""], pr.PICK_PROMPT.format(kind=pr.KIND[start], k=pr.K, change=change, lessons="\n".join(lines)))
     picked = pr.last_array(text or "")
     if not picked:

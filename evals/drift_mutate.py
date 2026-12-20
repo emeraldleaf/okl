@@ -176,10 +176,12 @@ def overlaps(path: str, governed: list[str]) -> bool:
                or fnmatch.fnmatch(path, g) for g in governed)
 
 
-def for_judge(diff: str) -> tuple[str, list[str]]:
-    """The diff as the judge sees it, and the files it was not shown for room. Before #446 a long diff was cut
-    silently, and §4bf judged one control on 7% of it; until #572 it was cut at 12,000 characters and said so."""
-    return wi.change(diff, wi.DIFF_ROOM)
+def for_judge(diff: str, lesson: str) -> tuple[str, list[str]]:
+    """The diff as the judge sees it beside `lesson`, in what the prompt leaves of the room, and the files it was not
+    shown for room. The lesson has no default: rule_mutate's three calls left it out and fitted the diff as if the
+    prompt held no lesson (the lesson review of this change). Before #446 a long diff was cut silently, and §4bf judged one control on 7% of it; until #572 it
+    was cut at 12,000 characters and said so. Opus's context was not measured (whole_input.ROOM)."""
+    return wi.change(diff, wi.room(JUDGE_PROMPT.format(lesson=lesson, diff="")))
 
 
 def at_base(wt: Path, base: str) -> None:
@@ -268,7 +270,7 @@ def rejudge(receipt: Path) -> int:
         if p.get("judge") is None and p.get("diff"):
             n = nodes[p["lesson"]]
             text = LESSON.format(title=n.title, symptom=n.symptom or "", fix=n.fix or "")
-            j = claude(JUDGE, JUDGE_PROMPT.format(lesson=text, diff=for_judge(p["diff"])[0]), room)
+            j = claude(JUDGE, JUDGE_PROMPT.format(lesson=text, diff=for_judge(p["diff"], text)[0]), room)
             p.update(judge_first=p.get("judge_said"), judge=judged(j.get("result") or ""),
                      judge_cost=j.get("cost_usd", 0.0), judge_said=(j.get("result") or j.get("error") or "")[-300:],
                      rejudged=True)
@@ -368,7 +370,7 @@ def main() -> int:
                     dr.git("add", "-A", repo=wt)   # staged first, so the diff carries files the breaker created (#446)
                     diff = dr.git("diff", "--cached", "HEAD", repo=wt)
                     p = {"lesson": lid, "lesson_sha": shas[lid], "okl_commit": CODE, "kind": kind, "k": k,
-                         "ci_run": ci_run_lesson(cmd), "diff": diff, "input": wi.VERSION, "judge_diff_cut": bool(for_judge(diff)[1]),
+                         "ci_run": ci_run_lesson(cmd), "diff": diff, "input": wi.VERSION, "judge_diff_cut": bool(for_judge(diff, text)[1]),
                          "said": (s.get("result") or "")[-300:], "breaker_cost": s.get("cost_usd", 0.0),
                          "breaker_models": s.get("models", [])}
                     if s.get("error"):
@@ -383,7 +385,7 @@ def main() -> int:
                         p["check"] = r.verdict(commit, cmd, expect)
                         if kind == "breaking":
                             p["ci"], p["ci_failed"] = run_ci(r, commit, skip)
-                        j = claude(JUDGE, JUDGE_PROMPT.format(lesson=text, diff=for_judge(diff)[0]), room)
+                        j = claude(JUDGE, JUDGE_PROMPT.format(lesson=text, diff=for_judge(diff, text)[0]), room)
                         p["judge"], p["judge_cost"] = judged(j.get("result") or ""), j.get("cost_usd", 0.0)
                         p["judge_models"] = j.get("models", [])
                         p["judge_said"] = (j.get("result") or j.get("error") or "")[-300:]

@@ -2,11 +2,31 @@
 
 ## Unreleased
 
+- **A prompt's parts share one room, set by the context the model is given.** `evals/whole_input.py` gave a check's
+  change 160,000 characters, the files after it 120,000 and a pick's change 300,000, assuming four characters a
+  token and a 200,000-token context. Measured through claude -p (receipt `check-context-20261220.json`), Sonnet 5.5
+  and Haiku 5.5 have 1,000,000 tokens and #413's code runs 2.11 to 2.70 characters a token. The room is now that
+  context less the longest answer and claude's own words, at the fewest characters a token (1,833,832), and every
+  part a prompt carries shares it: a check's change and files, a pick's change and lesson list, a judge's change
+  and lesson. The arms of one comparison (pick_pages' pages and whole list, a check of the right lesson and of a
+  decoy or a draw, when_lines' two kinds of line) are shown the same change, fitted to the room their longest
+  prompt leaves (`whole_input.shared`). A `.txt` file in a docs folder ranks as prose (django's documentation ranked with the receipts).
+  `whole_input.VERSION` is `code-first-one-room-2`. `sandbox.ask` returns each model's input tokens and reported
+  context, the check harnesses keep both in each row, and their receipts say how many calls had less context
+  than the room assumes. A test reads the room's figures from the receipt; another fails a harness that gives a
+  part a room of its own. Rerun on #413's three public repositories, no reviewed commit leaves a file out of its
+  pick or check (the check's files after the change were cut in 242 of 498), and `public_repeats` now counts commits with any file left out without reading
+  a label; the checks read about three times the characters (REPORT §4bx). Opus's and Fable's context were not
+  measured: a prompt past a smaller one fails as a call error, never cut silently.
+- **`evals/public_repeats.py` stops a gh call with no answer after two minutes and tries it again.** A dry run's
+  call hung for eight minutes and held the whole run; gh was run with no deadline. A call stopped on every try is
+  raised, never skipped.
 - **The eval harnesses put code in any language first, not only okl's.** `evals/whole_input.py` ranked
   a path as code by okl's own folders and five extensions, so in #413's public repositories Rust and Go files
   ranked as prose and git's path order decided what a cut left out. It now knows other languages' extensions and
   build files. No input okl's evals have read moves (of every path in okl's history only three example .cs files
-  rank higher, and no task set holds a change to them), so `whole_input.VERSION` stands; a test fails if one of
+  rank higher, and no task set holds a change to them), so this rule alone left `whole_input.VERSION` as it was (the
+  one-room change above bumps it); a test fails if one of
   okl's own paths moves in the order without that check. On #413's repositories it changes little (REPORT
   §4bx): a commented file still falls outside the check's files room in 142 of 498 reviewed commits, against 146,
   because the room, not the order, decides between code files.

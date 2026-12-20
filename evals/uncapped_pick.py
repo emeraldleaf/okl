@@ -54,7 +54,6 @@ PICKS = {"ten": 10, "relevant": "relevant"}
 HOW = {"ten": "with exactly 10 ids from the list", "relevant": "with every id you pick from the list, however many"}
 RANDOM_N, IN_PICK_N = 4, 3
 MODEL, EFFORT, WORKERS, TIMEOUT, STOP_AFTER_EMPTY, SEED, TRIES = "sonnet", "medium", 3, 900, 3, 7193, 2
-PICK_ROOM, CHECK_DIFF_ROOM, CHECK_FILES_ROOM = wi.PICK_ROOM, wi.DIFF_ROOM, wi.FILES_ROOM
 # The reading, fixed before any call (REPORT §4bt), on the 30 tasks whose prompt does not give the answer away
 # (stronger_model.LEAKY, found by §4br's independent review), with intervals resampling changes and lessons, not
 # tasks (lesson reading-rule-not-on-the-smallest-step). A review is *better* than ten when it gains at least BAR
@@ -86,15 +85,24 @@ def tasks() -> list[dict[str, Any]]:
 
 
 @functools.cache
-def change(task_id: str, room: int) -> str:
-    """The whole change, code first, every file whole while it fits; those left out named."""
-    return wi.change(po.full_diff(_by_id()[task_id]), room)[0]
+def _full(task_id: str) -> str:
+    return po.full_diff(_by_id()[task_id])
 
 
 @functools.cache
-def after(task_id: str, room: int) -> str:
-    """The changed files' text after the change, code first, each whole while it fits; those left out named."""
-    return wi.files(lf.after_parts(_by_id()[task_id]), room)[0] or "(none)"
+def _after(task_id: str) -> tuple[tuple[str, str], ...]:
+    return tuple(lf.after_parts(_by_id()[task_id]))
+
+
+def change(task_id: str, room: int) -> str:
+    """The whole change, code first, every file whole while it fits in `room`; those left out named."""
+    return wi.change(_full(task_id), room)[0]
+
+
+def check_input(task_id: str, room: int) -> tuple[str, str]:
+    """A check's change and the changed files after it, sharing `room` (whole_input's `check`); those left out named."""
+    diff, files, _, _ = wi.check(_full(task_id), list(_after(task_id)), room)
+    return diff, files or "(none)"
 
 
 @functools.cache
@@ -127,22 +135,34 @@ def on_list(ids: list[str] | None, menu: tuple[str, ...]) -> tuple[list[str] | N
     return kept, unknown
 
 
-def defect_whole(task: dict[str, Any], room: int = PICK_ROOM) -> bool:
-    """Whether a prompt cut at `room` holds all of some defect file's part of the change: the pick's, or at
-    CHECK_DIFF_ROOM a check's, whose smaller room could leave out the file the lesson is about (lesson
+def defect_whole(call: dict[str, Any]) -> bool:
+    """Whether a call's prompt holds all of some defect file's part of the change: a check's could leave out the
+    file the lesson is about, where its change and files outgrow the room they share (lesson
     cut-diff-keeps-the-file-under-test)."""
-    return po.whole(task, change(task["id"], room))
+    return po.whole(_by_id()[call["id"]], prompt(call))
+
+
+def fits(call: dict[str, Any]) -> int:
+    """The room a call's change, and a check's files, have: what the longest prompt of its kind on the task leaves
+    with them empty (`wi.shared`), so the two picks are shown the same change, and every check, of the right lesson
+    or a draw, the same change and files (`lf.check_fits`)."""
+    task = _by_id()[call["id"]]
+    if call["kind"] == "pick":
+        return wi.shared(PICK.format(step1=core.REVIEW_STEPS[0], step2=core.pick_step(PICKS[v]), how=HOW[v], diff="",
+                                     lessons=lf.lessons_section(task)) for v in PICKS)
+    return min(wi.room(lf.CHECK.format(paths=lf.PATHS, lesson=lf.lesson_text(task, call["lesson"]), diff="", files="(none)")),
+               lf.check_fits(task))
 
 
 def prompt(call: dict[str, Any]) -> str:
-    """The one prompt a call sends."""
-    task = _by_id()[call["id"]]
+    """The one prompt a call sends: the change, and a check's files, in the room `fits` gives them."""
+    task, room = _by_id()[call["id"]], fits(call)
     if call["kind"] == "pick":
         return PICK.format(step1=core.REVIEW_STEPS[0], step2=core.pick_step(PICKS[call["variant"]]),
-                           how=HOW[call["variant"]], diff=change(task["id"], PICK_ROOM),
+                           how=HOW[call["variant"]], diff=change(task["id"], room),
                            lessons=lf.lessons_section(task))
-    return lf.CHECK.format(paths=lf.PATHS, lesson=lf.lesson_text(task, call["lesson"]),
-                           diff=change(task["id"], CHECK_DIFF_ROOM), files=after(task["id"], CHECK_FILES_ROOM))
+    diff, files = check_input(task["id"], room)
+    return lf.CHECK.format(paths=lf.PATHS, lesson=lf.lesson_text(task, call["lesson"]), diff=diff, files=files)
 
 
 def sha(text: str) -> str:
@@ -219,7 +239,8 @@ def one(call: dict[str, Any], room: Path) -> dict[str, Any]:
     got = sb.ask(argv, text, model=MODEL, effort=EFFORT, timeout=TIMEOUT, cwd=room)
     row = {**call, "model": MODEL, "effort": EFFORT, "prompt_sha256": sha(text), "models": got.get("models"),
            "usd": got.get("cost_usd") or 0.0, "error": got.get("error"), "okl_commit": run_guard.commit(),
-           **lf.seen(_by_id()[call["id"]], call["kind"])}
+           "input_tokens": got.get("input_tokens"), "context_window": got.get("context_window"),
+           **lf.seen(_by_id()[call["id"]], call["kind"], fits(call))}
     reply = got.get("result") or ""
     if call["kind"] == "pick":
         ids, unknown = on_list(lf.picked(reply), listed(call["id"]))
@@ -347,9 +368,11 @@ def score(write: bool) -> int:
         "section": "4bt", "usable": complete, "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%MZ"), "inputs": g.inputs(),
         "calls": len(rows), "of": len(plan), "answers_left_out": left_out, "model": MODEL, "effort": EFFORT,
         "models": sorted({m for r in rows for m in r.get("models") or []}),
-        "rooms": {"pick": PICK_ROOM, "check_diff": CHECK_DIFF_ROOM, "check_files": CHECK_FILES_ROOM},
-        "defect_file_whole_in_the_pick": sum(defect_whole(t) for t in ts),
-        "defect_file_whole_in_the_check": sum(defect_whole(t, CHECK_DIFF_ROOM) for t in ts), "tasks": len(ts),
+        "input": wi.VERSION, "context": wi.context_of(rows),
+        "defect_file_whole_in_the_pick": sum(all(defect_whole({"id": t["id"], "kind": "pick", "variant": v}) for v in PICKS)
+                                             for t in ts),
+        "defect_file_whole_in_the_check": sum(defect_whole({"id": t["id"], "kind": "check", "variant": "right",
+                                                            "lesson": t["lesson"]}) for t in ts), "tasks": len(ts),
         "reach": {v: _rate(r) for v, r in reach.items()},
         "read_on": ids, "contrasts": contrasts,
         "proposed_default": {"review after writing": session, "review before a push": push},
