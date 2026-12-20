@@ -51,8 +51,9 @@ REVIEW_MODEL = lr.MODEL     # the review's pick and check, in the stage after th
 EFFORT, WORKERS, TIMEOUT, STOP_AFTER_EMPTY = "medium", 3, 600, 3
 TRIES = 2                   # a call with no answer it can read is run again once, and no more (evals/paid_calls.py)
 SHOWN = 3                   # earlier comments a judge call is shown in §4by (the user's choice, 2026-12-20)
-# Each number shown that a pre-registration names, and its section. §4by's three left out 136,970 earlier comments that
-# passed the filter, and its yeses had not stopped at rank 3 (44, 18, 15), so §4bz shows ten (the user's choice, #413).
+# Each number shown that a pre-registration names, and its section. §4by's three left out 136,970 candidates (an
+# earlier comment that passed the filter, counted once for each later comment it could have been shown to), and its
+# yeses had not stopped at rank 3 (44, 18, 15), so §4bz shows ten (the user's choice, #413).
 RUNS = {3: "4by", 10: "4bz"}
 PER_LESSON = 3              # #413: at most three pairs a lesson, the earliest three later comments
 TARGET_PAIRS, TARGET_LESSONS, TARGET_REPOS = 300, 100, 8     # #413's set
@@ -448,24 +449,56 @@ def accepted_pairs(jplan: list[Row], jgot: dict[tuple[str, str], Row]) -> list[R
     return out
 
 
-def against(repos: list[str], passed: set[str], jplan: list[Row], accepted: list[Row]) -> dict[str, Any]:
-    """A rerun's accepted pairs beside §4by's, on the later comments both judged (the same: the filter's answers and
-    the ranking are one, so the first SHOWN shown are §4by's three). A pair named in both, a later comment paired with
-    another earlier one, one paired in §4by only, and one paired in the rerun only, by whether the comment it named
-    was among §4by's three or past them: the first three kinds are the judge answering otherwise when shown more."""
+COMPARED = ("same_pair", "other_earlier_within", "other_earlier_past", "only_4by", "only_now_within",
+            "only_now_past", "no_pair_in_both")
+
+
+def compare(base_plan: list[Row], base_got: dict[tuple[str, str], Row], plan: list[Row],
+            got: dict[tuple[str, str], Row]) -> dict[str, int]:
+    """A rerun's answers beside §4by's, on the later comments both answered: a call with no answer in either run is
+    counted apart, never as a turned-down pair. Each such comment is one of COMPARED: the same pair; paired with another
+    earlier comment, within §4by's SHOWN or past them; paired by §4by only; paired by the rerun only, within or past;
+    or paired by neither. The kinds within §4by's SHOWN are the judge answering otherwise when shown more; the kinds
+    past them are what more shown found (the independent read of §4bz)."""
+    answered = ({c["url"] for c in base_plan if ident(c) in base_got}
+                & {c["url"] for c in plan if ident(c) in got})
+    base = {a["later"]: a for a in accepted_pairs(base_plan, base_got)}
+    now = {a["later"]: a for a in accepted_pairs(plan, got)}
+    n = collections.Counter[str]()
+    for url in answered:
+        b, a = base.get(url), now.get(url)
+        where = "past" if a and a["rank"] > SHOWN else "within"
+        if b and a:
+            n["same_pair" if a["earlier"] == b["earlier"] else f"other_earlier_{where}"] += 1
+        elif b:
+            n["only_4by"] += 1
+        else:
+            n[f"only_now_{where}" if a else "no_pair_in_both"] += 1
+    return {"answered_in_both": len(answered), **{k: n[k] for k in COMPARED},
+            "4by_pairs_with_no_answer_now": sum(1 for url in base if url not in answered)}
+
+
+def against(repos: list[str], passed: set[str], plan: list[Row], got: dict[tuple[str, str], Row],
+            filter_usd: float) -> dict[str, Any]:
+    """§4by beside a rerun: its judge's models, its reading on its own cost (§4by's receipt's, scored again), and
+    `compare` on the later comments both answered. Not settled while a §4by call has a try left."""
     base_plan, _, _ = judge_plan(repos, passed, SHOWN)
     base_got, _, waiting = settled(JUDGE_OUT, base_plan)
     if waiting:
         return {"settled": False}
-    both = {c["url"] for c in base_plan} & {c["url"] for c in jplan}
-    base = {a["later"]: a["earlier"] for a in accepted_pairs(base_plan, base_got) if a["later"] in both}
-    now = {a["later"]: a for a in accepted if a["later"] in both}
-    return {"settled": True, "judged_in_both": len(both),
-            "same_pair": sum(1 for u, e in base.items() if u in now and now[u]["earlier"] == e),
-            "other_earlier": sum(1 for u, e in base.items() if u in now and now[u]["earlier"] != e),
-            "only_4by": sum(1 for u in base if u not in now),
-            "only_now_within_4by_shown": sum(1 for u, a in now.items() if u not in base and a["rank"] <= SHOWN),
-            "only_now_past_4by_shown": sum(1 for u, a in now.items() if u not in base and a["rank"] > SHOWN)}
+    pairs = capped(accepted_pairs(base_plan, base_got))
+    usd = filter_usd + paid.cost(JUDGE_OUT, base_plan, bound, saved)
+    return {"settled": True, "judge_models": sorted({m for r in base_got.values() for m in r.get("models") or []}),
+            "reading": reading(len(pairs), len({a["lesson"] for a in pairs}), len(repos), usd),
+            **compare(base_plan, base_got, plan, got)}
+
+
+def for_less(now: dict[str, Any], base: dict[str, Any], shown: int) -> int | None:
+    """Which number shown reaches #413's set for less, over the repositories each needs at its own cost a repository
+    (REPORT §4bz); the smaller number on a tie, and None when neither reaches it."""
+    costs = {n: r["stage_a_usd_over_them"] for n, r in ((shown, now), (SHOWN, base))
+             if r["stage_a_usd_over_them"] is not None}
+    return min(costs, key=lambda n: (costs[n], n)) if costs else None
 
 
 def tally(xs: list[Any]) -> dict[str, int]:
@@ -514,6 +547,8 @@ def score(repos: list[str], write: bool, shown: int | None = None) -> int:
     commits = sorted({r["okl_commit"] for r in [*fgot.values(), *jgot.values()]})
     models = {step: sorted({m for r in got.values() for m in r.get("models") or []})
               for step, got in (("filter", fgot), ("judge", jgot))}
+    f_usd = paid.cost(FILTER_OUT, fplan, bound, saved)
+    base = against(repos, passed, jplan, jgot, f_usd) if k != SHOWN and not f_wait else None
     why = [w for w, bad in (
         (f"{len(f_wait)} filter calls have a try left", f_wait),
         (f"{len(j_wait)} judge calls have a try left", j_wait),
@@ -521,13 +556,16 @@ def score(repos: list[str], write: bool, shown: int | None = None) -> int:
          f"after their tries (at most {MOST_UNANSWERED:.0%} of each)",
          len(f_out) > MOST_UNANSWERED * len(fplan) or len(j_out) > MOST_UNANSWERED * len(jplan)),
         (f"rows ran on uncommitted code {commits}", any("dirty" in c for c in commits)),
-        (f"a step was answered by more than one model {models}", any(len(m) > 1 for m in models.values()))) if bad]
+        (f"a step was answered by more than one model {models}", any(len(m) > 1 for m in models.values())),
+        ("§4by's judge, which this run is set beside, has calls with a try left", base and not base["settled"]),
+        (f"this judge's model {models['judge']} is not §4by's {base and base.get('judge_models')}",
+         base and base["settled"] and jgot and models["judge"] != base["judge_models"])) if bad]
     if why:
         # Said before any figure: a rate over the calls that happened to answer is not the run's rate.
         print(f"RESULTS NOT USABLE: {'; '.join(why)}", file=sys.stderr)
     accepted = accepted_pairs(jplan, jgot)
     pairs = capped(accepted)
-    usd = {"filter": paid.cost(FILTER_OUT, fplan, bound, saved), "judge": paid.cost(j_file, jplan, bound, saved)}
+    usd = {"filter": f_usd, "judge": paid.cost(j_file, jplan, bound, saved)}
     repo_counts = per_repo(repos, fplan=fplan, fgot=fgot, f_out=f_out, jgot=jgot, j_out=j_out, counts=counts,
                            accepted=accepted, pairs=pairs)
     total = {k: sum(v.get(k) or 0 for v in repo_counts.values()) for k in next(iter(repo_counts.values()))
@@ -555,10 +593,13 @@ def score(repos: list[str], write: bool, shown: int | None = None) -> int:
                                        for c in jplan]),
         "accepted_by_link": sum(1 for a in accepted if a["by"] == "link"),
         "per_repo": repo_counts, "total": total,
-        "reading": reading(total["pairs"], total["lessons"], len(repos), sum(usd.values())),
-        # A rerun with more shown, beside §4by's answers on the same later comments (REPORT §4bz).
-        "against_4by": None if k == SHOWN else against(repos, passed, jplan, accepted),
+        "reading": (now := reading(total["pairs"], total["lessons"], len(repos), sum(usd.values()))),
+        # A rerun with more shown, beside §4by's answers on the same later comments, and which of the two reaches the
+        # set for less: the next repositories run at that number (REPORT §4bz).
+        "against_4by": base,
     }
+    if base and base["settled"]:
+        out["reaches_the_set_for_less"] = for_less(now, base["reading"], k)
     receipt = guard.stamp(out)
     if why:
         receipt["usable"] = False

@@ -164,6 +164,9 @@ def test_a_rerun_with_more_shown_keeps_apart_and_says_what_it_left_out(mined, mo
     assert sum(1 for model, _ in mined if model == p.FILTER_MODEL) == 5         # the filter was asked once
     rerun = [json.loads(line) for line in p.judge_out(2).read_text().splitlines()]
     assert p.judge_out(2) != p.JUDGE_OUT and len(rerun) == 1 and len(rerun[0]["shown"]) == 2
+    [first] = [json.loads(line) for line in p.JUDGE_OUT.read_text().splitlines()]
+    by_rank = [dict(zip(row["rank"], row["shown"])) for row in (first, rerun[0])]
+    assert by_rank[0][1] == by_rank[1][1]                                      # §4by's shown come first
     assert p.main(["score", "o/n", "--receipt"]) == 0 and p.main(["score", "o/n", "--receipt", "--shown", "2"]) == 0
     [base] = list(p.REPO.glob("evals/results/public-repeats-stage-a-2*.json"))
     [more] = list(p.REPO.glob("evals/results/public-repeats-stage-a-shown-2-*.json"))
@@ -173,13 +176,55 @@ def test_a_rerun_with_more_shown_keeps_apart_and_says_what_it_left_out(mined, mo
     assert (more["section"], more["shown"]) == ("4bz", 2)
     assert more["per_repo"]["o/n"].items() >= {"candidates_shown": 2, "candidates_left_out": 0, "accepted": 1}.items()
     both = more["against_4by"]
-    assert both["settled"] and both["judged_in_both"] == 1 and both["same_pair"] + both["other_earlier"] == 1
-    assert both["only_4by"] == both["only_now_within_4by_shown"] == both["only_now_past_4by_shown"] == 0
+    assert both["settled"] and both["answered_in_both"] == 1 and sum(both[k] for k in p.COMPARED) == 1
+    assert both["judge_models"] == ["claude-opus-5-5"] and both["reading"]["band"] == "stop"
+    assert more["reaches_the_set_for_less"] == 1                               # the same cost: the fewer shown
     assert p.pairs_out(2).exists() and p.pairs_out(2) != p.PAIRS_OUT
     assert p.main(["price", "o/n", "--shown", "2"]) == 0                       # the judge alone is priced again
     [priced] = list(p.REPO.glob("evals/results/public-repeats-price-shown-2-*.json"))
     priced = json.loads(priced.read_text())
     assert priced["section"] == "4bz" and "judge" in priced and "filter" not in priced and priced["calls"] == 1
+    rows = [{**json.loads(line), "models": ["claude-opus-6"]} for line in p.judge_out(2).read_text().splitlines()]
+    p.judge_out(2).write_text("".join(json.dumps(r) + "\n" for r in rows))
+    capsys.readouterr()
+    assert p.main(["score", "o/n", "--shown", "2"]) == 2                       # another judge than §4by's compares nothing
+    assert "is not §4by's" in capsys.readouterr().err
+
+
+def _judged(url, ranks):
+    """A planned judge call on `url` showing the earlier comments ranked `ranks`, best first; the comment at rank r is
+    the same comment in every call."""
+    return {"kind": "judge", "repo": "o/n", "url": url, "at": "2026-07-01T00:00:00Z",
+            "shown": [f"e{r}" for r in ranks], "by": ["words"] * len(ranks), "rank": list(ranks),
+            "score": [0.3] * len(ranks)}
+
+
+def test_a_rerun_is_set_beside_4by_on_the_comments_both_answered_and_each_kind_is_counted_once():
+    """Every kind `compare` counts, one later comment each (two for neither), with §4by shown three and the rerun
+    five: an answer moved within §4by's three is told apart from one past them, and a call with no answer in one run
+    is no pair turned down."""
+    said = {   # later comment: (§4by's answer, the rerun's), a rank or "none"/"unsure"; None is no answer
+        "same": (1, 1), "within": (1, 2), "past": (2, 5), "dropped": (1, "none"), "new_within": ("none", 3),
+        "new_past": ("unsure", 4), "neither": ("none", "none"), "neither_unsure": ("none", "unsure"),
+        "unanswered_now": (1, None), "unanswered_4by": (None, 4)}
+    base_plan = [_judged(u, (1, 2, 3)) for u in said]
+    plan = [_judged(u, (1, 2, 3, 4, 5)) for u in said]
+    base_got = {p.ident(c): {"same": said[c["url"]][0]} for c in base_plan if said[c["url"]][0] is not None}
+    got = {p.ident(c): {"same": said[c["url"]][1]} for c in plan if said[c["url"]][1] is not None}
+    assert p.compare(base_plan, base_got, plan, got) == {
+        "answered_in_both": 8, "same_pair": 1, "other_earlier_within": 1, "other_earlier_past": 1, "only_4by": 1,
+        "only_now_within": 1, "only_now_past": 1, "no_pair_in_both": 2, "4by_pairs_with_no_answer_now": 1}
+
+
+def test_the_receipt_says_which_number_shown_reaches_the_set_for_less():
+    """Ten shown costs more a repository than three, so a better band at ten can still cost more over the
+    repositories it needs: at §4by's $30 for three, ten at $72 is dearer even at #413's floor of eight."""
+    three, ten = p.reading(73, 63, 3, 30.0), p.reading(300, 100, 3, 72.0)
+    assert three["band"] == "costly" and ten["band"] == "go" and ten["repos_needed"] == 8
+    assert p.for_less(ten, three, 10) == 3
+    assert p.for_less(p.reading(300, 100, 3, 30.0), three, 10) == 10
+    assert p.for_less(p.reading(73, 63, 3, 30.0), three, 10) == 3              # a tie goes to the fewer shown
+    assert p.for_less(p.reading(0, 0, 3, 72.0), p.reading(0, 0, 3, 30.0), 10) is None
 
 
 def test_a_lesson_keeps_its_three_earliest_pairs():
