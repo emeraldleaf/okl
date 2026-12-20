@@ -165,7 +165,7 @@ def test_a_rerun_with_more_shown_keeps_apart_and_says_what_it_left_out(mined, mo
     rerun = [json.loads(line) for line in p.judge_out(2).read_text().splitlines()]
     assert p.judge_out(2) != p.JUDGE_OUT and len(rerun) == 1 and len(rerun[0]["shown"]) == 2
     [first] = [json.loads(line) for line in p.JUDGE_OUT.read_text().splitlines()]
-    by_rank = [dict(zip(row["rank"], row["shown"])) for row in (first, rerun[0])]
+    by_rank = [dict(zip(row["rank"], row["shown"], strict=True)) for row in (first, rerun[0])]
     assert by_rank[0][1] == by_rank[1][1]                                      # §4by's shown come first
     assert p.main(["score", "o/n", "--receipt"]) == 0 and p.main(["score", "o/n", "--receipt", "--shown", "2"]) == 0
     [base] = list(p.REPO.glob("evals/results/public-repeats-stage-a-2*.json"))
@@ -189,6 +189,11 @@ def test_a_rerun_with_more_shown_keeps_apart_and_says_what_it_left_out(mined, mo
     capsys.readouterr()
     assert p.main(["score", "o/n", "--shown", "2"]) == 2                       # another judge than §4by's compares nothing
     assert "is not §4by's" in capsys.readouterr().err
+    p.judge_out(2).write_text("".join(json.dumps({**r, "models": ["claude-opus-5-5"]}) + "\n" for r in rows))
+    base_rows = [{**json.loads(line), "okl_commit": "abc1234+dirty"} for line in p.JUDGE_OUT.read_text().splitlines()]
+    p.JUDGE_OUT.write_text("".join(json.dumps(r) + "\n" for r in base_rows))
+    assert p.main(["score", "o/n", "--shown", "2"]) == 2                       # nor does a §4by that is not usable
+    assert "§4by's judge is not usable" in capsys.readouterr().err
 
 
 def _judged(url, ranks):

@@ -480,15 +480,22 @@ def compare(base_plan: list[Row], base_got: dict[tuple[str, str], Row], plan: li
 
 def against(repos: list[str], passed: set[str], plan: list[Row], got: dict[tuple[str, str], Row],
             filter_usd: float) -> dict[str, Any]:
-    """§4by beside a rerun: its judge's models, its reading on its own cost (§4by's receipt's, scored again), and
-    `compare` on the later comments both answered. Not settled while a §4by call has a try left."""
+    """§4by beside a rerun: whether its judge is usable on §4by's own rule, its models, its reading on its own cost
+    (§4by's receipt's, scored again), and `compare` on the later comments both answered. Not settled while a §4by call
+    has a try left; a §4by that is not usable makes the rerun's comparison and cost choice void (CodeRabbit)."""
     base_plan, _, _ = judge_plan(repos, passed, SHOWN)
-    base_got, _, waiting = settled(JUDGE_OUT, base_plan)
+    base_got, base_out, waiting = settled(JUDGE_OUT, base_plan)
     if waiting:
         return {"settled": False}
+    models = sorted({m for r in base_got.values() for m in r.get("models") or []})
+    why = [w for w, bad in (
+        (f"{len(base_out)} of {len(base_plan)} calls have no answer after their tries",
+         len(base_out) > MOST_UNANSWERED * len(base_plan)),
+        ("rows ran on uncommitted code", any("dirty" in r["okl_commit"] for r in base_got.values())),
+        (f"answered by more than one model {models}", len(models) > 1)) if bad]
     pairs = capped(accepted_pairs(base_plan, base_got))
     usd = filter_usd + paid.cost(JUDGE_OUT, base_plan, bound, saved)
-    return {"settled": True, "judge_models": sorted({m for r in base_got.values() for m in r.get("models") or []}),
+    return {"settled": True, "usable": not why, "not_usable_because": why, "judge_models": models,
             "reading": reading(len(pairs), len({a["lesson"] for a in pairs}), len(repos), usd),
             **compare(base_plan, base_got, plan, got)}
 
@@ -558,6 +565,8 @@ def score(repos: list[str], write: bool, shown: int | None = None) -> int:
         (f"rows ran on uncommitted code {commits}", any("dirty" in c for c in commits)),
         (f"a step was answered by more than one model {models}", any(len(m) > 1 for m in models.values())),
         ("§4by's judge, which this run is set beside, has calls with a try left", base and not base["settled"]),
+        (f"§4by's judge is not usable: {base and base.get('not_usable_because')}",
+         base and base["settled"] and not base["usable"]),
         (f"this judge's model {models['judge']} is not §4by's {base and base.get('judge_models')}",
          base and base["settled"] and jgot and models["judge"] != base["judge_models"])) if bad]
     if why:
@@ -598,7 +607,7 @@ def score(repos: list[str], write: bool, shown: int | None = None) -> int:
         # set for less: the next repositories run at that number (REPORT §4bz).
         "against_4by": base,
     }
-    if base and base["settled"]:
+    if base and base["settled"] and base["usable"]:
         out["reaches_the_set_for_less"] = for_less(now, base["reading"], k)
     receipt = guard.stamp(out)
     if why:
