@@ -53,6 +53,10 @@ KEEP = frozenset({"CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_U
 MODEL_ENV = "sandbox.clean_env (#446)"
 USED = False
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
+# claude -p saves every headless session's transcript, its prompt included, under ~/.claude/projects. The eval calls
+# had left 1,596 such folders there, outside evals/bench/private/, by 2026-12-20, some quoting public reviewers
+# (the independent read of REPORT §4by). A call keeps its session only when a script reads it back (`ask`).
+SESSION_OFF = "--no-session-persistence"
 
 
 def clean_env(tree: Path | None = None, **extra: str) -> dict[str, str]:
@@ -111,7 +115,7 @@ def with_effort(argv: list[str], effort: str) -> list[str]:
 
 
 def ask(argv: list[str], prompt: str, *, model: str, effort: str, timeout: int, cwd: Path,
-        tree: Path | None = None, unset: tuple[str, ...] = ()) -> dict[str, Any]:
+        tree: Path | None = None, unset: tuple[str, ...] = (), keep_session: bool = False) -> dict[str, Any]:
     """One headless session, run from `cwd` (never this checkout) with a clean environment and a
     pinned effort. Returns its text, cost, the models that answered, its turns and the effort, and for
     each model the tokens it read and the context it reported having; or an `error` when it timed out, gave no readable reply, failed, or was not answered by `model`
@@ -120,13 +124,18 @@ def ask(argv: list[str], prompt: str, *, model: str, effort: str, timeout: int, 
     `tree` puts that copy's code first on PYTHONPATH, for an agent that runs the copy's tests: without
     it they import whichever okl the interpreter finds. `unset` leaves out variables clean_env sets, for
     an agent whose task is the behaviour one of them turns off (OKL_BRIEFING_LOG, for a defect in what
-    gets logged): only in a copy with no store of this checkout's to log into."""
+    gets logged): only in a copy with no store of this checkout's to log into.
+
+    No session is kept on disk (`SESSION_OFF`) unless `keep_session`, for a harness whose sessions a script reads
+    back from ~/.claude/projects afterwards (tests/test_sandbox.py names each such reader and its harness)."""
     if inside_repo(cwd):
         raise ValueError(f"a model call must not run inside the checkout ({cwd}): it would read this repository's "
                          "git status, commit subjects included")
     if tree is not None and inside_repo(tree):
         raise ValueError(f"tree {tree} is inside the checkout")
     cmd = with_effort(argv, effort)
+    if not keep_session and SESSION_OFF not in cmd:
+        cmd = [*cmd[:4], SESSION_OFF, *cmd[4:]]     # after the effort, before any flag that takes the rest of the line
     base = {"effort": effort, "models": [], "cost_usd": 0.0}
     env = clean_env(tree=tree.resolve() if tree is not None else None)   # a relative tree resolves in the child's cwd
     for name in unset:

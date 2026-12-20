@@ -315,8 +315,9 @@ def session(call: dict[str, Any], task: dict[str, Any], before: set[str]) -> dic
             shutil.copy(built(task["id"]) / "REVIEW.md", room / dr.LIST_FILE)
             shutil.copytree(built(task["id"]) / "lessons", room / dr.LESSON_DIR)
             ask = ASK
+        # keep_session: review_graded_diagnose reads these sessions back to find where a review lost (§4bk).
         got = sb.ask(AGENT, rt.prompt(task, ask), model=MODEL, effort=EFFORT, timeout=TIMEOUT, cwd=room, tree=room,
-                     unset=("OKL_BRIEFING_LOG",))
+                     unset=("OKL_BRIEFING_LOG",), keep_session=True)
         if got.get("error"):
             print(f"  {name}: {got['error'][-200:]!r}", file=sys.stderr, flush=True)
             return None

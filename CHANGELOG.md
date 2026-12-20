@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **An eval call keeps no session on disk unless a script reads it back.** `claude -p` saves every headless
+  session's transcript, its prompt included, under `~/.claude/projects`, and the eval calls had left 1,596 folders
+  there. `sandbox.ask` now passes `--no-session-persistence` unless the call sets `keep_session=True`, which
+  review_graded (read back by review_graded_diagnose) and replay_turn_look (its `dismissals`) do. A test names every
+  script that reads saved sessions and the harnesses it reads, and fails a harness among them that keeps none.
+  Harnesses that run `claude` without `sandbox.ask` are unchanged.
+- **#413's pilot has its paid first stage, pre-registered and run once.** `evals/public_repeats_paid.py` runs a
+  Haiku filter on every comment the dry run keeps, and an Opus judge on each later addressed comment that passed the
+  filter. The judge is shown the three earlier comments that passed and rank highest, in a seeded order, and may say
+  unsure. Its receipt counts pairs and lessons (a lesson dated from when the point was first made) under #413's cap
+  of three pairs a lesson, and reads how many repositories the set would need. Neither step runs on Sonnet, the
+  model of the review the pairs will label. A run from uncommitted code is refused before any call, and no call keeps
+  its session on disk. No person checks the pairs, so every figure is a candidate (REPORT §4by). On tokio,
+  prometheus and django it found 73 candidate pairs and 63 lessons for $30.01. That reads as costly: #413's set
+  would need 13 repositories.
 - **A prompt's parts share one room, set by the context the model is given.** `evals/whole_input.py` gave a check's
   change 160,000 characters, the files after it 120,000 and a pick's change 300,000, assuming four characters a
   token and a 200,000-token context. Measured through claude -p (receipt `check-context-20261220.json`), Sonnet 5.5
