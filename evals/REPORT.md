@@ -9290,7 +9290,10 @@ answers were none; three calls say nothing about the yield.
 **Result (2026-12-20, receipt `public-repeats-stage-a-20261220-2031.json`, every call at aa49148).** Usable: all
 3,441 filter calls and 796 judge calls answered, none ran out of tries, and every answer came from committed code. It
 cost $30.01 API-priced ($1.90 the filter, $28.11 the judge), and the price check $0.17 more. A usage limit on the
-account stopped the judge once, after 651 calls; the run resumed after the reset and used no try for it.
+account stopped the judge once, after 651 calls; the run resumed after the reset and used no try for it. Each step was
+answered by one model (the receipt's `models`). The score now also refuses a step answered by more than one, since an
+alias can name a newer model between two sittings: a rule the push's lesson review asked for after the run, which
+this run meets.
 - **The filter** passed 2,841 of the 3,441 comments (83%): 533 of 618 in tokio, 1,246 of 1,472 in prometheus and 1,062
   of 1,351 in django. Of the 910 later addressed comments, 796 passed, and each had an earlier comment that passed to
   be shown, so the judge read 796.

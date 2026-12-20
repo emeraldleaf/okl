@@ -135,6 +135,19 @@ def test_the_score_is_counts_only_and_not_usable_until_every_call_answered(mined
     assert [a["earlier"] for a in pairs["capped"]] == ["https://example.invalid/2026-01-02T00:00:00Z"]
 
 
+def test_a_step_answered_by_two_models_is_not_usable(mined, capsys):
+    """A run resumed in a later sitting can reach a newer model under the same alias: the score then refuses, since a
+    series that changed its judge part way compares nothing (n_473aec369b25)."""
+    assert p.main(["filter", "o/n"]) == 0 and p.main(["judge", "o/n"]) == 0
+    assert p.main(["score", "o/n"]) == 0
+    rows = [json.loads(line) for line in p.FILTER_OUT.read_text().splitlines()]
+    rows[0]["models"] = ["claude-haiku-6"]
+    p.FILTER_OUT.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    capsys.readouterr()
+    assert p.main(["score", "o/n"]) == 2
+    assert "more than one model" in capsys.readouterr().err
+
+
 def test_a_lesson_keeps_its_three_earliest_pairs():
     """#413 counts at most three pairs a lesson, so one lesson repeated often cannot fill the set: the three later
     comments left first are kept."""

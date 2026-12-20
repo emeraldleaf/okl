@@ -242,10 +242,13 @@ SESSION_READERS = {
 
 def test_a_harness_whose_sessions_are_read_back_keeps_them():
     """A script that reads ~/.claude/projects names the harness it reads, and that harness keeps its sessions: with
-    sandbox.ask keeping none by default, a reader left out would find nothing and say so only as a zero."""
+    sandbox.ask keeping none by default, a reader left out would find nothing and say so only as a zero. It reads the
+    scripts git tracks, not the folder: an untracked scratch script would fail it here and never in CI (n_57cc4b427f05)."""
     evals = ROOT / "evals"
-    readers = {p.stem for p in evals.glob("*.py")
-               if re.search(r'Path\.home\(\)\s*/\s*"\.claude"\s*/\s*"projects"', p.read_text())}
+    tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "--", "evals/*.py"],
+                             capture_output=True, text=True, check=True).stdout.split()
+    readers = {Path(p).stem for p in tracked if p.count("/") == 1
+               and re.search(r'Path\.home\(\)\s*/\s*"\.claude"\s*/\s*"projects"', (ROOT / p).read_text())}
     assert readers == set(SESSION_READERS)
     for harness in {h for hs in SESSION_READERS.values() for h in hs}:
         text = (evals / f"{harness}.py").read_text()

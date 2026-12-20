@@ -35,6 +35,7 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "evals"))
+import lesson_review as lr  # noqa: E402
 import paid_calls as paid  # noqa: E402
 import public_repeats as pr  # noqa: E402
 import run_guard  # noqa: E402
@@ -43,7 +44,7 @@ import whole_input as wi  # noqa: E402
 
 Row = dict[str, Any]
 FILTER_MODEL, JUDGE_MODEL = "haiku", "opus"
-REVIEW_MODEL = "sonnet"     # the review under test, in the stage after this one: neither step may run on it
+REVIEW_MODEL = lr.MODEL     # the review's pick and check, in the stage after this one: neither step may run on it
 EFFORT, WORKERS, TIMEOUT, STOP_AFTER_EMPTY = "medium", 3, 600, 3
 TRIES = 2                   # a call with no answer it can read is run again once, and no more (evals/paid_calls.py)
 SHOWN = 3                   # earlier comments a judge call is shown (the user's choice, 2026-12-20)
@@ -438,7 +439,9 @@ def score(repos: list[str], write: bool) -> int:
     """Counts only: the filter's pass rate, the judge's calls and answers, accepted pairs by place, rank and word
     score, lessons and pairs under #413's cap, and the reading; the accepted pairs themselves go to PAIRS_OUT,
     private. Usable once every planned call is settled (answered to the prompt it sends today, or out of tries), no
-    more than MOST_UNANSWERED of either step's calls are out of tries, and every answer came from committed code."""
+    more than MOST_UNANSWERED of either step's calls are out of tries, every answer came from committed code, and
+    each step's answers came from one model: a series that changed its judge part way compares nothing
+    (n_473aec369b25), and an alias such as `opus` can name a newer model between two sittings."""
     guard = run_guard.start()
     fplan, _ = filter_plan(repos)
     fgot, f_out, f_wait = settled(FILTER_OUT, fplan)
@@ -446,13 +449,16 @@ def score(repos: list[str], write: bool) -> int:
     jplan, _, counts = judge_plan(repos, passed) if not f_wait else ([], {}, {})
     jgot, j_out, j_wait = settled(JUDGE_OUT, jplan)
     commits = sorted({r["okl_commit"] for r in [*fgot.values(), *jgot.values()]})
+    models = {step: sorted({m for r in got.values() for m in r.get("models") or []})
+              for step, got in (("filter", fgot), ("judge", jgot))}
     why = [w for w, bad in (
         (f"{len(f_wait)} filter calls have a try left", f_wait),
         (f"{len(j_wait)} judge calls have a try left", j_wait),
         (f"{len(f_out)} of {len(fplan)} filter calls and {len(j_out)} of {len(jplan)} judge calls have no answer "
          f"after their tries (at most {MOST_UNANSWERED:.0%} of each)",
          len(f_out) > MOST_UNANSWERED * len(fplan) or len(j_out) > MOST_UNANSWERED * len(jplan)),
-        (f"rows ran on uncommitted code {commits}", any("dirty" in c for c in commits))) if bad]
+        (f"rows ran on uncommitted code {commits}", any("dirty" in c for c in commits)),
+        (f"a step was answered by more than one model {models}", any(len(m) > 1 for m in models.values()))) if bad]
     if why:
         # Said before any figure: a rate over the calls that happened to answer is not the run's rate.
         print(f"RESULTS NOT USABLE: {'; '.join(why)}", file=sys.stderr)
@@ -467,8 +473,7 @@ def score(repos: list[str], write: bool) -> int:
         "issue": 413, "section": "4by", "step": "filter and judge", "made": datetime.now(UTC).isoformat(),
         "usable": not why, "repos": repos, "effort": EFFORT, "shown": SHOWN, "per_lesson": PER_LESSON,
         "asked": {"filter": FILTER_MODEL, "judge": JUDGE_MODEL},
-        "models": {"filter": sorted({m for r in fgot.values() for m in r.get("models") or []}),
-                   "judge": sorted({m for r in jgot.values() for m in r.get("models") or []})},
+        "models": models,
         "run_commits": commits,
         "calls": {"filter": {"planned": len(fplan), "answered": len(fgot), "out_of_tries": len(f_out),
                              "try_left": len(f_wait), "answers_left_out": counted(FILTER_OUT, fplan)[1]},
