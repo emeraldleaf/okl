@@ -9313,6 +9313,59 @@ this run meets.
     the judge over-labels shared words, which docs/EVALUATION.md item 7 warns of.
 - Every figure here is a candidate: no person and no second model checked a pair.
 
+## 4bz. PRE-REGISTERED: #413's pilot, §4by's judge again with ten earlier comments shown (2026-12-20)
+
+Not a test of the review. It counts §4by's pairs again with more of each later comment's candidates in front of the
+judge, and what that costs. Written before any call. An agent (Claude) wrote the change to the harness and this plan,
+and a second agent that wrote neither reads both before any call; what that read changes is listed at the end.
+
+**Why.** §4by's judge was shown three earlier comments a call. Its rows, scored again on the code that counts what a
+call leaves out (receipt `public-repeats-stage-a-20261220-2329.json`, at 7ac05f9: every other count equals §4by's),
+show 2,386 shown and 136,970 left out that passed the filter: 17,930 in tokio, 69,544 in prometheus and 49,496 in
+django. Its yeses by rank, 44, 18 and 15, had not stopped at the third. So §4by's costly reading rests on a count
+that leaves out every repeat ranked below three. On 2026-12-20 the user chose to rerun these three repositories with
+ten shown (from five, ten or twenty), and to note the cap on #413.
+
+**What runs.** The judge alone, on §4by's three repositories and the filter's answers there: the filter is not asked
+again, since its prompts are unchanged and its answers count. The same 796 later comments, each shown the ten earlier
+comments that passed the filter and rank highest by §4bx's pairing, or all of them when fewer passed. The first three
+are §4by's three. They are shown in an order drawn from each later comment's own link and keep their rank and score.
+Opus, effort medium, with `public_repeats.JUDGE`'s words, which name no count. Everything else is §4by's: the tries,
+the settling of a call with no answer, the usage-limit stop, committed code only, no session kept, and no step on
+Sonnet. The rows go to a file of their own, apart from §4by's, and `--shown` runs only a number a pre-registration
+names: 3 for §4by, 10 for this.
+
+**What it reports.** Receipt `public-repeats-stage-a-shown-10-<stamp>.json`, counts only, with everything §4by's
+reports at ten shown, including the earlier comments shown and left out. Beside §4by's answers on the same later
+comments (`against_4by`): the pairs both runs named, the later comments paired with another earlier comment, those
+paired by §4by only, and those paired by this run only, split by whether the comment named was among §4by's three
+or ranked four to ten. Usable on §4by's rule, with each step answered by one model.
+
+**The reading, fixed now.**
+- **The band**: §4by's rule and bands on this run's pairs P and lessons L, R = max(8, ⌈300 × 3 / P⌉,
+  ⌈100 × 3 / L⌉), at this run's cost a repository (§4by's filter, $1.90, and this judge). Go at 12 or fewer: I
+  propose the second stage on these pairs and mining R − 3 more repositories at ten shown. Costly from 13 to 30: the
+  user decides. Stop past 30: I propose no second stage on this pairing. This reading replaces §4by's for that
+  decision, since it leaves out less.
+- **What ten found**: the pairs this run names at ranks four to ten, which §4by could not show. If there are none,
+  §4by's three missed nothing this judge would name, and the next repositories run at three.
+- **How far the judge's answer moves**: the later comments whose answer changed within §4by's three (another
+  earlier comment, paired by §4by only, or by this run only at ranks one to three). Reported without a band: §4by
+  fixed none, and one run of each cannot say which answer is right.
+
+**What it cannot say.** All of §4by's limits hold: every pair is the judge's word alone, unvalidated
+(docs/EVALUATION.md item 7), so every figure is a candidate. Ten shown still leaves out the candidates ranked past
+ten, and the receipt counts them. A longer prompt may change how the judge reads each comment shown; the comparison
+with §4by shows how much the answers move, not why. One run of each.
+
+**Cost, and before the run.** About $70 API-priced: §4by's 796 judge rows fit $0.0040 a call plus $3.91 a million
+prompt characters (giving back their $28.11), applied to ten shown's 17,157,008 characters; the longest prompt is
+144,502 characters, inside the room. That fit is a plan's estimate, not a receipt. Before any call: a read of this
+plan and the change by an agent that wrote neither; then a price check of three judge calls drawn with seed 413
+from this run's own plan, into a file no run reads. If its estimate is more than 25% above $70, I stop and ask the
+user before the run. §4by's judge hit the account's usage limit once; this run costs about two and a half times as
+much, so it may stop at the limit and resume after each reset, using no try.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
