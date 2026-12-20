@@ -9280,8 +9280,10 @@ answered, each by the model it asked for, $0.17 in all. The filter's three cost 
 claude's own words (about 3,300 tokens a call against prompts of about 1,000 to 1,500 characters), and estimate the
 filter at $5.42 (by character; $2.51 by call). The judge's three cost $0.022 to $0.113, the dearest the one with a
 30,000-character prompt, and estimate the judge at $49.76 over the dry run's 910 calls (by call; $29.21 by character).
-The stage is estimated at $55.18 at most: the judge runs only on the later comments the filter passes, and how many
-that is, the filter will say. All three judge answers were none; three calls say nothing about the yield.
+That projects the stage at $55.18 at the sampled rates, an estimate and not a ceiling: three calls of each kind
+can miss the dearer prompts, and a call asked again costs twice. Fewer judge calls would cost less, since the judge
+runs only on the later comments the filter passes, and how many that is, the filter will say. All three judge
+answers were none; three calls say nothing about the yield.
 
 ## 5. Findings
 
