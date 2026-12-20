@@ -249,6 +249,26 @@ def test_github_saying_a_thing_does_not_exist_is_not_tried_again(tmp_path, monke
     assert not raised.value.missing and runs() == pr.TRIES
 
 
+def test_a_gh_call_with_no_answer_is_stopped_at_the_deadline_and_tried_again(tmp_path, monkeypatch):
+    """A dry run's gh call hung for eight minutes with no deadline and held the whole run; the retry answered at once.
+    A call past GH_DEADLINE is stopped, not left running, and tried again; one that never answers is raised."""
+    gh = tmp_path / "gh"
+    gh.write_text(f'#!/bin/sh\necho run >> "{tmp_path}/runs"\n'
+                  f'[ "$(wc -l < "{tmp_path}/runs")" -gt 1 ] && {{ echo answered; exit 0; }}\n'
+                  'exec sleep 30\n')
+    gh.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{tmp_path}:/usr/bin:/bin")
+    monkeypatch.setattr(pr, "PAUSE", 0)
+    monkeypatch.setattr(pr, "GH_DEADLINE", 0.5)
+    assert pr.gh(["api", "repos/o/n"]) == "answered\n"
+    assert len((tmp_path / "runs").read_text().splitlines()) == 2
+    (tmp_path / "runs").write_text("")
+    monkeypatch.setattr(pr, "TRIES", 1)
+    with pytest.raises(pr.GhError, match="no answer in 0.5 s") as raised:
+        pr.gh(["api", "repos/o/n"])
+    assert not raised.value.missing
+
+
 def test_files_after_stand_in_at_their_size_and_leave_out_what_has_no_file(monkeypatch):
     """The files after the change stand in at their size, for the check's prompt to fit by whole_input's rule; a path
     with no file at the commit is left out."""

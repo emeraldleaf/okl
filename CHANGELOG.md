@@ -18,6 +18,9 @@
   pick or check (the check's files after the change were cut in 242 of 498), and `public_repeats` now counts commits with any file left out without reading
   a label; the checks read about three times the characters (REPORT §4bx). Opus's and Fable's context were not
   measured: a prompt past a smaller one fails as a call error, never cut silently.
+- **`evals/public_repeats.py` stops a gh call with no answer after two minutes and tries it again.** A dry run's
+  call hung for eight minutes and held the whole run; gh was run with no deadline. A call stopped on every try is
+  raised, never skipped.
 - **The eval harnesses put code in any language first, not only okl's.** `evals/whole_input.py` ranked
   a path as code by okl's own folders and five extensions, so in #413's public repositories Rust and Go files
   ranked as prose and git's path order decided what a cut left out. It now knows other languages' extensions and

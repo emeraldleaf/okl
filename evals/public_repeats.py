@@ -51,6 +51,10 @@ SINCE, SPLIT, UNTIL = date(2025, 12, 19), date(2026, 6, 19), date(2026, 12, 19)
 JUDGE_READS = (1, 2, 3)        # how many earlier candidates the judge is shown: the paid pilot chooses, so all are sized
 PAGE, TRIES = 50, 3
 PAUSE = 5                      # seconds before a failed gh call is tried again, times the try it was
+# Seconds a gh call may take before it is stopped and tried again. A dry run's call hung for eight minutes with no
+# answer (2026-12-20) and held the run until it was killed; its retry answered at once. The calls only read, so a
+# retry is safe; a call stopped TRIES times is raised, never skipped.
+GH_DEADLINE = 120
 NAME = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")    # OWNER/NAME, as GitHub allows them
 
 # Accounts that are not a person reviewing, matched whole: GitHub's bots (type Bot, or a login ending [bot]) and AI
@@ -114,18 +118,22 @@ class GhError(RuntimeError):
 
 
 def gh(args: list[str]) -> str:
-    """gh's stdout for read-only `args`. A failure is tried again after a pause, unless GitHub said the thing does not
-    exist; the last failure is raised."""
+    """gh's stdout for read-only `args`. A failure, or a call with no answer in GH_DEADLINE seconds (stopped, never
+    left running), is tried again after a pause, unless GitHub said the thing does not exist; the last failure is
+    raised."""
     for attempt in range(TRIES):
         try:
-            p = subprocess.run(["gh", *args], capture_output=True, text=True)
+            p = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=GH_DEADLINE)
         except FileNotFoundError as e:
             raise GhError("gh is not installed, or not on PATH") from e
-        if p.returncode == 0:
-            return p.stdout
-        failed = GhError(f"gh {' '.join(args[:2])}: {p.stderr.strip()}")
-        if failed.missing:
-            raise failed
+        except subprocess.TimeoutExpired:
+            failed = GhError(f"gh {' '.join(args[:2])}: no answer in {GH_DEADLINE} s")
+        else:
+            if p.returncode == 0:
+                return p.stdout
+            failed = GhError(f"gh {' '.join(args[:2])}: {p.stderr.strip()}")
+            if failed.missing:
+                raise failed
         if attempt + 1 < TRIES:
             time.sleep(PAUSE * (attempt + 1))
     raise failed
