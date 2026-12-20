@@ -148,6 +148,40 @@ def test_a_step_answered_by_two_models_is_not_usable(mined, capsys):
     assert "more than one model" in capsys.readouterr().err
 
 
+def test_a_rerun_with_more_shown_keeps_apart_and_says_what_it_left_out(mined, monkeypatch, tmp_path, capsys):
+    """§4bz reruns §4by's judge with more shown, a number a pre-registration names: the filter's answers are reused,
+    the rerun's rows, pairs and receipt are its own, each receipt says how many earlier comments that passed were
+    shown and how many were left out, and the rerun's pairs are set beside §4by's on the same later comments."""
+    monkeypatch.setattr(p, "SHOWN", 1)
+    monkeypatch.setattr(p, "RUNS", {1: "4by", 2: "4bz"})
+    data = json.loads((tmp_path / "o__n.json").read_text())
+    data["prs"].append(_pr(3, "2026-01-10T00:00:00Z", _comment(SAFETY + " PASS too", "2026-01-11T00:00:00Z")))
+    (tmp_path / "o__n.json").write_text(json.dumps(data))
+    with pytest.raises(SystemExit):
+        p.main(["judge", "o/n", "--shown", "7"])                    # no pre-registration names seven
+    assert p.main(["filter", "o/n"]) == 0 and p.main(["judge", "o/n"]) == 0
+    assert p.main(["judge", "o/n", "--shown", "2"]) == 0
+    assert sum(1 for model, _ in mined if model == p.FILTER_MODEL) == 5         # the filter was asked once
+    rerun = [json.loads(line) for line in p.judge_out(2).read_text().splitlines()]
+    assert p.judge_out(2) != p.JUDGE_OUT and len(rerun) == 1 and len(rerun[0]["shown"]) == 2
+    assert p.main(["score", "o/n", "--receipt"]) == 0 and p.main(["score", "o/n", "--receipt", "--shown", "2"]) == 0
+    [base] = list(p.REPO.glob("evals/results/public-repeats-stage-a-2*.json"))
+    [more] = list(p.REPO.glob("evals/results/public-repeats-stage-a-shown-2-*.json"))
+    base, more = json.loads(base.read_text()), json.loads(more.read_text())
+    assert (base["section"], base["shown"], base["against_4by"]) == ("4by", 1, None)
+    assert base["per_repo"]["o/n"].items() >= {"candidates_shown": 1, "candidates_left_out": 1}.items()
+    assert (more["section"], more["shown"]) == ("4bz", 2)
+    assert more["per_repo"]["o/n"].items() >= {"candidates_shown": 2, "candidates_left_out": 0, "accepted": 1}.items()
+    both = more["against_4by"]
+    assert both["settled"] and both["judged_in_both"] == 1 and both["same_pair"] + both["other_earlier"] == 1
+    assert both["only_4by"] == both["only_now_within_4by_shown"] == both["only_now_past_4by_shown"] == 0
+    assert p.pairs_out(2).exists() and p.pairs_out(2) != p.PAIRS_OUT
+    assert p.main(["price", "o/n", "--shown", "2"]) == 0                       # the judge alone is priced again
+    [priced] = list(p.REPO.glob("evals/results/public-repeats-price-shown-2-*.json"))
+    priced = json.loads(priced.read_text())
+    assert priced["section"] == "4bz" and "judge" in priced and "filter" not in priced and priced["calls"] == 1
+
+
 def test_a_lesson_keeps_its_three_earliest_pairs():
     """#413 counts at most three pairs a lesson, so one lesson repeated often cannot fill the set: the three later
     comments left first are kept."""
