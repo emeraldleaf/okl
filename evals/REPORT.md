@@ -9424,19 +9424,21 @@ price check $0.20 more. It ran in one sitting, with no usage-limit stop.
   5, 4 and 2. That is 31% of the accepted pairs. 30 are later comments §4by paired with nothing; 3 are ones §4by
   paired with one of its three. The yeses fell at every place shown, 4 to 15 at each of the ten.
 - **But the yes moved toward fewer shared words.** Accepted pairs at a word score under 0.2 rose from 18 of 77 in
-  §4by to 44 of 106. The comments ranked past three share the fewest words with the later one. So, as the plan
-  warned, this run cannot say how many of the 33 are repeats and how many are the judge saying yes to weaker
-  candidates.
+  §4by to 44 of 106. The rows scored again to split the yeses by rank (receipt
+  `public-repeats-stage-a-shown-10-20261221-0205.json`, at faa333b; every other count is the run's own) put 27 of the
+  33 ranked past three under 0.2 and 6 from 0.2 to 0.4, against 17 of the 73 ranked within three under 0.2. The
+  ranking orders comments by shared words, so those past three share fewer than those within. As the plan warned,
+  this run cannot say how many of the 33 are repeats and how many are the judge saying yes to weaker candidates.
 - **How far the answer moves.** All 796 later comments were answered in both runs. 65 kept §4by's pair and 681 had
   no pair in either. Of §4by's 77 pairs, 3 moved to a comment past three and 9 became no pair. This run named 8 pairs
   among §4by's three that §4by had not, and no later comment moved to another of the three. So within the same three
   comments, the answer changed in 17 of 796 calls when seven more were shown, and 12 of §4by's 77 pairs did not hold.
-  The two prompts identical to §4by's got the same answer, none, both times (read from the rows, which no receipt
-  counts); two calls say little.
+  The two prompts identical to §4by's got the same answer both times (the second receipt's `same_prompt`); two
+  calls say little.
 - Every figure here is a candidate: no person and no second model checked a pair.
 
 **The decision it feeds** is the user's, as the plan says: three reaches #413's set for less, and ten adds the
-31% of pairs ranked past three, most of them below a word score of 0.2, which no check here can confirm or reject.
+31% of pairs ranked past three, 27 of the 33 below a word score of 0.2, which no check here can confirm or reject.
 
 ## 5. Findings
 
