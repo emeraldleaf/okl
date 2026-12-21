@@ -73,9 +73,12 @@ def test_the_order_is_drawn_from_the_seed_not_the_alphabet_or_the_pool():
 def test_a_repository_fails_for_each_rule_it_breaks_and_says_which(github):
     """Each broken sources or size rule is named; review is measured after, over the year, as the dry run keeps
     threads: not the author's own, a bot's or a trivial reply."""
-    github["a/b"] = {"licence": "AGPL-3.0", "prs": 900, "merged": 2_000}
+    github["a/b"] = {"licence": "AGPL-3.0", "prs": 900, "merged": 3_001}
     r = s.screen("a/b")
-    assert not r["passes"] and [w.split()[0] for w in r["why_not"]] == ["licence", "900", "2000"]
+    assert not r["passes"] and [w.split()[0] for w in r["why_not"]] == ["licence", "900", "3001"]
+    github["g/h"] = {"merged": 3_000}                                          # the band, widened, holds its ends
+    github["i/j"] = {"merged": 499}
+    assert s.screen("g/h")["passes"] and not s.screen("i/j")["passes"]
     assert s.screen("c/d")["passes"] and github["mined"] == []                 # the screen alone mines nothing
     github["e/f"] = {"year": [_pr(1, ("bo", ASKS)), _pr(2, ("ci[bot]", ASKS)), _pr(3, ("al", "lgtm")), _pr(4)]}
     assert s.reviewed("e/f") == {"merged_read": 4, "kept": 0, "kept_per_pr": 0.0, "read_short": []}

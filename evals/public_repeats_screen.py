@@ -56,9 +56,11 @@ SEED = 413
 # archived, since an archived repository takes no more review.
 PERMISSIVE = frozenset({"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "0BSD"})
 MIN_PRS = 1_500
-# The pilot's size, so §4by's cost and yield a repository carry over: its three merged 579, 1,496 and 754 pull
-# requests in the window (§4bx), so a repository merged 500 to 1,500.
-MERGED = (500, 1_500)
+# Merged pull requests in the window. First registered as the pilot's size, 500 to 1,500 (its three merged 579, 1,496
+# and 754, §4bx), so that §4by's cost and yield a repository would carry over. At that size at most 7 of the pool could
+# pass, most of the rest too big, and the user widened it to 3,000 (§4ca's second amendment): a bigger repository costs
+# more a repository, and its yield is read beside the pilot's rather than assumed.
+MERGED = (500, 3_000)
 # Human inline review, measured as the pilot's was (§4bx): over the whole window, the review threads the dry run keeps
 # (a person's first comment on another person's pull request that asks for something, pr.clean) per merged pull
 # request, at least KEPT_PER_PR. The pilot kept 0.98 to 1.79; this is half its lowest.
@@ -215,7 +217,7 @@ def main(argv: list[str] | None = None) -> int:
         return pr.refuse(f"{e}; no receipt written (a repository mined whole is kept and not mined again)")
     picked = pick(screened)
     receipt = guard.stamp({
-        "issue": 413, "section": "4ca", "step": "screen and pick, amended", "made": datetime.now(UTC).isoformat(),
+        "issue": 413, "section": "4ca", "step": "screen and pick, amended twice", "made": datetime.now(UTC).isoformat(),
         "usable": len(picked) == NEED, "need": NEED, "seed": SEED, "window": window(),
         "rule": {"permissive": sorted(PERMISSIVE), "min_prs": MIN_PRS, "merged": list(MERGED),
                  "kept_per_pr_over_the_window": KEPT_PER_PR},

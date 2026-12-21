@@ -9507,6 +9507,20 @@ threads per merged pull request over the window. That is §4bx's measure, with t
 rules, the seed and the pick are as registered. Mining costs no model call, and the ten picked need their mined
 files anyway.
 
+**Amended a second time, before any paid call (2026-12-21).** The amended screen stopped on GitHub's limits with three
+of the 36 unscreened, and no receipt (the stops and their fixes are in the commits after 17fa980). Four passed:
+eslint/eslint, valkey-io/valkey, ktorio/ktor and swiftlang/swift-package-manager. Twenty-two failed on size, thirteen
+of them above 1,500 merged and nine below 500; five failed on review over the year, and two on their names. With three
+left to screen, at most seven could pass, so the stop applied: I told the user, and nothing paid ran. The user widened
+the size band to 500 to 3,000 merged in the window. This amendment was made after the sizes were seen, so the band was chosen knowing which repositories it
+lets in; the pool, the sources rule, the review bar, the seed and the pick are unchanged, and the pick among the
+repositories that pass is still the seeded one. Two things it changes:
+- **Cost.** The $100 estimate assumed the pilot's size. A repository merging up to 3,000 has more comments to filter
+  and judge, so it costs more; the price check's stop at $125 is unchanged, and a pick of bigger repositories may
+  reach it, in which case I stop and ask the user before any further call.
+- **Yield.** §4by's pairs and lessons a repository no longer carry over by size. The stage receipt's counts for each
+  repository, beside the pilot's three, say what the bigger ones yield; R is read from the 13's own yield.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
