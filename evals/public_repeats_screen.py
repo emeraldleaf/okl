@@ -69,12 +69,16 @@ KEPT_PER_PR = 0.5
 # pull requests created last in the window. Run on the pilot's three only.
 SAMPLE = pr.PAGE
 # GitHub's GraphQL points left before a mine starts. Measured on this screen's mines (2026-12-21), three and part of a
-# fourth took about 780 points, so about 200 each: 1,000 holds one with room. A mine a limit stops waits and starts
+# fourth took about 780 points, so about 200 each: 1,000 holds one with room. A query a limit stops waits and is asked
 # again, at most LIMIT_TRIES times.
 BUDGET, LIMIT_TRIES = 1_000, 3
-# A limit can also be GitHub's short one on requests in quick succession, with points left (2026-12-21: "rate limit
-# already exceeded" at 2,935 of 5,000); GitHub's advice is to wait at least a minute, more each time.
+# A limit waits for the hour's reset, never less than LIMIT_PAUSE. A limit can be GitHub's short one, with points
+# left, and waits of one and two minutes did not clear it: on 2026-12-21 it refused every large mine for over 40
+# minutes at 2,891 of 5,000 points, stopping two runs (pekko, then webpack), and the user chose to wait for the reset.
 LIMIT_PAUSE = 60
+# A wait is slept in steps of at most STEP seconds against the clock: on macOS one long sleep pauses while the
+# machine sleeps, so a wait for the reset could run hours past it.
+STEP = 30
 COUNT = "query($q:String!){search(query:$q,type:ISSUE,first:1){issueCount}}"
 
 
@@ -83,10 +87,25 @@ def seeded(names: list[str]) -> list[str]:
     return sorted(names, key=lambda n: hashlib.sha256(f"{SEED}:{n}".encode()).hexdigest())
 
 
-def after_limit(attempt: int) -> None:
-    """Wait out a limit: LIMIT_PAUSE seconds, more each try, then for the hour's reset if few points are left."""
-    time.sleep(LIMIT_PAUSE * (attempt + 1))
-    wait_for_budget()
+def sleep_until(when: float) -> None:
+    """Sleep until the clock reads `when`, in steps of at most STEP seconds."""
+    while (left := when - time.time()) > 0:
+        time.sleep(min(STEP, left))
+
+
+def graphql_left() -> dict[str, int]:
+    """The hour's GraphQL points left and when they reset (epoch seconds), as GitHub reports them."""
+    got: dict[str, int] = json.loads(pr.gh(["api", "rate_limit", "--jq", ".resources.graphql | {remaining, reset}"]))
+    return got
+
+
+def after_limit() -> None:
+    """Wait out a limit: until the hour's reset, and at least LIMIT_PAUSE seconds."""
+    left = graphql_left()
+    until = max(time.time() + LIMIT_PAUSE, left["reset"] + 5)
+    print(f"  waiting {(until - time.time()) / 60:.0f} min for GitHub's hourly reset "
+          f"({left['remaining']} points left)", flush=True)
+    sleep_until(until)
 
 
 def limited(e: Exception) -> bool:
@@ -95,7 +114,7 @@ def limited(e: Exception) -> bool:
 
 
 def ask(query: str, **variables: Any) -> dict[str, Any]:
-    """pr.graphql, waiting for the reset when GitHub's hourly limit stops it, at most LIMIT_TRIES times: the screen's
+    """pr.graphql, waiting for the hour's reset when a GitHub limit stops it, at most LIMIT_TRIES times: the screen's
     own queries meet the same limits as its mines (a second run was stopped by one, 2026-12-21)."""
     for attempt in range(LIMIT_TRIES):
         try:
@@ -103,7 +122,7 @@ def ask(query: str, **variables: Any) -> dict[str, Any]:
         except pr.GhError as e:
             if not limited(e) or attempt + 1 == LIMIT_TRIES:
                 raise
-            after_limit(attempt)
+            after_limit()
     raise AssertionError("unreachable")
 
 
@@ -137,11 +156,12 @@ def screen(repo: str) -> Row:
 
 def wait_for_budget(points: int = BUDGET) -> None:
     """Sleep until the hour's GraphQL budget holds `points`, if it does not now."""
-    left = json.loads(pr.gh(["api", "rate_limit", "--jq", ".resources.graphql | {remaining, reset}"]))
+    left = graphql_left()
     if left["remaining"] < points:
-        pause = max(0, left["reset"] - time.time()) + 5
-        print(f"  waiting {pause / 60:.0f} min for GitHub's GraphQL budget ({left['remaining']} points left)", flush=True)
-        time.sleep(pause)
+        until = max(time.time(), left["reset"]) + 5
+        print(f"  waiting {(until - time.time()) / 60:.0f} min for GitHub's GraphQL budget "
+              f"({left['remaining']} points left)", flush=True)
+        sleep_until(until)
 
 
 def mined(repo: str) -> dict[str, Any]:
@@ -156,8 +176,8 @@ def mined(repo: str) -> dict[str, Any]:
         except pr.GhError as e:
             if not limited(e) or attempt + 1 == LIMIT_TRIES:
                 raise
-            print(f"  {repo}: GitHub's limit; mining it again after a wait", flush=True)
-            after_limit(attempt)
+            print(f"  {repo}: GitHub's limit; mining it again after the hourly reset", flush=True)
+            after_limit()
             continue
         pr.PRIVATE.mkdir(parents=True, exist_ok=True)
         pr.write_whole(path, json.dumps(got))

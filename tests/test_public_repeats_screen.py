@@ -126,7 +126,7 @@ def test_a_mine_the_hourly_limit_stops_waits_for_the_reset_and_starts_again(gith
     other failure, or a third limit, is raised."""
     waits, real = [], s.pr.mine
     monkeypatch.setattr(s, "wait_for_budget", lambda points=s.BUDGET: waits.append(points))
-    monkeypatch.setattr(s, "after_limit", lambda attempt: waits.append(f"limit {attempt}"))
+    monkeypatch.setattr(s, "after_limit", lambda: waits.append("limit"))
     calls = iter([s.pr.GhError("gh api graphql: API rate limit exceeded for user ID 1."), None])
 
     def mine(repo):
@@ -135,7 +135,7 @@ def test_a_mine_the_hourly_limit_stops_waits_for_the_reset_and_starts_again(gith
             raise e
         return real(repo)
     monkeypatch.setattr(s.pr, "mine", mine)
-    assert s.reviewed("g/h")["kept_per_pr"] == 1.0 and waits == [s.BUDGET, "limit 0", s.BUDGET]
+    assert s.reviewed("g/h")["kept_per_pr"] == 1.0 and waits == [s.BUDGET, "limit", s.BUDGET]
     monkeypatch.setattr(s.pr, "mine", lambda repo: (_ for _ in ()).throw(s.pr.GhError("gh api graphql: Bad credentials")))
     with pytest.raises(s.pr.GhError):
         s.reviewed("i/j")
@@ -145,7 +145,7 @@ def test_the_screens_own_queries_wait_for_the_reset_too(github, monkeypatch):
     """A second run found the hour's budget spent before its first mine: a count the limit stops waits and asks
     again, and another failure is raised."""
     waits, real = [], s.pr.graphql
-    monkeypatch.setattr(s, "after_limit", lambda attempt: waits.append(attempt))
+    monkeypatch.setattr(s, "after_limit", lambda: waits.append("limit"))
     failures = [s.pr.GhError("gh: API rate limit already exceeded for user ID 1.")]
 
     def graphql(query, **v):
@@ -153,7 +153,36 @@ def test_the_screens_own_queries_wait_for_the_reset_too(github, monkeypatch):
             raise failures.pop()
         return real(query, **v)
     monkeypatch.setattr(s.pr, "graphql", graphql)
-    assert s.count("repo:k/l is:pr") == 2_000 and waits == [0]
+    assert s.count("repo:k/l is:pr") == 2_000 and waits == ["limit"]
     failures.append(s.pr.GhError("gh api graphql: Bad credentials"))
     with pytest.raises(s.pr.GhError):
         s.count("repo:k/l is:pr")
+
+
+def test_a_limit_waits_for_the_hourly_reset_in_steps_against_the_clock(monkeypatch, capsys):
+    """GitHub's short limit refused every large mine for over 40 minutes with points left, past waits of one and two
+    minutes: a limit now waits for the hour's reset, never less than a minute. The wait is slept in short steps
+    against the clock, so a machine that sleeps through the reset goes on when it wakes, not an hour late."""
+    clock = {"now": 1_000.0}
+    slept: list[float] = []
+
+    def sleep(n):
+        slept.append(n)
+        clock["now"] += n
+    monkeypatch.setattr(s.time, "time", lambda: clock["now"])
+    monkeypatch.setattr(s.time, "sleep", sleep)
+    monkeypatch.setattr(s, "graphql_left", lambda: {"remaining": 2_891, "reset": 1_000 + 1_500})
+    s.after_limit()
+    assert clock["now"] == 2_505 and max(slept) <= s.STEP and "25 min" in capsys.readouterr().out
+    monkeypatch.setattr(s, "graphql_left", lambda: {"remaining": 2_891, "reset": 0})     # the reset has passed
+    clock["now"], slept[:] = 5_000.0, []
+    s.after_limit()
+    assert clock["now"] == 5_000 + s.LIMIT_PAUSE
+    clock["now"], slept[:] = 0.0, []
+
+    def sleep_through(n):                                                      # the machine sleeps for an hour
+        slept.append(n)
+        clock["now"] += 3_600
+    monkeypatch.setattr(s.time, "sleep", sleep_through)
+    s.sleep_until(600)
+    assert slept == [s.STEP]                                                   # one step, then on: no hour more
