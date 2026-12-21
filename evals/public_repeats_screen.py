@@ -66,10 +66,10 @@ KEPT_PER_PR = 0.5
 # The measure first registered, kept to show why it was replaced: the same count over one page (SAMPLE) of the merged
 # pull requests created last in the window. Run on the pilot's three only.
 SAMPLE = pr.PAGE
-# GitHub's GraphQL points left before a mine starts: a page of 50 pull requests costs about 51, and a repository here
-# merges up to 1,500 a year, but grpc/grpc's mine ran past 2,000 (2026-12-21): so 4,000, and a mine the hour's limit
-# stops waits for the reset and starts again, at most LIMIT_TRIES times.
-BUDGET, LIMIT_TRIES = 4_000, 3
+# GitHub's GraphQL points left before a mine starts. Measured on this screen's mines (2026-12-21), three and part of a
+# fourth took about 780 points, so about 200 each: 1,000 holds one with room. A mine a limit stops waits and starts
+# again, at most LIMIT_TRIES times.
+BUDGET, LIMIT_TRIES = 1_000, 3
 # A limit can also be GitHub's short one on requests in quick succession, with points left (2026-12-21: "rate limit
 # already exceeded" at 2,935 of 5,000); GitHub's advice is to wait at least a minute, more each time.
 LIMIT_PAUSE = 60
