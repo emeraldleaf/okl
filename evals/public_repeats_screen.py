@@ -70,6 +70,9 @@ SAMPLE = pr.PAGE
 # merges up to 1,500 a year, but grpc/grpc's mine ran past 2,000 (2026-12-21): so 4,000, and a mine the hour's limit
 # stops waits for the reset and starts again, at most LIMIT_TRIES times.
 BUDGET, LIMIT_TRIES = 4_000, 3
+# A limit can also be GitHub's short one on requests in quick succession, with points left (2026-12-21: "rate limit
+# already exceeded" at 2,935 of 5,000); GitHub's advice is to wait at least a minute, more each time.
+LIMIT_PAUSE = 60
 COUNT = "query($q:String!){search(query:$q,type:ISSUE,first:1){issueCount}}"
 
 
@@ -78,9 +81,33 @@ def seeded(names: list[str]) -> list[str]:
     return sorted(names, key=lambda n: hashlib.sha256(f"{SEED}:{n}".encode()).hexdigest())
 
 
+def after_limit(attempt: int) -> None:
+    """Wait out a limit: LIMIT_PAUSE seconds, more each try, then for the hour's reset if few points are left."""
+    time.sleep(LIMIT_PAUSE * (attempt + 1))
+    wait_for_budget()
+
+
+def limited(e: Exception) -> bool:
+    """Whether a gh failure is GitHub's hourly limit, which a wait for the reset answers."""
+    return isinstance(e, pr.GhError) and "rate limit" in str(e).lower()
+
+
+def ask(query: str, **variables: Any) -> dict[str, Any]:
+    """pr.graphql, waiting for the reset when GitHub's hourly limit stops it, at most LIMIT_TRIES times: the screen's
+    own queries meet the same limits as its mines (a second run was stopped by one, 2026-12-21)."""
+    for attempt in range(LIMIT_TRIES):
+        try:
+            return pr.graphql(query, **variables)
+        except pr.GhError as e:
+            if not limited(e) or attempt + 1 == LIMIT_TRIES:
+                raise
+            after_limit(attempt)
+    raise AssertionError("unreachable")
+
+
 def count(q: str) -> int:
     """How many issues or pull requests GitHub's search finds for `q`."""
-    return int(pr.graphql(COUNT, q=q)["search"]["issueCount"])
+    return int(ask(COUNT, q=q)["search"]["issueCount"])
 
 
 def window() -> str:
@@ -125,9 +152,10 @@ def mined(repo: str) -> dict[str, Any]:
         try:
             got = pr.mine(repo)
         except pr.GhError as e:
-            if "rate limit" not in str(e).lower() or attempt + 1 == LIMIT_TRIES:
+            if not limited(e) or attempt + 1 == LIMIT_TRIES:
                 raise
-            print(f"  {repo}: GitHub's hourly limit; mining it again after the reset", flush=True)
+            print(f"  {repo}: GitHub's limit; mining it again after a wait", flush=True)
+            after_limit(attempt)
             continue
         pr.PRIVATE.mkdir(parents=True, exist_ok=True)
         pr.write_whole(path, json.dumps(got))
@@ -146,7 +174,7 @@ def reviewed(repo: str) -> Row:
 
 def sampled(repo: str) -> float:
     """The measure first registered: kept threads per pull request over the SAMPLE merged in the window created last."""
-    page = pr.graphql(pr.SEARCH, q=f"repo:{repo} is:pr is:merged {window()} sort:created-desc")["search"]
+    page = ask(pr.SEARCH, q=f"repo:{repo} is:pr is:merged {window()} sort:created-desc")["search"]
     got = [{**{k: v for k, v in p.items() if k != "reviewThreads"}, "threads": p["reviewThreads"]["nodes"]}
            for p in page["nodes"] if p]
     kept, _ = pr.clean({"repo": repo, "prs": got})
