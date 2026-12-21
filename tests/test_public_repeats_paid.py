@@ -179,6 +179,7 @@ def test_a_rerun_with_more_shown_keeps_apart_and_says_what_it_left_out(mined, mo
     assert both["settled"] and both["answered_in_both"] == 1 and sum(both[k] for k in p.COMPARED) == 1
     assert both["judge_models"] == ["claude-opus-5-5"] and both["reading"]["band"] == "stop"
     assert more["reaches_the_set_for_less"] == 1                               # the same cost: the fewer shown
+    assert sum(more["accepted_by_rank_and_score"].values()) == more["per_repo"]["o/n"]["accepted"]
     assert p.pairs_out(2).exists() and p.pairs_out(2) != p.PAIRS_OUT
     assert p.main(["price", "o/n", "--shown", "2"]) == 0                       # the judge alone is priced again
     [priced] = list(p.REPO.glob("evals/results/public-repeats-price-shown-2-*.json"))
@@ -194,6 +195,12 @@ def test_a_rerun_with_more_shown_keeps_apart_and_says_what_it_left_out(mined, mo
     p.JUDGE_OUT.write_text("".join(json.dumps(r) + "\n" for r in base_rows))
     assert p.main(["score", "o/n", "--shown", "2"]) == 2                       # nor does a §4by that is not usable
     assert "§4by's judge is not usable" in capsys.readouterr().err
+
+
+def test_the_usage_names_each_number_shown_a_pre_registration_names():
+    """The module's usage says which section each number shown runs; a number added to RUNS without it fails here."""
+    for shown, section in p.RUNS.items():
+        assert f"{shown} is §{section}" in p.__doc__
 
 
 def _judged(url, ranks):
@@ -212,13 +219,14 @@ def test_a_rerun_is_set_beside_4by_on_the_comments_both_answered_and_each_kind_i
         "same": (1, 1), "within": (1, 2), "past": (2, 5), "dropped": (1, "none"), "new_within": ("none", 3),
         "new_past": ("unsure", 4), "neither": ("none", "none"), "neither_unsure": ("none", "unsure"),
         "unanswered_now": (1, None), "unanswered_4by": (None, 4)}
-    base_plan = [_judged(u, (1, 2, 3)) for u in said]
-    plan = [_judged(u, (1, 2, 3, 4, 5)) for u in said]
+    base_plan = [{**_judged(u, (1, 2, 3)), "prompt_sha256": f"{u}-3"} for u in said]
+    plan = [{**_judged(u, (1, 2, 3, 4, 5)), "prompt_sha256": f"{u}-{3 if u == 'same' else 5}"} for u in said]
     base_got = {p.ident(c): {"same": said[c["url"]][0]} for c in base_plan if said[c["url"]][0] is not None}
     got = {p.ident(c): {"same": said[c["url"]][1]} for c in plan if said[c["url"]][1] is not None}
     assert p.compare(base_plan, base_got, plan, got) == {
         "answered_in_both": 8, "same_pair": 1, "other_earlier_within": 1, "other_earlier_past": 1, "only_4by": 1,
-        "only_now_within": 1, "only_now_past": 1, "no_pair_in_both": 2, "4by_pairs_with_no_answer_now": 1}
+        "only_now_within": 1, "only_now_past": 1, "no_pair_in_both": 2, "4by_pairs_with_no_answer_now": 1,
+        "same_prompt": 1, "same_prompt_same_answer": 1}
 
 
 def test_the_receipt_says_which_number_shown_reaches_the_set_for_less():

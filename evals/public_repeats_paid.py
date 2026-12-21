@@ -11,7 +11,7 @@ candidate (docs/EVALUATION.md item 7). The review under
 test runs on Sonnet in the stage after this one, so neither step does: a judge must not grade its own model
 (qz_judge_self).
 
-    python3 evals/public_repeats_paid.py price [--shown N]  # three calls of each kind, kept apart; a receipt
+    python3 evals/public_repeats_paid.py price [--shown N]  # three calls of each kind (a rerun: its judge's alone)
     python3 evals/public_repeats_paid.py filter [--limit N]
     python3 evals/public_repeats_paid.py judge [--limit N] [--shown N]   # refused until every filter call has an answer
     python3 evals/public_repeats_paid.py score [--receipt] [--shown N]
@@ -54,7 +54,7 @@ SHOWN = 3                   # earlier comments a judge call is shown in §4by (t
 # Each number shown that a pre-registration names, and its section. §4by's three left out 136,970 candidates (an
 # earlier comment that passed the filter, counted once for each later comment it could have been shown to), and its
 # yeses had not stopped at rank 3 (44, 18, 15), so §4bz shows ten (the user's choice, #413).
-RUNS = {3: "4by", 10: "4bz"}
+RUNS = {SHOWN: "4by", 10: "4bz"}
 PER_LESSON = 3              # #413: at most three pairs a lesson, the earliest three later comments
 TARGET_PAIRS, TARGET_LESSONS, TARGET_REPOS = 300, 100, 8     # #413's set
 MOST_UNANSWERED = 0.01      # past this share of a step's calls with no answer after their tries, not usable
@@ -474,8 +474,15 @@ def compare(base_plan: list[Row], base_got: dict[tuple[str, str], Row], plan: li
             n["only_4by"] += 1
         else:
             n[f"only_now_{where}" if a else "no_pair_in_both"] += 1
+    # A later comment with no more candidates than §4by showed sends §4by's prompt again: its two answers are the
+    # judge answering one prompt twice (REPORT §4bz).
+    sha = {c["url"]: c.get("prompt_sha256") for c in base_plan}
+    said = {c["url"]: base_got[ident(c)]["same"] for c in base_plan if ident(c) in base_got}
+    again = [c for c in plan if c["url"] in answered and c.get("prompt_sha256") and c["prompt_sha256"] == sha[c["url"]]]
     return {"answered_in_both": len(answered), **{k: n[k] for k in COMPARED},
-            "4by_pairs_with_no_answer_now": sum(1 for url in base if url not in answered)}
+            "4by_pairs_with_no_answer_now": sum(1 for url in base if url not in answered),
+            "same_prompt": len(again),
+            "same_prompt_same_answer": sum(1 for c in again if got[ident(c)]["same"] == said[c["url"]])}
 
 
 def against(repos: list[str], passed: set[str], plan: list[Row], got: dict[tuple[str, str], Row],
@@ -598,6 +605,10 @@ def score(repos: list[str], write: bool, shown: int | None = None) -> int:
         "accepted_at_position": tally([a["position"] for a in accepted]),
         "accepted_at_rank": tally([a["rank"] for a in accepted]),
         "accepted_by_score": tally([band(a["score"]) for a in accepted]),
+        # A yes past §4by's SHOWN names a comment the ranking put lower, so with fewer shared words: whether the yeses
+        # more shown adds are repeats or yeses to weaker candidates shows here (REPORT §4bz).
+        "accepted_by_rank_and_score": tally([f"rank {'up to' if a['rank'] <= SHOWN else 'past'} {SHOWN}, "
+                                             f"{band(a['score'])}" for a in accepted]),
         "judged_by_best_score": tally([band(max((s for s in c["score"] if s is not None), default=None))
                                        for c in jplan]),
         "accepted_by_link": sum(1 for a in accepted if a["by"] == "link"),
