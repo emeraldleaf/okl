@@ -66,9 +66,10 @@ KEPT_PER_PR = 0.5
 # The measure first registered, kept to show why it was replaced: the same count over one page (SAMPLE) of the merged
 # pull requests created last in the window. Run on the pilot's three only.
 SAMPLE = pr.PAGE
-# GitHub's GraphQL points a mine may take: a page of 50 pull requests costs about 51, and a repository here merges up
-# to 1,500 a year, so about 1,600; the screen waits for the hour's budget to reset rather than fail part way.
-BUDGET = 2_000
+# GitHub's GraphQL points left before a mine starts: a page of 50 pull requests costs about 51, and a repository here
+# merges up to 1,500 a year, but grpc/grpc's mine ran past 2,000 (2026-12-21): so 4,000, and a mine the hour's limit
+# stops waits for the reset and starts again, at most LIMIT_TRIES times.
+BUDGET, LIMIT_TRIES = 4_000, 3
 COUNT = "query($q:String!){search(query:$q,type:ISSUE,first:1){issueCount}}"
 
 
@@ -117,10 +118,19 @@ def wait_for_budget(points: int = BUDGET) -> None:
 def mined(repo: str) -> dict[str, Any]:
     """`repo`'s mined threads over the window: the private file, mined whole first when there is none."""
     path = pr.mined_file(repo)
-    if pr.not_mined(repo):
+    for attempt in range(LIMIT_TRIES):
+        if not pr.not_mined(repo):
+            break
         wait_for_budget()
+        try:
+            got = pr.mine(repo)
+        except pr.GhError as e:
+            if "rate limit" not in str(e).lower() or attempt + 1 == LIMIT_TRIES:
+                raise
+            print(f"  {repo}: GitHub's hourly limit; mining it again after the reset", flush=True)
+            continue
         pr.PRIVATE.mkdir(parents=True, exist_ok=True)
-        pr.write_whole(path, json.dumps(pr.mine(repo)))
+        pr.write_whole(path, json.dumps(got))
     loaded: dict[str, Any] = json.loads(path.read_text())
     return loaded
 

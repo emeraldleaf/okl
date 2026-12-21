@@ -116,3 +116,22 @@ def test_the_receipt_holds_names_and_counts_and_the_first_measure_beside_the_yea
             s.pr.mined_file(repo).unlink()                                      # so these are mined again, with none
     monkeypatch.setattr(s, "NEED", 34)
     assert s.main([]) == 2 and len(github["mined"]) == every + 9
+
+
+def test_a_mine_the_hourly_limit_stops_waits_for_the_reset_and_starts_again(github, monkeypatch):
+    """grpc/grpc's mine ran past the budget the screen waited for: such a mine waits and is mined again, and any
+    other failure, or a third limit, is raised."""
+    waits, real = [], s.pr.mine
+    monkeypatch.setattr(s, "wait_for_budget", lambda points=s.BUDGET: waits.append(points))
+    calls = iter([s.pr.GhError("gh api graphql: API rate limit exceeded for user ID 1."), None])
+
+    def mine(repo):
+        e = next(calls)
+        if e:
+            raise e
+        return real(repo)
+    monkeypatch.setattr(s.pr, "mine", mine)
+    assert s.reviewed("g/h")["kept_per_pr"] == 1.0 and len(waits) == 2
+    monkeypatch.setattr(s.pr, "mine", lambda repo: (_ for _ in ()).throw(s.pr.GhError("gh api graphql: Bad credentials")))
+    with pytest.raises(s.pr.GhError):
+        s.reviewed("i/j")
