@@ -9521,6 +9521,15 @@ repositories that pass is still the seeded one. Two things it changes:
 - **Yield.** §4by's pairs and lessons a repository no longer carry over by size. The stage receipt's counts for each
   repository, beside the pilot's three, say what the bigger ones yield; R is read from the 13's own yield.
 
+**The screen, amended twice (receipt `public-repeats-screen-20261221-0807.json`, at afd44c9): 7 of the 36 pass, not
+usable.** The seven, in the seeded order, one a language: scala/scala3, valkey-io/valkey,
+swiftlang/swift-package-manager, ktorio/ktor, apache/kafka, dotnet/aspnetcore and eslint/eslint. They kept 0.54 to
+2.44 review threads a merged pull request over the window, 12,597 threads in all, against the pilot's 3,441. Of the
+nine the wider band let in, three passed (kafka, aspnetcore and scala3) and six failed on review; pekko, playframework
+and elixir failed on review too. TypeScript, C++, Ruby, PHP and Elixir have no repository that passes. With fewer
+than ten, the stop applied: I told the user, and nothing paid ran. The screen waited out GitHub's limits five times,
+each for the hour's reset (afd44c9).
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
