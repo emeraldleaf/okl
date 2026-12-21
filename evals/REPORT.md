@@ -9527,23 +9527,35 @@ swiftlang/swift-package-manager, ktorio/ktor, apache/kafka, dotnet/aspnetcore an
 2.44 review threads a merged pull request over the window, 12,597 threads in all, against the pilot's 3,441. Of the
 nine the wider band let in, three passed (kafka, aspnetcore and scala3) and six failed on review; pekko, playframework
 and elixir failed on review too. TypeScript, C++, Ruby, PHP and Elixir have no repository that passes. With fewer
-than ten, the stop applied: I told the user, and nothing paid ran. The screen waited out GitHub's limits five times,
-each for the hour's reset (afd44c9).
+than ten, the stop applied: I told the user, and nothing paid ran. Where GitHub's limits stopped a query, the screen
+waited for the hour's reset (afd44c9).
 
 **Amended a third time, before any paid call (2026-12-21).** The user chose to run the seven. What changes:
 - **Which repositories, and the reading.** The filter and judge run on the seven, `pr.MORE`, and `score` runs on ten:
   the seven and the pilot's three. The reading is #413's, over the ten: complete at P ≥ 300 and L ≥ 100 over at least
   eight; short, R says how many more. Everything else is as registered.
 - **The dry run** (`public-repeats-dryrun-20261221-1443.json`, at f5008b7) ran without the pick's and the check's
-  sizes (`--no-fetch`). Only the second stage uses them, and they need a GitHub call for each reviewed change, 3,796
-  later comments' worth here; they are sized when the second stage is planned.
+  sizes (`--no-fetch`). Only the second stage uses them, and they need GitHub calls for each reviewed change a later
+  comment was left on; they are sized when the second stage is planned.
 - **Cost.** The seven send 3,796 judge prompts before the filter, against the pilot's 910, and longer ones: 47.7
   million characters against 6.9 million (apache/kafka's median is 10,484 characters, django's 4,698). At the pilot's
-  measured rates that is about $9 for the filter and $176 to $193 for the judge after the filter. I first told the
-  user $110, scaled by kept comments; the dry run's sizes corrected it before any call, and the user chose to run all
-  seven at about $190. The price check counts every judge call before the filter, so its estimate is an upper bound,
-  about $211 at those rates: above $265, 25% more, I stop and ask the user. A stop at the usage limit waits and runs
-  again; an answered call is never asked again.
+  measured rates that is about $9 for the filter, and for the judge $176 (§4bz's fit a call and a character, on the
+  calls the pilot's filter rate leaves) to $193 (the pilot's judge cost a character before the filter). I first told
+  the user $110, scaled by kept comments; the dry run's sizes corrected it before any call, and the user chose to run
+  all seven at about $190. The price check counts every judge call before the filter, and prices each step from
+  three drawn calls, so its estimate can miss either way (§4by's said $55; the run cost $30.01). The stop, fixed
+  before it runs: above $265 I stop and ask the user. That line was 25% over $211, the stage at the rates above with
+  no call filtered out; the independent read, pricing pilot rows of the drawn calls' sizes, expects the check to
+  print about $230, so the room under the line is nearer 15%. A step a usage limit stops exits; the run's script
+  starts it again 30 minutes later, and an answered call is never asked again.
+- **The models, named exactly.** §4by asked `haiku` and `opus`, and its rows were answered by claude-haiku-5-5 and
+  claude-opus-5-5. An alias can name a newer model between two sittings, and this run spans usage-limit stops, so
+  the harness now asks those two by name, and a call another model answers fails (the independent read; a test
+  holds the names to §4by's receipt). Rows are bound to their prompt, not the model's name, so §4by's rows still
+  answer the pilot's three.
+- **What it reports, added.** `score` also runs on the seven alone: its cost is this run's, and its share of calls
+  with no answer is the seven's (over ten, §4by's 3,441 filter calls dilute it). The receipt's band is §4by's (go,
+  costly, stop); §4ca's reading, complete or short, is applied to its counts as written above.
 - **What it cannot say, added.** apache/kafka and valkey-io/valkey hold two thirds of the seven's kept comments, so
   the set leans on two repositories; the stage receipt's counts a repository show how far.
 

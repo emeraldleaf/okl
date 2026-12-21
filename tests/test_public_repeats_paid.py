@@ -60,9 +60,9 @@ def mined(tmp_path, monkeypatch):
             blocks = text.split("\nEARLIER ")[1:]
             reply = json.dumps({"same": next((b.split(",", 1)[0] for b in blocks if "PASS" in b), "none"),
                                 "why": "the same request"})
-        return {"result": reply, "cost_usd": 0.01, "models": [f"claude-{model}-5-5"], "error": None,
-                "input_tokens": {f"claude-{model}-5-5": 900}, "context_window": {f"claude-{model}-5-5": 1_000_000},
-                "output_tokens": {f"claude-{model}-5-5": 40}}
+        return {"result": reply, "cost_usd": 0.01, "models": [model], "error": None,
+                "input_tokens": {model: 900}, "context_window": {model: 1_000_000},
+                "output_tokens": {model: 40}}
     monkeypatch.setattr(p.sb, "ask", ask)
     return sent
 
@@ -337,3 +337,10 @@ def test_no_call_keeps_its_session_on_disk(monkeypatch, tmp_path):
     monkeypatch.setattr(p.run_guard, "commit", lambda: "abc1234")
     p.one({"kind": "filter", "repo": "o/n", "url": "u"}, "prompt", tmp_path)
     assert seen and p.sb.SESSION_OFF in seen[0]
+
+
+def test_the_models_are_named_exactly_as_4bys_rows_were_answered():
+    """§4by asked `haiku` and `opus`, and an alias can name a newer model between sittings; §4ca, which a usage limit
+    may stop and start again, asks the two models §4by's rows record, by their exact names."""
+    by = json.loads((REPO / "evals" / "results" / "public-repeats-stage-a-20261220-2031.json").read_text())
+    assert by["models"] == {"filter": [p.FILTER_MODEL], "judge": [p.JUDGE_MODEL]}

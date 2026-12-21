@@ -46,7 +46,11 @@ import sandbox as sb  # noqa: E402
 import whole_input as wi  # noqa: E402
 
 Row = dict[str, Any]
-FILTER_MODEL, JUDGE_MODEL = "haiku", "opus"
+# The models §4by's and §4bz's rows were answered by, named exactly. They were asked as `haiku` and `opus`, and an alias
+# can name a newer model between two sittings: §4ca's run spans usage-limit stops, and the score's one-model rule
+# would then void its receipt after the money was spent (§4ca's independent read). Named exactly, sandbox.ask fails
+# any call another model answers.
+FILTER_MODEL, JUDGE_MODEL = "claude-haiku-5-5", "claude-opus-5-5"
 REVIEW_MODEL = lr.MODEL     # the review's pick and check, in the stage after this one: neither step may run on it
 EFFORT, WORKERS, TIMEOUT, STOP_AFTER_EMPTY = "medium", 3, 600, 3
 TRIES = 2                   # a call with no answer it can read is run again once, and no more (evals/paid_calls.py)
