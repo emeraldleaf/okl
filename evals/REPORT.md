@@ -9313,6 +9313,133 @@ this run meets.
     the judge over-labels shared words, which docs/EVALUATION.md item 7 warns of.
 - Every figure here is a candidate: no person and no second model checked a pair.
 
+## 4bz. PRE-REGISTERED: #413's pilot, §4by's judge again with ten earlier comments shown (2026-12-20)
+
+Not a test of the review. It counts §4by's pairs again with more of each later comment's candidates in front of the
+judge, and what that costs. Written before any call. An agent (Claude) wrote the change to the harness and this plan,
+and a second agent that wrote neither read both before any call; what that read changed is listed at the end.
+
+**Why.** §4by's judge was shown three earlier comments a call. Its rows, scored again on the code that counts what a
+call leaves out (receipt `public-repeats-stage-a-20261220-2329.json`, at 7ac05f9: every other count equals §4by's),
+show 2,386 candidates shown and 136,970 left out. A candidate is an earlier comment that passed the filter and shares
+a weighted word or a link with the later one, counted once for each later comment it could have been shown to: 17,930
+left out in tokio, 69,544 in prometheus and 49,496 in django. Its yeses by rank, 44, 18 and 15, had not stopped at the
+third. So §4by's 73 pairs leave out every repeat ranked below three. On 2026-12-20 the user chose to rerun these three
+repositories with ten shown (from five, ten or twenty, with this plan's cost estimate in front of them), and to note
+the cap on #413.
+
+**What runs.** The judge alone, on §4by's three repositories and the filter's answers there: the filter is not asked
+again, since its prompts are unchanged and its answers count. The same 796 later comments, each shown the ten earlier
+comments that passed the filter and rank highest by §4bx's pairing, or all of them when fewer passed. The first three
+are §4by's three. They are shown in an order drawn from each later comment's own link and keep their rank and score.
+Opus, effort medium, with `public_repeats.JUDGE`'s words, which name no count. Everything else is §4by's: the tries,
+the settling of a call with no answer, the usage-limit stop, committed code only, no session kept, and no step on
+Sonnet. The rows go to a file of their own, apart from §4by's, and `--shown` runs only a number a pre-registration
+names: 3 for §4by, 10 for this. Two later comments have only two candidates, so their prompts are §4by's exactly;
+their answers are asked again and show how the judge answers one prompt twice.
+
+**What it reports.** Receipt `public-repeats-stage-a-shown-10-<stamp>.json`, counts only, with everything §4by's
+reports at ten shown, including the candidates shown and left out. Beside §4by, on the later comments both runs
+answered (`against_4by`): the same pair; another earlier comment named, within §4by's three or past them; a pair
+from §4by only; a pair from this run only, within or past; and no pair in either. §4by's pairs whose later comment
+has no answer here are counted apart, never as pairs turned down. It also carries §4by's reading on §4by's own cost,
+and which of the two numbers shown reaches #413's set for less. Usable on §4by's rule, with each step answered by one
+model, and the judge's model the same as §4by's: another judge would make every comparison with §4by void.
+
+**The reading, fixed now.**
+- **The band**: §4by's rule and bands on this run's pairs P and lessons L after the cap, R = max(8, ⌈300 × 3 / P⌉,
+  ⌈100 × 3 / L⌉), and the stage's cost over R at this run's cost a repository (§4by's filter, $1.90, and this judge).
+- **What ten found**: the accepted pairs that name a comment ranked four to ten (the receipt's `accepted_at_rank`),
+  and their share of all accepted pairs. Of them, `only_now_past` are later comments §4by paired with nothing and
+  `other_earlier_past` are ones §4by paired with one of its three.
+- **How far the judge's answer moves**: the later comments whose answer changed within §4by's three
+  (`other_earlier_within`, `only_4by`, `only_now_within`). Reported without a band: §4by fixed none, and one run of
+  each cannot say which answer is right.
+- **The decision it feeds** is the user's, in every band: whether the next repositories run at three or at ten. Cost
+  favours three. At about $24 a repository, ten cannot reach the set for less than §4by's $130 over 13, since #413's
+  floor of eight repositories alone would cost about $192. So the case for ten is coverage: the share of the set
+  ranked past three, which a set built at three leaves out. I show the user both readings, their costs, which
+  reaches the set for less, and that share. If this run names no pair past rank three, I propose three. If both
+  readings are stop, I propose no second stage on this pairing; §4by's is costly, so that cannot happen here.
+
+**What it cannot say.** All of §4by's limits hold: every pair is the judge's word alone, unvalidated
+(docs/EVALUATION.md item 7), so every figure is a candidate. Ten shown still leaves out the candidates ranked past
+ten, and the receipt counts them. The comments at ranks four to ten score lower by shared words than §4by's three, and
+seven more candidates give the judge seven more chances to say a false yes. So a rise in pairs need not be yield, and
+the receipt's counts by word score are the only sign of which it is. A longer prompt may change how the judge reads
+each comment shown; the comparison with §4by shows how much the answers move, not why. With more candidates shown,
+more of them are themselves later comments that are judged, so more pairs share a lesson under §4by's rule. One run
+of each.
+
+**Cost, and before the run.** About $70 API-priced: §4by's 796 judge rows fit $0.0040 a call plus $3.91 a million
+prompt characters (giving back their $28.11), applied to ten shown's 17,157,008 characters; the longest prompt is
+144,502 characters, inside the room. That fit is a plan's estimate, not a receipt, and 38 prompts are longer than any
+it was fitted on. The user chose ten with that estimate and asked for the rerun, so it starts after two checks:
+- **A read** of this plan and the change by an agent that wrote neither (done; below).
+- **A price check**: three judge calls drawn with seed 413 from this run's own plan, into a file no run reads. Its
+  receipt's `stage_a_estimate_usd`, here the judge alone, must be no more than $87.50 (25% above $70), and its
+  model must be §4by's (`claude-opus-5-5`); otherwise I stop and ask the user before the run. The three it draws are
+  prompts of 12,628 to 21,368 characters, so it tests the cost a character, not the longest prompts.
+
+§4by's judge hit the account's usage limit once; this run costs about two and a half times as much, so it may stop
+at the limit and resume after each reset, using no try.
+
+**What the read changed, before any call.** It confirmed the sets from the real rows. There are 796 calls, the same
+later comments as §4by's, with no duplicate. 787 show ten and nine show fewer. In every call ranks one to three are
+§4by's three, with the same rank, score and source, and every comment shown passed the filter. The order differs from
+the rank order in 794 calls; the other two are the two-candidate calls. It confirmed the 17,157,008 characters, the
+filter fully answered (so it is not asked again), and the files kept apart. It found these problems, fixed before any
+call:
+- The band read R alone, though ten costs about 2.4 times as much a repository, so "go" at ten could cost more than
+  "costly" at three. Now the receipt carries both readings and which reaches the set for less, and the user decides.
+- A later comment paired with another earlier comment was counted as moving within §4by's three even when the new
+  one was ranked past three. These are now split.
+- A rerun call with no answer counted as §4by's pair turned down; now only comments both runs answered are compared.
+- Nothing checked that the rerun's judge was §4by's model. Now the score refuses another.
+- "136,970 earlier comments" counted candidates, an earlier comment once for each later comment: it now says so.
+- The plan dropped telling the user the estimate before the run, and two of its rules could both hold and disagree.
+- The new test passed a comparison that swapped two counts. A test now names every kind of comparison once.
+
+It also noted that `score` writes the accepted pairs to the private folder even without `--receipt`, as §4by's did.
+
+CodeRabbit's review of the change, also before any call, found that a §4by not usable on its own rule would still
+have fed the comparison and the cost choice; such a §4by now makes the rerun not usable. §4by's is usable.
+
+**The price check (2026-12-20, receipt `public-repeats-price-shown-10-20261220-2346.json`, at 088515f).** Three
+judge calls, all answered by `claude-opus-5-5`, §4by's model, $0.20 in all: $0.052 to $0.075 each, on prompts of
+12,628 to 21,368 characters. They estimate the judge at $68.60 by character ($52.43 by call), within $87.50, so the
+run starts.
+
+**Result (2026-12-20, receipt `public-repeats-stage-a-shown-10-20261220-2359.json`, every judge call at adfeed7).**
+Usable: all 796 judge calls answered, by `claude-opus-5-5` (§4by's model), none ran out of tries, and the filter's
+3,441 answers are §4by's, at aa49148. The judge cost $66.94 API-priced, against the price check's $68.60, and the
+price check $0.20 more. It ran in one sitting, with no usage-limit stop.
+- **The judge** named a pair in 106 (13.3%), said none in 683 and unsure in 7. Under the cap that is 103 pairs and 81
+  lessons: 24 and 19 in tokio, 40 and 29 in prometheus, 39 and 33 in django. It was shown 7,924 candidates and left
+  out 131,432.
+- **The band: go, but dearer.** R = max(8, ⌈300 × 3 / 103⌉ = 9, ⌈100 × 3 / 81⌉ = 4) = 9 repositories. At this run's
+  cost a repository ($22.95), this stage over nine would cost $206.52, against §4by's $130.04 over 13, so three
+  reaches the set for less (the receipt's `reaches_the_set_for_less`).
+- **What ten found.** 33 of the 106 accepted pairs name a comment ranked four to ten: 8 at rank four, then 6, 4, 4,
+  5, 4 and 2. That is 31% of the accepted pairs. 30 are later comments §4by paired with nothing; 3 are ones §4by
+  paired with one of its three. The yeses fell at every place shown, 4 to 15 at each of the ten.
+- **But the yes moved toward fewer shared words.** Accepted pairs at a word score under 0.2 rose from 18 of 77 in
+  §4by to 44 of 106. The rows scored again to split the yeses by rank (receipt
+  `public-repeats-stage-a-shown-10-20261221-0205.json`, at faa333b; every other count is the run's own) put 27 of the
+  33 ranked past three under 0.2 and 6 from 0.2 to 0.4, against 17 of the 73 ranked within three under 0.2. The
+  ranking orders comments by shared words, so those past three share fewer than those within. As the plan warned,
+  this run cannot say how many of the 33 are repeats and how many are the judge saying yes to weaker candidates.
+- **How far the answer moves.** All 796 later comments were answered in both runs. 65 kept §4by's pair and 681 had
+  no pair in either. Of §4by's 77 pairs, 3 moved to a comment past three and 9 became no pair. This run named 8 pairs
+  among §4by's three that §4by had not, and no later comment moved to another of the three. So within the same three
+  comments, the answer changed in 17 of 796 calls when seven more were shown, and 12 of §4by's 77 pairs did not hold.
+  The two prompts identical to §4by's got the same answer both times (the second receipt's `same_prompt`); two
+  calls say little.
+- Every figure here is a candidate: no person and no second model checked a pair.
+
+**The decision it feeds** is the user's, as the plan says: three reaches #413's set for less, and ten adds the
+31% of pairs ranked past three, 27 of the 33 below a word score of 0.2, which no check here can confirm or reject.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every

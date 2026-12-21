@@ -17,6 +17,15 @@
   its session on disk. No person checks the pairs, so every figure is a candidate (REPORT §4by). On tokio,
   prometheus and django it found 73 candidate pairs and 63 lessons for $30.01. That reads as costly: #413's set
   would need 13 repositories.
+- **#413's judge can be rerun with more earlier comments shown, and says what it leaves out.** `--shown` picks
+  how many each judge call is shown, 3 (§4by) or 10 (§4bz); no other number runs, since each must be pre-registered.
+  A rerun reuses the filter's answers, keeps its rows, pairs and receipt apart from §4by's, and sets its answers
+  beside §4by's on the later comments both answered; its score refuses a judge that is not §4by's model. Every receipt now counts the earlier comments that passed the filter and were
+  shown, and those left out: §4by's three left out 136,970 (an earlier comment counted once for each later
+  comment it could have been shown to).
+  Run once with ten shown (REPORT §4bz, $66.94): 103 candidate pairs and 81 lessons, against §4by's 73 and 63.
+  33 of the 106 accepted pairs rank past three, 27 of them under a word score of 0.2, and the set at three is
+  still the cheaper to reach.
 - **A prompt's parts share one room, set by the context the model is given.** `evals/whole_input.py` gave a check's
   change 160,000 characters, the files after it 120,000 and a pick's change 300,000, assuming four characters a
   token and a 200,000-token context. Measured through claude -p (receipt `check-context-20261220.json`), Sonnet 5.5
