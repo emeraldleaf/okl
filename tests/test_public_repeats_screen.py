@@ -186,3 +186,10 @@ def test_a_limit_waits_for_the_hourly_reset_in_steps_against_the_clock(monkeypat
     monkeypatch.setattr(s.time, "sleep", sleep_through)
     s.sleep_until(600)
     assert slept == [s.STEP]                                                   # one step, then on: no hour more
+
+
+def test_the_paid_steps_run_on_the_screens_pick_and_no_other():
+    """pr.MORE is what the screen's committed receipt picked, in its order: the paid harness runs §4ca on no
+    repository the screen did not pick (REPORT §4ca's third amendment runs the seven it found)."""
+    receipt = json.loads((REPO / "evals" / "results" / "public-repeats-screen-20261221-0807.json").read_text())
+    assert receipt["section"] == "4ca" and tuple(receipt["picked"]) == s.pr.MORE

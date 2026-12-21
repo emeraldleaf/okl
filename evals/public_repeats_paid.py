@@ -72,7 +72,8 @@ PAIRS_OUT = pr.PRIVATE / "pairs-judged.json"
 
 def section(repos: list[str], shown: int) -> str | None:
     """The pre-registration a run's repositories and number shown fall under, or None: §4by and §4bz ran on the
-    pilot's three; §4ca runs §4by's number shown on the ten the screen picked, and scores them with the three."""
+    pilot's three; §4ca runs §4by's number shown on the seven the screen picked (pr.MORE), and scores them with the
+    three."""
     if set(repos) <= set(pr.REPOS):
         return RUNS[shown]
     if shown == SHOWN and set(repos) <= set(pr.REPOS) | set(pr.MORE):

@@ -9530,6 +9530,23 @@ and elixir failed on review too. TypeScript, C++, Ruby, PHP and Elixir have no r
 than ten, the stop applied: I told the user, and nothing paid ran. The screen waited out GitHub's limits five times,
 each for the hour's reset (afd44c9).
 
+**Amended a third time, before any paid call (2026-12-21).** The user chose to run the seven. What changes:
+- **Which repositories, and the reading.** The filter and judge run on the seven, `pr.MORE`, and `score` runs on ten:
+  the seven and the pilot's three. The reading is #413's, over the ten: complete at P ≥ 300 and L ≥ 100 over at least
+  eight; short, R says how many more. Everything else is as registered.
+- **The dry run** (`public-repeats-dryrun-20261221-1443.json`, at f5008b7) ran without the pick's and the check's
+  sizes (`--no-fetch`). Only the second stage uses them, and they need a GitHub call for each reviewed change, 3,796
+  later comments' worth here; they are sized when the second stage is planned.
+- **Cost.** The seven send 3,796 judge prompts before the filter, against the pilot's 910, and longer ones: 47.7
+  million characters against 6.9 million (apache/kafka's median is 10,484 characters, django's 4,698). At the pilot's
+  measured rates that is about $9 for the filter and $176 to $193 for the judge after the filter. I first told the
+  user $110, scaled by kept comments; the dry run's sizes corrected it before any call, and the user chose to run all
+  seven at about $190. The price check counts every judge call before the filter, so its estimate is an upper bound,
+  about $211 at those rates: above $265, 25% more, I stop and ask the user. A stop at the usage limit waits and runs
+  again; an answered call is never asked again.
+- **What it cannot say, added.** apache/kafka and valkey-io/valkey hold two thirds of the seven's kept comments, so
+  the set leans on two repositories; the stage receipt's counts a repository show how far.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
