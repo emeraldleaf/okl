@@ -9,8 +9,13 @@ languages' order nor a language's candidates' order is the agent's.
 
     python3 evals/public_repeats_screen.py              # screen the whole pool and pick; a receipt, names and counts
 
-It reads GitHub through gh (read-only) and calls no model. The sample's comments are read and thrown away: the
-receipt holds counts and public repository names only.
+It reads GitHub through gh (read-only) and calls no model. A repository that passes every other rule is mined whole
+(public_repeats.mine, into the private folder, as the run needs it), and its review is measured over the year as the
+pilot's was; the receipt holds counts and public repository names only.
+
+Amended before any mining or paid call (REPORT §4ca): the review measure as first registered sampled the 50 merged pull
+requests created last in the window, which were merged fast with little review. It passed 1 of 36, and it failed two
+of the pilot's own three.
 """
 from __future__ import annotations
 
@@ -18,6 +23,7 @@ import argparse
 import hashlib
 import json
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -53,10 +59,16 @@ MIN_PRS = 1_500
 # The pilot's size, so §4by's cost and yield a repository carry over: its three merged 579, 1,496 and 754 pull
 # requests in the window (§4bx), so a repository merged 500 to 1,500.
 MERGED = (500, 1_500)
-# Human inline review: of the SAMPLE pull requests merged in the window most recently created, the review threads the
-# dry run keeps (a person's first comment on another person's pull request that asks for something, pr.clean), at
-# least KEPT_PER_PR a pull request. The pilot kept 0.98 to 1.79 over its year (§4bx); this is half its lowest.
-SAMPLE, KEPT_PER_PR = pr.PAGE, 0.5     # one page of the dry run's own search
+# Human inline review, measured as the pilot's was (§4bx): over the whole window, the review threads the dry run keeps
+# (a person's first comment on another person's pull request that asks for something, pr.clean) per merged pull
+# request, at least KEPT_PER_PR. The pilot kept 0.98 to 1.79; this is half its lowest.
+KEPT_PER_PR = 0.5
+# The measure first registered, kept to show why it was replaced: the same count over one page (SAMPLE) of the merged
+# pull requests created last in the window. Run on the pilot's three only.
+SAMPLE = pr.PAGE
+# GitHub's GraphQL points a mine may take: a page of 50 pull requests costs about 51, and a repository here merges up
+# to 1,500 a year, so about 1,600; the screen waits for the hour's budget to reset rather than fail part way.
+BUDGET = 2_000
 COUNT = "query($q:String!){search(query:$q,type:ISSUE,first:1){issueCount}}"
 
 
@@ -76,26 +88,59 @@ def window() -> str:
 
 
 def screen(repo: str) -> Row:
-    """What #413's rule and the pilot's size ask of `repo`, each answer kept, and whether it passes and why not."""
+    """What #413's sources rule and the pilot's size ask of `repo`, each answer kept, and whether it passes and why not;
+    review is measured after, on the repositories that pass these (`reviewed`)."""
     why = pr.unknown(repo)
     if why:
         return {"repo": repo, "passes": False, "why_not": [why]}
     info = json.loads(pr.gh(["api", f"repos/{repo}", "--jq", "{fork, archived, licence: .license.spdx_id}"]))
     prs = count(f"repo:{repo} is:pr")
     merged = count(f"repo:{repo} is:pr is:merged {window()}")
-    sample = pr.graphql(pr.SEARCH, q=f"repo:{repo} is:pr is:merged {window()} sort:created-desc")["search"]
-    got = [{**{k: v for k, v in p.items() if k != "reviewThreads"}, "threads": p["reviewThreads"]["nodes"]}
-           for p in sample["nodes"] if p]
-    kept, _ = pr.clean({"repo": repo, "prs": got})
-    per_pr = round(len(kept) / len(got), 2) if got else 0.0
     why_not = [w for w, bad in (
         ("a fork", info["fork"]), ("archived", info["archived"]),
         (f"licence {info['licence']} is not permissive", info["licence"] not in PERMISSIVE),
         (f"{prs} pull requests, under {MIN_PRS}", prs < MIN_PRS),
-        (f"{merged} merged in the window, outside {MERGED[0]} to {MERGED[1]}", not MERGED[0] <= merged <= MERGED[1]),
-        (f"{per_pr} review threads kept a pull request, under {KEPT_PER_PR}", per_pr < KEPT_PER_PR)) if bad]
-    return {"repo": repo, **info, "prs": prs, "merged_in_window": merged, "sample": len(got), "sample_kept": len(kept),
-            "kept_per_pr": per_pr, "passes": not why_not, "why_not": why_not}
+        (f"{merged} merged in the window, outside {MERGED[0]} to {MERGED[1]}", not MERGED[0] <= merged <= MERGED[1]))
+        if bad]
+    return {"repo": repo, **info, "prs": prs, "merged_in_window": merged, "passes": not why_not, "why_not": why_not}
+
+
+def wait_for_budget(points: int = BUDGET) -> None:
+    """Sleep until the hour's GraphQL budget holds `points`, if it does not now."""
+    left = json.loads(pr.gh(["api", "rate_limit", "--jq", ".resources.graphql | {remaining, reset}"]))
+    if left["remaining"] < points:
+        pause = max(0, left["reset"] - time.time()) + 5
+        print(f"  waiting {pause / 60:.0f} min for GitHub's GraphQL budget ({left['remaining']} points left)", flush=True)
+        time.sleep(pause)
+
+
+def mined(repo: str) -> dict[str, Any]:
+    """`repo`'s mined threads over the window: the private file, mined whole first when there is none."""
+    path = pr.mined_file(repo)
+    if pr.not_mined(repo):
+        wait_for_budget()
+        pr.PRIVATE.mkdir(parents=True, exist_ok=True)
+        pr.write_whole(path, json.dumps(pr.mine(repo)))
+    loaded: dict[str, Any] = json.loads(path.read_text())
+    return loaded
+
+
+def reviewed(repo: str) -> Row:
+    """The pilot's review measure over the window: kept threads per merged pull request, and any month read short."""
+    got = mined(repo)
+    kept, _ = pr.clean(got)
+    short = [w["created"] for w in got["windows"] if w["read"] < w["found"]]
+    per_pr = round(len(kept) / len(got["prs"]), 2) if got["prs"] else 0.0
+    return {"merged_read": len(got["prs"]), "kept": len(kept), "kept_per_pr": per_pr, "read_short": short}
+
+
+def sampled(repo: str) -> float:
+    """The measure first registered: kept threads per pull request over the SAMPLE merged in the window created last."""
+    page = pr.graphql(pr.SEARCH, q=f"repo:{repo} is:pr is:merged {window()} sort:created-desc")["search"]
+    got = [{**{k: v for k, v in p.items() if k != "reviewThreads"}, "threads": p["reviewThreads"]["nodes"]}
+           for p in page["nodes"] if p]
+    kept, _ = pr.clean({"repo": repo, "prs": got})
+    return round(len(kept) / len(got), 2) if got else 0.0
 
 
 def pick(screened: dict[str, Row]) -> list[str]:
@@ -115,21 +160,29 @@ def main(argv: list[str] | None = None) -> int:
     argparse.ArgumentParser(description=__doc__.split("\n\n")[0]).parse_args(argv)
     guard = run_guard.start()
     screened: dict[str, Row] = {}
-    for lang in POOL:
-        for repo in POOL[lang]:
-            try:
-                screened[repo] = {**screen(repo), "language": lang}
-            except pr.GhError as e:
-                return pr.refuse(f"{repo}: {e}; no receipt written")
-            r = screened[repo]
-            print(f"{repo:40} {'passes' if r['passes'] else 'fails: ' + '; '.join(r['why_not'])}", flush=True)
+    try:
+        for lang in POOL:
+            for repo in POOL[lang]:
+                r = {**screen(repo), "language": lang}
+                if r["passes"]:
+                    r |= reviewed(repo)
+                    if r["kept_per_pr"] < KEPT_PER_PR:
+                        r.update(passes=False, why_not=[f"{r['kept_per_pr']} review threads kept a merged pull "
+                                                         f"request over the window, under {KEPT_PER_PR}"])
+                screened[repo] = r
+                print(f"{repo:40} {'passes' if r['passes'] else 'fails: ' + '; '.join(r['why_not'])}", flush=True)
+        # Why the measure first registered was replaced, on the pilot's own three: it beside the pilot's measure.
+        pilot = {repo: {"sampled": sampled(repo), **reviewed(repo)} for repo in pr.REPOS}
+    except pr.GhError as e:
+        return pr.refuse(f"{e}; no receipt written (a repository mined whole is kept and not mined again)")
     picked = pick(screened)
     receipt = guard.stamp({
-        "issue": 413, "section": "4ca", "step": "screen and pick", "made": datetime.now(UTC).isoformat(),
+        "issue": 413, "section": "4ca", "step": "screen and pick, amended", "made": datetime.now(UTC).isoformat(),
         "usable": len(picked) == NEED, "need": NEED, "seed": SEED, "window": window(),
-        "rule": {"permissive": sorted(PERMISSIVE), "min_prs": MIN_PRS, "merged": list(MERGED), "sample": SAMPLE,
-                 "kept_per_pr": KEPT_PER_PR},
-        "languages_in_order": seeded(list(POOL)), "screened": screened, "picked": picked})
+        "rule": {"permissive": sorted(PERMISSIVE), "min_prs": MIN_PRS, "merged": list(MERGED),
+                 "kept_per_pr_over_the_window": KEPT_PER_PR},
+        "languages_in_order": seeded(list(POOL)), "screened": screened, "picked": picked,
+        "pilot_first_measure_beside_the_window": pilot})
     path = REPO / "evals" / "results" / f"public-repeats-screen-{datetime.now(UTC):%Y%m%d-%H%M}.json"
     path.write_text(json.dumps(receipt, indent=1) + "\n")
     print(f"picked {len(picked)} of {NEED}: {', '.join(picked)}\nreceipt: {path.relative_to(REPO)}")

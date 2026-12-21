@@ -9495,6 +9495,18 @@ $100 API-priced, if they are the pilot's size. Before any paid call:
   estimate is more than 25% above $100, that is $125, I stop and ask the user. Otherwise the run starts: the user
   asked for it with about $130 for 13 in front of them.
 
+**Amended before any mining or paid call (2026-12-21).** The screen as first registered passed 1 of the 36,
+valkey-io/valkey (receipt `public-repeats-screen-20261221-0228.json`, at 6600e50, not usable). 29 failed its review
+measure, and 11 failed that alone. Two more failed because GitHub names them otherwise now (facebook/react and
+square/okhttp); the pool is not changed for them. The review measure was not the pilot's. It counted kept threads
+over the 50 merged pull requests created last in the window, and a pull request created late and merged by the
+window's end was merged fast, with little review. The amended screen's receipt sets it beside the pilot's measure on
+the pilot's own three. As the plan said, I stopped and told the user. The user chose to measure review the pilot's
+way: each of the 12 repositories that pass every other rule is mined whole, and passes at 0.5 or more kept review
+threads per merged pull request over the window. That is §4bx's measure, with the bar unchanged. The pool, the other
+rules, the seed and the pick are as registered. Mining costs no model call, and the ten picked need their mined
+files anyway.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every

@@ -9,27 +9,34 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(REPO / "evals"), str(REPO / "src")]
 import public_repeats_screen as s  # noqa: E402
 
-
-def _pr(n, *firsts):
-    """A merged pull request by `bo` whose review threads open with these (login, body) comments."""
-    return {"number": n, "createdAt": "2026-11-01T00:00:00Z", "mergedAt": "2026-11-02T00:00:00Z", "baseRefOid": "b",
-            "author": {"login": "bo", "__typename": "User"},
-            "reviewThreads": {"nodes": [{"isOutdated": False, "path": "a.c", "line": 1, "comments": {"nodes": [{
-                "author": {"login": who, "__typename": "Bot" if who.endswith("[bot]") else "User"}, "body": body,
-                "createdAt": "2026-11-01T01:00:00Z", "url": f"https://example.invalid/{n}/{i}", "diffHunk": "@@",
-                "originalCommit": {"oid": "c"}}]}} for i, (who, body) in enumerate(firsts)]}}
-
-
 ASKS = "please check the return value of malloc here before using the buffer"
 
 
+def _thread(n, i, who, body):
+    return {"isOutdated": False, "path": "a.c", "line": 1, "comments": {"nodes": [{
+        "author": {"login": who, "__typename": "Bot" if who.endswith("[bot]") else "User"}, "body": body,
+        "createdAt": "2026-11-01T01:00:00Z", "url": f"https://example.invalid/{n}/{i}", "diffHunk": "@@",
+        "originalCommit": {"oid": "c"}}]}}
+
+
+def _pr(n, *firsts, threads_key="threads"):
+    """A merged pull request by `bo` whose review threads open with these (login, body) comments."""
+    threads = [_thread(n, i, who, body) for i, (who, body) in enumerate(firsts)]
+    return {"number": n, "createdAt": "2026-11-01T00:00:00Z", "mergedAt": "2026-11-02T00:00:00Z", "baseRefOid": "b",
+            "author": {"login": "bo", "__typename": "User"},
+            threads_key: {"nodes": threads} if threads_key == "reviewThreads" else threads}
+
+
 @pytest.fixture
-def github(monkeypatch):
-    """Every repository in the pool exists, is MIT and no fork; `sizes` sets one's pull requests, merged count and
-    sample. By default each passes: 2,000 pull requests, 800 merged, and one kept thread on each of four."""
-    sizes = {}
+def github(monkeypatch, tmp_path):
+    """Every repository exists, is MIT and no fork; `sizes` sets one's pull requests, merged count and its year's pull
+    requests. By default each passes: 2,000 pull requests, 800 merged, one kept thread on each of four. Mines are
+    counted in `sizes["mined"]`."""
+    sizes = {"mined": []}
 
     def gh(args):
+        if args[1] == "rate_limit":
+            return json.dumps({"remaining": 5_000, "reset": 0})
         repo = args[1].removeprefix("repos/")
         return json.dumps({"fork": False, "archived": False, "licence": sizes.get(repo, {}).get("licence", "MIT")})
 
@@ -38,11 +45,21 @@ def github(monkeypatch):
         got = sizes.get(repo, {})
         if query == s.COUNT:
             return {"search": {"issueCount": got.get("merged", 800) if "is:merged" in v["q"] else got.get("prs", 2_000)}}
-        sample = got.get("sample", [_pr(i, ("al", ASKS)) for i in range(4)])
-        return {"search": {"nodes": sample}}
+        return {"search": {"nodes": [_pr(i, ("al", ASKS), threads_key="reviewThreads") for i in range(2)]
+                           + [_pr(9, threads_key="reviewThreads")]}}
+
+    def mine(repo):
+        sizes["mined"].append(repo)
+        prs = sizes.get(repo, {}).get("year", [_pr(i, ("al", ASKS)) for i in range(4)])
+        return {"repo": repo, "windows": [{"created": "x", "found": len(prs), "read": len(prs)}], "prs": prs}
     monkeypatch.setattr(s.pr, "gh", gh)
     monkeypatch.setattr(s.pr, "graphql", graphql)
+    monkeypatch.setattr(s.pr, "mine", mine)
     monkeypatch.setattr(s.pr, "unknown", lambda repo: None)
+    monkeypatch.setattr(s.pr, "PRIVATE", tmp_path / "private")
+    monkeypatch.setattr(s, "REPO", tmp_path)
+    monkeypatch.setattr(s.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda r: r)})())
+    (tmp_path / "evals" / "results").mkdir(parents=True)
     return sizes
 
 
@@ -54,16 +71,18 @@ def test_the_order_is_drawn_from_the_seed_not_the_alphabet_or_the_pool():
 
 
 def test_a_repository_fails_for_each_rule_it_breaks_and_says_which(github):
-    """Each broken rule is named, and the sample keeps only what the dry run keeps: no author, bot or trivial reply."""
-    github["a/b"] = {"licence": "AGPL-3.0", "prs": 900, "merged": 2_000,
-                     "sample": [_pr(1, ("bo", ASKS)), _pr(2, ("ci[bot]", ASKS)), _pr(3, ("al", "lgtm"))]}
+    """Each broken sources or size rule is named; review is measured after, over the year, as the dry run keeps
+    threads: not the author's own, a bot's or a trivial reply."""
+    github["a/b"] = {"licence": "AGPL-3.0", "prs": 900, "merged": 2_000}
     r = s.screen("a/b")
-    assert not r["passes"] and r["sample_kept"] == 0
-    assert [w.split()[0] for w in r["why_not"]] == ["licence", "900", "2000", "0.0"]
-    assert s.screen("c/d")["passes"]
+    assert not r["passes"] and [w.split()[0] for w in r["why_not"]] == ["licence", "900", "2000"]
+    assert s.screen("c/d")["passes"] and github["mined"] == []                 # the screen alone mines nothing
+    github["e/f"] = {"year": [_pr(1, ("bo", ASKS)), _pr(2, ("ci[bot]", ASKS)), _pr(3, ("al", "lgtm")), _pr(4)]}
+    assert s.reviewed("e/f") == {"merged_read": 4, "kept": 0, "kept_per_pr": 0.0, "read_short": []}
+    assert s.reviewed("c/d")["kept_per_pr"] == 1.0
 
 
-def test_one_repository_a_language_first_then_the_next_in_the_same_order(github, monkeypatch):
+def test_one_repository_a_language_first_then_the_next_in_the_same_order(monkeypatch):
     """Each language gives its first passing candidate before any gives a second, all in the seeded order."""
     monkeypatch.setattr(s, "NEED", 3)
     pool = {"X": ("x/1", "x/2"), "Y": ("y/1", "y/2"), "Z": ("z/1", "z/2")}
@@ -77,19 +96,23 @@ def test_one_repository_a_language_first_then_the_next_in_the_same_order(github,
     assert s.pick(screened) == s.seeded(["x/1", "x/2"])
 
 
-def test_the_receipt_names_repositories_and_counts_only_and_is_usable_with_ten(github, monkeypatch, tmp_path):
-    """The receipt holds names and counts, no reviewer's words, and is not usable when the pool gives too few."""
-    (tmp_path / "evals" / "results").mkdir(parents=True)
-    monkeypatch.setattr(s, "REPO", tmp_path)
-    monkeypatch.setattr(s.run_guard, "start", lambda: type("G", (), {"stamp": staticmethod(lambda r: r)})())
+def test_the_receipt_holds_names_and_counts_and_the_first_measure_beside_the_year(github, monkeypatch, tmp_path):
+    """Usable with ten picked, one a language; the pilot's three show the first measure beside the year's; no
+    reviewer's words; a repository mined whole is not mined again; too few passing is not usable."""
     assert s.main([]) == 0
     [path] = list((tmp_path / "evals" / "results").glob("public-repeats-screen-*.json"))
     receipt = json.loads(path.read_text())
     assert receipt["usable"] and len(receipt["picked"]) == s.NEED
     assert len({receipt["screened"][r]["language"] for r in receipt["picked"]}) == s.NEED
+    assert receipt["pilot_first_measure_beside_the_window"]["django/django"] == {
+        "sampled": 0.67, "merged_read": 4, "kept": 4, "kept_per_pr": 1.0, "read_short": []}
     assert "malloc" not in path.read_text() and "example.invalid" not in path.read_text()
+    every = sum(len(v) for v in s.POOL.values()) + len(s.pr.REPOS)
+    assert len(github["mined"]) == every
+    path.unlink()
     for lang in list(s.POOL)[:3]:
         for repo in s.POOL[lang]:
-            github[repo] = {"merged": 10}
-    monkeypatch.setattr(s, "NEED", 34)                                          # more than the pool can give
-    assert s.main([]) == 2
+            github[repo] = {"year": [_pr(1), _pr(2)]}                            # mined already: still 1.0 a PR
+            s.pr.mined_file(repo).unlink()                                      # so these are mined again, with none
+    monkeypatch.setattr(s, "NEED", 34)
+    assert s.main([]) == 2 and len(github["mined"]) == every + 9
