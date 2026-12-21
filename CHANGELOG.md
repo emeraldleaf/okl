@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **#413's next ten repositories are picked by a rule written down before any was sized.**
+  `evals/public_repeats_screen.py` screens a fixed pool, three repositories for each of twelve languages the pilot has
+  none of. It applies #413's sources rule (a permissive licence, at least 1,500 pull requests, no fork) and the
+  pilot's size and review, then takes one repository a language in an order drawn from a seed (REPORT §4ca). The paid
+  harness now refuses any repository and number shown that no pre-registration names.
 - **An eval call keeps no session on disk unless a script reads it back.** `claude -p` saves every headless
   session's transcript, its prompt included, under `~/.claude/projects`, and the eval calls had left 1,596 folders
   there. `sandbox.ask` now passes `--no-session-persistence` unless the call sets `keep_session=True`, which

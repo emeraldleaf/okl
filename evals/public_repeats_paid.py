@@ -70,6 +70,16 @@ PRICE_OUT = pr.PRIVATE / "price.jsonl"
 PAIRS_OUT = pr.PRIVATE / "pairs-judged.json"
 
 
+def section(repos: list[str], shown: int) -> str | None:
+    """The pre-registration a run's repositories and number shown fall under, or None: §4by and §4bz ran on the
+    pilot's three; §4ca runs §4by's number shown on the ten the screen picked, and scores them with the three."""
+    if set(repos) <= set(pr.REPOS):
+        return RUNS[shown]
+    if shown == SHOWN and set(repos) <= set(pr.REPOS) | set(pr.MORE):
+        return "4ca"
+    return None
+
+
 def judge_out(shown: int) -> Path:
     """The judge's rows for a number shown: §4by's file for SHOWN, one of its own for any other, so a rerun's rows
     never mix with the run it is compared with."""
@@ -374,7 +384,7 @@ def price(repos: list[str], shown: int | None = None) -> int:
     kinds = {kind: per_call([r for r in rows if r["kind"] == kind], len(plan),
                             sum(len(prompts[ident(c)]) for c in plan)) for kind, plan in steps}
     receipt = guard.stamp({
-        "issue": 413, "section": RUNS[k], "step": "price check", "made": datetime.now(UTC).isoformat(),
+        "issue": 413, "section": section(repos, k), "step": "price check", "made": datetime.now(UTC).isoformat(),
         "usable": len(rows) == len(picks), "repos": repos, "effort": EFFORT,
         "asked": {"filter": FILTER_MODEL, "judge": JUDGE_MODEL}, "shown": k,
         "models": sorted({m for r in rows for m in r.get("models") or []}),
@@ -587,7 +597,7 @@ def score(repos: list[str], write: bool, shown: int | None = None) -> int:
     total = {k: sum(v.get(k) or 0 for v in repo_counts.values()) for k in next(iter(repo_counts.values()))
              if k != "pairs_per_1000_passed"}
     out = {
-        "issue": 413, "section": RUNS[k], "step": "filter and judge", "made": datetime.now(UTC).isoformat(),
+        "issue": 413, "section": section(repos, k), "step": "filter and judge", "made": datetime.now(UTC).isoformat(),
         "usable": not why, "repos": repos, "effort": EFFORT, "shown": k, "per_lesson": PER_LESSON,
         "asked": {"filter": FILTER_MODEL, "judge": JUDGE_MODEL},
         "models": models,
@@ -642,6 +652,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--shown", type=int, choices=sorted(RUNS), default=SHOWN,
                     help="price, judge, score: earlier comments each judge call is shown, as a pre-registration names")
     a = ap.parse_args(argv)
+    if section(a.repos, a.shown) is None:
+        return refuse(f"no pre-registration names {', '.join(a.repos)} at {a.shown} shown; no call made")
     unmined = [f"{r} ({why})" for r in a.repos if (why := pr.not_mined(r))]
     if unmined:
         return refuse(f"{', '.join(unmined)}: run `public_repeats.py mine` on each first; no call made")

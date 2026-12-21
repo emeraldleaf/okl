@@ -9440,6 +9440,61 @@ price check $0.20 more. It ran in one sitting, with no usage-limit stop.
 **The decision it feeds** is the user's, as the plan says: three reaches #413's set for less, and ten adds the
 31% of pairs ranked past three, 27 of the 33 below a word score of 0.2, which no check here can confirm or reject.
 
+## 4ca. PRE-REGISTERED: #413's pilot, ten more repositories at three shown (2026-12-21)
+
+Not a test of the review. It runs §4by's filter and judge, at three earlier comments shown, on ten more repositories,
+so that #413's set can be read from these ten and the pilot's three. Written before any of the ten was sized or mined.
+An agent (Claude) chose the pool and wrote the screen and this plan, and a second agent that wrote none of them reads
+them before the first paid call; what that read changes is listed at the end.
+
+**The user's choice (2026-12-21, on #413).** After §4bz, the next repositories run at three shown. The set is cheaper
+to reach at three ($130.04 over 13, against $206.52 over 9 at ten), and the pairs ten found past rank three, 27 of
+33 under a word score of 0.2, are unverified.
+
+**Which repositories.** `evals/public_repeats_screen.py`, fixed before any repository in it was looked up:
+- **The pool**: three repositories for each of twelve languages the pilot (Rust, Go, Python) has none of: TypeScript,
+  JavaScript, Java, C#, C++, C, Ruby, PHP, Kotlin, Swift, Scala and Elixir. The agent chose them as long-lived
+  projects reviewed on GitHub, as it chose the pilot's three; the code lists them.
+- **The screen**: #413's sources rule, which is a licence GitHub names permissive (MIT, Apache-2.0, BSD-2-Clause,
+  BSD-3-Clause, ISC or 0BSD), at least 1,500 pull requests, no fork, and not archived. And the pilot's size, so
+  §4by's cost and yield a repository carry over: 500 to 1,500 merged pull requests created in the pilot's window
+  (2025-12-19 to 2026-12-18; the pilot's three merged 579, 1,496 and 754), and human inline review, at least 0.5
+  review threads the dry run keeps per pull request among the 50 merged in the window most recently created (the
+  pilot kept 0.98 to 1.79 over its year).
+- **The pick**: ten. The languages are taken in an order drawn from seed 413, and each gives its first passing
+  candidate, in its own seeded order. If fewer than ten languages have one, each gives its next, in the same order.
+  If fewer than ten pass in all, the receipt is not usable, and I stop and tell the user.
+- Receipt `public-repeats-screen-<stamp>.json`: every screened repository's answers, the order and the ten.
+
+**What runs.** On the ten, `public_repeats.py mine` (the pilot's window and queries) and `dry-run`, with no model.
+Then §4by's filter and judge exactly as §4by ran them: Haiku and Opus, three shown, the same words, tries, settling
+and refusals. They run on the ten only; the pilot's three are settled and are not asked again. Then `score` on all 13.
+The paid harness refuses any repository and number shown that no pre-registration names.
+
+**What it reports.** The screen's receipt; a dry-run receipt for the ten, as §4bx's; and a stage receipt over the 13
+with §4by's counts for each repository, so the ten's yield can be set beside the pilot's three's.
+
+**The reading, fixed now.** #413's set is at least 300 pairs and 100 lessons over at least eight repositories, with
+at most three pairs a lesson. Over the 13, after the cap:
+- **Complete**, at P ≥ 300 and L ≥ 100: I propose the second stage, the review's pick and check on each pair
+  (Sonnet), planned and priced before any of its calls, after the user sees the pairs.
+- **Short**: the receipt's R at the 13's yield says how many more repositories would complete it. I tell the user,
+  and the user decides.
+- §4by's R assumed each further repository yields what the pilot's three did. The ten's pairs and lessons a
+  repository, beside the three's, say whether they did.
+
+**What it cannot say.** All of §4by's limits hold, and every figure is a candidate. The pool is the agent's choice,
+and the screen keeps repositories like the pilot's in size and review, so the 13 are not a sample of GitHub. The
+screen's review measure reads 50 pull requests a repository.
+
+**Cost, and before the run.** At §4by's cost a repository, $10.00 ($30.01 over three), the ten would cost about
+$100 API-priced, if they are the pilot's size. Before any paid call:
+- the screen, the mining and the dry run, none of which calls a model;
+- a read of this plan, the screen, the picks and the dry run by an agent that wrote none of them;
+- a price check: three filter and three judge calls on the ten, drawn with seed 413 into a file no run reads. If its
+  estimate is more than 25% above $100, that is $125, I stop and ask the user. Otherwise the run starts: the user
+  asked for it with about $130 for 13 in front of them.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every

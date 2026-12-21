@@ -34,6 +34,8 @@ def mined(tmp_path, monkeypatch):
     comment that passes, and a later addressed one that does not, most like the earlier one that does not. Every model call is stood in for: the filter
     passes a comment that says PASS, the judge names the first earlier comment it is shown."""
     monkeypatch.setattr(p.pr, "PRIVATE", tmp_path)
+    monkeypatch.setattr(p.pr, "REPOS", ("o/n",))
+    monkeypatch.setattr(p.pr, "MORE", ())
     for name in ("FILTER_OUT", "JUDGE_OUT", "PRICE_OUT", "PAIRS_OUT"):
         monkeypatch.setattr(p, name, tmp_path / getattr(p, name).name)
     monkeypatch.setattr(p, "REPO", tmp_path)
@@ -201,6 +203,15 @@ def test_the_usage_names_each_number_shown_a_pre_registration_names():
     """The module's usage says which section each number shown runs; a number added to RUNS without it fails here."""
     for shown, section in p.RUNS.items():
         assert f"{shown} is §{section}" in p.__doc__
+
+
+def test_a_run_no_pre_registration_names_is_refused_before_any_call(mined, monkeypatch, capsys):
+    """The pilot's repositories run at 3 or 10 shown; §4ca's ten only at 3, and only once the screen named them."""
+    assert p.main(["filter", "o/n", "x/y"]) == 2 and mined == []
+    assert "no pre-registration names" in capsys.readouterr().err
+    monkeypatch.setattr(p.pr, "MORE", ("x/y",))
+    assert p.section(["o/n", "x/y"], 3) == "4ca" and p.section(["x/y"], 3) == "4ca"
+    assert p.section(["x/y"], 10) is None and p.section(["o/n"], 10) == "4bz" and p.section(["o/n"], 3) == "4by"
 
 
 def _judged(url, ranks):

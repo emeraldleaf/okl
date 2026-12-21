@@ -46,6 +46,9 @@ PRIVATE = REPO / "evals" / "bench" / "private" / "public-repeats"
 # Chosen on 2026-12-19: each has human inline review, and
 # they differ in shape (Rust and strictly code; Go; Python with docs). Any other can be mined by name.
 REPOS = ("tokio-rs/tokio", "prometheus/prometheus", "django/django")
+# §4ca's ten more, as evals/public_repeats_screen.py picked them (its receipt): empty until the screen has run, and the
+# paid steps run on no repository outside REPOS and these.
+MORE: tuple[str, ...] = ()
 # Twelve months back from the pricing pass; a later comment is one on a PR created in the last six. Fixed dates, so
 # a second mine reads the same pull requests.
 SINCE, SPLIT, UNTIL = date(2025, 12, 19), date(2026, 6, 19), date(2026, 12, 19)
