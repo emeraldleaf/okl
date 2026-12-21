@@ -9410,6 +9410,34 @@ judge calls, all answered by `claude-opus-5-5`, §4by's model, $0.20 in all: $0.
 12,628 to 21,368 characters. They estimate the judge at $68.60 by character ($52.43 by call), within $87.50, so the
 run starts.
 
+**Result (2026-12-20, receipt `public-repeats-stage-a-shown-10-20261220-2359.json`, every judge call at adfeed7).**
+Usable: all 796 judge calls answered, by `claude-opus-5-5` (§4by's model), none ran out of tries, and the filter's
+3,441 answers are §4by's, at aa49148. The judge cost $66.94 API-priced, against the price check's $68.60, and the
+price check $0.20 more. It ran in one sitting, with no usage-limit stop.
+- **The judge** named a pair in 106 (13.3%), said none in 683 and unsure in 7. Under the cap that is 103 pairs and 81
+  lessons: 24 and 19 in tokio, 40 and 29 in prometheus, 39 and 33 in django. It was shown 7,924 candidates and left
+  out 131,432.
+- **The band: go, but dearer.** R = max(8, ⌈300 × 3 / 103⌉ = 9, ⌈100 × 3 / 81⌉ = 4) = 9 repositories. At this run's
+  cost a repository ($22.95), this stage over nine would cost $206.52, against §4by's $130.04 over 13, so three
+  reaches the set for less (the receipt's `reaches_the_set_for_less`).
+- **What ten found.** 33 of the 106 accepted pairs name a comment ranked four to ten: 8 at rank four, then 6, 4, 4,
+  5, 4 and 2. That is 31% of the accepted pairs. 30 are later comments §4by paired with nothing; 3 are ones §4by
+  paired with one of its three. The yeses fell at every place shown, 4 to 15 at each of the ten.
+- **But the yes moved toward fewer shared words.** Accepted pairs at a word score under 0.2 rose from 18 of 77 in
+  §4by to 44 of 106. The comments ranked past three share the fewest words with the later one. So, as the plan
+  warned, this run cannot say how many of the 33 are repeats and how many are the judge saying yes to weaker
+  candidates.
+- **How far the answer moves.** All 796 later comments were answered in both runs. 65 kept §4by's pair and 681 had
+  no pair in either. Of §4by's 77 pairs, 3 moved to a comment past three and 9 became no pair. This run named 8 pairs
+  among §4by's three that §4by had not, and no later comment moved to another of the three. So within the same three
+  comments, the answer changed in 17 of 796 calls when seven more were shown, and 12 of §4by's 77 pairs did not hold.
+  The two prompts identical to §4by's got the same answer, none, both times (read from the rows, which no receipt
+  counts); two calls say little.
+- Every figure here is a candidate: no person and no second model checked a pair.
+
+**The decision it feeds** is the user's, as the plan says: three reaches #413's set for less, and ten adds the
+31% of pairs ranked past three, most of them below a word score of 0.2, which no check here can confirm or reject.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every

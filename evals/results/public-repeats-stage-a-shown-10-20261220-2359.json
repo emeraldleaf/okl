@@ -1,0 +1,199 @@
+{
+ "issue": 413,
+ "section": "4bz",
+ "step": "filter and judge",
+ "made": "2026-12-20T23:59:34.952771+00:00",
+ "usable": true,
+ "repos": [
+  "tokio-rs/tokio",
+  "prometheus/prometheus",
+  "django/django"
+ ],
+ "effort": "medium",
+ "shown": 10,
+ "per_lesson": 3,
+ "asked": {
+  "filter": "haiku",
+  "judge": "opus"
+ },
+ "models": {
+  "filter": [
+   "claude-haiku-5-5"
+  ],
+  "judge": [
+   "claude-opus-5-5"
+  ]
+ },
+ "run_commits": [
+  "aa49148",
+  "adfeed7"
+ ],
+ "calls": {
+  "filter": {
+   "planned": 3441,
+   "answered": 3441,
+   "out_of_tries": 0,
+   "try_left": 0,
+   "answers_left_out": 0
+  },
+  "judge": {
+   "planned": 796,
+   "answered": 796,
+   "out_of_tries": 0,
+   "try_left": 0,
+   "answers_left_out": 0
+  }
+ },
+ "api_priced_usd": {
+  "filter": 1.9,
+  "judge": 66.94
+ },
+ "api_priced_usd_beside": 0.0,
+ "accepted_at_position": {
+  "1": 6,
+  "10": 12,
+  "2": 15,
+  "3": 10,
+  "4": 12,
+  "5": 15,
+  "6": 11,
+  "7": 14,
+  "8": 7,
+  "9": 4
+ },
+ "accepted_at_rank": {
+  "1": 44,
+  "10": 2,
+  "2": 16,
+  "3": 13,
+  "4": 8,
+  "5": 6,
+  "6": 4,
+  "7": 4,
+  "8": 5,
+  "9": 4
+ },
+ "accepted_by_score": {
+  "0.2 to 0.4": 47,
+  "0.4 or more": 14,
+  "link": 1,
+  "under 0.2": 44
+ },
+ "judged_by_best_score": {
+  "0.2 to 0.4": 496,
+  "0.4 or more": 82,
+  "under 0.2": 218
+ },
+ "accepted_by_link": 1,
+ "per_repo": {
+  "tokio-rs/tokio": {
+   "kept": 618,
+   "filter_answered": 618,
+   "filter_out_of_tries": 0,
+   "passed": 533,
+   "later_addressed": 241,
+   "later_passed": 224,
+   "judged": 224,
+   "candidates_shown": 2211,
+   "candidates_left_out": 16389,
+   "judge_answered": 224,
+   "judge_out_of_tries": 0,
+   "none": 199,
+   "unsure": 1,
+   "accepted": 24,
+   "pairs": 24,
+   "lessons": 19,
+   "pairs_per_1000_passed": 45.0
+  },
+  "prometheus/prometheus": {
+   "kept": 1472,
+   "filter_answered": 1472,
+   "filter_out_of_tries": 0,
+   "passed": 1246,
+   "later_addressed": 320,
+   "later_passed": 292,
+   "judged": 292,
+   "candidates_shown": 2920,
+   "candidates_left_out": 67500,
+   "judge_answered": 292,
+   "judge_out_of_tries": 0,
+   "none": 246,
+   "unsure": 3,
+   "accepted": 43,
+   "pairs": 40,
+   "lessons": 29,
+   "pairs_per_1000_passed": 32.1
+  },
+  "django/django": {
+   "kept": 1351,
+   "filter_answered": 1351,
+   "filter_out_of_tries": 0,
+   "passed": 1062,
+   "later_addressed": 349,
+   "later_passed": 280,
+   "judged": 280,
+   "candidates_shown": 2793,
+   "candidates_left_out": 47543,
+   "judge_answered": 280,
+   "judge_out_of_tries": 0,
+   "none": 238,
+   "unsure": 3,
+   "accepted": 39,
+   "pairs": 39,
+   "lessons": 33,
+   "pairs_per_1000_passed": 36.7
+  }
+ },
+ "total": {
+  "kept": 3441,
+  "filter_answered": 3441,
+  "filter_out_of_tries": 0,
+  "passed": 2841,
+  "later_addressed": 910,
+  "later_passed": 796,
+  "judged": 796,
+  "candidates_shown": 7924,
+  "candidates_left_out": 131432,
+  "judge_answered": 796,
+  "judge_out_of_tries": 0,
+  "none": 683,
+  "unsure": 7,
+  "accepted": 106,
+  "pairs": 103,
+  "lessons": 81
+ },
+ "reading": {
+  "pairs_per_repo": 34.3,
+  "lessons_per_repo": 27.0,
+  "repos_needed": 9,
+  "stage_a_usd_over_them": 206.52,
+  "band": "go"
+ },
+ "against_4by": {
+  "settled": true,
+  "usable": true,
+  "not_usable_because": [],
+  "judge_models": [
+   "claude-opus-5-5"
+  ],
+  "reading": {
+   "pairs_per_repo": 24.3,
+   "lessons_per_repo": 21.0,
+   "repos_needed": 13,
+   "stage_a_usd_over_them": 130.04,
+   "band": "costly"
+  },
+  "answered_in_both": 796,
+  "same_pair": 65,
+  "other_earlier_within": 0,
+  "other_earlier_past": 3,
+  "only_4by": 9,
+  "only_now_within": 8,
+  "only_now_past": 30,
+  "no_pair_in_both": 681,
+  "4by_pairs_with_no_answer_now": 0
+ },
+ "reaches_the_set_for_less": 3,
+ "okl_commit_at_start": "adfeed7",
+ "okl_commit": "adfeed7"
+}
