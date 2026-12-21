@@ -7,7 +7,10 @@
   none of. It applies #413's sources rule (a permissive licence, at least 1,500 pull requests, no fork), 500 to 3,000
   merged pull requests a year and the pilot's review, then takes one repository a language in an order drawn from a
   seed (REPORT §4ca). The paid
-  harness now refuses any repository and number shown that no pre-registration names.
+  harness now refuses any repository and number shown that no pre-registration names, and asks its models by their
+  exact names. Seven of 36 passed, and §4by's filter and judge ran on them ($164.69): over the seven and the pilot's
+  three, 373 candidate pairs and 300 lessons in all ten repositories, enough for #413's set. apache/kafka gives 171
+  of the pairs.
 - **An eval call keeps no session on disk unless a script reads it back.** `claude -p` saves every headless
   session's transcript, its prompt included, under `~/.claude/projects`, and the eval calls had left 1,596 folders
   there. `sandbox.ask` now passes `--no-session-persistence` unless the call sets `keep_session=True`, which

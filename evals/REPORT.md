@@ -9559,6 +9559,50 @@ waited for the hour's reset (afd44c9).
 - **What it cannot say, added.** apache/kafka and valkey-io/valkey hold two thirds of the seven's kept comments, so
   the set leans on two repositories; the stage receipt's counts a repository show how far.
 
+**Result (receipts `public-repeats-stage-a-20261221-2146.json` over the ten and `-2147.json` over the seven, both
+usable, at 8a4fc0af): complete, as candidates.** The filter and judge ran on the seven from 16:04Z to 21:45Z with no
+usage-limit stop. Every call was answered: two filter calls on ktor gave no answer on their first try and were
+answered on their second. The run's script put `--receipt` before the repositories, and the harness's parser
+refuses that order, so I ran both scores by hand a minute later, at the same commit and with no model call.
+- **Over the ten**: 16,038 kept comments, 12,810 passed the filter, 4,043 later comments were judged, 384 were
+  accepted and 33 were unsure. After the cap there are 373 pairs and 300 lessons, with pairs in all ten
+  repositories. P ≥ 300 and L ≥ 100 over at least eight, so by the reading fixed above the set is complete. (The
+  receipt's own band, §4by's, reads go at R = 9.)
+- **Cost.** The seven cost $164.69 API-priced: filter $7.33 and judge $157.36, for 3,247 judge calls of the 3,796
+  the dry run counted before the filter. That is under the price check's $249.41, which priced every judge call
+  before the filter, and under the $190 the user chose with. Over the ten it is $194.70 with §4by's $30.01.
+- **Each repository**, pairs, lessons and pairs per thousand comments that passed the filter:
+
+  | repository | pairs | lessons | per 1,000 passed |
+  |---|---:|---:|---:|
+  | tokio-rs/tokio | 15 | 14 | 28.1 |
+  | prometheus/prometheus | 30 | 22 | 24.1 |
+  | django/django | 28 | 27 | 26.4 |
+  | scala/scala3 | 4 | 4 | 5.8 |
+  | valkey-io/valkey | 65 | 51 | 27.4 |
+  | swiftlang/swift-package-manager | 14 | 10 | 29.5 |
+  | ktorio/ktor | 15 | 12 | 36.5 |
+  | apache/kafka | 171 | 137 | 37.6 |
+  | dotnet/aspnetcore | 25 | 17 | 23.0 |
+  | eslint/eslint | 6 | 6 | 15.4 |
+
+- **Did the seven yield what the pilot's three did?** Per repository they yielded more, 300 pairs and 237 lessons
+  over seven against 73 and 63 over three, because they are bigger. Per thousand passed comments, three were above
+  the pilot's 24.1 to 28.1, one was within it, and three were below; scala3 was far below.
+- **The lean the plan named holds.** kafka gives 171 of the 373 pairs and 137 of the 300 lessons, and with valkey,
+  236 pairs and 188 lessons. Without kafka the nine have 202 pairs and 163 lessons, short of 300 pairs. Any use of the
+  set should count kafka's reviewers as one source, not as 137 independent lessons.
+- **Where the judge said yes.** Of the 384 accepted, 208 were at rank 1, 96 at rank 2 and 80 at rank 3, so, as in
+  §4by, the yeses had not stopped at the last rank shown. 1,786,971 earlier comments that passed the filter were not
+  shown (one count for each later comment each could have been shown to), so more pairs exist than the set holds.
+  By word score, 65 accepted pairs were under 0.2, 219 were 0.2 to 0.4, 99 were 0.4 or more and one was linked.
+- **What it cannot say.** Every pair is Opus's yes, and no person has read one. The ten are the agent's pool, screened
+  to the pilot's kind, and not a sample of GitHub. The size band was widened after the sizes were seen (the second
+  amendment).
+
+**Next, as the reading fixed:** I propose the second stage, the review's pick and check on each pair (Sonnet),
+planned and priced before any of its calls, after the user has seen the pairs.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
