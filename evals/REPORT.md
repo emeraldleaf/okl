@@ -9599,6 +9599,11 @@ refuses that order, so I ran both scores by hand a minute later, at the same com
 - **What it cannot say.** Every pair is Opus's yes, and no person has read one. The ten are the agent's pool, screened
   to the pilot's kind, and not a sample of GitHub. The size band was widened after the sizes were seen (the second
   amendment).
+- **The screen, reviewed after.** Before the pull request, CodeRabbit found two ways the screen's review check could
+  pass a repository under its bar: it compared the ratio after rounding (249 threads over 500 merged shows 0.5), and
+  it counted only the pull requests read when a month was read short. Neither happened in receipt
+  `public-repeats-screen-20261221-0807.json`: no repository had a month read short, and the passing ratio nearest the
+  bar was aspnetcore's 0.54. So the seven stand, and the check now refuses both.
 
 **Next, as the reading fixed:** I propose the second stage, the review's pick and check on each pair (Sonnet),
 planned and priced before any of its calls, after the user has seen the pairs.

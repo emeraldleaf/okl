@@ -194,6 +194,18 @@ def reviewed(repo: str) -> Row:
     return {"merged_read": len(got["prs"]), "kept": len(kept), "kept_per_pr": per_pr, "read_short": short}
 
 
+def review_why_not(r: Row) -> list[str]:
+    """Why a repository fails the review measure, or nothing. The bar is held on the counts, not on the ratio shown,
+    which is rounded: 249 threads over 500 merged shows 0.5 and is under it. A month read short fails, since the
+    measure would count only the pull requests read. CodeRabbit found both open on §4ca's screen; neither happened in
+    its receipt (no month short, the nearest ratio 0.54)."""
+    why = [f"months read short ({', '.join(r['read_short'])}): the window's review is not known"] if r["read_short"] else []
+    if not r["merged_read"] or r["kept"] < KEPT_PER_PR * r["merged_read"]:
+        why.append(f"{r['kept']} review threads kept over {r['merged_read']} merged pull requests in the window, under "
+                   f"{KEPT_PER_PR} a pull request")
+    return why
+
+
 def sampled(repo: str) -> float:
     """The measure first registered: kept threads per pull request over the SAMPLE merged in the window created last."""
     page = ask(pr.SEARCH, q=f"repo:{repo} is:pr is:merged {window()} sort:created-desc")["search"]
@@ -226,9 +238,8 @@ def main(argv: list[str] | None = None) -> int:
                 r = {**screen(repo), "language": lang}
                 if r["passes"]:
                     r |= reviewed(repo)
-                    if r["kept_per_pr"] < KEPT_PER_PR:
-                        r.update(passes=False, why_not=[f"{r['kept_per_pr']} review threads kept a merged pull "
-                                                         f"request over the window, under {KEPT_PER_PR}"])
+                    if why := review_why_not(r):
+                        r.update(passes=False, why_not=why)
                 screened[repo] = r
                 print(f"{repo:40} {'passes' if r['passes'] else 'fails: ' + '; '.join(r['why_not'])}", flush=True)
         # Why the measure first registered was replaced, on the pilot's own three: it beside the pilot's measure.

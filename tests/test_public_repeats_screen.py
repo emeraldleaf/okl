@@ -51,7 +51,8 @@ def github(monkeypatch, tmp_path):
     def mine(repo):
         sizes["mined"].append(repo)
         prs = sizes.get(repo, {}).get("year", [_pr(i, ("al", ASKS)) for i in range(4)])
-        return {"repo": repo, "windows": [{"created": "x", "found": len(prs), "read": len(prs)}], "prs": prs}
+        found = sizes.get(repo, {}).get("found", len(prs))
+        return {"repo": repo, "windows": [{"created": "x", "found": found, "read": len(prs)}], "prs": prs}
     monkeypatch.setattr(s.pr, "gh", gh)
     monkeypatch.setattr(s.pr, "graphql", graphql)
     monkeypatch.setattr(s.pr, "mine", mine)
@@ -119,6 +120,22 @@ def test_the_receipt_holds_names_and_counts_and_the_first_measure_beside_the_yea
             s.pr.mined_file(repo).unlink()                                      # so these are mined again, with none
     monkeypatch.setattr(s, "NEED", 34)
     assert s.main([]) == 2 and len(github["mined"]) == every + 9
+
+
+def test_a_ratio_rounded_up_to_the_bar_or_a_month_read_short_fails_the_review(github, tmp_path):
+    """249 kept threads over 500 merged pull requests is under 0.5 though it shows 0.5, and 250 is not; a month read
+    short fails, since its unread pull requests are not counted (CodeRabbit, on §4ca's screen)."""
+    (under, at), short = list(s.POOL.values())[0][:2], list(s.POOL.values())[1][0]
+    year = lambda kept: [_pr(i, ("al", ASKS)) for i in range(kept)] + [_pr(i) for i in range(kept, 500)]  # noqa: E731
+    github[under], github[at], github[short] = {"year": year(249)}, {"year": year(250)}, {"found": 5}
+    assert s.main([]) == 0
+    [path] = list((tmp_path / "evals" / "results").glob("public-repeats-screen-*.json"))
+    got = json.loads(path.read_text())["screened"]
+    assert got[under]["kept_per_pr"] == 0.5 and not got[under]["passes"] and got[at]["passes"]
+    assert got[under]["why_not"] == ["249 review threads kept over 500 merged pull requests in the window, under 0.5 "
+                                     "a pull request"]
+    assert not got[short]["passes"] and got[short]["why_not"][0].startswith("months read short (x)")
+    assert s.review_why_not({"kept": 0, "merged_read": 0, "kept_per_pr": 0.0, "read_short": []})   # none read: fails
 
 
 def test_a_mine_the_hourly_limit_stops_waits_for_the_reset_and_starts_again(github, monkeypatch):
