@@ -1,0 +1,386 @@
+{
+ "issue": 413,
+ "step": "dry-run, no model called",
+ "made": "2026-12-21T14:43:24.038890+00:00",
+ "since": "2025-12-19",
+ "split": "2026-06-19",
+ "until": "2026-12-19",
+ "read_through": "code-first-one-room-2",
+ "room_chars": 1833832,
+ "room_from": {
+  "context_tokens": 1000000,
+  "answer_tokens": 128000,
+  "overhead_tokens": 2885,
+  "chars_per_token": 2.11
+ },
+ "lesson_line": 249,
+ "lesson_line_from": "median of 13690 lesson lines in \u00a74bj's built reviews",
+ "repos": {
+  "scala/scala3": {
+   "windows_read_short": [],
+   "prs": 1725,
+   "threads": 1811,
+   "dropped": {
+    "asks for nothing (trivial or too few words)": 286,
+    "the PR's own author": 554,
+    "a bot's or an AI's pull request": 0,
+    "a bot or an AI reviewer": 8
+   },
+   "kept": 963,
+   "later_prs_comments": 326,
+   "later_addressed": 199,
+   "with_a_candidate": 199,
+   "by_link": 0,
+   "best_words_at_least": {
+    "0.3": 81,
+    "0.4": 22,
+    "0.5": 6,
+    "0.6": 0
+   },
+   "filter": {
+    "n": 963,
+    "total": 2235020,
+    "median": 1251,
+    "p90": 3841,
+    "max": 44688
+   },
+   "judge": {
+    "1": {
+     "n": 199,
+     "total": 736317,
+     "median": 2253,
+     "p90": 7459,
+     "max": 38811
+    },
+    "2": {
+     "n": 199,
+     "total": 1078570,
+     "median": 3747,
+     "p90": 9360,
+     "max": 38811
+    },
+    "3": {
+     "n": 199,
+     "total": 1373259,
+     "median": 4995,
+     "p90": 11719,
+     "max": 45580
+    }
+   }
+  },
+  "valkey-io/valkey": {
+   "windows_read_short": [],
+   "prs": 1346,
+   "threads": 4620,
+   "dropped": {
+    "the PR's own author": 55,
+    "asks for nothing (trivial or too few words)": 410,
+    "a bot or an AI reviewer": 1285,
+    "a bot's or an AI's pull request": 66
+   },
+   "kept": 2804,
+   "later_prs_comments": 1143,
+   "later_addressed": 793,
+   "with_a_candidate": 793,
+   "by_link": 0,
+   "best_words_at_least": {
+    "0.3": 185,
+    "0.4": 64,
+    "0.5": 22,
+    "0.6": 5
+   },
+   "filter": {
+    "n": 2804,
+    "total": 10734551,
+    "median": 1538,
+    "p90": 5974,
+    "max": 262977
+   },
+   "judge": {
+    "1": {
+     "n": 793,
+     "total": 4344639,
+     "median": 2917,
+     "p90": 9374,
+     "max": 118286
+    },
+    "2": {
+     "n": 793,
+     "total": 6579672,
+     "median": 4700,
+     "p90": 15195,
+     "max": 122282
+    },
+    "3": {
+     "n": 793,
+     "total": 8736550,
+     "median": 6701,
+     "p90": 20371,
+     "max": 129843
+    }
+   }
+  },
+  "swiftlang/swift-package-manager": {
+   "windows_read_short": [],
+   "prs": 710,
+   "threads": 916,
+   "dropped": {
+    "a bot's or an AI's pull request": 0,
+    "the PR's own author": 33,
+    "asks for nothing (trivial or too few words)": 272,
+    "a bot or an AI reviewer": 1
+   },
+   "kept": 610,
+   "later_prs_comments": 181,
+   "later_addressed": 112,
+   "with_a_candidate": 112,
+   "by_link": 0,
+   "best_words_at_least": {
+    "0.3": 50,
+    "0.4": 22,
+    "0.5": 12,
+    "0.6": 3
+   },
+   "filter": {
+    "n": 610,
+    "total": 1679600,
+    "median": 1746,
+    "p90": 5360,
+    "max": 33959
+   },
+   "judge": {
+    "1": {
+     "n": 112,
+     "total": 559086,
+     "median": 3876,
+     "p90": 9422,
+     "max": 18068
+    },
+    "2": {
+     "n": 112,
+     "total": 813305,
+     "median": 5994,
+     "p90": 13959,
+     "max": 22509
+    },
+    "3": {
+     "n": 112,
+     "total": 1047825,
+     "median": 8194,
+     "p90": 17364,
+     "max": 32463
+    }
+   }
+  },
+  "ktorio/ktor": {
+   "windows_read_short": [],
+   "prs": 648,
+   "threads": 1565,
+   "dropped": {
+    "a bot or an AI reviewer": 871,
+    "the PR's own author": 53,
+    "asks for nothing (trivial or too few words)": 105,
+    "a bot's or an AI's pull request": 2
+   },
+   "kept": 534,
+   "later_prs_comments": 210,
+   "later_addressed": 150,
+   "with_a_candidate": 147,
+   "by_link": 0,
+   "best_words_at_least": {
+    "0.3": 55,
+    "0.4": 23,
+    "0.5": 7,
+    "0.6": 3
+   },
+   "filter": {
+    "n": 534,
+    "total": 1259268,
+    "median": 1490,
+    "p90": 4309,
+    "max": 20438
+   },
+   "judge": {
+    "1": {
+     "n": 147,
+     "total": 553667,
+     "median": 2818,
+     "p90": 7185,
+     "max": 17715
+    },
+    "2": {
+     "n": 147,
+     "total": 862060,
+     "median": 4196,
+     "p90": 12676,
+     "max": 18999
+    },
+    "3": {
+     "n": 147,
+     "total": 1142952,
+     "median": 5744,
+     "p90": 15255,
+     "max": 29631
+    }
+   }
+  },
+  "apache/kafka": {
+   "windows_read_short": [],
+   "prs": 2400,
+   "threads": 7640,
+   "dropped": {
+    "asks for nothing (trivial or too few words)": 1167,
+    "the PR's own author": 281,
+    "a bot or an AI reviewer": 348,
+    "a bot's or an AI's pull request": 0
+   },
+   "kept": 5844,
+   "later_prs_comments": 3032,
+   "later_addressed": 1968,
+   "with_a_candidate": 1968,
+   "by_link": 0,
+   "best_words_at_least": {
+    "0.3": 922,
+    "0.4": 373,
+    "0.5": 168,
+    "0.6": 83
+   },
+   "filter": {
+    "n": 5844,
+    "total": 22566339,
+    "median": 1848,
+    "p90": 8441,
+    "max": 117371
+   },
+   "judge": {
+    "1": {
+     "n": 1968,
+     "total": 14797476,
+     "median": 4364,
+     "p90": 16848,
+     "max": 97430
+    },
+    "2": {
+     "n": 1968,
+     "total": 22415573,
+     "median": 7342,
+     "p90": 25063,
+     "max": 144148
+    },
+    "3": {
+     "n": 1968,
+     "total": 29860339,
+     "median": 10484,
+     "p90": 32274,
+     "max": 152110
+    }
+   }
+  },
+  "dotnet/aspnetcore": {
+   "windows_read_short": [],
+   "prs": 2602,
+   "threads": 4002,
+   "dropped": {
+    "a bot's or an AI's pull request": 275,
+    "a bot or an AI reviewer": 1931,
+    "asks for nothing (trivial or too few words)": 191,
+    "the PR's own author": 195
+   },
+   "kept": 1410,
+   "later_prs_comments": 771,
+   "later_addressed": 450,
+   "with_a_candidate": 450,
+   "by_link": 1,
+   "best_words_at_least": {
+    "0.3": 117,
+    "0.4": 38,
+    "0.5": 18,
+    "0.6": 6
+   },
+   "filter": {
+    "n": 1410,
+    "total": 4531761,
+    "median": 1688,
+    "p90": 6938,
+    "max": 46236
+   },
+   "judge": {
+    "1": {
+     "n": 450,
+     "total": 2633488,
+     "median": 3240,
+     "p90": 12805,
+     "max": 55131
+    },
+    "2": {
+     "n": 450,
+     "total": 3675941,
+     "median": 5578,
+     "p90": 16962,
+     "max": 77692
+    },
+    "3": {
+     "n": 450,
+     "total": 4794321,
+     "median": 7612,
+     "p90": 20243,
+     "max": 114783
+    }
+   }
+  },
+  "eslint/eslint": {
+   "windows_read_short": [],
+   "prs": 569,
+   "threads": 639,
+   "dropped": {
+    "the PR's own author": 39,
+    "asks for nothing (trivial or too few words)": 47,
+    "a bot or an AI reviewer": 73,
+    "a bot's or an AI's pull request": 48
+   },
+   "kept": 432,
+   "later_prs_comments": 210,
+   "later_addressed": 127,
+   "with_a_candidate": 127,
+   "by_link": 0,
+   "best_words_at_least": {
+    "0.3": 40,
+    "0.4": 15,
+    "0.5": 8,
+    "0.6": 2
+   },
+   "filter": {
+    "n": 432,
+    "total": 753437,
+    "median": 1340,
+    "p90": 3278,
+    "max": 8165
+   },
+   "judge": {
+    "1": {
+     "n": 127,
+     "total": 374014,
+     "median": 2408,
+     "p90": 5386,
+     "max": 8556
+    },
+    "2": {
+     "n": 127,
+     "total": 539542,
+     "median": 3518,
+     "p90": 7566,
+     "max": 13811
+    },
+    "3": {
+     "n": 127,
+     "total": 701056,
+     "median": 4731,
+     "p90": 9146,
+     "max": 15626
+    }
+   }
+  }
+ },
+ "okl_commit_at_start": "f5008b7b",
+ "okl_commit": "f5008b7b"
+}
