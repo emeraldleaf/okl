@@ -9846,6 +9846,13 @@ changed those two medians and nothing else.
   are the longest; the fused search at the pick's size reached none of swift-package-manager's 13 or ktor's 15.
 - The right lesson stood a median 0.325 of the way down its list when the pick reached it and 0.468 when it missed.
 
+**Independent recount (2026-12-22, receipt `public-repeats-review-recount-20261222.txt`).** A fresh agent counted every
+figure above again from the raw files with its own script, building Stage A's pairs from the filter's and the judge's
+rows and calling none of the harness's functions that produce a figure. Every figure matches, the intervals and all
+three firmness checks included, and a bootstrap with numpy's generator reads the same on 20 of 20 seeds. One wording
+differs from the code: "where on its list the right lesson stood" is the best place of any comment the judge tied to
+the pair's point, the same comments reach counts.
+
 So §4at's condition is not met, and the review stays in okl. Every figure is a candidate: each pair is the Opus
 judge's word alone, and this counts reach, whether the pick named the lesson, not a catch, whether the review would
 say the change breaks it. The search reads the pull request's words, written before the code; the pick reads the

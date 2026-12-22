@@ -1,0 +1,88 @@
+§4cb independent recount · 2026-12-22 · a fresh agent counted every figure again from the raw files (the pick's rows, the search's and the briefing's outputs, Stage A's filter and judge rows) with its own script, calling none of the harness functions that produce a figure; no model call. Its output, as printed:
+
+kept comments: 16038
+filter answered (first per url): 16038 passed (lesson True, kept): 12810 passed but not kept today: 0
+kept comments with no filter answer: 0
+judge answered: 4043 accepted: 384 accepted touching a non-passed comment: 0 same counts: {'none': 3626, 'int': 384, 'unsure': 33}
+capped pairs: 373 lessons: 300 (Stage A receipt: 373 pairs, 300 lessons)
+harness stage_a agrees with mine: lines True accepted True capped (same order) True
+units: 321 pairs in units: 373
+units left out: {'base changed after first comment': 1} pairs left out: 1
+pick rows: 321 answered: 320 stopped: 1 unanswered (try used): 0
+planned calls (units that run): 320 answered of them: 320 answers to a unit not planned: 0
+pick models: {('claude-sonnet-5-5',): 320} asked: {'claude-sonnet-5-5': 320} effort: {'medium': 320} commits: {'6d9711f3': 320}
+pick ok all: True errors: 0 past_price_stop: 0
+picked ids not on the list: 0 rows whose listed count differs from my list: 0 rows naming an id twice: 0 ids fitting no lesson (unknown): 5
+pick API cost (all rows of planned calls, incl. stopped): 184.99
+pick prompts rebuilt now whose hash differs from the answer's: 0 of 320
+search commit: 6d9711f3 units searched: 320 stale (hash of words+list differs from mine): 0
+fused lists that are exactly the unit's list: 320 full_text lists within the list: 320
+briefing commit: 0f12bfcd at end: 0f12bfcd unit commits: {'0f12bfcd': 320} units briefed: 320 answered: 320 warm: 320 warm_unavailable set: 0 missed: 0 fallback: 0 retries: 0 stale: 0
+briefing full subset of named in every unit: True ; full/named ids all on the unit's list: True
+
+ROWS all: 358 lessons: 299 | unseen: 141 lessons: 126
+rows with no point member on the list: 0
+rows whose lesson itself is on the list: 358
+  all    pick                144/358 = 0.402 wilson (0.353, 0.454)
+  all    fused@5              14/358 = 0.039 wilson (0.023, 0.065)
+  all    fused@10             17/358 = 0.047 wilson (0.03, 0.075)
+  all    fused@matched        26/358 = 0.073 wilson (0.05, 0.104)
+  all    full_text@5          16/358 = 0.045 wilson (0.028, 0.071)
+  all    full_text@10         20/358 = 0.056 wilson (0.036, 0.085)
+  all    full_text@matched    25/358 = 0.070 wilson (0.048, 0.101)
+  unseen pick                 51/141 = 0.362 wilson (0.287, 0.444)
+  unseen fused@5               4/141 = 0.028 wilson (0.011, 0.071)
+  unseen fused@10              7/141 = 0.050 wilson (0.024, 0.099)
+  unseen fused@matched        10/141 = 0.071 wilson (0.039, 0.126)
+  unseen full_text@5           7/141 = 0.050 wilson (0.024, 0.099)
+  unseen full_text@10          7/141 = 0.050 wilson (0.024, 0.099)
+  unseen full_text@matched    10/141 = 0.071 wilson (0.039, 0.126)
+
+GAIN all (n=358, lessons=299), margin 4/n = 0.0112
+  pick - fused@matched      mean 0.33  ci95 (0.273, 0.386)  (numpy, seed 1: (0.274, 0.386))
+  pick - fused@10           mean 0.355  ci95 (0.299, 0.411)  (numpy, seed 1: (0.3, 0.408))
+  pick - full_text@matched  mean 0.332  ci95 (0.273, 0.389)  (numpy, seed 1: (0.279, 0.387))
+  reading: the review finds more (low 0.273)
+  20 harness-scheme seeds: lows min 0.27 max 0.276; read same: 20/20
+  20 numpy seeds (independent RNG): lows min 0.269 max 0.277; read same: 20/20
+  leave-one-repo-out: {'tokio': ('the review f', 0.273), 'prometheus': ('the review f', 0.269), 'django': ('the review f', 0.271), 'scala3': ('the review f', 0.272), 'valkey': ('the review f', 0.247), 'swift-package-manager': ('the review f', 0.259), 'ktor': ('the review f', 0.254), 'kafka': ('the review f', 0.34), 'aspnetcore': ('the review f', 0.28), 'eslint': ('the review f', 0.27)}
+  by change: low 0.277 -> the review finds more; numpy by change: (0.278, 0.383)
+  firm: True
+  discordant: pick-only 122, search-only 4
+
+GAIN unseen (n=141, lessons=126), margin 4/n = 0.0284
+  pick - fused@matched      mean 0.291  ci95 (0.204, 0.384)  (numpy, seed 1: (0.207, 0.378))
+  pick - fused@10           mean 0.312  ci95 (0.228, 0.401)  (numpy, seed 1: (0.23, 0.4))
+  pick - full_text@matched  mean 0.291  ci95 (0.208, 0.372)  (numpy, seed 1: (0.211, 0.374))
+  reading: the review finds more (low 0.204)
+  20 harness-scheme seeds: lows min 0.197 max 0.209; read same: 20/20
+  20 numpy seeds (independent RNG): lows min 0.199 max 0.207; read same: 20/20
+  leave-one-repo-out: {'tokio': ('the review f', 0.2), 'prometheus': ('the review f', 0.198), 'django': ('the review f', 0.206), 'scala3': ('the review f', 0.206), 'valkey': ('the review f', 0.164), 'swift-package-manager': ('the review f', 0.204), 'ktor': ('the review f', 0.185), 'kafka': ('the review f', 0.246), 'aspnetcore': ('the review f', 0.215), 'eslint': ('the review f', 0.199)}
+  by change: low 0.213 -> the review finds more; numpy by change: (0.207, 0.37)
+  firm: True
+  discordant: pick-only 43, search-only 2
+
+per repo (pick / fused@matched / rows):
+  tokio-rs/tokio                       5 /   1 / 13
+  prometheus/prometheus               12 /   2 / 27
+  django/django                       15 /   5 / 28
+  scala/scala3                         3 /   1 / 4
+  valkey-io/valkey                    29 /   3 / 62
+  swiftlang/swift-package-manager     10 /   0 / 13
+  ktorio/ktor                         10 /   0 / 15
+  apache/kafka                        46 /   8 / 169
+  dotnet/aspnetcore                   10 /   5 / 21
+  eslint/eslint                        4 /   1 / 6
+set size: n 320 median 15.0 max 68 total 5500
+place median reached 0.325 n 144 | missed 0.468 n 214
+lists by split: unseen median 3175 earlier median 1307
+
+BRIEFING
+  all: rows 358 full 23 (0.064 (0.043, 0.095)) named 44 (0.123 (0.093, 0.161)) pick 144 pick_or_named 155 named-but-pick-missed 11
+  unseen: rows 141 full 8 (0.057 (0.029, 0.108)) named 14 (0.099 (0.06, 0.16)) pick 51 pick_or_named 53 named-but-pick-missed 2
+  per change: full median 10.0 max 38 | named median 34.0 max 212 | pick median 15.0
+commit 6d9711f3: commit
+commit 0f12bfcd: commit
+commit f01b00f: commit
+f01b00f ancestor of 0f12bfcd: True
+6d9711f3 ancestor of HEAD: True
