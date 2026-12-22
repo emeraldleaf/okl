@@ -21,11 +21,17 @@ lesson, or another comment the judge tied to it. The search's set is its first K
 on that change. The check of the right lesson is registered in §4cb too, and runs only on the user's word, in a later
 change to this harness.
 
+A descriptive extra, by §4cb's amendment of 2026-12-22: **today's briefing** (no paid model), `okl check` on the same
+words with the warm model, on the change's store with every lesson embedded by the warm model running here, from a
+directory with no okl config. What it showed in full and what it named at all are reported beside the pick's reach on
+the same rows; no reading is made from them.
+
     python3 evals/public_repeats_review.py fetch          # each later PR's words, each reviewed change (gh, read-only)
     python3 evals/public_repeats_review.py dry-run        # every pick prompt built and sized, a receipt; no model
     python3 evals/public_repeats_review.py price          # three pick calls (seed 413), one past 200,000 tokens
     python3 evals/public_repeats_review.py pick [--limit N] [--past-price-stop]   # refused without a price check
     python3 evals/public_repeats_review.py search         # no model
+    python3 evals/public_repeats_review.py briefing       # today's briefing; the warm model runs here, no paid model
     python3 evals/public_repeats_review.py score [--receipt]
 
 It reads no repository argument: §4cb runs on §4ca's ten and no other set. What it fetches and every row stay in
@@ -102,6 +108,7 @@ ARGV = pp.ARGV
 OUT = pr.PRIVATE / "review-pick.jsonl"
 PRICE_OUT = pr.PRIVATE / "review-price.jsonl"
 SEARCH_OUT = pr.PRIVATE / "review-search.json"
+BRIEFING_OUT = pr.PRIVATE / "review-briefing.json"
 WORDS = pr.PRIVATE / "review-words.json"
 CHANGES = pr.PRIVATE / "review-changes"
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
@@ -586,16 +593,19 @@ def search_words(w: dict[str, Any] | None, *, title: bool = True) -> str:
     return "\n\n".join(x for x in ((w.get("title") or "").strip() if title else "", body) if x)
 
 
-def repo_store(repo: str, lines: dict[str, str], room: Path) -> Path:
-    """A store of every lesson of `repo`, each a Rule titled with its line, embedded with the local model; closed and
-    checkpointed into one file, so a copy of it holds every write."""
-    from okl import semantic
+def repo_store(repo: str, lines: dict[str, str], room: Path, *, warm_vectors: bool = False) -> Path:
+    """A store of every lesson of `repo`, each a Rule titled with its line, embedded with the local model, and with
+    `warm_vectors` by the warm model's server too (`okl warm index`'s step); closed and checkpointed into one file, so
+    a copy of it holds every write."""
+    from okl import semantic, warm
     from okl.store import Node, Store
     db = room / f"{repo.replace('/', '__')}.db"
     store = Store(f"sqlite:///{db}")
     for url, line in lines.items():
         store.add_node(Node(type="Rule", title=line, scope=f"repo:{repo}", id=lesson_id(url)))
     semantic.build_index(store, offline=True)
+    if warm_vectors:
+        warm.index(store)
     store.close()
     con = sqlite3.connect(db)
     con.execute("pragma wal_checkpoint(truncate)")
@@ -662,6 +672,49 @@ def search() -> int:
     return 0
 
 
+def briefing() -> int:
+    """Each change briefed as okl briefs a prompt today (§4cb's amendment of 2026-12-22): `okl check` on the words the
+    search read, with the warm model, on a store holding only the lessons the change is shown, each embedded first by
+    the warm model running here, from a directory with no okl config (okl's own repository name, interests and standing
+    lessons stay out). No paid model. What it showed in full and what it named at all; descriptive, read by no rule."""
+    import realwork_reach as rr
+
+    from okl import warm
+    if (commit := run_guard.commit()) is None or "dirty" in commit:
+        return refuse(f"the code is not committed ({commit}): the score counts no briefing from uncommitted code")
+    if warm.ping(timeout=warm.COMMAND_TIMEOUT_S) is None:
+        return refuse("the warm model does not answer here: `okl warm start`, then run this again")
+    lines, _, capped = stage_a()
+    fetched = fetched_words()
+    us = [u for u in units({repo: pp.kept(repo) for repo in REPOS}, lines, capped) if not left_out(u, fetched)]
+    for kept in (rr.WARM_MISSED, rr.WARM_FALLBACK, rr.WARM_RETRIES):
+        kept.clear()
+    out: dict[str, Any] = {"okl_commit": commit, "model": warm.MODEL_ID, "units": {}}
+    with tempfile.TemporaryDirectory(prefix="okl-413b-briefing-") as tmp:
+        room = Path(tmp)
+        bare = room / "no-config"
+        bare.mkdir()
+        stores = {repo: repo_store(repo, lines[repo], room, warm_vectors=True) for repo in REPOS}
+        for n, u in enumerate(us, 1):
+            db = rr.store_as_of({"pr": f"{u['pr']}-{u['commit']}", "lessons": [lesson_id(x) for x in u["listed"]]},
+                                room, snapshot=stores[u["repo"]])
+            words = search_words(words_of(fetched, u))
+            result = rr.okl_check(db, "--task", words, "--repo", u["repo"], "--warm", "on", cwd=bare)
+            full, named = rr.reached(result)
+            out["units"]["|".join(map(str, key_of(u)))] = {"inputs_sha256": search_inputs(u, words),
+                                                           "answered": bool(result), "warm": bool(result.get("warm")),
+                                                           "full": sorted(full), "named": sorted(named)}
+            db.unlink()
+            if n % 50 == 0:
+                print(f"{n} of {len(us)}", flush=True)
+    out.update(warm_missed=list(rr.WARM_MISSED), warm_fallback=list(rr.WARM_FALLBACK),
+               warm_retries=len(rr.WARM_RETRIES))
+    pr.write_whole(BRIEFING_OUT, json.dumps(out))
+    print(f"briefed {len(us)} changes: {BRIEFING_OUT.relative_to(REPO)}; the warm model missed {len(rr.WARM_MISSED)}, "
+          f"fell back on {len(rr.WARM_FALLBACK)} long texts")
+    return 0
+
+
 def wilson(k: int, n: int) -> list[float]:
     """The Wilson 95% interval for k of n, rounded."""
     import realwork_reach as rr
@@ -688,9 +741,10 @@ def clustered(rows: list[Row], value: Callable[[Row], float], seed: str, unit: s
 
 
 def reach_rows(us: list[Row], picks: dict[Key, Row], found: dict[str, Any],
-               accepted: Iterable[Row]) -> list[Row]:
+               accepted: Iterable[Row], briefed: dict[str, Any] | None = None) -> list[Row]:
     """One row a lesson a change was picked and searched for: whether each arm reached a comment of its point on the
-    change's list, the pick's set size, and the right lesson's place on the list. Two later comments on one change
+    change's list, the pick's set size, and the right lesson's place on the list; with `briefed`, whether today's
+    briefing of the change showed one in full and named one at all. Two later comments on one change
     making one lesson's point are one row: they are the same row in every arm, and counted twice they would weigh
     that change twice (the independent read of §4cb: 14 of 372)."""
     point = points(accepted)
@@ -712,6 +766,9 @@ def reach_rows(us: list[Row], picks: dict[Key, Row], found: dict[str, Any],
                 for k in (*KS, "matched"):
                     top = s[arm][:size if k == "matched" else k]
                     row[f"{arm}@{k}"] = bool(set(top) & members)
+            b = (briefed or {}).get(row["change"])
+            if b is not None:
+                row["briefing_full"], row["briefing_named"] = bool(set(b["full"]) & members), bool(set(b["named"]) & members)
             rows.append(row)
     return rows
 
@@ -726,6 +783,38 @@ def reach_of(rows: list[Row]) -> dict[str, Any]:
     out["gain"] = {f"pick - {a}": clustered(rows, lambda r, a=a: float(r["pick"]) - float(r[a]), a)
                    for a in ("fused@matched", "fused@10", "full_text@matched")}
     return out
+
+
+BRIEFING_ARMS = ("pick", "briefing_full", "briefing_named", "pick_or_briefing_named")
+
+
+def briefing_of(rows: list[Row], briefed: dict[str, Any], runs: set[str], stale: list[str]) -> dict[str, Any]:
+    """§4cb's amendment: today's briefing beside the pick on the rows it ran on, descriptive. Not usable when the warm
+    model missed a short text, a change that runs was not briefed or got no answer, a briefing read other words or
+    another list than the change has now (`stale`), or it ran on uncommitted code."""
+    on = [{**r, "pick_or_briefing_named": r["pick"] or r["briefing_named"]} for r in rows if "briefing_full" in r]
+    got = briefed["units"]
+    why = [w for w, bad in (
+        (f"the briefing ran on uncommitted code ({briefed.get('okl_commit')})", "dirty" in str(briefed.get("okl_commit"))),
+        (f"the warm model missed {len(briefed['warm_missed'])} short texts after its tries", briefed["warm_missed"]),
+        (f"{len(runs - set(got))} changes were not briefed", runs - set(got)),
+        (f"{sum(1 for k in runs & set(got) if not got[k]['answered'])} briefings gave no answer",
+         any(not got[k]["answered"] for k in runs & set(got))),
+        (f"{len(stale)} changes' briefing read other words or another list than they have now", stale)) if bad]
+
+    def reach(rs: list[Row]) -> dict[str, Any]:
+        n = len(rs)
+        return {"rows": n, "lessons": len({r["lesson"] for r in rs}),
+                **{a: {"reached": sum(r[a] for r in rs), "rate": round(sum(r[a] for r in rs) / n, 3) if n else None,
+                       "wilson95": wilson(sum(r[a] for r in rs), n)} for a in BRIEFING_ARMS}}
+    ran = sorted(runs & set(got))
+    return {"usable": not why, "why_not": why, "descriptive": "no reading: §4cb's amendment of 2026-12-22",
+            "okl_commit": briefed.get("okl_commit"), "model": briefed.get("model"),
+            "unseen": reach([r for r in on if r["unseen"]]), "all": reach(on),
+            "shown_in_full": spread([len(got[k]["full"]) for k in ran]),
+            "named_at_all": spread([len(got[k]["named"]) for k in ran]),
+            "warm_used": sum(1 for k in ran if got[k]["warm"]), "changes": len(ran),
+            "warm_fell_back_on_long_texts": len(briefed["warm_fallback"]), "warm_retries": briefed["warm_retries"]}
 
 
 def gain(r: Row) -> float:
@@ -774,10 +863,14 @@ def score(write: bool) -> int:
     _, accepted, _ = stage_a()
     got, out_of_tries, waiting = answers(OUT, calls)
     found = json.loads(SEARCH_OUT.read_text()) if SEARCH_OUT.exists() else {"units": {}}
+    briefed = json.loads(BRIEFING_OUT.read_text()) if BRIEFING_OUT.exists() else None
     runs = {"|".join(map(str, ident(c))) for c in calls}
     fetched = fetched_words()
-    stale = [k for u in us if (k := "|".join(map(str, key_of(u)))) in runs and k in found["units"]
-             and found["units"][k].get("inputs_sha256") != search_inputs(u, search_words(words_of(fetched, u)))]
+
+    def stale_in(made: dict[str, Any]) -> list[str]:
+        return [k for u in us if (k := "|".join(map(str, key_of(u)))) in runs and k in made
+                and made[k].get("inputs_sha256") != search_inputs(u, search_words(words_of(fetched, u)))]
+    stale = stale_in(found["units"])
     commits = sorted({r["okl_commit"] for r in got.values()} | ({found["okl_commit"]} if found.get("okl_commit") else set()))
     models = sorted({m for r in got.values() for m in r.get("models") or []})
     why = [w for w, bad in (
@@ -790,7 +883,7 @@ def score(write: bool) -> int:
         (f"{len(stale)} changes' search read other words or another list than they have now", stale)) if bad]
     if why:
         print(f"RESULTS NOT USABLE: {'; '.join(why)}", file=sys.stderr)
-    rows = reach_rows(us, got, found["units"], accepted)
+    rows = reach_rows(us, got, found["units"], accepted, briefed["units"] if briefed else None)
     unseen = [r for r in rows if r["unseen"]]
     sizes = [len(r["picked"] or []) for r in got.values()]
     overall = reach_of(rows)
@@ -814,6 +907,8 @@ def score(write: bool) -> int:
                                     "earlier": spread([r["listed"] for r in rows if not r["unseen"]])},
         "ran_past_price_stop": sum(1 for r in got.values() if r.get("past_price_stop")),
     }
+    if briefed is not None:   # §4cb's amendment: descriptive, and its own usability, not the reading's
+        out["briefing"] = briefing_of(rows, briefed, runs, stale_in(briefed["units"]))
     receipt = guard.stamp(out)
     if why:
         receipt["usable"] = False
@@ -827,9 +922,9 @@ def score(write: bool) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """fetch, dry-run, price, pick, search or score: 0 when done, 2 when refused, stopped or not usable."""
+    """fetch, dry-run, price, pick, search, briefing or score: 0 when done, 2 when refused, stopped or not usable."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("step", choices=("fetch", "dry-run", "price", "pick", "search", "score"))
+    ap.add_argument("step", choices=("fetch", "dry-run", "price", "pick", "search", "briefing", "score"))
     ap.add_argument("--limit", type=int, help="pick: run at most this many calls")
     ap.add_argument("--receipt", action="store_true", help="score: write the receipt")
     ap.add_argument("--past-price-stop", action="store_true",
@@ -840,7 +935,7 @@ def main(argv: list[str] | None = None) -> int:
         return refuse(f"{', '.join(unmined)}: §4ca's repositories are not all mined here; no call made")
     steps: dict[str, Callable[[], int]] = {"fetch": fetch, "dry-run": dry_run, "price": price,
                                            "pick": lambda: pick(a.limit, a.past_price_stop), "search": search,
-                                           "score": lambda: score(a.receipt)}
+                                           "briefing": briefing, "score": lambda: score(a.receipt)}
     try:
         return steps[a.step]()
     except RefusedError as e:

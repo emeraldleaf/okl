@@ -121,6 +121,50 @@ def test_reach_counts_another_comment_of_the_same_point_and_reads_the_search_at_
     assert len(r.reach_rows([twice], {r.key_of(u): {"picked": [b]}}, found, accepted)) == 1
 
 
+def test_todays_briefing_is_counted_beside_the_pick_on_the_same_rows_and_says_when_it_is_not_usable(kept):
+    """§4cb's amendment: shown in full, named at all, and either arm, on the rows the briefing ran on; descriptive,
+    with its own usability, which a missed warm model, a change not briefed, or a stale briefing takes away."""
+    by, lines, accepted = kept
+    (u,) = r.units(by, lines, r.pp.capped(accepted)[1:])
+    key = "|".join(map(str, r.key_of(u)))
+    a, b = r.lesson_id("u/a"), r.lesson_id("u/b")
+    found = {key: {"fused": [], "full_text": []}}
+    briefed = {"okl_commit": "abc", "model": "m", "warm_missed": [], "warm_fallback": [], "warm_retries": 0,
+               "units": {key: {"answered": True, "warm": True, "full": [], "named": [b], "inputs_sha256": "x"}}}
+    (row,) = r.reach_rows([u], {r.key_of(u): {"picked": [a]}}, found, accepted, briefed["units"])
+    assert row["pick"] and not row["briefing_full"] and row["briefing_named"]
+    (bare,) = r.reach_rows([u], {r.key_of(u): {"picked": [a]}}, found, accepted)
+    assert "briefing_full" not in bare
+    got = r.briefing_of([row], briefed, {key}, [])
+    assert got["usable"] and got["all"]["briefing_named"]["reached"] == 1 and got["all"]["briefing_full"]["reached"] == 0
+    assert got["all"]["pick_or_briefing_named"]["reached"] == 1 and got["shown_in_full"]["max"] == 0
+    for broken in ({**briefed, "warm_missed": ["store-1.db: 40 characters"]}, {**briefed, "units": {}},
+                   {**briefed, "okl_commit": "abc-dirty"}):
+        assert not r.briefing_of([row], broken, {key}, [])["usable"]
+    assert not r.briefing_of([row], briefed, {key}, [key])["usable"]     # it read other words or another list
+
+
+def test_a_store_with_warm_vectors_keeps_only_the_listed_lessons_after_the_cut(tmp_path, monkeypatch):
+    """The briefing's store is the search's with the warm model's vectors added; the cut leaves no other lesson's."""
+    import realwork_reach as rr
+
+    from okl import semantic, warm
+    from okl.store import Store
+    monkeypatch.setattr(semantic, "build_index", lambda store, offline=True: None)
+    warm.set_encoder(lambda texts, kind: [[1.0] * warm.DIM for _ in texts])
+    try:
+        db = r.repo_store("o/n", {"u/a": "close the file handle", "u/b": "add a test", "u/c": "close the socket"},
+                          tmp_path, warm_vectors=True)
+    finally:
+        warm.set_encoder(None)
+    cut = rr.store_as_of({"pr": "9-c1", "lessons": [r.lesson_id("u/a")]}, tmp_path, snapshot=db)
+    s = Store(f"sqlite:///{cut}")
+    try:
+        assert [i for i, _, _ in s.embeddings(warm.MODEL_ID)] == [r.lesson_id("u/a")] and warm.stale(s)[0] == []
+    finally:
+        s.close()
+
+
 def test_a_change_with_its_base_moved_after_the_first_comment_or_gone_from_github_is_left_out(tmp_path, monkeypatch):
     """The change the reviewer saw cannot be rebuilt then: each is left out, and why is said."""
     monkeypatch.setattr(r, "CHANGES", tmp_path)
@@ -242,15 +286,18 @@ def test_report_4cb_states_what_the_harness_runs():
     sec = text[text.index("## 4cb."):text.index("## 5. Findings")]
     for fact in (r.MODEL, str(r.UNSEEN_FROM), f"{r.BOOT:,}", f"seed {r.SEED}", f"{r.LONG_TOKENS:,}", f"{r.SEEDS} ",
                  f"{round((r.OVER_BY - 1) * 100)}%", r.STAGE_A.name, "core.pick_step(\"relevant\")", f"{r.MARGIN_PAIRS} pairs",
-                 "--past-price-stop", "core.task_pieces", "the largest prompt", *map(str, r.KS)):
+                 "--past-price-stop", "core.task_pieces", "the largest prompt", *map(str, r.KS),
+                 "--warm on", "no okl config", "four tries"):
         assert fact in sec, fact
+    import realwork_reach as rr
+    assert '"--warm", "on", cwd=bare' in Path(r.__file__).read_text() and rr.WARM_TRIES == 4   # "four tries"
     assert "§4cb" in r.__doc__
 
 
 def test_the_usage_names_every_step_the_parser_takes():
     """The docstring's usage lists the steps main() accepts, in order."""
     steps = re.findall(r"public_repeats_review\.py (\S+)", r.__doc__)
-    assert steps == ["fetch", "dry-run", "price", "pick", "search", "score"]
+    assert steps == ["fetch", "dry-run", "price", "pick", "search", "briefing", "score"]
 
 
 def test_the_search_reads_a_pull_requests_words_as_it_was_opened():

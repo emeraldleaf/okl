@@ -9846,6 +9846,24 @@ say the change breaks it. The search reads the pull request's words, written bef
 change: this is the review after writing against what okl's search could brief before it, not two searches. The check
 registered above is what turns reach into a catch, and it runs only on the user's word.
 
+**Amendment (2026-12-22, written before it ran): today's briefing, a descriptive extra.** At the user's word ("run
+today's warm briefing on the 320 changes as a descriptive extra to §4cb"), each change is also briefed as okl briefs a
+prompt today. The briefing is `okl check --task <the words the search read> --repo <its repository> --warm on`, run
+from f01b00f's code with today's defaults otherwise: the tiered decision, and a long text searched in pieces. It runs
+from a directory with no okl config, so okl's own repository name, interests and standing lessons stay out. Its store
+is the change's, cut as the search's, with every lesson embedded first by the warm model running here (`okl warm
+index`'s model). The index fix in f01b00f therefore has nothing to embed. No paid model runs.
+- It reports, on the same rows as the reading, the share whose point the briefing showed in full and the share it
+  named at all (in full or as one line), with Wilson intervals. Beside them: the pick's reach on those rows, the rows
+  either one reached, and how many lessons the briefing showed and named per change.
+- It is descriptive: no reading, no margin, no claim that one finds more. The briefing reads only the words written
+  before the code, the pick reads the change, and their sets differ in size.
+- It is not usable when any of these holds: the warm model did not answer a short text after four tries
+  (`realwork_reach.okl_check`); a change was not briefed; a briefing read other words or another list than the change
+  has now; or it ran on uncommitted code. A long text the model could not embed in its time falls back to the
+  model-free briefing, as it does for a person; those are counted.
+- Its figures are the next score receipt's `briefing` section. The reading above is unchanged by it.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
