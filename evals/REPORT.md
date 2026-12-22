@@ -9699,8 +9699,8 @@ reading-rule-not-on-the-smallest-step). The score computes the reading; I do not
 **What it can detect.** The paired gain's standard error is about the square root of the share of pairs one arm
 reaches and the other misses, over the pairs. Assuming that share is a fifth to two fifths (no run has measured it
 on these pairs), the smallest gain whose low end clears the margin four times in five is about 8 to 10 points on all
-373 pairs, and about 13 to 18 on the pairs from 2026-10-01, at their own margin, if they are near the 145 my sizing
-counted (the dry run counts them), before resampling lessons widens it. A smaller real gain reads neither, or §4at's condition: so a
+373 pairs, and about 13 to 18 on the 145 from 2026-10-01 at their own margin (the dry run's count), before
+resampling lessons widens it. A smaller real gain reads neither, or §4at's condition: so a
 reading of §4at's condition here says the review did not find more by that much on candidate pairs, not that it adds
 nothing, and I say that when I tell the user.
 
@@ -9739,6 +9739,16 @@ receipt replaces it. Before any paid call:
 
 Then the user says when the pick runs: it runs on Max usage, may stop at a usage limit, and a second run resumes it.
 The search runs after this plan is committed and is read only in the score, with the pick.
+
+**The dry run (2026-12-22, receipt `public-repeats-review-dryrun-20261222-0317.json`, at ec36abc).** No model was
+called. Of the 321 changes, 1 is left out, its base changed after the first comment on it, and with it 1 pair: 320 pick
+calls carry 372 pairs, 145 of them from 2026-10-01. A change is shown a median of 1,956 lessons (the most 4,484, in
+apache/kafka). Its prompt is a median of 382,862 characters and at most 920,813, so every change fits whole with its
+list: none is cut, and no pair's commented file is left out. 140 prompts pass 200,000 tokens at whole_input's 2.11
+characters a token, past the largest Sonnet 5.5 call measured, which is why the price check draws one of them. Of the
+287 later pull requests, 79 titles were renamed and 225 descriptions edited after they were opened; for every one,
+the oldest version GitHub keeps is stamped at its creation, so the search reads what was opened with, and 3 have no
+description beyond the title. The estimate is $154.09 to $235.75 API-priced, $157.26 of the high end apache/kafka's.
 
 **Changed before any run, by my review after writing (2026-12-22).** Checked against the store's lessons in one
 context, not each in a fresh one, so a weaker review. Each change is in the harness and its tests and in the text
