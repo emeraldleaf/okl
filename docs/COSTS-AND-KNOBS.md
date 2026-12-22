@@ -55,7 +55,8 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   keeps loaded in a local process (EmbeddingGemma-300m, int8; the `warm` extra; `okl warm index`
   once per store, and each briefing embeds the lessons recorded or changed since, as many as
   its wait for the model allows, saying any it left). On real held-out prompts it showed 46 applying
-  lessons in full against 38 and added a median of 114 ms to a prompt. It holds
+  lessons in full against 38; it adds a median of 141 ms to a prompt (2026-12-22, each briefing's
+  embedding of new lessons included). It holds
   about 1.6 GB of memory from startup (it runs one inference before it serves), so by default it
   runs only for a local store whose lessons `okl warm index` has embedded, and a shared database
   uses it with `"warm": true`; `"warm": false` or `OKL_WARM=0` turns it off, and `okl warm stop`

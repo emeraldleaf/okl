@@ -2734,6 +2734,12 @@ Receipts:
   The re-run at bd17a83 does both (`warm-latency-20261029-1156.txt`): 120 of 120 prompts asked
   the model, which added a median of 101 ms (p95 259 ms). The figures quoted elsewhere stay the
   larger 114 ms.
+- `warm-latency-20261222-1312.txt` and `warm-latency-20261222-1313.txt`: the same command over the same
+  120 prompts, re-run at fbedb09, after each briefing on a local store began embedding the lessons
+  recorded since the index (the store had none left to embed, as a briefing finds it once it has run).
+  120 of 120 asked the model, which added a median of 141 ms (p95 205 ms) and 123 ms (p95 177 ms).
+  The docs now quote the larger, 141 ms, in place of 114 ms. This does not say how much of the rise
+  is the refresh: the code and the store have both changed since October.
 - `warm-memory-20261027-0530.txt`: memory, prompt by prompt.
 - `warm-model-files-20261029.txt`: the model's files at the revision okl runs, from the model
   repository's listing: int8 309.5 MB, full precision 1,235.0 MB, 4-bit 197.2 MB.
