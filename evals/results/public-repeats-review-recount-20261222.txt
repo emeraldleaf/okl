@@ -86,3 +86,8 @@ commit 0f12bfcd: commit
 commit f01b00f: commit
 f01b00f ancestor of 0f12bfcd: True
 6d9711f3 ancestor of HEAD: True
+
+Its sensitivity checks (not pre-registered), run again from the same script on 2026-12-22, as printed:
+EXTRA pairs in running units: 372 unseen pairs: 145
+EXTRA place by the lesson itself: reached median 0.375 missed median 0.486
+EXTRA lesson-only reach: {('all', 'pick_lesson_only'): 135, ('all', 'fused@matched_lesson_only'): 26, ('all', 'point_members_gt1'): 45, ('unseen', 'pick_lesson_only'): 49, ('unseen', 'fused@matched_lesson_only'): 10, ('unseen', 'point_members_gt1'): 22}

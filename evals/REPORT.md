@@ -9844,7 +9844,9 @@ changed those two medians and nothing else.
   of the headline's rows (5.0%), a figure not matched to the pick and not read.
 - By repository, the pick reached at least a third of each one's rows except apache/kafka's, 46 of 169, whose lists
   are the longest; the fused search at the pick's size reached none of swift-package-manager's 13 or ktor's 15.
-- The right lesson stood a median 0.325 of the way down its list when the pick reached it and 0.468 when it missed.
+- The best-placed comment of the pair's point (any comment the judge tied to it, as reach counts them) stood a median
+  0.325 of the way down its list when the pick reached it and 0.468 when it missed. By the lesson's own place, which
+  the pre-registration's words named, it is 0.375 and 0.486 (the independent recount below).
 
 **Independent recount (2026-12-22, receipt `public-repeats-review-recount-20261222.txt`).** A fresh agent counted every
 figure above again from the raw files with its own script, building Stage A's pairs from the filter's and the judge's

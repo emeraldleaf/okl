@@ -421,8 +421,8 @@ def answers(out: Path, calls: list[Row]) -> tuple[dict[Key, Row], list[Row], lis
 
 def spread(xs: list[int | float]) -> dict[str, Any]:
     """How many, the median, 90th percentile, largest and total. A median of counts is rounded to a whole one, of
-    fractions to three places: rounded whole, the right lesson's place on its list, from 0 to 1, read 0 for the reached
-    and the missed alike in §4cb's first score."""
+    fractions to three places: rounded whole, the place of the point's best-placed comment on its list, from 0 to 1,
+    read 0 for the reached and the missed alike in §4cb's first score."""
     if not xs:
         return {"n": 0}
     s = sorted(xs)
@@ -760,7 +760,9 @@ def clustered(rows: list[Row], value: Callable[[Row], float], seed: str, unit: s
 def reach_rows(us: list[Row], picks: dict[Key, Row], found: dict[str, Any],
                accepted: Iterable[Row], briefed: dict[str, Any] | None = None) -> list[Row]:
     """One row a lesson a change was picked and searched for: whether each arm reached a comment of its point on the
-    change's list, the pick's set size, and the right lesson's place on the list; with `briefed`, whether today's
+    change's list, the pick's set size, and the place of the point's best-placed comment on the list (any comment the
+    judge tied to the point, as reach counts them, not the lesson's own: the independent recount of 2026-12-22 found
+    the REPORT calling it the right lesson's place); with `briefed`, whether today's
     briefing of the change showed one in full and named one at all. Two later comments on one change
     making one lesson's point are one row: they are the same row in every arm, and counted twice they would weigh
     that change twice (the independent read of §4cb: 14 of 372)."""
