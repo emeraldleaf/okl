@@ -9864,10 +9864,12 @@ index`'s model). The index fix in f01b00f therefore has nothing to embed. No pai
   model-free briefing, as it does for a person; those are counted.
 - Its figures are the next score receipt's `briefing` section. The reading above is unchanged by it.
 
-**Today's briefing, descriptive (2026-12-22, receipt `public-repeats-review-20261222-0829.json`).** Run from c167777,
-whose `src/okl` is f01b00f's, and finished at 08:29Z: all 320 changes were briefed with the warm model, which missed
-none, fell back on no long text and needed no retry. The section is usable, and every figure of the receipt outside
-it is the 0556 rescore's.
+**Today's briefing, descriptive (2026-12-22, receipt `public-repeats-review-20261222-0903.json`).** Run from 0f12bfc
+and finished at 09:03Z: all 320 changes were briefed with the warm model, which missed none, missed no piece of a long
+text, fell back on no long text and needed no retry. Each change names the commit its `okl check` ran at, and the run
+names it at its end: 0f12bfc for every one. The section is usable, and every figure of the receipt outside it is the
+0556 rescore's. It replaces the 0829 receipt, from c167777, which read the commit only at its start (the review after
+writing found it: lesson harness-reads-a-moving-working-tree); every figure below is the same in both.
 - On the headline's 141 rows, the briefing showed a comment of the pair's point in full on 8 (5.7%, Wilson 2.9% to
   10.8%) and named one at all on 14 (9.9%, 6.0% to 16.0%). The pick reached 51 (36.2%), and either one reached 53.
 - On all 358 rows, it showed one in full on 23 (6.4%) and named one on 44 (12.3%). The pick reached 144 (40.2%), and
