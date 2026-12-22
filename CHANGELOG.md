@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- **#413's second stage has its pick and its search written and pre-registered, not yet run.**
+- **#413's second stage ran its pick and its search: on candidate pairs, the review after writing reaches the lesson a
+  reviewer made again far more often than okl's search would have briefed it (REPORT §4cb).** On the 141 rows from
+  pull requests opened after Sonnet 5.5's release, the pick reached 36% and the search at the same number of lessons
+  7%, a firm reading, so §4at's condition for taking the review out is not met. Written and pre-registered first:
   `evals/public_repeats_review.py` shows Sonnet 5.5 each reviewed change a candidate pair of §4ca's was left on, with
   every lesson its repository had by then, and asks for the review after writing's default pick. Beside it, okl's
   search reads the pull request's title and description, as they were when it was opened, over the same lessons,

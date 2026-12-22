@@ -9821,6 +9821,31 @@ tokens, past the largest Sonnet 5.5 call measured before it; kafka #24241 read 2
 named 29, 6 and 16 lessons, every id on its list. The stage's estimate is $205.08 at their cost a character and
 $204.08 scaled by their own model-free estimate, under the stop at $294.69, so the pick may run when the user says.
 
+**The result, candidates (2026-12-22, receipt `public-repeats-review-20261222-0554.json`, rescored as
+`public-repeats-review-20261222-0556.json`).** At the user's word ("run the search and the pick now"), from 6d9711f:
+the search at 04:43Z, the pick from 04:44Z to 05:54Z. A usage limit stopped the pick at its 261st call for 30
+minutes, with no try used, and the rest then ran: all 320 calls answered, none out of tries, by `claude-sonnet-5-5`
+alone, for $184.99 API-priced. The receipt is usable. Its median place of the right lesson on its list was rounded to
+a whole number and read 0 for every split; `spread` now keeps a fraction (e94e7f4), and the rescore from that commit
+changed those two medians and nothing else.
+- **The headline, the 141 rows from 2026-10-01 (126 lessons): the review finds more, and the reading is firm.** The
+  pick reached 51 (36.2%, Wilson 28.7% to 44.4%); the fused search at the pick's own size reached 10 (7.1%), and full
+  text alone 10. The pick's gain over the fused search is 0.291, its 95% interval 0.204 to 0.384, the low end far past
+  the margin of 0.0284. All 20 seeds, each repository left out, and changes resampled read the same.
+- **All 358 rows (299 lessons), beside it, read the same and firm:** the pick reached 144 (40.2%), the fused search at
+  its size 26 (7.3%), a gain of 0.330 (0.273 to 0.386).
+- The pick named a median of 15 lessons a change (at most 68); 5 ids fit no lesson. At ten, the fused search reached 7
+  of the headline's rows (5.0%), a figure not matched to the pick and not read.
+- By repository, the pick reached at least a third of each one's rows except apache/kafka's, 46 of 169, whose lists
+  are the longest; the fused search at the pick's size reached none of swift-package-manager's 13 or ktor's 15.
+- The right lesson stood a median 0.325 of the way down its list when the pick reached it and 0.468 when it missed.
+
+So §4at's condition is not met, and the review stays in okl. Every figure is a candidate: each pair is the Opus
+judge's word alone, and this counts reach, whether the pick named the lesson, not a catch, whether the review would
+say the change breaks it. The search reads the pull request's words, written before the code; the pick reads the
+change: this is the review after writing against what okl's search could brief before it, not two searches. The check
+registered above is what turns reach into a catch, and it runs only on the user's word.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
