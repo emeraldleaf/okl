@@ -9864,6 +9864,22 @@ index`'s model). The index fix in f01b00f therefore has nothing to embed. No pai
   model-free briefing, as it does for a person; those are counted.
 - Its figures are the next score receipt's `briefing` section. The reading above is unchanged by it.
 
+**Today's briefing, descriptive (2026-12-22, receipt `public-repeats-review-20261222-0829.json`).** Run from c167777,
+whose `src/okl` is f01b00f's, and finished at 08:29Z: all 320 changes were briefed with the warm model, which missed
+none, fell back on no long text and needed no retry. The section is usable, and every figure of the receipt outside
+it is the 0556 rescore's.
+- On the headline's 141 rows, the briefing showed a comment of the pair's point in full on 8 (5.7%, Wilson 2.9% to
+  10.8%) and named one at all on 14 (9.9%, 6.0% to 16.0%). The pick reached 51 (36.2%), and either one reached 53.
+- On all 358 rows, it showed one in full on 23 (6.4%) and named one on 44 (12.3%). The pick reached 144 (40.2%), and
+  either one reached 155.
+- It showed a median of 10 lessons a change in full (at most 38) and named a median of 34 (at most 212); the pick
+  named a median of 15.
+
+So the briefing, reading the words written before the code, put the lesson the reviewer made again in front of the
+agent on 6% of all rows and named it on 12%, where the pick, reading the change, reached 40%. On the rows the pick
+missed, it added 2 of the headline's and 11 of all. This is descriptive and a candidate, as every figure here is: the two read different things
+at different times and name sets of different sizes, so it says nothing of which is better.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every

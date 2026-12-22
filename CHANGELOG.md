@@ -20,7 +20,9 @@
   with no model. The score reads how often each reaches the lesson the reviewer made again, and applies §4at's rule
   for keeping the review with a margin of four pairs and a check of how firm the reading is (REPORT §4cb). No paid
   call runs before a dry run, an independent read and a three-call price check, the script refuses the pick until a
-  committed price check clears it, and the check of the right lesson waits for the user's word.
+  committed price check clears it, and the check of the right lesson waits for the user's word. As a descriptive
+  extra, today's briefing with the warm model, reading the same words, showed the lesson in full on 6% of all rows
+  and named it on 12% (REPORT §4cb's amendment).
 - **#413's next ten repositories are picked by a rule written down before any was sized.**
   `evals/public_repeats_screen.py` screens a fixed pool, three repositories for each of twelve languages the pilot has
   none of. It applies #413's sources rule (a permissive licence, at least 1,500 pull requests, no fork), 500 to 3,000
