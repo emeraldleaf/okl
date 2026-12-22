@@ -1,0 +1,244 @@
+{
+ "issue": 413,
+ "section": "4ca",
+ "step": "filter and judge",
+ "made": "2026-12-21T21:47:35.208893+00:00",
+ "usable": true,
+ "repos": [
+  "scala/scala3",
+  "valkey-io/valkey",
+  "swiftlang/swift-package-manager",
+  "ktorio/ktor",
+  "apache/kafka",
+  "dotnet/aspnetcore",
+  "eslint/eslint"
+ ],
+ "effort": "medium",
+ "shown": 3,
+ "per_lesson": 3,
+ "asked": {
+  "filter": "claude-haiku-5-5",
+  "judge": "claude-opus-5-5"
+ },
+ "models": {
+  "filter": [
+   "claude-haiku-5-5"
+  ],
+  "judge": [
+   "claude-opus-5-5"
+  ]
+ },
+ "run_commits": [
+  "8a4fc0af"
+ ],
+ "calls": {
+  "filter": {
+   "planned": 12597,
+   "answered": 12597,
+   "out_of_tries": 0,
+   "try_left": 0,
+   "answers_left_out": 3441
+  },
+  "judge": {
+   "planned": 3247,
+   "answered": 3247,
+   "out_of_tries": 0,
+   "try_left": 0,
+   "answers_left_out": 796
+  }
+ },
+ "api_priced_usd": {
+  "filter": 7.33,
+  "judge": 157.36
+ },
+ "api_priced_usd_beside": 30.01,
+ "accepted_at_position": {
+  "1": 108,
+  "2": 96,
+  "3": 103
+ },
+ "accepted_at_rank": {
+  "1": 164,
+  "2": 78,
+  "3": 65
+ },
+ "accepted_by_score": {
+  "0.2 to 0.4": 175,
+  "0.4 or more": 85,
+  "under 0.2": 47
+ },
+ "accepted_by_rank_and_score": {
+  "rank up to 3, 0.2 to 0.4": 175,
+  "rank up to 3, 0.4 or more": 85,
+  "rank up to 3, under 0.2": 47
+ },
+ "judged_by_best_score": {
+  "0.2 to 0.4": 2093,
+  "0.4 or more": 386,
+  "under 0.2": 768
+ },
+ "accepted_by_link": 0,
+ "per_repo": {
+  "scala/scala3": {
+   "kept": 963,
+   "filter_answered": 963,
+   "filter_out_of_tries": 0,
+   "passed": 692,
+   "later_addressed": 199,
+   "later_passed": 168,
+   "judged": 168,
+   "candidates_shown": 500,
+   "candidates_left_out": 12866,
+   "judge_answered": 168,
+   "judge_out_of_tries": 0,
+   "none": 163,
+   "unsure": 1,
+   "accepted": 4,
+   "pairs": 4,
+   "lessons": 4,
+   "pairs_per_1000_passed": 5.8
+  },
+  "valkey-io/valkey": {
+   "kept": 2804,
+   "filter_answered": 2804,
+   "filter_out_of_tries": 0,
+   "passed": 2373,
+   "later_addressed": 793,
+   "later_passed": 710,
+   "judged": 710,
+   "candidates_shown": 2130,
+   "candidates_left_out": 332434,
+   "judge_answered": 710,
+   "judge_out_of_tries": 0,
+   "none": 640,
+   "unsure": 5,
+   "accepted": 65,
+   "pairs": 65,
+   "lessons": 51,
+   "pairs_per_1000_passed": 27.4
+  },
+  "swiftlang/swift-package-manager": {
+   "kept": 610,
+   "filter_answered": 610,
+   "filter_out_of_tries": 0,
+   "passed": 475,
+   "later_addressed": 112,
+   "later_passed": 98,
+   "judged": 98,
+   "candidates_shown": 293,
+   "candidates_left_out": 10606,
+   "judge_answered": 98,
+   "judge_out_of_tries": 0,
+   "none": 84,
+   "unsure": 0,
+   "accepted": 14,
+   "pairs": 14,
+   "lessons": 10,
+   "pairs_per_1000_passed": 29.5
+  },
+  "ktorio/ktor": {
+   "kept": 534,
+   "filter_answered": 534,
+   "filter_out_of_tries": 0,
+   "passed": 411,
+   "later_addressed": 150,
+   "later_passed": 126,
+   "judged": 126,
+   "candidates_shown": 374,
+   "candidates_left_out": 5999,
+   "judge_answered": 126,
+   "judge_out_of_tries": 0,
+   "none": 108,
+   "unsure": 3,
+   "accepted": 15,
+   "pairs": 15,
+   "lessons": 12,
+   "pairs_per_1000_passed": 36.5
+  },
+  "apache/kafka": {
+   "kept": 5844,
+   "filter_answered": 5844,
+   "filter_out_of_tries": 0,
+   "passed": 4543,
+   "later_addressed": 1968,
+   "later_passed": 1651,
+   "judged": 1651,
+   "candidates_shown": 4947,
+   "candidates_left_out": 1203603,
+   "judge_answered": 1651,
+   "judge_out_of_tries": 0,
+   "none": 1455,
+   "unsure": 20,
+   "accepted": 176,
+   "pairs": 171,
+   "lessons": 137,
+   "pairs_per_1000_passed": 37.6
+  },
+  "dotnet/aspnetcore": {
+   "kept": 1410,
+   "filter_answered": 1410,
+   "filter_out_of_tries": 0,
+   "passed": 1086,
+   "later_addressed": 450,
+   "later_passed": 383,
+   "judged": 383,
+   "candidates_shown": 1148,
+   "candidates_left_out": 74912,
+   "judge_answered": 383,
+   "judge_out_of_tries": 0,
+   "none": 356,
+   "unsure": 0,
+   "accepted": 27,
+   "pairs": 25,
+   "lessons": 17,
+   "pairs_per_1000_passed": 23.0
+  },
+  "eslint/eslint": {
+   "kept": 432,
+   "filter_answered": 432,
+   "filter_out_of_tries": 0,
+   "passed": 389,
+   "later_addressed": 127,
+   "later_passed": 111,
+   "judged": 111,
+   "candidates_shown": 333,
+   "candidates_left_out": 9581,
+   "judge_answered": 111,
+   "judge_out_of_tries": 0,
+   "none": 105,
+   "unsure": 0,
+   "accepted": 6,
+   "pairs": 6,
+   "lessons": 6,
+   "pairs_per_1000_passed": 15.4
+  }
+ },
+ "total": {
+  "kept": 12597,
+  "filter_answered": 12597,
+  "filter_out_of_tries": 0,
+  "passed": 9969,
+  "later_addressed": 3799,
+  "later_passed": 3247,
+  "judged": 3247,
+  "candidates_shown": 9725,
+  "candidates_left_out": 1650001,
+  "judge_answered": 3247,
+  "judge_out_of_tries": 0,
+  "none": 2911,
+  "unsure": 29,
+  "accepted": 307,
+  "pairs": 300,
+  "lessons": 237
+ },
+ "reading": {
+  "pairs_per_repo": 42.9,
+  "lessons_per_repo": 33.9,
+  "repos_needed": 8,
+  "stage_a_usd_over_them": 188.22,
+  "band": "go"
+ },
+ "against_4by": null,
+ "okl_commit_at_start": "8a4fc0af",
+ "okl_commit": "8a4fc0af"
+}

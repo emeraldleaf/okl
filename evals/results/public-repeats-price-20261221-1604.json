@@ -1,0 +1,82 @@
+{
+ "issue": 413,
+ "section": "4ca",
+ "step": "price check",
+ "made": "2026-12-21T16:04:23.935371+00:00",
+ "usable": true,
+ "repos": [
+  "scala/scala3",
+  "valkey-io/valkey",
+  "swiftlang/swift-package-manager",
+  "ktorio/ktor",
+  "apache/kafka",
+  "dotnet/aspnetcore",
+  "eslint/eslint"
+ ],
+ "effort": "medium",
+ "asked": {
+  "filter": "claude-haiku-5-5",
+  "judge": "claude-opus-5-5"
+ },
+ "shown": 3,
+ "models": [
+  "claude-haiku-5-5",
+  "claude-opus-5-5"
+ ],
+ "run_commits": [
+  "5a7e52e8"
+ ],
+ "calls": 6,
+ "answered": 6,
+ "api_priced_usd": 0.1,
+ "filter": {
+  "answered": 3,
+  "usd": [
+   0.0007,
+   0.0009,
+   0.001
+  ],
+  "chars": [
+   1695,
+   1995,
+   4475
+  ],
+  "output_tokens": [
+   303,
+   527,
+   374
+  ],
+  "planned_calls": 12597,
+  "planned_chars": 43759976,
+  "by_call": 10.86,
+  "by_char": 13.86,
+  "estimate": 13.86
+ },
+ "judge": {
+  "answered": 3,
+  "usd": [
+   0.0242,
+   0.0272,
+   0.0494
+  ],
+  "chars": [
+   2996,
+   4009,
+   13383
+  ],
+  "output_tokens": [
+   111,
+   128,
+   108
+  ],
+  "planned_calls": 3796,
+  "planned_chars": 47656302,
+  "by_call": 127.51,
+  "by_char": 235.55,
+  "estimate": 235.55
+ },
+ "stage_a_estimate_usd": 249.41,
+ "okl_commit_at_start": "5a7e52e8",
+ "okl_commit": "5a7e52e8",
+ "model_env": "sandbox.clean_env (#446)"
+}

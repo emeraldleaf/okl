@@ -9440,6 +9440,174 @@ price check $0.20 more. It ran in one sitting, with no usage-limit stop.
 **The decision it feeds** is the user's, as the plan says: three reaches #413's set for less, and ten adds the
 31% of pairs ranked past three, 27 of the 33 below a word score of 0.2, which no check here can confirm or reject.
 
+## 4ca. PRE-REGISTERED: #413's pilot, ten more repositories at three shown (2026-12-21)
+
+Not a test of the review. It runs §4by's filter and judge, at three earlier comments shown, on ten more repositories,
+so that #413's set can be read from these ten and the pilot's three. Written before any of the ten was sized or mined.
+An agent (Claude) chose the pool and wrote the screen and this plan, and a second agent that wrote none of them reads
+them before the first paid call; what that read changes is listed at the end.
+
+**The user's choice (2026-12-21, on #413).** After §4bz, the next repositories run at three shown. The set is cheaper
+to reach at three ($130.04 over 13, against $206.52 over 9 at ten), and the pairs ten found past rank three, 27 of
+33 under a word score of 0.2, are unverified.
+
+**Which repositories.** `evals/public_repeats_screen.py`, fixed before any repository in it was looked up:
+- **The pool**: three repositories for each of twelve languages the pilot (Rust, Go, Python) has none of: TypeScript,
+  JavaScript, Java, C#, C++, C, Ruby, PHP, Kotlin, Swift, Scala and Elixir. The agent chose them as long-lived
+  projects reviewed on GitHub, as it chose the pilot's three; the code lists them.
+- **The screen**: #413's sources rule, which is a licence GitHub names permissive (MIT, Apache-2.0, BSD-2-Clause,
+  BSD-3-Clause, ISC or 0BSD), at least 1,500 pull requests, no fork, and not archived. And the pilot's size, so
+  §4by's cost and yield a repository carry over: 500 to 1,500 merged pull requests created in the pilot's window
+  (2025-12-19 to 2026-12-18; the pilot's three merged 579, 1,496 and 754), and human inline review, at least 0.5
+  review threads the dry run keeps per pull request among the 50 merged in the window most recently created (the
+  pilot kept 0.98 to 1.79 over its year).
+- **The pick**: ten. The languages are taken in an order drawn from seed 413, and each gives its first passing
+  candidate, in its own seeded order. If fewer than ten languages have one, each gives its next, in the same order.
+  If fewer than ten pass in all, the receipt is not usable, and I stop and tell the user.
+- Receipt `public-repeats-screen-<stamp>.json`: every screened repository's answers, the order and the ten.
+
+**What runs.** On the ten, `public_repeats.py mine` (the pilot's window and queries) and `dry-run`, with no model.
+Then §4by's filter and judge exactly as §4by ran them: Haiku and Opus, three shown, the same words, tries, settling
+and refusals. They run on the ten only; the pilot's three are settled and are not asked again. Then `score` on all 13.
+The paid harness refuses any repository and number shown that no pre-registration names.
+
+**What it reports.** The screen's receipt; a dry-run receipt for the ten, as §4bx's; and a stage receipt over the 13
+with §4by's counts for each repository, so the ten's yield can be set beside the pilot's three's.
+
+**The reading, fixed now.** #413's set is at least 300 pairs and 100 lessons over at least eight repositories, with
+at most three pairs a lesson. Over the 13, after the cap:
+- **Complete**, at P ≥ 300 and L ≥ 100: I propose the second stage, the review's pick and check on each pair
+  (Sonnet), planned and priced before any of its calls, after the user sees the pairs.
+- **Short**: the receipt's R at the 13's yield says how many more repositories would complete it. I tell the user,
+  and the user decides.
+- §4by's R assumed each further repository yields what the pilot's three did. The ten's pairs and lessons a
+  repository, beside the three's, say whether they did.
+
+**What it cannot say.** All of §4by's limits hold, and every figure is a candidate. The pool is the agent's choice,
+and the screen keeps repositories like the pilot's in size and review, so the 13 are not a sample of GitHub. The
+screen's review measure reads 50 pull requests a repository.
+
+**Cost, and before the run.** At §4by's cost a repository, $10.00 ($30.01 over three), the ten would cost about
+$100 API-priced, if they are the pilot's size. Before any paid call:
+- the screen, the mining and the dry run, none of which calls a model;
+- a read of this plan, the screen, the picks and the dry run by an agent that wrote none of them;
+- a price check: three filter and three judge calls on the ten, drawn with seed 413 into a file no run reads. If its
+  estimate is more than 25% above $100, that is $125, I stop and ask the user. Otherwise the run starts: the user
+  asked for it with about $130 for 13 in front of them.
+
+**Amended before any mining or paid call (2026-12-21).** The screen as first registered passed 1 of the 36,
+valkey-io/valkey (receipt `public-repeats-screen-20261221-0228.json`, at 6600e50, not usable). 29 failed its review
+measure, and 11 failed that alone. Two more failed because GitHub names them otherwise now (facebook/react and
+square/okhttp); the pool is not changed for them. The review measure was not the pilot's. It counted kept threads
+over the 50 merged pull requests created last in the window, and a pull request created late and merged by the
+window's end was merged fast, with little review. The amended screen's receipt sets it beside the pilot's measure on
+the pilot's own three. As the plan said, I stopped and told the user. The user chose to measure review the pilot's
+way: each of the 12 repositories that pass every other rule is mined whole, and passes at 0.5 or more kept review
+threads per merged pull request over the window. That is §4bx's measure, with the bar unchanged. The pool, the other
+rules, the seed and the pick are as registered. Mining costs no model call, and the ten picked need their mined
+files anyway.
+
+**Amended a second time, before any paid call (2026-12-21).** The amended screen stopped on GitHub's limits with three
+of the 36 unscreened, and no receipt (the stops and their fixes are in the commits after 17fa980). Four passed:
+eslint/eslint, valkey-io/valkey, ktorio/ktor and swiftlang/swift-package-manager. Twenty-two failed on size, thirteen
+of them above 1,500 merged and nine below 500; five failed on review over the year, and two on their names. With three
+left to screen, at most seven could pass, so the stop applied: I told the user, and nothing paid ran. The user widened
+the size band to 500 to 3,000 merged in the window. This amendment was made after the sizes were seen, so the band was chosen knowing which repositories it
+lets in; the pool, the sources rule, the review bar, the seed and the pick are unchanged, and the pick among the
+repositories that pass is still the seeded one. Two things it changes:
+- **Cost.** The $100 estimate assumed the pilot's size. A repository merging up to 3,000 has more comments to filter
+  and judge, so it costs more; the price check's stop at $125 is unchanged, and a pick of bigger repositories may
+  reach it, in which case I stop and ask the user before any further call.
+- **Yield.** §4by's pairs and lessons a repository no longer carry over by size. The stage receipt's counts for each
+  repository, beside the pilot's three, say what the bigger ones yield; R is read from the 13's own yield.
+
+**The screen, amended twice (receipt `public-repeats-screen-20261221-0807.json`, at afd44c9): 7 of the 36 pass, not
+usable.** The seven, in the seeded order, one a language: scala/scala3, valkey-io/valkey,
+swiftlang/swift-package-manager, ktorio/ktor, apache/kafka, dotnet/aspnetcore and eslint/eslint. They kept 0.54 to
+2.44 review threads a merged pull request over the window, 12,597 threads in all, against the pilot's 3,441. Of the
+nine the wider band let in, three passed (kafka, aspnetcore and scala3) and six failed on review; pekko, playframework
+and elixir failed on review too. TypeScript, C++, Ruby, PHP and Elixir have no repository that passes. With fewer
+than ten, the stop applied: I told the user, and nothing paid ran. Where GitHub's limits stopped a query, the screen
+waited for the hour's reset (afd44c9).
+
+**Amended a third time, before any paid call (2026-12-21).** The user chose to run the seven. What changes:
+- **Which repositories, and the reading.** The filter and judge run on the seven, `pr.MORE`, and `score` runs on ten:
+  the seven and the pilot's three. The reading is #413's, over the ten: complete at P ≥ 300 and L ≥ 100 over at least
+  eight; short, R says how many more. Everything else is as registered.
+- **The dry run** (`public-repeats-dryrun-20261221-1443.json`, at f5008b7) ran without the pick's and the check's
+  sizes (`--no-fetch`). Only the second stage uses them, and they need GitHub calls for each reviewed change a later
+  comment was left on; they are sized when the second stage is planned.
+- **Cost.** The seven send 3,796 judge prompts before the filter, against the pilot's 910, and longer ones: 47.7
+  million characters against 6.9 million (apache/kafka's median is 10,484 characters, django's 4,698). At the pilot's
+  measured rates that is about $9 for the filter, and for the judge $176 (§4bz's fit a call and a character, on the
+  calls the pilot's filter rate leaves) to $193 (the pilot's judge cost a character before the filter). I first told
+  the user $110, scaled by kept comments; the dry run's sizes corrected it before any call, and the user chose to run
+  all seven at about $190. The price check counts every judge call before the filter, and prices each step from
+  three drawn calls, so its estimate can miss either way (§4by's said $55; the run cost $30.01). The stop, fixed
+  before it runs: above $265 I stop and ask the user. That line was 25% over $211, the stage at the rates above with
+  no call filtered out; the independent read, pricing pilot rows of the drawn calls' sizes, expects the check to
+  print about $230, so the room under the line is nearer 15%. A step a usage limit stops exits; the run's script
+  starts it again 30 minutes later, and an answered call is never asked again.
+- **The models, named exactly.** §4by asked `haiku` and `opus`, and its rows were answered by claude-haiku-5-5 and
+  claude-opus-5-5. An alias can name a newer model between two sittings, and this run spans usage-limit stops, so
+  the harness now asks those two by name, and a call another model answers fails (the independent read; a test
+  holds the names to §4by's receipt). Rows are bound to their prompt, not the model's name, so §4by's rows still
+  answer the pilot's three.
+- **What it reports, added.** `score` also runs on the seven alone: its cost is this run's, and its share of calls
+  with no answer is the seven's (over ten, §4by's 3,441 filter calls dilute it). The receipt's band is §4by's (go,
+  costly, stop); §4ca's reading, complete or short, is applied to its counts as written above.
+- **What it cannot say, added.** apache/kafka and valkey-io/valkey hold two thirds of the seven's kept comments, so
+  the set leans on two repositories; the stage receipt's counts a repository show how far.
+
+**Result (receipts `public-repeats-stage-a-20261221-2146.json` over the ten and `-2147.json` over the seven, both
+usable, at 8a4fc0af): complete, as candidates.** The filter and judge ran on the seven from 16:04Z to 21:45Z with no
+usage-limit stop. Every call was answered: two filter calls on ktor gave no answer on their first try and were
+answered on their second. The run's script put `--receipt` before the repositories, and the harness's parser
+refuses that order, so I ran both scores by hand a minute later, at the same commit and with no model call.
+- **Over the ten**: 16,038 kept comments, 12,810 passed the filter, 4,043 later comments were judged, 384 were
+  accepted and 33 were unsure. After the cap there are 373 pairs and 300 lessons, with pairs in all ten
+  repositories. P ≥ 300 and L ≥ 100 over at least eight, so by the reading fixed above the set is complete. (The
+  receipt's own band, §4by's, reads go at R = 9.)
+- **Cost.** The seven cost $164.69 API-priced: filter $7.33 and judge $157.36, for 3,247 judge calls of the 3,796
+  the dry run counted before the filter. That is under the price check's $249.41, which priced every judge call
+  before the filter, and under the $190 the user chose with. Over the ten it is $194.70 with §4by's $30.01.
+- **Each repository**, pairs, lessons and pairs per thousand comments that passed the filter:
+
+  | repository | pairs | lessons | per 1,000 passed |
+  |---|---:|---:|---:|
+  | tokio-rs/tokio | 15 | 14 | 28.1 |
+  | prometheus/prometheus | 30 | 22 | 24.1 |
+  | django/django | 28 | 27 | 26.4 |
+  | scala/scala3 | 4 | 4 | 5.8 |
+  | valkey-io/valkey | 65 | 51 | 27.4 |
+  | swiftlang/swift-package-manager | 14 | 10 | 29.5 |
+  | ktorio/ktor | 15 | 12 | 36.5 |
+  | apache/kafka | 171 | 137 | 37.6 |
+  | dotnet/aspnetcore | 25 | 17 | 23.0 |
+  | eslint/eslint | 6 | 6 | 15.4 |
+
+- **Did the seven yield what the pilot's three did?** Per repository they yielded more, 300 pairs and 237 lessons
+  over seven against 73 and 63 over three, because they are bigger. Per thousand passed comments, three were above
+  the pilot's 24.1 to 28.1, one was within it, and three were below; scala3 was far below.
+- **The lean the plan named holds.** kafka gives 171 of the 373 pairs and 137 of the 300 lessons, and with valkey,
+  236 pairs and 188 lessons. Without kafka the nine have 202 pairs and 163 lessons, short of 300 pairs. Any use of the
+  set should count kafka's reviewers as one source, not as 137 independent lessons.
+- **Where the judge said yes.** Of the 384 accepted, 208 were at rank 1, 96 at rank 2 and 80 at rank 3, so, as in
+  §4by, the yeses had not stopped at the last rank shown. 1,786,971 earlier comments that passed the filter were not
+  shown (one count for each later comment each could have been shown to), so more pairs exist than the set holds.
+  By word score, 65 accepted pairs were under 0.2, 219 were 0.2 to 0.4, 99 were 0.4 or more and one was linked.
+- **What it cannot say.** Every pair is Opus's yes, and no person has read one. The ten are the agent's pool, screened
+  to the pilot's kind, and not a sample of GitHub. The size band was widened after the sizes were seen (the second
+  amendment).
+- **The screen, reviewed after.** Before the pull request, CodeRabbit found two ways the screen's review check could
+  pass a repository under its bar: it compared the ratio after rounding (249 threads over 500 merged shows 0.5), and
+  it counted only the pull requests read when a month was read short. Neither happened in receipt
+  `public-repeats-screen-20261221-0807.json`: no repository had a month read short, and the passing ratio nearest the
+  bar was aspnetcore's 0.54. So the seven stand, and the check now refuses both.
+
+**Next, as the reading fixed:** I propose the second stage, the review's pick and check on each pair (Sonnet),
+planned and priced before any of its calls, after the user has seen the pairs.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """#413's pilot, the paid first stage: a filter on every comment the dry run keeps, then a judge on each later
-comment that passed it, shown the earlier comments most like it that passed it too. Pre-registered in REPORT §4by.
+comment that passed it, shown the earlier comments most like it that passed it too. Pre-registered in REPORT §4by,
+and run again under §4bz (more shown) and §4ca (more repositories).
 
 The filter (Haiku) asks whether a comment requests a change for a reason that could hold for other changes, and
 writes that reason as one line: the lesson a review's pick would list. The judge (Opus) asks whether a later comment
@@ -11,13 +12,17 @@ candidate (docs/EVALUATION.md item 7). The review under
 test runs on Sonnet in the stage after this one, so neither step does: a judge must not grade its own model
 (qz_judge_self).
 
-    python3 evals/public_repeats_paid.py price [--shown N]  # three calls of each kind (a rerun: its judge's alone)
-    python3 evals/public_repeats_paid.py filter [--limit N]
-    python3 evals/public_repeats_paid.py judge [--limit N] [--shown N]   # refused until every filter call has an answer
-    python3 evals/public_repeats_paid.py score [--receipt] [--shown N]
+    python3 evals/public_repeats_paid.py price [repos ...] [--shown N]  # three calls of each kind (a rerun: its judge's)
+    python3 evals/public_repeats_paid.py filter [repos ...] [--limit N]
+    python3 evals/public_repeats_paid.py judge [repos ...] [--limit N] [--shown N]   # refused until the filter is answered
+    python3 evals/public_repeats_paid.py score [repos ...] [--receipt] [--shown N]
 
---shown is how many earlier comments each judge call is shown: 3 is §4by's run, 10 is §4bz's rerun of the judge on
-the same three repositories and the same filter answers. Each number has its own rows, pairs and receipt.
+The repositories default to the pilot's three. Give any flag after them: the parser refuses one placed before them
+(§4ca's run script did, and both its scores were run again by hand).
+
+--shown is how many earlier comments each judge call is shown. On the pilot's three repositories, 3 is §4by's run and
+10 is §4bz's rerun of the judge on the same filter answers. On the seven the screen picked (pr.MORE), alone or scored
+with the three, 3 is §4ca's run, and no other number runs. Each number has its own rows, pairs and receipt.
 
 The rows stay in evals/bench/private/public-repeats/ (they quote reviewers' words); a receipt holds counts only.
 """
@@ -46,7 +51,11 @@ import sandbox as sb  # noqa: E402
 import whole_input as wi  # noqa: E402
 
 Row = dict[str, Any]
-FILTER_MODEL, JUDGE_MODEL = "haiku", "opus"
+# The models §4by's and §4bz's rows were answered by, named exactly. They were asked as `haiku` and `opus`, and an alias
+# can name a newer model between two sittings: §4ca's run spans usage-limit stops, and the score's one-model rule
+# would then void its receipt after the money was spent (§4ca's independent read). Named exactly, sandbox.ask fails
+# any call another model answers.
+FILTER_MODEL, JUDGE_MODEL = "claude-haiku-5-5", "claude-opus-5-5"
 REVIEW_MODEL = lr.MODEL     # the review's pick and check, in the stage after this one: neither step may run on it
 EFFORT, WORKERS, TIMEOUT, STOP_AFTER_EMPTY = "medium", 3, 600, 3
 TRIES = 2                   # a call with no answer it can read is run again once, and no more (evals/paid_calls.py)
@@ -68,6 +77,17 @@ FILTER_OUT = pr.PRIVATE / "filter.jsonl"
 JUDGE_OUT = pr.PRIVATE / "judge.jsonl"
 PRICE_OUT = pr.PRIVATE / "price.jsonl"
 PAIRS_OUT = pr.PRIVATE / "pairs-judged.json"
+
+
+def section(repos: list[str], shown: int) -> str | None:
+    """The pre-registration a run's repositories and number shown fall under, or None: §4by and §4bz ran on the
+    pilot's three; §4ca runs §4by's number shown on the seven the screen picked (pr.MORE), and scores them with the
+    three."""
+    if set(repos) <= set(pr.REPOS):
+        return RUNS[shown]
+    if shown == SHOWN and set(repos) <= set(pr.REPOS) | set(pr.MORE):
+        return "4ca"
+    return None
 
 
 def judge_out(shown: int) -> Path:
@@ -374,7 +394,7 @@ def price(repos: list[str], shown: int | None = None) -> int:
     kinds = {kind: per_call([r for r in rows if r["kind"] == kind], len(plan),
                             sum(len(prompts[ident(c)]) for c in plan)) for kind, plan in steps}
     receipt = guard.stamp({
-        "issue": 413, "section": RUNS[k], "step": "price check", "made": datetime.now(UTC).isoformat(),
+        "issue": 413, "section": section(repos, k), "step": "price check", "made": datetime.now(UTC).isoformat(),
         "usable": len(rows) == len(picks), "repos": repos, "effort": EFFORT,
         "asked": {"filter": FILTER_MODEL, "judge": JUDGE_MODEL}, "shown": k,
         "models": sorted({m for r in rows for m in r.get("models") or []}),
@@ -587,7 +607,7 @@ def score(repos: list[str], write: bool, shown: int | None = None) -> int:
     total = {k: sum(v.get(k) or 0 for v in repo_counts.values()) for k in next(iter(repo_counts.values()))
              if k != "pairs_per_1000_passed"}
     out = {
-        "issue": 413, "section": RUNS[k], "step": "filter and judge", "made": datetime.now(UTC).isoformat(),
+        "issue": 413, "section": section(repos, k), "step": "filter and judge", "made": datetime.now(UTC).isoformat(),
         "usable": not why, "repos": repos, "effort": EFFORT, "shown": k, "per_lesson": PER_LESSON,
         "asked": {"filter": FILTER_MODEL, "judge": JUDGE_MODEL},
         "models": models,
@@ -642,6 +662,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--shown", type=int, choices=sorted(RUNS), default=SHOWN,
                     help="price, judge, score: earlier comments each judge call is shown, as a pre-registration names")
     a = ap.parse_args(argv)
+    if section(a.repos, a.shown) is None:
+        return refuse(f"no pre-registration names {', '.join(a.repos)} at {a.shown} shown; no call made")
     unmined = [f"{r} ({why})" for r in a.repos if (why := pr.not_mined(r))]
     if unmined:
         return refuse(f"{', '.join(unmined)}: run `public_repeats.py mine` on each first; no call made")

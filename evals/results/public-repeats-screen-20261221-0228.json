@@ -1,0 +1,624 @@
+{
+ "issue": 413,
+ "section": "4ca",
+ "step": "screen and pick",
+ "made": "2026-12-21T02:28:11.583398+00:00",
+ "usable": false,
+ "need": 10,
+ "seed": 413,
+ "window": "created:2025-12-19..2026-12-18",
+ "rule": {
+  "permissive": [
+   "0BSD",
+   "Apache-2.0",
+   "BSD-2-Clause",
+   "BSD-3-Clause",
+   "ISC",
+   "MIT"
+  ],
+  "min_prs": 1500,
+  "merged": [
+   500,
+   1500
+  ],
+  "sample": 50,
+  "kept_per_pr": 0.5
+ },
+ "languages_in_order": [
+  "Elixir",
+  "C++",
+  "Ruby",
+  "Scala",
+  "C",
+  "Swift",
+  "Kotlin",
+  "TypeScript",
+  "Java",
+  "C#",
+  "JavaScript",
+  "PHP"
+ ],
+ "screened": {
+  "microsoft/TypeScript": {
+   "repo": "microsoft/TypeScript",
+   "archived": false,
+   "fork": false,
+   "licence": "Apache-2.0",
+   "prs": 20488,
+   "merged_in_window": 753,
+   "sample": 50,
+   "sample_kept": 3,
+   "kept_per_pr": 0.06,
+   "passes": false,
+   "why_not": [
+    "0.06 review threads kept a pull request, under 0.5"
+   ],
+   "language": "TypeScript"
+  },
+  "angular/angular": {
+   "repo": "angular/angular",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 39226,
+   "merged_in_window": 3908,
+   "sample": 50,
+   "sample_kept": 30,
+   "kept_per_pr": 0.6,
+   "passes": false,
+   "why_not": [
+    "3908 merged in the window, outside 500 to 1500"
+   ],
+   "language": "TypeScript"
+  },
+  "vitejs/vite": {
+   "repo": "vitejs/vite",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 9842,
+   "merged_in_window": 1217,
+   "sample": 50,
+   "sample_kept": 1,
+   "kept_per_pr": 0.02,
+   "passes": false,
+   "why_not": [
+    "0.02 review threads kept a pull request, under 0.5"
+   ],
+   "language": "TypeScript"
+  },
+  "facebook/react": {
+   "repo": "facebook/react",
+   "passes": false,
+   "why_not": [
+    "facebook/react is now react/react: mine it by that name"
+   ],
+   "language": "JavaScript"
+  },
+  "webpack/webpack": {
+   "repo": "webpack/webpack",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 11613,
+   "merged_in_window": 2945,
+   "sample": 50,
+   "sample_kept": 0,
+   "kept_per_pr": 0.0,
+   "passes": false,
+   "why_not": [
+    "2945 merged in the window, outside 500 to 1500",
+    "0.0 review threads kept a pull request, under 0.5"
+   ],
+   "language": "JavaScript"
+  },
+  "eslint/eslint": {
+   "repo": "eslint/eslint",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 9151,
+   "merged_in_window": 569,
+   "sample": 50,
+   "sample_kept": 21,
+   "kept_per_pr": 0.42,
+   "passes": false,
+   "why_not": [
+    "0.42 review threads kept a pull request, under 0.5"
+   ],
+   "language": "JavaScript"
+  },
+  "apache/kafka": {
+   "repo": "apache/kafka",
+   "archived": false,
+   "fork": false,
+   "licence": "Apache-2.0",
+   "prs": 24745,
+   "merged_in_window": 2400,
+   "sample": 50,
+   "sample_kept": 70,
+   "kept_per_pr": 1.4,
+   "passes": false,
+   "why_not": [
+    "2400 merged in the window, outside 500 to 1500"
+   ],
+   "language": "Java"
+  },
+  "netty/netty": {
+   "repo": "netty/netty",
+   "archived": false,
+   "fork": false,
+   "licence": "Apache-2.0",
+   "prs": 11470,
+   "merged_in_window": 2242,
+   "sample": 50,
+   "sample_kept": 1,
+   "kept_per_pr": 0.02,
+   "passes": false,
+   "why_not": [
+    "2242 merged in the window, outside 500 to 1500",
+    "0.02 review threads kept a pull request, under 0.5"
+   ],
+   "language": "Java"
+  },
+  "spring-projects/spring-framework": {
+   "repo": "spring-projects/spring-framework",
+   "archived": false,
+   "fork": false,
+   "licence": "Apache-2.0",
+   "prs": 6240,
+   "merged_in_window": 213,
+   "sample": 50,
+   "sample_kept": 1,
+   "kept_per_pr": 0.02,
+   "passes": false,
+   "why_not": [
+    "213 merged in the window, outside 500 to 1500",
+    "0.02 review threads kept a pull request, under 0.5"
+   ],
+   "language": "Java"
+  },
+  "dotnet/efcore": {
+   "repo": "dotnet/efcore",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 15748,
+   "merged_in_window": 1626,
+   "sample": 50,
+   "sample_kept": 4,
+   "kept_per_pr": 0.08,
+   "passes": false,
+   "why_not": [
+    "1626 merged in the window, outside 500 to 1500",
+    "0.08 review threads kept a pull request, under 0.5"
+   ],
+   "language": "C#"
+  },
+  "PowerShell/PowerShell": {
+   "repo": "PowerShell/PowerShell",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 11303,
+   "merged_in_window": 864,
+   "sample": 50,
+   "sample_kept": 12,
+   "kept_per_pr": 0.24,
+   "passes": false,
+   "why_not": [
+    "0.24 review threads kept a pull request, under 0.5"
+   ],
+   "language": "C#"
+  },
+  "dotnet/aspnetcore": {
+   "repo": "dotnet/aspnetcore",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 25057,
+   "merged_in_window": 2602,
+   "sample": 50,
+   "sample_kept": 5,
+   "kept_per_pr": 0.1,
+   "passes": false,
+   "why_not": [
+    "2602 merged in the window, outside 500 to 1500",
+    "0.1 review threads kept a pull request, under 0.5"
+   ],
+   "language": "C#"
+  },
+  "grpc/grpc": {
+   "repo": "grpc/grpc",
+   "archived": false,
+   "fork": false,
+   "licence": "Apache-2.0",
+   "prs": 31842,
+   "merged_in_window": 771,
+   "sample": 50,
+   "sample_kept": 0,
+   "kept_per_pr": 0.0,
+   "passes": false,
+   "why_not": [
+    "0.0 review threads kept a pull request, under 0.5"
+   ],
+   "language": "C++"
+  },
+  "duckdb/duckdb": {
+   "repo": "duckdb/duckdb",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 17899,
+   "merged_in_window": 5595,
+   "sample": 50,
+   "sample_kept": 99,
+   "kept_per_pr": 1.98,
+   "passes": false,
+   "why_not": [
+    "5595 merged in the window, outside 500 to 1500"
+   ],
+   "language": "C++"
+  },
+  "electron/electron": {
+   "repo": "electron/electron",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 33199,
+   "merged_in_window": 5411,
+   "sample": 50,
+   "sample_kept": 1,
+   "kept_per_pr": 0.02,
+   "passes": false,
+   "why_not": [
+    "5411 merged in the window, outside 500 to 1500",
+    "0.02 review threads kept a pull request, under 0.5"
+   ],
+   "language": "C++"
+  },
+  "openssl/openssl": {
+   "repo": "openssl/openssl",
+   "archived": false,
+   "fork": false,
+   "licence": "Apache-2.0",
+   "prs": 20395,
+   "merged_in_window": 8,
+   "sample": 8,
+   "sample_kept": 0,
+   "kept_per_pr": 0.0,
+   "passes": false,
+   "why_not": [
+    "8 merged in the window, outside 500 to 1500",
+    "0.0 review threads kept a pull request, under 0.5"
+   ],
+   "language": "C"
+  },
+  "valkey-io/valkey": {
+   "repo": "valkey-io/valkey",
+   "archived": false,
+   "fork": false,
+   "licence": "BSD-3-Clause",
+   "prs": 4099,
+   "merged_in_window": 1346,
+   "sample": 50,
+   "sample_kept": 34,
+   "kept_per_pr": 0.68,
+   "passes": true,
+   "why_not": [],
+   "language": "C"
+  },
+  "libuv/libuv": {
+   "repo": "libuv/libuv",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 3159,
+   "merged_in_window": 262,
+   "sample": 50,
+   "sample_kept": 6,
+   "kept_per_pr": 0.12,
+   "passes": false,
+   "why_not": [
+    "262 merged in the window, outside 500 to 1500",
+    "0.12 review threads kept a pull request, under 0.5"
+   ],
+   "language": "C"
+  },
+  "rails/rails": {
+   "repo": "rails/rails",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 41267,
+   "merged_in_window": 2686,
+   "sample": 50,
+   "sample_kept": 8,
+   "kept_per_pr": 0.16,
+   "passes": false,
+   "why_not": [
+    "2686 merged in the window, outside 500 to 1500",
+    "0.16 review threads kept a pull request, under 0.5"
+   ],
+   "language": "Ruby"
+  },
+  "rubocop/rubocop": {
+   "repo": "rubocop/rubocop",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 9988,
+   "merged_in_window": 1411,
+   "sample": 50,
+   "sample_kept": 2,
+   "kept_per_pr": 0.04,
+   "passes": false,
+   "why_not": [
+    "0.04 review threads kept a pull request, under 0.5"
+   ],
+   "language": "Ruby"
+  },
+  "Homebrew/brew": {
+   "repo": "Homebrew/brew",
+   "archived": false,
+   "fork": false,
+   "licence": "BSD-2-Clause",
+   "prs": 18606,
+   "merged_in_window": 2848,
+   "sample": 50,
+   "sample_kept": 9,
+   "kept_per_pr": 0.18,
+   "passes": false,
+   "why_not": [
+    "2848 merged in the window, outside 500 to 1500",
+    "0.18 review threads kept a pull request, under 0.5"
+   ],
+   "language": "Ruby"
+  },
+  "symfony/symfony": {
+   "repo": "symfony/symfony",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 41795,
+   "merged_in_window": 4950,
+   "sample": 50,
+   "sample_kept": 0,
+   "kept_per_pr": 0.0,
+   "passes": false,
+   "why_not": [
+    "4950 merged in the window, outside 500 to 1500",
+    "0.0 review threads kept a pull request, under 0.5"
+   ],
+   "language": "PHP"
+  },
+  "laravel/framework": {
+   "repo": "laravel/framework",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 37734,
+   "merged_in_window": 2255,
+   "sample": 50,
+   "sample_kept": 2,
+   "kept_per_pr": 0.04,
+   "passes": false,
+   "why_not": [
+    "2255 merged in the window, outside 500 to 1500",
+    "0.04 review threads kept a pull request, under 0.5"
+   ],
+   "language": "PHP"
+  },
+  "composer/composer": {
+   "repo": "composer/composer",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 4709,
+   "merged_in_window": 407,
+   "sample": 50,
+   "sample_kept": 0,
+   "kept_per_pr": 0.0,
+   "passes": false,
+   "why_not": [
+    "407 merged in the window, outside 500 to 1500",
+    "0.0 review threads kept a pull request, under 0.5"
+   ],
+   "language": "PHP"
+  },
+  "square/okhttp": {
+   "repo": "square/okhttp",
+   "passes": false,
+   "why_not": [
+    "square/okhttp is now lysine-dev/okhttp: mine it by that name"
+   ],
+   "language": "Kotlin"
+  },
+  "Kotlin/kotlinx.coroutines": {
+   "repo": "Kotlin/kotlinx.coroutines",
+   "archived": false,
+   "fork": false,
+   "licence": "Apache-2.0",
+   "prs": 2230,
+   "merged_in_window": 131,
+   "sample": 50,
+   "sample_kept": 92,
+   "kept_per_pr": 1.84,
+   "passes": false,
+   "why_not": [
+    "131 merged in the window, outside 500 to 1500"
+   ],
+   "language": "Kotlin"
+  },
+  "ktorio/ktor": {
+   "repo": "ktorio/ktor",
+   "archived": false,
+   "fork": false,
+   "licence": "Apache-2.0",
+   "prs": 4528,
+   "merged_in_window": 648,
+   "sample": 50,
+   "sample_kept": 19,
+   "kept_per_pr": 0.38,
+   "passes": false,
+   "why_not": [
+    "0.38 review threads kept a pull request, under 0.5"
+   ],
+   "language": "Kotlin"
+  },
+  "swiftlang/swift-package-manager": {
+   "repo": "swiftlang/swift-package-manager",
+   "archived": false,
+   "fork": false,
+   "licence": "Apache-2.0",
+   "prs": 8306,
+   "merged_in_window": 710,
+   "sample": 50,
+   "sample_kept": 5,
+   "kept_per_pr": 0.1,
+   "passes": false,
+   "why_not": [
+    "0.1 review threads kept a pull request, under 0.5"
+   ],
+   "language": "Swift"
+  },
+  "vapor/vapor": {
+   "repo": "vapor/vapor",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 1816,
+   "merged_in_window": 167,
+   "sample": 50,
+   "sample_kept": 2,
+   "kept_per_pr": 0.04,
+   "passes": false,
+   "why_not": [
+    "167 merged in the window, outside 500 to 1500",
+    "0.04 review threads kept a pull request, under 0.5"
+   ],
+   "language": "Swift"
+  },
+  "realm/SwiftLint": {
+   "repo": "realm/SwiftLint",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 4088,
+   "merged_in_window": 318,
+   "sample": 50,
+   "sample_kept": 4,
+   "kept_per_pr": 0.08,
+   "passes": false,
+   "why_not": [
+    "318 merged in the window, outside 500 to 1500",
+    "0.08 review threads kept a pull request, under 0.5"
+   ],
+   "language": "Swift"
+  },
+  "scala/scala3": {
+   "repo": "scala/scala3",
+   "archived": false,
+   "fork": false,
+   "licence": "Apache-2.0",
+   "prs": 16254,
+   "merged_in_window": 1725,
+   "sample": 50,
+   "sample_kept": 6,
+   "kept_per_pr": 0.12,
+   "passes": false,
+   "why_not": [
+    "1725 merged in the window, outside 500 to 1500",
+    "0.12 review threads kept a pull request, under 0.5"
+   ],
+   "language": "Scala"
+  },
+  "apache/pekko": {
+   "repo": "apache/pekko",
+   "archived": false,
+   "fork": false,
+   "licence": "Apache-2.0",
+   "prs": 3494,
+   "merged_in_window": 1362,
+   "sample": 50,
+   "sample_kept": 12,
+   "kept_per_pr": 0.24,
+   "passes": false,
+   "why_not": [
+    "0.24 review threads kept a pull request, under 0.5"
+   ],
+   "language": "Scala"
+  },
+  "playframework/playframework": {
+   "repo": "playframework/playframework",
+   "archived": false,
+   "fork": false,
+   "licence": "Apache-2.0",
+   "prs": 10410,
+   "merged_in_window": 641,
+   "sample": 50,
+   "sample_kept": 0,
+   "kept_per_pr": 0.0,
+   "passes": false,
+   "why_not": [
+    "0.0 review threads kept a pull request, under 0.5"
+   ],
+   "language": "Scala"
+  },
+  "elixir-lang/elixir": {
+   "repo": "elixir-lang/elixir",
+   "archived": false,
+   "fork": false,
+   "licence": "Apache-2.0",
+   "prs": 9988,
+   "merged_in_window": 695,
+   "sample": 50,
+   "sample_kept": 10,
+   "kept_per_pr": 0.2,
+   "passes": false,
+   "why_not": [
+    "0.2 review threads kept a pull request, under 0.5"
+   ],
+   "language": "Elixir"
+  },
+  "phoenixframework/phoenix": {
+   "repo": "phoenixframework/phoenix",
+   "archived": false,
+   "fork": false,
+   "licence": "MIT",
+   "prs": 4089,
+   "merged_in_window": 221,
+   "sample": 50,
+   "sample_kept": 0,
+   "kept_per_pr": 0.0,
+   "passes": false,
+   "why_not": [
+    "221 merged in the window, outside 500 to 1500",
+    "0.0 review threads kept a pull request, under 0.5"
+   ],
+   "language": "Elixir"
+  },
+  "elixir-ecto/ecto": {
+   "repo": "elixir-ecto/ecto",
+   "archived": false,
+   "fork": false,
+   "licence": "Apache-2.0",
+   "prs": 2581,
+   "merged_in_window": 78,
+   "sample": 50,
+   "sample_kept": 17,
+   "kept_per_pr": 0.34,
+   "passes": false,
+   "why_not": [
+    "78 merged in the window, outside 500 to 1500",
+    "0.34 review threads kept a pull request, under 0.5"
+   ],
+   "language": "Elixir"
+  }
+ },
+ "picked": [
+  "valkey-io/valkey"
+ ],
+ "okl_commit_at_start": "6600e50",
+ "okl_commit": "6600e50"
+}

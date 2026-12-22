@@ -34,6 +34,8 @@ def mined(tmp_path, monkeypatch):
     comment that passes, and a later addressed one that does not, most like the earlier one that does not. Every model call is stood in for: the filter
     passes a comment that says PASS, the judge names the first earlier comment it is shown."""
     monkeypatch.setattr(p.pr, "PRIVATE", tmp_path)
+    monkeypatch.setattr(p.pr, "REPOS", ("o/n",))
+    monkeypatch.setattr(p.pr, "MORE", ())
     for name in ("FILTER_OUT", "JUDGE_OUT", "PRICE_OUT", "PAIRS_OUT"):
         monkeypatch.setattr(p, name, tmp_path / getattr(p, name).name)
     monkeypatch.setattr(p, "REPO", tmp_path)
@@ -58,9 +60,9 @@ def mined(tmp_path, monkeypatch):
             blocks = text.split("\nEARLIER ")[1:]
             reply = json.dumps({"same": next((b.split(",", 1)[0] for b in blocks if "PASS" in b), "none"),
                                 "why": "the same request"})
-        return {"result": reply, "cost_usd": 0.01, "models": [f"claude-{model}-5-5"], "error": None,
-                "input_tokens": {f"claude-{model}-5-5": 900}, "context_window": {f"claude-{model}-5-5": 1_000_000},
-                "output_tokens": {f"claude-{model}-5-5": 40}}
+        return {"result": reply, "cost_usd": 0.01, "models": [model], "error": None,
+                "input_tokens": {model: 900}, "context_window": {model: 1_000_000},
+                "output_tokens": {model: 40}}
     monkeypatch.setattr(p.sb, "ask", ask)
     return sent
 
@@ -198,9 +200,22 @@ def test_a_rerun_with_more_shown_keeps_apart_and_says_what_it_left_out(mined, mo
 
 
 def test_the_usage_names_each_number_shown_a_pre_registration_names():
-    """The module's usage says which section each number shown runs; a number added to RUNS without it fails here."""
-    for shown, section in p.RUNS.items():
-        assert f"{shown} is §{section}" in p.__doc__
+    """The module's usage says which section each run falls under, read from section() on every set of repositories a
+    section names: a number added to RUNS, or a set section() maps, without its line in the usage fails here."""
+    sets = [list(p.pr.REPOS), list(p.pr.MORE), list(p.pr.REPOS) + list(p.pr.MORE)]
+    named = {(shown, sec) for shown in p.RUNS for repos in sets if (sec := p.section(repos, shown))}
+    assert {sec for _, sec in named} == {*p.RUNS.values(), "4ca"}
+    for shown, sec in named:
+        assert f"{shown} is §{sec}" in p.__doc__, (shown, sec)
+
+
+def test_a_run_no_pre_registration_names_is_refused_before_any_call(mined, monkeypatch, capsys):
+    """The pilot's repositories run at 3 or 10 shown; §4ca's ten only at 3, and only once the screen named them."""
+    assert p.main(["filter", "o/n", "x/y"]) == 2 and mined == []
+    assert "no pre-registration names" in capsys.readouterr().err
+    monkeypatch.setattr(p.pr, "MORE", ("x/y",))
+    assert p.section(["o/n", "x/y"], 3) == "4ca" and p.section(["x/y"], 3) == "4ca"
+    assert p.section(["x/y"], 10) is None and p.section(["o/n"], 10) == "4bz" and p.section(["o/n"], 3) == "4by"
 
 
 def _judged(url, ranks):
@@ -326,3 +341,10 @@ def test_no_call_keeps_its_session_on_disk(monkeypatch, tmp_path):
     monkeypatch.setattr(p.run_guard, "commit", lambda: "abc1234")
     p.one({"kind": "filter", "repo": "o/n", "url": "u"}, "prompt", tmp_path)
     assert seen and p.sb.SESSION_OFF in seen[0]
+
+
+def test_the_models_are_named_exactly_as_4bys_rows_were_answered():
+    """§4by asked `haiku` and `opus`, and an alias can name a newer model between sittings; §4ca, which a usage limit
+    may stop and start again, asks the two models §4by's rows record, by their exact names."""
+    by = json.loads((REPO / "evals" / "results" / "public-repeats-stage-a-20261220-2031.json").read_text())
+    assert by["models"] == {"filter": [p.FILTER_MODEL], "judge": [p.JUDGE_MODEL]}
