@@ -410,12 +410,15 @@ def answers(out: Path, calls: list[Row]) -> tuple[dict[Key, Row], list[Row], lis
 
 
 def spread(xs: list[int | float]) -> dict[str, Any]:
-    """How many, the median, 90th percentile, largest and total."""
+    """How many, the median, 90th percentile, largest and total. A median of counts is rounded to a whole one, of
+    fractions to three places: rounded whole, the right lesson's place on its list, from 0 to 1, read 0 for the reached
+    and the missed alike in §4cb's first score."""
     if not xs:
         return {"n": 0}
     s = sorted(xs)
-    return {"n": len(s), "median": round(statistics.median(s)), "p90": s[int(0.9 * (len(s) - 1))], "max": s[-1],
-            "total": sum(s)}
+    mid = statistics.median(s)
+    return {"n": len(s), "median": round(mid) if all(isinstance(x, int) for x in s) else round(mid, 3),
+            "p90": s[int(0.9 * (len(s) - 1))], "max": s[-1], "total": round(sum(s), 3)}
 
 
 def tokens(prompt_chars: int, list_chars: int, rate: dict[str, float]) -> float:

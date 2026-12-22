@@ -201,6 +201,12 @@ def test_the_price_check_holds_the_largest_prompt():
     assert len({r.ident(c) for c in draw}) == 3 and r.price_draw([], {}) == []
 
 
+def test_a_spread_of_places_keeps_its_fraction():
+    """The right lesson's place on its list runs from 0 to 1: a median rounded whole said 0 for every split."""
+    assert r.spread([0.2, 0.4, 0.9])["median"] == 0.4 and r.spread([3, 4, 10])["median"] == 4
+    assert r.spread([1, 2])["median"] == 2 and r.spread([0.1, 0.2])["median"] == 0.15
+
+
 def test_the_estimate_prices_input_at_twice_the_list_price():
     """A one-shot claude -p call writes its whole prompt to the one-hour cache (lesson
     claude-p-one-shot-pays-cache-write): Sonnet 5.5's $2/M input is $4/M here."""
