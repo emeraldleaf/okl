@@ -1,0 +1,687 @@
+#!/usr/bin/env python3
+"""#413's second stage, its first part: the review's pick and the search, on each reviewed change a candidate pair
+was left on. Pre-registered in REPORT §4cb.
+
+A pair of §4ca's set (over ten repositories, three shown) is a lesson, the earlier comment that first made a point,
+and a later comment the Opus judge said makes it again, left on a reviewed commit of a later pull request. No person
+checked a pair, so every figure read from them is a candidate. For each such commit, the lessons it is shown are every
+comment of its repository the filter passed, left before its pull request was created, on another pull request, each
+as the filter's one line. Two arms read them:
+
+- **The pick** (Sonnet 5.5, effort medium, no tools): the review after writing's own steps with today's default pick
+  (core.pick_step("relevant")), in §4bt's prompt (uncapped_pick.PICK), shown the change, code first, and every
+  lesson's line.
+- **The search** (no model): the pull request's title and description, its HTML comments left out, through okl's
+  search, full text fused with the local embedding (linear, §4at's T), and full text alone, on a store of the same
+  lessons.
+
+A pair is reached by an arm when the arm's set holds a comment of the pair's point that is on the change's list: the
+lesson, or another comment the judge tied to it. The search's set is its first K: 5, 10, and the size of the pick's set
+on that change. The check of the right lesson is registered in §4cb too, and runs only on the user's word, in a later
+change to this harness.
+
+    python3 evals/public_repeats_review.py fetch          # each later PR's words, each reviewed change (gh, read-only)
+    python3 evals/public_repeats_review.py dry-run        # every pick prompt built and sized, a receipt; no model
+    python3 evals/public_repeats_review.py price          # three pick calls (seed 413), one past 200,000 tokens
+    python3 evals/public_repeats_review.py pick [--limit N]
+    python3 evals/public_repeats_review.py search         # no model
+    python3 evals/public_repeats_review.py score [--receipt]
+
+It reads no repository argument: §4cb runs on §4ca's ten and no other set. What it fetches and every row stay in
+evals/bench/private/public-repeats/ (reviewers' and authors' words); a receipt holds counts only.
+"""
+from __future__ import annotations
+
+import argparse
+import collections
+import functools
+import hashlib
+import json
+import random
+import re
+import sqlite3
+import statistics
+import sys
+import tempfile
+from collections.abc import Callable, Iterable
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(REPO / "evals"), str(REPO / "src")]
+import paid_calls as paid  # noqa: E402
+import public_repeats as pr  # noqa: E402
+import public_repeats_paid as pp  # noqa: E402
+import run_guard  # noqa: E402
+import sandbox as sb  # noqa: E402
+import uncapped_pick as up  # noqa: E402
+import whole_input as wi  # noqa: E402
+
+from okl import core  # noqa: E402
+
+Row = dict[str, Any]
+Key = tuple[str, int, str]          # a reviewed change: repository, pull request, commit
+SECTION = "4cb"
+REPOS = (*pr.REPOS, *pr.MORE)       # §4ca's ten
+# §4ca's receipt over the ten, read from the commit: the pairs this stage reads are derived again from the filter's and
+# the judge's rows, and must be its counts. Not read from the pairs file a score writes: a score over the seven alone
+# once wrote over it (#559).
+STAGE_A = REPO / "evals" / "results" / "public-repeats-stage-a-20261221-2146.json"
+# The review's model, named exactly: an alias can name a newer model between two sittings, and a run that spans a
+# usage-limit stop would then be answered by two (§4ca's independent read). Not the filter's or the judge's model:
+# a judge must not grade its own (qz_judge_self).
+MODEL = "claude-sonnet-5-5"
+EFFORT, WORKERS, TIMEOUT, STOP_AFTER_EMPTY, TRIES = "medium", 3, 900, 3, 2
+PICK = "relevant"                   # today's default pick (core.REVIEW_PICK_DEFAULT): no set number
+FETCH = 1000                        # the search's candidates, as §4at's T took them
+KS = (5, 10)                        # #413's reach at 5 and 10; the search is also read at the pick's own size
+SEED = 413
+BOOT = 2000                         # resamples of lessons for each interval (#413: clustered on lessons)
+MOST_UNANSWERED = pp.MOST_UNANSWERED
+# Sonnet 5.5's training cutoff is not published (Anthropic's models page and Transparency Hub, read 2026-12-22); it
+# was released in September 2026, so a pull request created from this day on cannot be in its training data.
+UNSEEN_FROM = date(2026, 10, 1)
+# The price check's draw holds one prompt past this many tokens: the largest Sonnet 5.5 call measured had 189,427
+# (evals/results/check-context-20261220.json), and a longer prompt may be priced otherwise.
+PRICE_CALLS, LONG_TOKENS = 3, 200_000
+# The dry run's estimate, model-free: input at twice Sonnet 5.5's $2/M, since a one-shot claude -p call writes its
+# whole prompt to the one-hour cache (lesson claude-p-one-shot-pays-cache-write), and output at $10/M. Characters a
+# token: 2.11 to 2.7 measured on code (check-context-20261220.json) and 2.41 on review comments with their lines
+# (§4ca's filter rows); a lesson line is prose, so 3.5 at the low end. Output tokens a call are a guess the price
+# check replaces.
+IN_USD, OUT_USD, OVERHEAD_TOKENS = 4e-6, 10e-6, wi.OVERHEAD_TOKENS
+RATES = {"low": {"list": 3.5, "code": 2.7, "out": 2000}, "high": {"list": 2.4, "code": 2.1, "out": 8000}}
+OVER_BY = 1.25                      # a price check past this times the dry run's high estimate stops for the user
+ARGV = pp.ARGV
+OUT = pr.PRIVATE / "review-pick.jsonl"
+PRICE_OUT = pr.PRIVATE / "review-price.jsonl"
+SEARCH_OUT = pr.PRIVATE / "review-search.json"
+WORDS = pr.PRIVATE / "review-prs.json"
+CHANGES = pr.PRIVATE / "review-changes"
+HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
+
+
+class RefusedError(Exception):
+    """A step that cannot run as registered: said, and nothing is called."""
+
+
+def refuse(why: str) -> int:
+    """Exit 2 with the reason on stderr: nothing was called."""
+    print(f"public_repeats_review: {why}", file=sys.stderr)
+    return 2
+
+
+def lesson_id(url: str) -> str:
+    """A lesson's id, in okl's form, made from its comment's link: the same on every run."""
+    return "n_" + hashlib.sha256(url.encode()).hexdigest()[:12]
+
+
+def sha(text: str) -> str:
+    """A prompt's hash, as a row records it."""
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+@functools.cache
+def stage_a() -> tuple[dict[str, dict[str, str]], tuple[Row, ...], tuple[Row, ...]]:
+    """§4ca's set, from its rows: each repository's lessons (the filter's line, by the link of each comment it passed),
+    every accepted pair with the lesson it roots in, and the pairs under #413's cap. RefusedError while a call has a try
+    left, or when the counts are not §4ca's receipt's, or when two lessons would share an id."""
+    fplan, _ = pp.filter_plan(list(REPOS))
+    fgot, _, f_wait = pp.settled(pp.FILTER_OUT, fplan)
+    if f_wait:
+        raise RefusedError(f"{len(f_wait)} of §4ca's filter calls have a try left")
+    lines: dict[str, dict[str, str]] = collections.defaultdict(dict)
+    for r in fgot.values():
+        if r["lesson"]:
+            lines[r["repo"]][r["url"]] = r["line"]
+    urls = [u for v in lines.values() for u in v]
+    if len({lesson_id(u) for u in urls}) != len(urls):
+        raise RefusedError("two lessons share an id: lengthen lesson_id's digest")
+    jplan, _, _ = pp.judge_plan(list(REPOS), set(urls), pp.SHOWN)
+    jgot, _, j_wait = pp.settled(pp.judge_out(pp.SHOWN), jplan)
+    if j_wait:
+        raise RefusedError(f"{len(j_wait)} of §4ca's judge calls have a try left")
+    accepted = pp.accepted_pairs(jplan, jgot)
+    capped = pp.capped(accepted)
+    want = json.loads(run_guard.committed(STAGE_A, REPO))["total"]
+    have = {"pairs": len(capped), "lessons": len({a["lesson"] for a in capped})}
+    if have != {k: want[k] for k in have}:
+        raise RefusedError(f"§4ca's rows give {have}, its receipt {STAGE_A.name} {want['pairs']} pairs and "
+                      f"{want['lessons']} lessons")
+    return dict(lines), tuple(pp.rooted(accepted)), tuple(capped)
+
+
+def points(accepted: Iterable[Row]) -> dict[str, set[str]]:
+    """Each lesson's point: its own link and every comment the judge tied to it, on either side of a pair."""
+    out: dict[str, set[str]] = collections.defaultdict(set)
+    for a in accepted:
+        out[a["lesson"]] |= {a["lesson"], a["earlier"], a["later"]}
+    return out
+
+
+def units(kept: dict[str, list[Row]], lines: dict[str, dict[str, str]], capped: Iterable[Row]) -> list[Row]:
+    """Each reviewed change a capped pair's later comment was left on: its repository, pull request, commit and base,
+    when the pull request was created and when the first comment on that commit was left, its pairs, and the links of
+    the lessons it is shown, in an order drawn for it from its commit."""
+    at = {repo: {c["url"]: c for c in cs} for repo, cs in kept.items()}
+    out: dict[Key, Row] = {}
+    for a in capped:
+        c = at[a["repo"]][a["later"]]
+        key = (a["repo"], c["pr"], c["commit"] or "")
+        if key not in out:
+            listed = sorted((e["url"] for e in kept[a["repo"]] if e["url"] in lines[a["repo"]]
+                             and e["at"] < c["pr_created"] and e["pr"] != c["pr"]), key=lesson_id)
+            random.Random(f"{SEED}-{a['repo']}-{c['commit']}").shuffle(listed)  # noqa: S311 - seeded on purpose
+            first = min(e["at"] for e in kept[a["repo"]] if e["pr"] == c["pr"] and e["commit"] == c["commit"])
+            out[key] = {"repo": a["repo"], "pr": c["pr"], "commit": c["commit"], "base": c["base"],
+                        "created": c["pr_created"], "first": first, "listed": listed, "pairs": []}
+        out[key]["pairs"].append({"later": a["later"], "lesson": a["lesson"], "created": c["pr_created"]})
+    return list(out.values())
+
+
+def key_of(u: Row) -> Key:
+    """A unit's or a call's key."""
+    return u["repo"], u["pr"], u["commit"] or ""
+
+
+def change_file(u: Row) -> Path:
+    """Where a reviewed change is kept once fetched."""
+    return CHANGES / f"{u['repo'].replace('/', '__')}__{u['commit']}.diff"
+
+
+def words_of(fetched: dict[str, Any], u: Row) -> dict[str, Any] | None:
+    """What was fetched for a unit's pull request: its title, description and when its base last changed."""
+    return fetched.get(u["repo"], {}).get(str(u["pr"]))
+
+
+def left_out(u: Row, fetched: dict[str, Any]) -> str | None:
+    """Why a unit cannot run, or None: no commit or base to rebuild the change from, a change GitHub no longer has,
+    or a base changed after the first comment on that commit, when the reviewer saw the change against another."""
+    if not (u["commit"] and u["base"]):
+        return "no reviewed commit or base"
+    w = words_of(fetched, u)
+    if w is None or not (change_file(u).exists() or change_file(u).with_suffix(".gone").exists()):
+        return "not fetched"
+    if change_file(u).with_suffix(".gone").exists():
+        return "the commit is gone from GitHub"
+    if (w.get("base_changed") or "") > u["first"]:
+        return "the base changed after the first comment"
+    return None
+
+
+def fetched_words() -> dict[str, Any]:
+    """What `fetch` wrote, by repository and pull request."""
+    return json.loads(WORDS.read_text()) if WORDS.exists() else {}
+
+
+def fetch() -> int:
+    """Each later pull request's title and description and when its base last changed, and each reviewed change, read
+    with gh into PRIVATE; what is there already is kept. Reads no label and calls no model."""
+    lines, _, capped = stage_a()
+    kept = {repo: pp.kept(repo) for repo in REPOS}
+    us = units(kept, lines, capped)
+    got = fetched_words()
+    for repo in REPOS:
+        want = sorted({u["pr"] for u in us if u["repo"] == repo} - {int(n) for n in got.get(repo, {})})
+        if not want:
+            continue
+        owner, name = repo.split("/")
+        moved = pr.last_base_change(repo, want)
+        for i in range(0, len(want), pr.PAGE):
+            part = want[i:i + pr.PAGE]
+            fields = " ".join(f"p{n}: pullRequest(number: {n}) {{ title body }}" for n in part)
+            data = pr.graphql(f"query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{fields}}}}}",
+                              owner=owner, name=name)["repository"]
+            got.setdefault(repo, {}).update({str(n): {**data[f"p{n}"], "base_changed": moved.get(n)} for n in part})
+        pr.write_whole(WORDS, json.dumps(got, indent=1))
+        print(f"{repo}: {len(want)} pull requests' words", flush=True)
+    CHANGES.mkdir(parents=True, exist_ok=True)
+    for n, u in enumerate(us, 1):
+        path = change_file(u)
+        if not (u["commit"] and u["base"]) or path.exists() or path.with_suffix(".gone").exists():
+            continue
+        diff = pr.change(u["repo"], u["base"], u["commit"])
+        if diff is None:
+            path.with_suffix(".gone").write_text("")
+        else:
+            pr.write_whole(path, diff)
+        if n % 25 == 0:
+            print(f"{n} of {len(us)} changes", flush=True)
+    return 0
+
+
+def lessons_section(u: Row, lines: dict[str, dict[str, str]]) -> str:
+    """The lessons a change is shown, as okl's review lists them (core._review_body): none governs a file, since none
+    was recorded with one, so all are under one heading, `- [id] line` each."""
+    rows = [f"- [{lesson_id(url)}] {lines[u['repo']][url]}" for url in u["listed"]]
+    return f"### Every lesson in scope ({len(rows)}), one line each\n" + "\n".join(rows)
+
+
+def pick_prompt(u: Row, lines: dict[str, dict[str, str]], diff: str) -> tuple[str, list[str]]:
+    """The pick's one prompt: §4bt's words with today's default pick, the change in what the list leaves of the room,
+    code first and every file whole while it fits (whole_input), and the list; and the files left out for room."""
+    fields = {"step1": core.REVIEW_STEPS[0], "step2": core.pick_step(PICK), "how": up.HOW[PICK],
+              "lessons": lessons_section(u, lines)}
+    change, left = wi.change(diff, wi.room(up.PICK.format(diff="", **fields)))
+    return up.PICK.format(diff=change, **fields), left
+
+
+def plan() -> tuple[list[Row], dict[Key, str], dict[Key, tuple[str, ...]], list[Row], collections.Counter[str]]:
+    """Every pick call, the prompt each sends and the ids on its list; the units; and the units left out, by why.
+    RefusedError until `fetch` has run."""
+    lines, _, capped = stage_a()
+    fetched = fetched_words()
+    if not fetched:
+        raise RefusedError("nothing fetched: run `fetch` first")
+    us = units({repo: pp.kept(repo) for repo in REPOS}, lines, capped)
+    calls, prompts, menus, why = [], {}, {}, collections.Counter[str]()
+    for u in us:
+        reason = left_out(u, fetched)
+        if reason == "not fetched":
+            raise RefusedError(f"{u['repo']}#{u['pr']} at {u['commit']} is not fetched: run `fetch` first")
+        if reason:
+            why[reason] += 1
+            continue
+        text, left = pick_prompt(u, lines, change_file(u).read_text())
+        call = {"kind": "pick", "repo": u["repo"], "pr": u["pr"], "commit": u["commit"], "prompt_sha256": sha(text),
+                "listed": len(u["listed"]), "change_files_left_out": len(left)}
+        calls.append(call)
+        prompts[key_of(call)] = text
+        menus[key_of(call)] = tuple(lesson_id(url) for url in u["listed"])
+    return calls, prompts, menus, us, why
+
+
+def ident(c: Row) -> Key:
+    """What makes a call one: the change it reads."""
+    return key_of(c)
+
+
+def bound(c: Row) -> tuple[Any, ...]:
+    """A call and the prompt it reads: an answer answers a planned call only when the two prompts are the same."""
+    return (*ident(c), c.get("prompt_sha256"))
+
+
+def read_pick(reply: str, menu: tuple[str, ...]) -> tuple[list[str] | None, list[str]]:
+    """The ids a pick names that are on its list, each once, and those that fit none (uncapped_pick.on_list); None
+    when no answer can be read."""
+    return up.on_list(up.lf.picked(reply), menu)
+
+
+def one(call: Row, text: str, menu: tuple[str, ...], room: Path) -> Row:
+    """One pick call, and its row."""
+    argv = [a.replace("{model}", MODEL) for a in ARGV]
+    commit = run_guard.commit()   # before the call, so the row names the code its prompt came from
+    got = sb.ask(argv, text, model=MODEL, effort=EFFORT, timeout=TIMEOUT, cwd=room)
+    reply = got.get("result") or ""
+    picked, unknown = read_pick(reply, menu)
+    return {**call, "model": MODEL, "effort": EFFORT, "prompt_sha256": sha(text), "chars": len(text),
+            "models": got.get("models"), "usd": got.get("cost_usd") or 0.0, "error": got.get("error"),
+            "okl_commit": commit, "input_tokens": got.get("input_tokens"), "context_window": got.get("context_window"),
+            "output_tokens": got.get("output_tokens"), "picked": picked, "unknown": unknown,
+            "ok": picked is not None, "said": reply[-400:]}
+
+
+def blocked(calls: list[Row], prompts: dict[Key, str]) -> str | None:
+    """Why calls must not be sent, or None: the review on the filter's or the judge's model, two calls that are one, a
+    prompt past the room, or code no row could name or the score would not count (pp.blocked's rules)."""
+    if MODEL in (pp.FILTER_MODEL, pp.JUDGE_MODEL):
+        return f"the review runs on {MODEL}, which labelled its pairs: a judge must not grade its own (qz_judge_self)"
+    if len({ident(c) for c in calls}) != len(calls):
+        return "two planned calls read the same change"
+    long = [c for c in calls if len(prompts[ident(c)]) > wi.ROOM]
+    if long:
+        return f"{len(long)} prompts are longer than the room"
+    commit = run_guard.commit()
+    if not commit:
+        return "the commit this code runs at cannot be read, so no row could say what it ran (#479)"
+    if "dirty" in commit:
+        return f"the code has uncommitted changes ({commit}): commit first, or the score counts no answer"
+    return None
+
+
+def send(calls: list[Row], prompts: dict[Key, str], menus: dict[Key, tuple[str, ...]], out: Path, *,
+         limit: int | None, say: Callable[[str], None] = print) -> int:
+    """Every call with no answer to today's prompt and a try left, in paid_calls' loop, outside the checkout; refused
+    with nothing called when `blocked`. A usage limit stops the run and uses no try; run again to resume."""
+    why = blocked(calls, prompts)
+    if why:
+        return refuse(f"{why}; no call made")
+    commit = run_guard.commit()
+    stamped = [{**c, "okl_commit": commit} for c in calls]
+    code = 0
+    with tempfile.TemporaryDirectory(prefix="okl-413b-") as room:
+        for _ in range(TRIES if limit is None else 1):
+            code = paid.run(stamped, lambda c: one(c, prompts[ident(c)], menus[ident(c)], Path(room)), out, bound,
+                            workers=WORKERS, tries=TRIES, stop_after=STOP_AFTER_EMPTY, limit=limit, say=say,
+                            read=pp.saved)
+            if code or not paid.left(stamped, out, bound, TRIES, pp.saved):
+                break
+    return code
+
+
+def answers(out: Path, calls: list[Row]) -> tuple[dict[Key, Row], list[Row], list[Row]]:
+    """Each call's answer to the prompt it sends today; the calls out of tries; and those with a try left."""
+    want = {bound(c) for c in calls}
+    got: dict[Key, Row] = {}
+    for r in paid.answered(out, pp.saved):
+        if bound(r) in want and ident(r) not in got:
+            got[ident(r)] = r
+    waiting = paid.left(calls, out, bound, TRIES, pp.saved)
+    pending = {ident(c) for c in waiting}
+    return got, [c for c in calls if ident(c) not in got and ident(c) not in pending], waiting
+
+
+def spread(xs: list[int | float]) -> dict[str, Any]:
+    """How many, the median, 90th percentile, largest and total."""
+    if not xs:
+        return {"n": 0}
+    s = sorted(xs)
+    return {"n": len(s), "median": round(statistics.median(s)), "p90": s[int(0.9 * (len(s) - 1))], "max": s[-1],
+            "total": sum(s)}
+
+
+def estimate(prompt_chars: int, list_chars: int, rate: dict[str, float]) -> float:
+    """One pick call's API price at a rate of RATES, model-free: its list and the rest of its prompt at their own
+    characters a token."""
+    tokens = list_chars / rate["list"] + (prompt_chars - list_chars) / rate["code"] + OVERHEAD_TOKENS
+    return tokens * IN_USD + rate["out"] * OUT_USD
+
+
+def sized(calls: list[Row], prompts: dict[Key, str], us: list[Row]) -> dict[str, Any]:
+    """The plan's sizes and the dry run's estimate: counts and characters only."""
+    lines = stage_a()[0]
+    list_chars = {key_of(u): len(lessons_section(u, lines)) for u in us}
+    chars = [len(prompts[ident(c)]) for c in calls]
+    usd = {name: round(sum(estimate(len(prompts[ident(c)]), list_chars[ident(c)], rate) for c in calls), 2)
+           for name, rate in RATES.items()}
+    by_repo = collections.defaultdict(float)
+    for c in calls:
+        by_repo[c["repo"]] += estimate(len(prompts[ident(c)]), list_chars[ident(c)], RATES["high"])
+    return {"pick_calls": len(calls), "prompt_chars": spread(chars), "lessons_listed": spread([c["listed"] for c in calls]),
+            "list_chars": spread([list_chars[ident(c)] for c in calls]),
+            "changes_cut": sum(1 for c in calls if c["change_files_left_out"]),
+            "past_long_tokens": sum(1 for n in chars if n / wi.CHARS_PER_TOKEN > LONG_TOKENS),
+            "estimate_usd": usd, "estimate_usd_high_by_repo": {r: round(v, 2) for r, v in sorted(by_repo.items())},
+            "prompts_sha256": sha("".join(sorted(c["prompt_sha256"] for c in calls)))}
+
+
+def dry_run() -> int:
+    """Every pick prompt built and sized, and a receipt of counts and sizes; no model is called and no label read
+    beyond the units' pairs, which §4ca's receipt already counts."""
+    guard = run_guard.start()
+    calls, prompts, _, us, why = plan()
+    fetched = fetched_words()
+    shown = [u for u in us if not left_out(u, fetched)]
+    words = [search_words(words_of(fetched, u)) for u in shown]
+    receipt = guard.stamp({
+        "issue": 413, "section": SECTION, "step": "dry run", "made": datetime.now(UTC).isoformat(), "usable": True,
+        "stage_a": STAGE_A.name, "units": len(us), "left_out": dict(why),
+        "pairs": sum(len(u["pairs"]) for u in shown), "pairs_left_out": sum(len(u["pairs"]) for u in us) - sum(
+            len(u["pairs"]) for u in shown),
+        "pairs_unseen": sum(1 for u in shown for p in u["pairs"] if p["created"][:10] >= str(UNSEEN_FROM)),
+        "search_words_chars": spread([len(w) for w in words]),
+        "search_words_title_only": sum(1 for u in shown if not search_words(words_of(fetched, u), title=False)),
+        **sized(calls, prompts, us), "rates": RATES, "room_chars": wi.ROOM, "model": MODEL, "effort": EFFORT})
+    path = REPO / "evals" / "results" / f"public-repeats-review-dryrun-{datetime.now(UTC):%Y%m%d-%H%M}.json"
+    path.write_text(json.dumps(receipt, indent=1) + "\n")
+    print(json.dumps({k: receipt[k] for k in ("units", "left_out", "pairs", "pick_calls", "estimate_usd")}, indent=1))
+    print(f"receipt: {path.relative_to(REPO)}")
+    return 0
+
+
+def price_draw(calls: list[Row], prompts: dict[Key, str]) -> list[Row]:
+    """The price check's calls, drawn with seed 413: one from the prompts past LONG_TOKENS at whole_input's characters
+    a token, where there is one, and the rest from the others."""
+    rng = random.Random(SEED)   # noqa: S311 - a seeded draw, reproducible on purpose
+    long = [c for c in calls if len(prompts[ident(c)]) / wi.CHARS_PER_TOKEN > LONG_TOKENS]
+    first = rng.sample(long, 1) if long else []
+    rest = [c for c in calls if c not in first]
+    return first + rng.sample(rest, min(PRICE_CALLS - len(first), len(rest)))
+
+
+def price() -> int:
+    """Three pick calls drawn with seed 413, one from the prompts past LONG_TOKENS, into a file no run reads; a receipt
+    of what they cost and the stage's estimate at their cost a character. Not at their mean a call: the draw holds a
+    long prompt on purpose. Past OVER_BY times the dry run's high estimate, the receipt says stop and ask the user."""
+    guard = run_guard.start()
+    calls, prompts, menus, us, _ = plan()
+    draw = price_draw(calls, prompts)
+    code = send(draw, prompts, menus, PRICE_OUT, limit=None, say=lambda s: print(s, flush=True))
+    got, _, _ = answers(PRICE_OUT, draw)
+    rows = [got[ident(c)] for c in draw if ident(c) in got]
+    total_chars = sum(len(t) for t in prompts.values())
+    by_char = sum(r["usd"] for r in rows) / sum(r["chars"] for r in rows) * total_chars if rows else None
+    high = sized(calls, prompts, us)["estimate_usd"]["high"]
+    receipt = guard.stamp({
+        "issue": 413, "section": SECTION, "step": "price check", "made": datetime.now(UTC).isoformat(),
+        "usable": len(rows) == len(draw), "asked": MODEL, "effort": EFFORT,
+        "models": sorted({m for r in rows for m in r.get("models") or []}),
+        "run_commits": sorted({r["okl_commit"] for r in rows}), "calls": len(draw), "answered": len(rows),
+        "usd": [round(r["usd"], 4) for r in rows], "chars": [r["chars"] for r in rows],
+        "input_tokens": [sum((r.get("input_tokens") or {}).values()) for r in rows],
+        "output_tokens": [sum((r.get("output_tokens") or {}).values()) for r in rows],
+        "picked": [len(r["picked"] or []) for r in rows],
+        "api_priced_usd": paid.cost(PRICE_OUT, draw, bound, pp.saved), "planned_calls": len(calls),
+        "planned_chars": total_chars, "estimate_usd": round(by_char, 2) if by_char is not None else None,
+        "dry_run_high_usd": high, "stop_above_usd": round(OVER_BY * high, 2),
+        "stop": by_char is None or by_char > OVER_BY * high})
+    path = REPO / "evals" / "results" / f"public-repeats-review-price-{datetime.now(UTC):%Y%m%d-%H%M}.json"
+    path.write_text(json.dumps(receipt, indent=1) + "\n")
+    print(json.dumps({k: receipt[k] for k in ("usd", "chars", "estimate_usd", "stop_above_usd", "stop")}, indent=1))
+    print(f"receipt: {path.relative_to(REPO)}")
+    return code or (0 if receipt["usable"] else 2)
+
+
+def pick(limit: int | None) -> int:
+    """The pick's calls."""
+    calls, prompts, menus, _, _ = plan()
+    return send(calls, prompts, menus, OUT, limit=limit, say=lambda s: print(s, flush=True))
+
+
+def search_words(w: dict[str, Any] | None, *, title: bool = True) -> str:
+    """The search's words for a pull request: its title and its description with HTML comments left out (a template's
+    hidden text, not the author's words); `title` False gives the description alone."""
+    if not w:
+        return ""
+    body = HTML_COMMENT.sub(" ", w.get("body") or "").strip()
+    return "\n\n".join(x for x in ((w.get("title") or "").strip() if title else "", body) if x)
+
+
+def repo_store(repo: str, lines: dict[str, str], room: Path) -> Path:
+    """A store of every lesson of `repo`, each a Rule titled with its line, embedded with the local model; closed and
+    checkpointed into one file, so a copy of it holds every write."""
+    from okl import semantic
+    from okl.store import Node, Store
+    db = room / f"{repo.replace('/', '__')}.db"
+    store = Store(f"sqlite:///{db}")
+    for url, line in lines.items():
+        store.add_node(Node(type="Rule", title=line, scope=f"repo:{repo}", id=lesson_id(url)))
+    semantic.build_index(store, offline=True)
+    store.close()
+    con = sqlite3.connect(db)
+    con.execute("pragma wal_checkpoint(truncate)")
+    con.execute("pragma journal_mode=delete")
+    con.close()
+    return db
+
+
+def ranked(db: Path, words: str) -> dict[str, list[str]]:
+    """The search's first FETCH ids for `words`: fused with the local embedding (linear, §4at's T) and full text alone.
+    RefusedError when the fused search fell back to full text: an arm that did not run must not be read as one that did
+    (lesson n_b578addf6269)."""
+    from okl.store import Store
+    store = Store(f"sqlite:///{db}")
+    try:
+        out = {}
+        for name, hybrid in (("fused", "linear"), ("full_text", None)):
+            cand = core.ranked_candidates(store, words, FETCH, hybrid)
+            if hybrid and cand.note is not None:
+                raise RefusedError(f"the fused search fell back to full text: {cand.note}")
+            out[name] = [n.id for n in cand.nodes]
+        return out
+    finally:
+        store.close()
+
+
+def search() -> int:
+    """Each unit's ranked lessons, both ways, on a store holding only the lessons it is shown: no model, no label."""
+    import realwork_reach as rr
+    if (commit := run_guard.commit()) is None or "dirty" in commit:
+        return refuse(f"the code is not committed ({commit}): the score counts no search from uncommitted code")
+    lines, _, capped = stage_a()
+    fetched = fetched_words()
+    us = [u for u in units({repo: pp.kept(repo) for repo in REPOS}, lines, capped) if not left_out(u, fetched)]
+    out: dict[str, Any] = {"okl_commit": commit, "fetch": FETCH, "units": {}}
+    with tempfile.TemporaryDirectory(prefix="okl-413b-search-") as tmp:
+        room = Path(tmp)
+        stores = {repo: repo_store(repo, lines[repo], room) for repo in REPOS}
+        for n, u in enumerate(us, 1):
+            db = rr.store_as_of({"pr": f"{u['pr']}-{u['commit']}", "lessons": [lesson_id(x) for x in u["listed"]]},
+                                room, snapshot=stores[u["repo"]])
+            words = search_words(words_of(fetched, u))
+            out["units"]["|".join(map(str, key_of(u)))] = {"words_chars": len(words), **ranked(db, words)}
+            db.unlink()
+            if n % 50 == 0:
+                print(f"{n} of {len(us)}", flush=True)
+    pr.write_whole(SEARCH_OUT, json.dumps(out))
+    print(f"searched {len(us)} changes: {SEARCH_OUT.relative_to(REPO)}")
+    return 0
+
+
+def wilson(k: int, n: int) -> list[float]:
+    """The Wilson 95% interval for k of n, rounded."""
+    import realwork_reach as rr
+    return [round(x, 3) for x in rr.wilson(k, n)]
+
+
+def clustered(rows: list[Row], value: Callable[[Row], float], seed: str) -> dict[str, Any]:
+    """The mean of `value` over `rows` and its 95% interval from BOOT resamples of lessons, a lesson's pairs together
+    (#413)."""
+    if not rows:
+        return {"n": 0}
+    by: dict[str, list[Row]] = collections.defaultdict(list)
+    for r in rows:
+        by[r["lesson"]].append(r)
+    groups = list(by.values())
+    rng = random.Random(f"{SEED}-{seed}")   # noqa: S311 - a seeded bootstrap, reproducible on purpose
+    means = []
+    for _ in range(BOOT):
+        drawn = [r for _ in groups for r in groups[rng.randrange(len(groups))]]  # NOSONAR - seeded on purpose
+        means.append(sum(value(r) for r in drawn) / len(drawn))
+    means.sort()
+    return {"n": len(rows), "lessons": len(groups), "mean": round(sum(value(r) for r in rows) / len(rows), 3),
+            "ci95": [round(means[int(0.025 * BOOT)], 3), round(means[int(0.975 * BOOT) - 1], 3)]}
+
+
+def reach_rows(us: list[Row], picks: dict[Key, Row], found: dict[str, Any],
+               accepted: Iterable[Row]) -> list[Row]:
+    """One row a pair whose change was picked and searched: whether each arm reached a comment of its point on the
+    change's list, the pick's set size, and the right lesson's place on the list."""
+    point = points(accepted)
+    rows = []
+    for u in us:
+        p, s = picks.get(key_of(u)), found.get("|".join(map(str, key_of(u))))
+        if p is None or s is None:
+            continue
+        chosen = set(p["picked"] or [])
+        size = len(chosen)
+        place = {lesson_id(url): i for i, url in enumerate(u["listed"])}
+        for pair in u["pairs"]:
+            members = {lesson_id(x) for x in point[pair["lesson"]]} & set(place)
+            row = {"repo": u["repo"], "lesson": pair["lesson"], "unseen": pair["created"][:10] >= str(UNSEEN_FROM),
+                   "set_size": size, "pick": bool(chosen & members),
+                   "place": round(min(place[m] for m in members) / len(place), 3) if members else None}
+            for arm in ("fused", "full_text"):
+                for k in (*KS, "matched"):
+                    top = s[arm][:size if k == "matched" else k]
+                    row[f"{arm}@{k}"] = bool(set(top) & members)
+            rows.append(row)
+    return rows
+
+
+def reach_of(rows: list[Row]) -> dict[str, Any]:
+    """Each arm's reach over `rows`, with Wilson intervals, and the pick's paired gains over the search."""
+    n = len(rows)
+    arms = ["pick", *(f"{a}@{k}" for a in ("fused", "full_text") for k in (*KS, "matched"))]
+    out: dict[str, Any] = {"pairs": n, "lessons": len({r["lesson"] for r in rows})}
+    out["reach"] = {a: {"reached": sum(r[a] for r in rows), "rate": round(sum(r[a] for r in rows) / n, 3) if n else None,
+                        "wilson95": wilson(sum(r[a] for r in rows), n)} for a in arms}
+    out["gain"] = {f"pick - {a}": clustered(rows, lambda r, a=a: float(r["pick"]) - float(r[a]), a)
+                   for a in ("fused@matched", "fused@10", "full_text@matched")}
+    return out
+
+
+def score(write: bool) -> int:
+    """Reach of the pick and the search over the pairs, and the reading §4cb fixed. Usable once every pick call is
+    settled, at most MOST_UNANSWERED of them out of tries, every answer from committed code and from MODEL, and the
+    search done from committed code on every unit that runs."""
+    guard = run_guard.start()
+    calls, prompts, _, us, why_left = plan()
+    _, accepted, _ = stage_a()
+    got, out_of_tries, waiting = answers(OUT, calls)
+    found = json.loads(SEARCH_OUT.read_text()) if SEARCH_OUT.exists() else {"units": {}}
+    runs = {"|".join(map(str, ident(c))) for c in calls}
+    commits = sorted({r["okl_commit"] for r in got.values()} | ({found["okl_commit"]} if found.get("okl_commit") else set()))
+    models = sorted({m for r in got.values() for m in r.get("models") or []})
+    why = [w for w, bad in (
+        (f"{len(waiting)} pick calls have a try left", waiting),
+        (f"{len(out_of_tries)} of {len(calls)} pick calls have no answer after their tries (at most "
+         f"{MOST_UNANSWERED:.0%})", len(out_of_tries) > MOST_UNANSWERED * len(calls)),
+        (f"rows ran on uncommitted code {commits}", any("dirty" in c for c in commits)),
+        (f"the pick was answered by {models}, not {MODEL} alone", got and models != [MODEL]),
+        (f"{len(runs - set(found['units']))} changes were not searched", runs - set(found["units"]))) if bad]
+    if why:
+        print(f"RESULTS NOT USABLE: {'; '.join(why)}", file=sys.stderr)
+    rows = reach_rows(us, got, found["units"], accepted)
+    sizes = [len(r["picked"] or []) for r in got.values()]
+    overall = reach_of(rows)
+    lo = overall["gain"]["pick - fused@matched"].get("ci95", [None])[0]
+    out = {
+        "issue": 413, "section": SECTION, "step": "pick and search", "made": datetime.now(UTC).isoformat(),
+        "usable": not why, "stage_a": STAGE_A.name, "asked": MODEL, "effort": EFFORT, "models": models,
+        "run_commits": commits, "units_left_out": dict(why_left),
+        "calls": {"planned": len(calls), "answered": len(got), "out_of_tries": len(out_of_tries),
+                  "try_left": len(waiting)},
+        "api_priced_usd": paid.cost(OUT, calls, bound, pp.saved),
+        "set_size": spread(sizes), "ids_fitting_no_lesson": sum(len(r.get("unknown") or []) for r in got.values()),
+        "all": overall, "unseen": reach_of([r for r in rows if r["unseen"]]),
+        "per_repo": {repo: reach_of([r for r in rows if r["repo"] == repo])["reach"] for repo in REPOS},
+        "place_on_list": {"reached": spread([r["place"] for r in rows if r["pick"] and r["place"] is not None]),
+                          "missed": spread([r["place"] for r in rows if not r["pick"] and r["place"] is not None])},
+        "reading": None if lo is None else ("the review finds more than the search at its own size" if lo > 0
+                                            else "§4at's condition: the lower bound is at or below zero"),
+    }
+    receipt = guard.stamp(out)
+    if why:
+        receipt["usable"] = False
+    print(json.dumps({k: out[k] for k in ("calls", "reading")} | {"reach": overall.get("reach", {}).get("pick")},
+                     indent=1))
+    if write:
+        path = REPO / "evals" / "results" / f"public-repeats-review-{datetime.now(UTC):%Y%m%d-%H%M}.json"
+        path.write_text(json.dumps(receipt, indent=1) + "\n")
+        print(f"receipt: {path.relative_to(REPO)}")
+    return 0 if receipt.get("usable") is not False else 2
+
+
+def main(argv: list[str] | None = None) -> int:
+    """fetch, dry-run, price, pick, search or score: 0 when done, 2 when refused, stopped or not usable."""
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("step", choices=("fetch", "dry-run", "price", "pick", "search", "score"))
+    ap.add_argument("--limit", type=int, help="pick: run at most this many calls")
+    ap.add_argument("--receipt", action="store_true", help="score: write the receipt")
+    a = ap.parse_args(argv)
+    unmined = [f"{r} ({why})" for r in REPOS if (why := pr.not_mined(r))]
+    if unmined:
+        return refuse(f"{', '.join(unmined)}: §4ca's repositories are not all mined here; no call made")
+    steps: dict[str, Callable[[], int]] = {"fetch": fetch, "dry-run": dry_run, "price": price,
+                                           "pick": lambda: pick(a.limit), "search": search,
+                                           "score": lambda: score(a.receipt)}
+    try:
+        return steps[a.step]()
+    except RefusedError as e:
+        return refuse(f"{e}; no call made")
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

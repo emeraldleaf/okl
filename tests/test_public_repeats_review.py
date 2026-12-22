@@ -1,0 +1,240 @@
+"""#413's second stage, its first part (REPORT §4cb): the pick's prompt and answers, the lessons each change is shown,
+reach, the search's store, and what is refused. Reads only committed code and made-up values: the rows are private
+and not in CI (lesson n_119528a07fa5)."""
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(REPO / "evals"), str(REPO / "src")]
+import public_repeats_review as r  # noqa: E402
+
+from okl import core  # noqa: E402
+
+
+def _c(url, pr, at, created, commit="c1"):
+    return {"url": url, "pr": pr, "at": at, "pr_created": created, "commit": commit, "base": "b"}
+
+
+@pytest.fixture
+def kept():
+    """One repository: two lessons before PR 9 on other PRs, one on PR 9 itself, one after PR 9 was created, and PR 9's
+    later comment, which the judge paired with the second lesson (itself a repeat of the first)."""
+    cs = [_c("u/a", 1, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z"),
+          _c("u/b", 2, "2026-02-01T00:00:00Z", "2026-02-01T00:00:00Z"),
+          _c("u/same", 9, "2026-07-02T00:00:00Z", "2026-07-01T00:00:00Z"),
+          _c("u/after", 3, "2026-07-03T00:00:00Z", "2026-07-03T00:00:00Z"),
+          _c("u/later", 9, "2026-07-02T01:00:00Z", "2026-07-01T00:00:00Z")]
+    lines = {"o/n": {c["url"]: f"line of {c['url']}" for c in cs}}
+    accepted = [{"repo": "o/n", "later": "u/b", "earlier": "u/a", "lesson": "u/a", "later_at": "2026-02-01T00:00:00Z"},
+                {"repo": "o/n", "later": "u/later", "earlier": "u/b", "lesson": "u/a",
+                 "later_at": "2026-07-02T01:00:00Z"}]
+    return {"o/n": cs}, lines, accepted
+
+
+def test_the_review_runs_on_sonnet_named_exactly_and_never_on_the_model_that_labelled_its_pairs(monkeypatch):
+    """An alias can name a newer model between two sittings (§4ca's independent read), and the judge must not grade its
+    own model (qz_judge_self)."""
+    assert r.MODEL == "claude-sonnet-5-5" and r.MODEL not in (r.pp.FILTER_MODEL, r.pp.JUDGE_MODEL)
+    monkeypatch.setattr(r.run_guard, "commit", lambda: "abc1234")
+    call = {"repo": "o/n", "pr": 9, "commit": "c1"}
+    assert r.blocked([call], {r.ident(call): "x"}) is None
+    monkeypatch.setattr(r, "MODEL", r.pp.JUDGE_MODEL)
+    assert "qz_judge_self" in r.blocked([call], {r.ident(call): "x"})
+
+
+@pytest.mark.parametrize("commit", ["abc1234+dirty", None])
+def test_nothing_is_sent_from_uncommitted_or_unnamed_code(monkeypatch, commit):
+    """A row must say what code it ran, and the score counts no answer from uncommitted code."""
+    monkeypatch.setattr(r.run_guard, "commit", lambda: commit)
+    call = {"repo": "o/n", "pr": 9, "commit": "c1"}
+    assert r.blocked([call], {r.ident(call): "x"})
+
+
+def test_a_lesson_id_is_okls_form_and_the_same_on_every_run():
+    """An id in okl's form, made from the comment's link, so a rerun names each lesson the same."""
+    assert re.fullmatch(r"n_[0-9a-f]{12}", r.lesson_id("u/a")) and r.lesson_id("u/a") == r.lesson_id("u/a")
+    assert r.lesson_id("u/a") != r.lesson_id("u/b")
+
+
+def test_a_change_is_shown_only_lessons_left_before_its_pr_on_another_pr(kept):
+    """What it lists is what a store dated to the PR's creation would hold (#413's dating), the PR's own comments
+    left out."""
+    by, lines, accepted = kept
+    (u,) = r.units(by, lines, r.pp.capped(accepted)[1:])
+    assert sorted(u["listed"]) == ["u/a", "u/b"]
+    assert u["first"] == "2026-07-02T00:00:00Z" and [p["later"] for p in u["pairs"]] == ["u/later"]
+
+
+def test_the_list_order_is_drawn_from_the_commit_not_the_date(kept):
+    """Position on the list must not say how recent a lesson is: the order is seeded by the change's commit."""
+    by, lines, accepted = kept
+    many = [_c(f"u/{i:03}", 100 + i, f"2026-03-{1 + i % 28:02}T00:00:00Z", "2026-03-01T00:00:00Z") for i in range(40)]
+    by = {"o/n": [*many, *by["o/n"]]}
+    lines = {"o/n": {c["url"]: "x" for c in by["o/n"]}}
+    later = r.pp.capped(accepted)[1:]
+    (u,) = r.units(by, lines, later)
+    assert r.units(by, lines, later)[0]["listed"] == u["listed"]
+    assert u["listed"] != sorted(u["listed"], key=lambda x: next(c["at"] for c in by["o/n"] if c["url"] == x))
+
+
+def test_the_pick_prompt_asks_todays_default_pick_and_holds_the_change_and_every_lesson(kept):
+    """§4bt's words with core.pick_step("relevant"), the change, and every lesson's line in okl's format."""
+    by, lines, accepted = kept
+    (u,) = r.units(by, lines, r.pp.capped(accepted)[1:])
+    text, left = r.pick_prompt(u, lines, "diff --git a/x.py b/x.py\n--- a/x.py\n+++ b/x.py\n@@ -1 +1 @@\n-a\n+b\n")
+    assert core.pick_step("relevant") in text and core.REVIEW_STEPS[0] in text and left == []
+    assert "### Every lesson in scope (2), one line each" in text
+    assert all(f"- [{r.lesson_id(x)}] {lines['o/n'][x]}" in text for x in u["listed"])
+    assert "+b" in text
+
+
+def test_a_pick_keeps_listed_ids_once_and_names_any_that_fit_none():
+    """An id named twice counts once; one on no list is named and left out, never guessed."""
+    menu = (r.lesson_id("u/a"), r.lesson_id("u/b"))
+    reply = "thinking...\n" + json.dumps({"picked": [menu[1], menu[1], "n_000000000000"]})
+    assert r.read_pick(reply, menu) == ([menu[1]], ["n_000000000000"])
+    assert r.read_pick("no json here", menu) == (None, [])
+
+
+def test_reach_counts_another_comment_of_the_same_point_and_reads_the_search_at_the_picks_size(kept):
+    """The pick named u/b, which the judge tied to lesson u/a: the pair is reached. The search put the point fourth, so
+    it reaches at the pick's size only when the pick named four or more."""
+    by, lines, accepted = kept
+    (u,) = r.units(by, lines, r.pp.capped(accepted)[1:])
+    a, b = r.lesson_id("u/a"), r.lesson_id("u/b")
+    others = [f"n_{i:012x}" for i in range(3)]
+    found = {"|".join(map(str, r.key_of(u))): {"fused": [*others, b], "full_text": []}}
+    (row,) = r.reach_rows([u], {r.key_of(u): {"picked": [b]}}, found, accepted)
+    assert row["pick"] and not row["fused@matched"] and row["fused@5"] and not row["full_text@10"]
+    (row,) = r.reach_rows([u], {r.key_of(u): {"picked": [b, *others]}}, found, accepted)
+    assert row["fused@matched"] and row["set_size"] == 4
+    (row,) = r.reach_rows([u], {r.key_of(u): {"picked": [a]}}, found, accepted)
+    assert row["pick"] and row["lesson"] == "u/a"
+    (row,) = r.reach_rows([u], {r.key_of(u): {"picked": []}}, found, accepted)
+    assert not row["pick"] and not row["fused@matched"]
+
+
+def test_a_change_with_its_base_moved_after_the_first_comment_or_gone_from_github_is_left_out(tmp_path, monkeypatch):
+    """The change the reviewer saw cannot be rebuilt then: each is left out, and why is said."""
+    monkeypatch.setattr(r, "CHANGES", tmp_path)
+    u = {"repo": "o/n", "pr": 9, "commit": "c1", "base": "b", "first": "2026-07-02T00:00:00Z"}
+    words = {"o/n": {"9": {"title": "t", "body": "", "base_changed": None}}}
+    assert r.left_out(u, words) == "not fetched"
+    r.change_file(u).write_text("diff")
+    assert r.left_out(u, words) is None
+    words["o/n"]["9"]["base_changed"] = "2026-07-03T00:00:00Z"
+    assert r.left_out(u, words) == "the base changed after the first comment"
+    words["o/n"]["9"]["base_changed"] = "2026-07-01T00:00:00Z"
+    assert r.left_out(u, words) is None
+    r.change_file(u).unlink()
+    r.change_file(u).with_suffix(".gone").write_text("")
+    assert r.left_out(u, words) == "the commit is gone from GitHub"
+    assert r.left_out({**u, "base": None}, words) == "no reviewed commit or base"
+
+
+def test_the_search_reads_the_title_and_description_without_a_templates_hidden_text():
+    """HTML comments in a description are a template's hidden text, not the author's words."""
+    w = {"title": "Fix the parser", "body": "<!-- Describe your change -->\nHandles empty input.\n<!--\nchecklist\n-->"}
+    assert r.search_words(w) == "Fix the parser\n\nHandles empty input."
+    assert r.search_words(w, title=False) == "Handles empty input."
+    assert r.search_words({"title": "T", "body": None}, title=False) == "" and r.search_words(None) == ""
+
+
+def test_the_fused_search_is_refused_when_it_fell_back_to_full_text(monkeypatch, tmp_path):
+    """An arm that did not run must not be read as one that did (lesson n_b578addf6269)."""
+    calls = []
+
+    def fake(store, words, fetch, hybrid):
+        calls.append(hybrid)
+        return core.Candidates([], {}, frozenset(), "no vectors" if hybrid else None, True)
+    monkeypatch.setattr(r.core, "ranked_candidates", fake)
+    with pytest.raises(r.RefusedError, match="fell back"):
+        r.ranked(tmp_path / "s.db", "words")
+    assert calls == ["linear"]
+
+
+def test_a_store_of_lessons_cut_to_a_changes_list_searches_only_those(tmp_path):
+    """The store the search reads holds the change's lessons and no other, each with its vector (realwork_reach's
+    store_as_of, on a store this harness builds)."""
+    pytest.importorskip("model2vec")
+    from okl import semantic
+    try:
+        semantic.load_model()
+    except semantic.SemanticUnavailableError:
+        pytest.skip("the local embedding model is not cached here")
+    import realwork_reach as rr
+    lines = {"u/a": "close the file handle in the error path", "u/b": "add a test for the empty input",
+             "u/c": "close the socket when the handshake fails"}
+    db = r.repo_store("o/n", lines, tmp_path)
+    cut = rr.store_as_of({"pr": "9-c1", "lessons": [r.lesson_id("u/a"), r.lesson_id("u/b")]}, tmp_path, snapshot=db)
+    got = r.ranked(cut, "close the handle when an error is raised")
+    assert set(got["fused"]) == {r.lesson_id("u/a"), r.lesson_id("u/b")}
+    assert got["fused"][0] == r.lesson_id("u/a") and r.lesson_id("u/c") not in got["full_text"]
+
+
+def test_an_interval_resamples_lessons_with_all_their_pairs():
+    """#413: clustered on lessons. One lesson with every pair reached and nine with none reached: a pair resample
+    would be tight, a lesson resample is wide."""
+    rows = [{"lesson": "big", "v": 1.0}] * 30 + [{"lesson": f"l{i}", "v": 0.0} for i in range(9)]
+    got = r.clustered(rows, lambda x: x["v"], "t")
+    assert got["n"] == 39 and got["lessons"] == 10 and got["mean"] == round(30 / 39, 3)
+    assert got["ci95"][0] == 0.0 and got == r.clustered(rows, lambda x: x["v"], "t")
+
+
+def test_the_price_check_draws_one_prompt_past_200000_tokens():
+    """The largest Sonnet 5.5 call measured had 189,427 tokens, and a longer prompt may be priced otherwise."""
+    calls = [{"repo": "o/n", "pr": i, "commit": f"c{i}"} for i in range(20)]
+    long_chars = int(r.LONG_TOKENS * r.wi.CHARS_PER_TOKEN) + 1
+    prompts = {r.ident(c): "x" * (long_chars if c["pr"] == 7 else 10) for c in calls}
+    draw = r.price_draw(calls, prompts)
+    assert len(draw) == r.PRICE_CALLS == 3 and draw[0]["pr"] == 7 and draw == r.price_draw(calls, prompts)
+    assert len({r.ident(c) for c in draw}) == 3
+
+
+def test_the_estimate_prices_input_at_twice_the_list_price():
+    """A one-shot claude -p call writes its whole prompt to the one-hour cache (lesson
+    claude-p-one-shot-pays-cache-write): Sonnet 5.5's $2/M input is $4/M here."""
+    assert r.IN_USD == 4e-6
+    rate = {"list": 1.0, "code": 1.0, "out": 0}
+    assert r.estimate(1_000_000, 0, rate) == pytest.approx((1_000_000 + r.OVERHEAD_TOKENS) * 4e-6)
+
+
+def test_stage_a_refuses_a_set_that_is_not_its_receipts(monkeypatch):
+    """The pairs are derived again from §4ca's rows and must be its receipt's counts, read from the commit."""
+    r.stage_a.cache_clear()
+    monkeypatch.setattr(r.pp, "filter_plan", lambda repos: ([], {}))
+    rows = {("filter", u): {"repo": "o/n", "url": u, "lesson": True, "line": "x"} for u in ("u/a", "u/b")}
+    monkeypatch.setattr(r.pp, "settled", lambda out, plan: (rows if out == r.pp.FILTER_OUT else {}, [], []))
+    monkeypatch.setattr(r.pp, "judge_plan", lambda repos, passed, k: ([], {}, {}))
+    monkeypatch.setattr(r.pp, "accepted_pairs", lambda plan, got: [
+        {"repo": "o/n", "later": "u/b", "earlier": "u/a", "later_at": "2026-07-01T00:00:00Z"}])
+    monkeypatch.setattr(r.run_guard, "committed", lambda path, repo: json.dumps({"total": {"pairs": 1, "lessons": 1}}))
+    try:
+        assert len(r.stage_a()[2]) == 1
+        r.stage_a.cache_clear()
+        monkeypatch.setattr(r.run_guard, "committed",
+                            lambda path, repo: json.dumps({"total": {"pairs": 373, "lessons": 300}}))
+        with pytest.raises(r.RefusedError, match="373 pairs"):
+            r.stage_a()
+    finally:
+        r.stage_a.cache_clear()
+
+
+def test_report_4cb_states_what_the_harness_runs():
+    """The plan and the code say the same numbers (lesson doc-claim-governs-doc-and-code)."""
+    text = (REPO / "evals" / "REPORT.md").read_text()
+    sec = text[text.index("## 4cb."):text.index("## 5. Findings")]
+    for fact in (r.MODEL, str(r.UNSEEN_FROM), f"{r.FETCH:,}", f"{r.BOOT:,}", f"seed {r.SEED}", f"{r.LONG_TOKENS:,}",
+                 f"{round((r.OVER_BY - 1) * 100)}%", r.STAGE_A.name, "core.pick_step(\"relevant\")", *map(str, r.KS)):
+        assert fact in sec, fact
+    assert "§4cb" in r.__doc__
+
+
+def test_the_usage_names_every_step_the_parser_takes():
+    """The docstring's usage lists the steps main() accepts, in order."""
+    steps = re.findall(r"public_repeats_review\.py (\S+)", r.__doc__)
+    assert steps == ["fetch", "dry-run", "price", "pick", "search", "score"]
