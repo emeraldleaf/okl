@@ -193,3 +193,33 @@ def test_a_search_embeds_a_record_recorded_since_okl_embed(store, fake_model):
     assert [n.id for n in semantic.stale(store)[0]] == [c]
     assert semantic.search(store, "the API answers 429 too often", limit=5)[0][0] == c
     assert semantic.stale(store)[0] == []
+
+
+def test_a_search_does_not_write_a_shared_stores_vectors(store, fake_model, monkeypatch):
+    """One reader embedding a shared store's records would write them for everyone who reads it."""
+    _seed(store)
+    semantic.build_index(store)
+    c = core.record(store, type="Rule", title="rate limits", scope="org", symptom="the API answers 429")
+    monkeypatch.setattr(Store, "local", property(lambda self: False))
+    semantic.search(store, "the API answers 429 too often", limit=5)
+    assert [n.id for n in semantic.stale(store)[0]] == [c]
+
+
+def test_a_search_on_a_store_another_process_holds_locked_uses_the_vectors_it_has(fake_model, tmp_path):
+    """The search writes the store: a write error ended the briefing with exit 2, which blocks the
+    prompt, where the search before it only read. Now it searches the vectors the store has."""
+    import sqlite3
+    path = tmp_path / "okl.db"
+    s = Store(f"sqlite:///{path}")
+    other = sqlite3.connect(path)
+    try:
+        a, _ = _seed(s)
+        semantic.build_index(s)
+        core.record(s, type="Rule", title="rate limits", scope="org", symptom="the API answers 429")
+        s._impl.conn.execute("PRAGMA busy_timeout = 50")   # SQLite's own wait, shortened for the test
+        other.execute("BEGIN IMMEDIATE")
+        assert semantic.search(s, "where should the JWT be saved", limit=5)[0][0] == a
+        assert len(semantic.stale(s)[0]) == 1
+    finally:
+        other.close()
+        s.close()

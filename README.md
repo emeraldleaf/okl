@@ -130,7 +130,7 @@ Loading the rules, ADRs and specs you already wrote, and the bundled packs, is
 
 ```bash
 okl check --task "add an endpoint that returns an order for the logged-in user"
-okl doctor                  # flags other memory tools, double wiring, a warm model your hooks' okl cannot load, where drift is gated, and what your interests hide
+okl doctor                  # flags other memory tools, double wiring, a warm model your hooks' okl cannot load, where drift is gated, what your interests hide, and what your vector indexes lack
 ```
 
 [^name]: The PyPI name differs because PyPI refuses `okl` as confusable with `oki`; everything you type afterwards is `okl`.
@@ -488,7 +488,7 @@ shares no word with the task, so the calibrated line cannot brief it. Meaning me
 added to the word count instead. EmbeddingGemma-300m took held-out recall from 90.0% to
 95.2% that way at full precision. The Claude Code prompt hook would pay a second or two to load it on every
 prompt, so `okl warm` keeps its int8 file loaded in a local process: on once `okl warm index`
-has embedded a local store's lessons, about 1.6 GB of memory, 114 ms added to a prompt at the median,
+has embedded a local store's lessons (each briefing then embeds those recorded since), about 1.6 GB of memory, 114 ms added to a prompt at the median,
 and on real held-out prompts 46 applying
 lessons shown in full against 38
 ([REPORT §4z](evals/REPORT.md)). The same generator draws it from the same code path, and REPORT §4q says what it

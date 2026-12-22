@@ -649,7 +649,9 @@ def _person_notes(result: dict[str, Any]) -> list[str]:
         # Asked for and not used: said where the person looks, not only in the JSON (review on #300).
         notes.append(f"okl · briefed without the warm model: {result['warm_unavailable']}")
     elif result.get("warm_unindexed"):
-        # The model ran, but some lessons have no vector yet, so it cannot find them by meaning.
+        # Some lessons have no vector yet, so the model cannot find them by meaning: the refresh ran out
+        # of time or could not write the store, or the model is not running and this prompt asked it
+        # nothing (no subject, a harness prompt), so no "briefed without" note above says so.
         notes.append(f"okl · {result['warm_unindexed']} lesson(s) recorded or changed since the warm model's index "
                      "are not in it yet, so it cannot find them by meaning: each briefing adds what it can, and "
                      "`okl warm index` adds them all now")

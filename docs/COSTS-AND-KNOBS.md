@@ -63,7 +63,8 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   and exits after 4 hours with no request; the next prompt starts it again.
   It applies to a local store's calibrated and tiered checks,
   not to a shared service or `--decision floor`. When the model does not answer, the briefing is
-  the usual one; `--format json` says why in `warm_unavailable`
+  the usual one; `--format json` says why in `warm_unavailable`, and counts in `warm_unindexed` the
+  lessons recorded since the index that the briefing could not embed in its time
   ([REPORT §4z](../evals/REPORT.md)). In Claude Code the status line under the prompt says so too. Where
   `"warm": true` turns it on, the okl your hooks run lacks the extra and no warm server is
   answering, `okl doctor` exits 1 and names that okl (found as the hooks find it: `OKL_BIN`, the
@@ -413,9 +414,10 @@ Measured in REPORT §4q and not made the default. Turning it on costs a 131 MB s
 disk (`pip install 'observed-knowledge-ledger[hybrid]'`, then `okl embed` once online), about
 0.8 s per prompt for the model load (the hook runs `okl check` as a new process each time; with
 numpy the search takes about 4 ms at 10,000 records and 24 ms at 50,000, after reading the
-vectors out of the store in 15 ms and 80 ms), and one vector
-per record in the store, built by `okl embed` and kept current by each hybrid search, which embeds
-the records recorded or changed since. It buys one more
+vectors out of the store in 15 ms and 80 ms; on a local store it also reads every record's text, to
+find those recorded or changed since, a cost that grows with the store as that read does), and one vector
+per record in the store, built by `okl embed` and kept current by each hybrid search on a local store,
+which embeds the records recorded or changed since. It buys one more
 paraphrased task in eight finding its lesson on the held-out set, nothing on tickets or bug
 reports, and one record more on two of six short prompts. Before it, the two free arms did
 more: a `symptom` on every lesson and `aliases` in your team's words (`docs/LOAD-YOUR-RULES.md`,

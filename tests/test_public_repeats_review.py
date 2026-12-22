@@ -129,8 +129,9 @@ def test_todays_briefing_is_counted_beside_the_pick_on_the_same_rows_and_says_wh
     key = "|".join(map(str, r.key_of(u)))
     a, b = r.lesson_id("u/a"), r.lesson_id("u/b")
     found = {key: {"fused": [], "full_text": []}}
-    briefed = {"okl_commit": "abc", "model": "m", "warm_missed": [], "warm_fallback": [], "warm_retries": 0,
-               "units": {key: {"answered": True, "warm": True, "full": [], "named": [b], "inputs_sha256": "x"}}}
+    briefed = {"okl_commit": "abc", "okl_commit_at_end": "abc", "model": "m", "warm_missed": [], "warm_fallback": [],
+               "warm_retries": 0, "units": {key: {"answered": True, "warm": True, "full": [], "named": [b],
+                                                  "inputs_sha256": "x", "okl_commit": "abc"}}}
     (row,) = r.reach_rows([u], {r.key_of(u): {"picked": [a]}}, found, accepted, briefed["units"])
     assert row["pick"] and not row["briefing_full"] and row["briefing_named"]
     (bare,) = r.reach_rows([u], {r.key_of(u): {"picked": [a]}}, found, accepted)
@@ -138,10 +139,27 @@ def test_todays_briefing_is_counted_beside_the_pick_on_the_same_rows_and_says_wh
     got = r.briefing_of([row], briefed, {key}, [])
     assert got["usable"] and got["all"]["briefing_named"]["reached"] == 1 and got["all"]["briefing_full"]["reached"] == 0
     assert got["all"]["pick_or_briefing_named"]["reached"] == 1 and got["shown_in_full"]["max"] == 0
+    assert got["warm_missed_some_pieces"] == 0
+    # Either arm: the briefing alone reaches a row the pick missed.
+    assert r.briefing_of([{**row, "pick": False}], briefed, {key}, [])["all"]["pick_or_briefing_named"]["reached"] == 1
+    partly = {**briefed, "units": {key: {**briefed["units"][key], "warm_unavailable": "for 1 of the 2 pieces: ..."}}}
+    assert r.briefing_of([row], partly, {key}, [])["warm_missed_some_pieces"] == 1
+    # The code a change ran: each `okl check` loads it as the checkout holds it then (harness-reads-a-moving-working-tree).
+    moved = {**briefed, "units": {key: {**briefed["units"][key], "okl_commit": "def"}}}
     for broken in ({**briefed, "warm_missed": ["store-1.db: 40 characters"]}, {**briefed, "units": {}},
-                   {**briefed, "okl_commit": "abc-dirty"}):
+                   {**briefed, "okl_commit": "abc-dirty"}, moved, {**briefed, "okl_commit_at_end": "def"}):
         assert not r.briefing_of([row], broken, {key}, [])["usable"]
     assert not r.briefing_of([row], briefed, {key}, [key])["usable"]     # it read other words or another list
+
+
+def test_the_briefing_refuses_a_setting_that_would_brief_otherwise_than_today(monkeypatch, capsys):
+    """Each `okl check` reads the environment: a hybrid or rerank arm, another decision, no standing lessons or a
+    service would not be how okl briefs a prompt today."""
+    monkeypatch.setattr(r.run_guard, "commit", lambda: "abc")
+    for k in r.BRIEFING_SETTINGS:
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("OKL_HYBRID", "1")
+    assert r.briefing() == 2 and "OKL_HYBRID" in capsys.readouterr().err
 
 
 def test_a_store_with_warm_vectors_keeps_only_the_listed_lessons_after_the_cut(tmp_path, monkeypatch):

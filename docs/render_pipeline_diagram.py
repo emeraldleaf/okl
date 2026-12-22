@@ -342,7 +342,7 @@ def _adjust_stages(d: dict, stages: list, f: int) -> None:
         stages.insert(rank + 1, (
             "2b", "EMBED", f"The task as one {d['dim']}-dimension vector; the nearest records by cosine",
             "A local static model (potion-retrieval-32M) read from the cache, never the network; "
-            "the vectors come from `okl embed`, and a search embeds records added since. One matrix "
+            "the vectors come from `okl embed`, and a search on a local store embeds records added since. One matrix "
             "product over every record.",
             f'{d["nearest"]} nearest', f'{d["semantic_only"]} not in the full-text list',
             d["nearest"] / f, 0.0, ""))

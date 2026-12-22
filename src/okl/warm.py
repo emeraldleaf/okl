@@ -315,7 +315,12 @@ def refresh(store: Store, deadline_s: float | None = None) -> tuple[int, WarmUna
     time left. A request the deadline cut off kept the server, which answers one request at a time,
     busy with it, so the prompt's own vector waited behind it and the briefing lost the model: one
     request of 32 of okl's lessons, 421 texts, took 3.5 s that day, and the second began with 1.5 s
-    left. Half leaves room for a request twice as slow as the one before it."""
+    left. Half leaves room for a request twice as slow as the one before it.
+
+    A store it cannot write, one another process holds locked, ends the refresh after SQLite's
+    busy wait, and the briefing goes on with the vectors it has: before, the briefing only read,
+    and a raised write error ended `okl check` with exit 2, which blocks the prompt."""
+    from .store import backend_errors
     todo, _live, _have = stale(store)
     end = time.monotonic() + (PRIME_TIMEOUT_S if deadline_s is None else deadline_s)
     per_text: float | None = None
@@ -329,9 +334,13 @@ def refresh(store: Store, deadline_s: float | None = None) -> tuple[int, WarmUna
         try:
             sent = _embed_lessons(store, todo[done:done + n], left)
         except WarmNotRunningError:
-            break   # nothing to wait for: the briefing's own ask says so, and starts it
+            # Nothing to wait for. A briefing that asks the model says it is not running and starts
+            # it; one that asks nothing (no subject, a harness prompt) leaves the count to say so.
+            break
         except WarmUnavailableError as e:
             return len(todo) - done, e
+        except backend_errors():
+            break
         per_text = max(time.monotonic() - started, 1e-6) / max(sent, 1)
         done += n
     return len(todo) - done, None

@@ -100,10 +100,11 @@ def unpack(blob: bytes) -> list[float]:
     return list(struct.unpack(f"<{len(blob) // 4}f", blob))
 
 
-def stale(store: Store, model_id: str = MODEL_ID) -> tuple[list[Node], list[Node], set[str]]:
+def stale(store: Store, model_id: str = MODEL_ID,
+          rows: list[tuple[str, str, bytes]] | None = None) -> tuple[list[Node], list[Node], set[str]]:
     """The records whose vectors are missing or older than their text, every record, and the ids
-    that have vectors."""
-    have = {node_id: digest for node_id, digest, _ in store.embeddings(model_id)}
+    that have vectors; `rows` are the store's vectors when the caller has read them already."""
+    have = {node_id: digest for node_id, digest, _ in (store.embeddings(model_id) if rows is None else rows)}
     nodes = store.all_nodes()
     return [n for n in nodes if have.get(n.id) != text_hash(record_text(n))], nodes, set(have)
 
@@ -143,8 +144,15 @@ def search(store: Store, text: str, limit: int, model_id: str = MODEL_ID) -> lis
     # A local store's records recorded or changed since `okl embed`, embedded with the model this
     # search loaded anyway: nothing else kept the vectors current, and okl's own store had 94
     # records with none on 2026-12-22. Not a shared store: one reader would write it for all.
-    if store.local and _embed_records(store, model, model_id, stale(store, model_id)[0]):
-        rows = store.embeddings(model_id)
+    # Finding them reads every record's text, a cost that grows with the store as the vectors'
+    # read does. A store another process holds locked keeps the vectors it has.
+    if store.local:
+        from .store import backend_errors
+        try:
+            if _embed_records(store, model, model_id, stale(store, model_id, rows)[0]):
+                rows = store.embeddings(model_id)
+        except backend_errors():
+            rows = store.embeddings(model_id)
     q = encode(model, [text])[0]
     try:
         import numpy as np

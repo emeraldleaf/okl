@@ -136,7 +136,9 @@ okl doctor           # names other agent-memory tools installed beside okl (clau
                      #   `init --owner`, asks GitHub (through gh) whether the owner's
                      #   approval is enforced; and which org lessons this
                      #   repo's interests keep out of every briefing, with the default
-                     #   subjects the list lacks; and, where the repo turned the warm model
+                     #   subjects the list lacks; how many lessons the warm model's index
+                     #   and the hybrid search's lack, recorded or changed since each was
+                     #   built, and the command that adds them; and, where the repo turned the warm model
                      #   on, whether the okl its hooks run can load it (exit 1 when it
                      #   cannot and no warm server answers: every briefing there uses word
                      #   search alone; a repo a shared service briefs is not asked). Writes nothing.
@@ -364,7 +366,9 @@ okl check --warm on  # add what a lesson means to the words it shares, from the 
                      #   a local store's lessons (a shared database needs `"warm": true`); --warm off,
                      #   `"warm": false` or OKL_WARM=0 turns it off. When the model does not answer,
                      #   the briefing is the usual one and the JSON says why (`warm_unavailable`,
-                     #   `warm_reason`). A shared service does not run it, and `--decision floor`
+                     #   `warm_reason`). On a local store it first embeds the lessons recorded or
+                     #   changed since the index, for up to 5 s, and `warm_unindexed` counts any it
+                     #   left. A shared service does not run it, and `--decision floor`
                      #   does not use it.
 okl warm start       # start the local process that keeps EmbeddingGemma (int8) loaded; needs the
                      #   warm extra; --wait N waits up to N seconds for it to load (default 0: no wait),
