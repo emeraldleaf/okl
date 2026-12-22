@@ -117,6 +117,8 @@ def test_reach_counts_another_comment_of_the_same_point_and_reads_the_search_at_
     assert row["pick"] and row["lesson"] == "u/a"
     (row,) = r.reach_rows([u], {r.key_of(u): {"picked": []}}, found, accepted)
     assert not row["pick"] and not row["fused@matched"]
+    twice = {**u, "pairs": u["pairs"] * 2}       # two later comments on one change making one lesson's point
+    assert len(r.reach_rows([twice], {r.key_of(u): {"picked": [b]}}, found, accepted)) == 1
 
 
 def test_a_change_with_its_base_moved_after_the_first_comment_or_gone_from_github_is_left_out(tmp_path, monkeypatch):
@@ -175,6 +177,9 @@ def test_a_store_of_lessons_cut_to_a_changes_list_searches_only_those(tmp_path):
     got = r.ranked(cut, "close the handle when an error is raised", 2)
     assert set(got["fused"]) == {r.lesson_id("u/a"), r.lesson_id("u/b")}
     assert got["fused"][0] == r.lesson_id("u/a") and r.lesson_id("u/c") not in got["full_text"]
+    filler = " ".join(f"word{i}" for i in range(r.core.MAX_BRIEFING_TERMS + 5))
+    got = r.ranked(cut, f"{filler} close the handle", 2)    # the lesson's words come after the first piece's
+    assert got["full_text"] == [r.lesson_id("u/a")] and set(got["fused"]) == {r.lesson_id("u/a"), r.lesson_id("u/b")}
 
 
 def test_an_interval_resamples_lessons_with_all_their_pairs():
@@ -186,14 +191,14 @@ def test_an_interval_resamples_lessons_with_all_their_pairs():
     assert got["ci95"][0] == 0.0 and got == r.clustered(rows, lambda x: x["v"], "t")
 
 
-def test_the_price_check_draws_one_prompt_past_200000_tokens():
-    """The largest Sonnet 5.5 call measured had 189,427 tokens, and a longer prompt may be priced otherwise."""
+def test_the_price_check_holds_the_largest_prompt():
+    """The largest Sonnet 5.5 call measured had 189,427 tokens: the largest prompt is past it at any rate, and the
+    call most likely to fail or run out of time. The other two are drawn with the seed."""
     calls = [{"repo": "o/n", "pr": i, "commit": f"c{i}"} for i in range(20)]
-    long_chars = int(r.LONG_TOKENS * r.wi.CHARS_PER_TOKEN) + 1
-    prompts = {r.ident(c): "x" * (long_chars if c["pr"] == 7 else 10) for c in calls}
+    prompts = {r.ident(c): "x" * (900_000 if c["pr"] == 7 else 10 + c["pr"]) for c in calls}
     draw = r.price_draw(calls, prompts)
     assert len(draw) == r.PRICE_CALLS == 3 and draw[0]["pr"] == 7 and draw == r.price_draw(calls, prompts)
-    assert len({r.ident(c) for c in draw}) == 3
+    assert len({r.ident(c) for c in draw}) == 3 and r.price_draw([], {}) == []
 
 
 def test_the_estimate_prices_input_at_twice_the_list_price():
@@ -231,7 +236,7 @@ def test_report_4cb_states_what_the_harness_runs():
     sec = text[text.index("## 4cb."):text.index("## 5. Findings")]
     for fact in (r.MODEL, str(r.UNSEEN_FROM), f"{r.BOOT:,}", f"seed {r.SEED}", f"{r.LONG_TOKENS:,}", f"{r.SEEDS} ",
                  f"{round((r.OVER_BY - 1) * 100)}%", r.STAGE_A.name, "core.pick_step(\"relevant\")", f"{r.MARGIN_PAIRS} pairs",
-                 "--past-price-stop", *map(str, r.KS)):
+                 "--past-price-stop", "core.task_pieces", "the largest prompt", *map(str, r.KS)):
         assert fact in sec, fact
     assert "§4cb" in r.__doc__
 
@@ -273,7 +278,10 @@ def test_the_pick_waits_for_a_committed_price_check_of_its_prompts_and_its_stop(
     results.mkdir(parents=True)
     git("init", "-q"); put("other.json", {})
     assert "run `price` first" in r.price_cleared("abc", past_stop=False)
-    check = {"prompts_sha256": "abc", "usable": True, "stop": True, "estimate_usd": 300.0, "stop_above_usd": 292.5}
+    check = {"prompts_sha256": "abc", "usable": True, "stop": True, "estimate_usd": 300.0, "stop_above_usd": 292.5,
+             "models": [r.MODEL], "run_commits": ["1b0a3835"]}
+    put("public-repeats-review-price-20261222-0040.json", {**check, "stop": False, "models": [r.MODEL, "x"]})
+    put("public-repeats-review-price-20261222-0045.json", {**check, "stop": False, "run_commits": ["1b0a3835+dirty"]})
     put("public-repeats-review-price-20261222-0050.json", {**check, "stop": False}, commit=False)
     assert "run `price` first" in r.price_cleared("abc", past_stop=False)
     (results / "public-repeats-review-price-20261222-0050.json").unlink()

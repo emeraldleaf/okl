@@ -418,11 +418,16 @@ def spread(xs: list[int | float]) -> dict[str, Any]:
             "total": sum(s)}
 
 
+def tokens(prompt_chars: int, list_chars: int, rate: dict[str, float]) -> float:
+    """One pick prompt's input tokens at a rate of RATES, model-free: its list, prose, and the rest of it, mostly
+    code, at their own characters a token (the independent read of §4cb: one code rate for both counted 140 prompts
+    past LONG_TOKENS where the two rates count 37 to 122)."""
+    return list_chars / rate["list"] + (prompt_chars - list_chars) / rate["code"] + OVERHEAD_TOKENS
+
+
 def estimate(prompt_chars: int, list_chars: int, rate: dict[str, float]) -> float:
-    """One pick call's API price at a rate of RATES, model-free: its list and the rest of its prompt at their own
-    characters a token."""
-    tokens = list_chars / rate["list"] + (prompt_chars - list_chars) / rate["code"] + OVERHEAD_TOKENS
-    return tokens * IN_USD + rate["out"] * OUT_USD
+    """One pick call's API price at a rate of RATES, model-free."""
+    return tokens(prompt_chars, list_chars, rate) * IN_USD + rate["out"] * OUT_USD
 
 
 def sized(calls: list[Row], prompts: dict[Key, str], us: list[Row]) -> dict[str, Any]:
@@ -439,7 +444,8 @@ def sized(calls: list[Row], prompts: dict[Key, str], us: list[Row]) -> dict[str,
             "list_chars": spread([list_chars[ident(c)] for c in calls]),
             "changes_cut": sum(1 for c in calls if c["change_files_left_out"]),
             "pairs_commented_file_left_out": sum(c["pairs_commented_file_left_out"] for c in calls),
-            "past_long_tokens": sum(1 for n in chars if n / wi.CHARS_PER_TOKEN > LONG_TOKENS),
+            "past_long_tokens": {name: sum(1 for c in calls if tokens(len(prompts[ident(c)]), list_chars[ident(c)], rate)
+                                           > LONG_TOKENS) for name, rate in RATES.items()},
             "estimate_usd": usd, "estimate_usd_high_by_repo": {r: round(v, 2) for r, v in sorted(by_repo.items())},
             "prompts_sha256": sha("".join(sorted(c["prompt_sha256"] for c in calls)))}
 
@@ -459,7 +465,14 @@ def dry_run() -> int:
             len(u["pairs"]) for u in shown),
         "pairs_unseen": sum(1 for u in shown for p in u["pairs"] if p["created"][:10] >= str(UNSEEN_FROM)),
         "search_words_chars": spread([len(w) for w in words]),
+        "rows": sum(len({q["lesson"] for q in u["pairs"]}) for u in shown),
+        "rows_unseen": sum(len({q["lesson"] for q in u["pairs"] if q["created"][:10] >= str(UNSEEN_FROM)}) for u in shown),
+        "lessons_listed_by_split": {name: spread([len(u["listed"]) for u in shown for lesson in {
+            q["lesson"] for q in u["pairs"] if (q["created"][:10] >= str(UNSEEN_FROM)) == unseen}])
+            for name, unseen in (("unseen", True), ("earlier", False))},
         "search_words_title_only": sum(1 for u in shown if not search_words(words_of(fetched, u), title=False)),
+        "search_pieces": spread([len(core.task_pieces(w)) for w in words]),
+        "search_words_past_one_piece": sum(1 for w in words if len(core.task_pieces(w)) > 1),
         "later_prs": len(prs := {(u["repo"], u["pr"]): words_of(fetched, u) or {} for u in shown}),
         "later_prs_words": {k: sum(1 for w in prs.values() if w.get(k)) for k in ("renamed", "edited")}
         | {"first_version_not_kept": sum(1 for w in prs.values() if w.get("first_kept") is False)},
@@ -472,29 +485,41 @@ def dry_run() -> int:
 
 
 def price_draw(calls: list[Row], prompts: dict[Key, str]) -> list[Row]:
-    """The price check's calls, drawn with seed 413: one from the prompts past LONG_TOKENS at whole_input's characters
-    a token, where there is one, and the rest from the others."""
+    """The price check's calls: the largest prompt, past LONG_TOKENS at any rate and the call most likely to fail or
+    run out of time, and the rest drawn with seed 413 from the others. A draw from the prompts past LONG_TOKENS at one
+    code rate gave a list-heavy prompt likely under the largest call measured (the independent read of §4cb)."""
+    if not calls:
+        return []
     rng = random.Random(SEED)   # noqa: S311 - a seeded draw, reproducible on purpose
-    long = [c for c in calls if len(prompts[ident(c)]) / wi.CHARS_PER_TOKEN > LONG_TOKENS]
-    first = rng.sample(long, 1) if long else []
-    rest = [c for c in calls if c not in first]
-    return first + rng.sample(rest, min(PRICE_CALLS - len(first), len(rest)))
+    largest = max(calls, key=lambda c: (len(prompts[ident(c)]), ident(c)))
+    rest = [c for c in calls if c is not largest]
+    return [largest, *rng.sample(rest, min(PRICE_CALLS - 1, len(rest)))]
 
 
 def price() -> int:
-    """Three pick calls drawn with seed 413, one from the prompts past LONG_TOKENS, into a file no run reads; a receipt
-    of what they cost and the stage's estimate at their cost a character. Not at their mean a call: the draw holds a
-    long prompt on purpose. Past OVER_BY times the dry run's high estimate, the receipt says stop and ask the user."""
+    """Three pick calls (price_draw: the largest prompt and two drawn with seed 413) into a file no run reads; a receipt
+    of what they cost and the stage's estimate two ways: at their cost a character, as §4cb registered, and the dry
+    run's high estimate scaled by what these calls cost against their own model-free estimate, since the largest
+    prompt is mostly code and dearer a character than most. Not at their mean a call: the draw holds the largest on
+    purpose. When either is past OVER_BY times the dry run's high estimate, the receipt says stop and ask the user.
+    No receipt when a call was refused or stopped: one built from rows another run left would price no call of this
+    one (the independent read of §4cb)."""
     guard = run_guard.start()
     calls, prompts, menus, us, _ = plan()
     draw = price_draw(calls, prompts)
     code = send(draw, prompts, menus, PRICE_OUT, limit=None, say=lambda s: print(s, flush=True))
+    if code:
+        return refuse("the price check did not finish its calls; no receipt written")
     got, _, _ = answers(PRICE_OUT, draw)
     rows = [got[ident(c)] for c in draw if ident(c) in got]
     total_chars = sum(len(t) for t in prompts.values())
     by_char = sum(r["usd"] for r in rows) / sum(r["chars"] for r in rows) * total_chars if rows else None
     size = sized(calls, prompts, us)
     high = size["estimate_usd"]["high"]
+    lines, by_key = stage_a()[0], {key_of(u): u for u in us}
+    own = sum(estimate(len(prompts[ident(c)]), len(lessons_section(by_key[ident(c)], lines)), RATES["high"])
+              for c in draw if ident(c) in got)
+    scaled = sum(r["usd"] for r in rows) / own * high if rows and own else None
     receipt = guard.stamp({
         "issue": 413, "section": SECTION, "step": "price check", "made": datetime.now(UTC).isoformat(),
         "usable": len(rows) == len(draw), "asked": MODEL, "effort": EFFORT,
@@ -506,11 +531,13 @@ def price() -> int:
         "picked": [len(r["picked"] or []) for r in rows],
         "api_priced_usd": paid.cost(PRICE_OUT, draw, bound, pp.saved), "planned_calls": len(calls),
         "planned_chars": total_chars, "estimate_usd": round(by_char, 2) if by_char is not None else None,
+        "estimate_usd_scaled": round(scaled, 2) if scaled is not None else None,
         "dry_run_high_usd": high, "stop_above_usd": round(OVER_BY * high, 2), "prompts_sha256": size["prompts_sha256"],
-        "stop": by_char is None or by_char > OVER_BY * high})
+        "stop": by_char is None or scaled is None or max(by_char, scaled) > OVER_BY * high})
     path = REPO / "evals" / "results" / f"public-repeats-review-price-{datetime.now(UTC):%Y%m%d-%H%M}.json"
     path.write_text(json.dumps(receipt, indent=1) + "\n")
-    print(json.dumps({k: receipt[k] for k in ("usd", "chars", "estimate_usd", "stop_above_usd", "stop")}, indent=1))
+    print(json.dumps({k: receipt[k] for k in ("usd", "chars", "estimate_usd", "estimate_usd_scaled", "stop_above_usd",
+                                               "stop")}, indent=1))
     print(f"receipt: {path.relative_to(REPO)}")
     return code or (0 if receipt["usable"] else 2)
 
@@ -525,9 +552,11 @@ def price_cleared(prompts_sha256: str, past_stop: bool) -> str | None:
     names = sorted(n for n in git("ls-tree", "-r", "--name-only", "HEAD", "--", "evals/results").splitlines()
                    if fnmatch.fnmatch(Path(n).name, "public-repeats-review-price-*.json"))
     checks = [json.loads(git("show", f"HEAD:{n}")) for n in names]
-    mine = [c for c in checks if c.get("prompts_sha256") == prompts_sha256 and c.get("usable")]
+    mine = [c for c in checks if c.get("prompts_sha256") == prompts_sha256 and c.get("usable")
+            and c.get("models") == [MODEL] and not any("dirty" in x for x in c.get("run_commits") or [])]
     if not mine:
-        return "no usable price check of these prompts: run `price` first"
+        return (f"no usable price check of these prompts, answered by {MODEL} alone from committed code: run `price` "
+                "first")
     last = mine[-1]
     if last["stop"] and not past_stop:
         return (f"the price check estimates ${last['estimate_usd']}, past ${last['stop_above_usd']}: the user decides, "
@@ -573,8 +602,11 @@ def repo_store(repo: str, lines: dict[str, str], room: Path) -> Path:
 
 
 def ranked(db: Path, words: str, fetch: int) -> dict[str, list[str]]:
-    """The search's first `fetch` ids for `words`, every lesson on the store when `fetch` is its size: fused with the
-    local embedding (linear, §4at's T) and full text alone, which returns only lessons sharing a word.
+    """The search's ids for `words`, best first, every lesson on the store when `fetch` is its size: fused with the
+    local embedding (linear, §4at's T) and full text alone, which returns only lessons sharing a word. As okl's check
+    reads a long task: each piece (core.task_pieces, at most MAX_BRIEFING_TERMS subject words) searched alone and the
+    pieces' orders interleaved (core._interleave), since one search reads only a task's first MAX_BRIEFING_TERMS
+    subject words and 229 of the 320 changes' words have more (the independent read of §4cb).
     RefusedError when the fused search fell back to full text: an arm that did not run must not be read as one that did
     (lesson n_b578addf6269)."""
     from okl.store import Store
@@ -582,13 +614,21 @@ def ranked(db: Path, words: str, fetch: int) -> dict[str, list[str]]:
     try:
         out = {}
         for name, hybrid in (("fused", "linear"), ("full_text", None)):
-            cand = core.ranked_candidates(store, words, fetch, hybrid)
-            if hybrid and cand.note is not None:
-                raise RefusedError(f"the fused search fell back to full text: {cand.note}")
-            out[name] = [n.id for n in cand.nodes]
+            orders = []
+            for piece in core.task_pieces(words):
+                cand = core.ranked_candidates(store, piece, fetch, hybrid)
+                if hybrid and cand.note is not None:
+                    raise RefusedError(f"the fused search fell back to full text: {cand.note}")
+                orders.append([n.id for n in cand.nodes])
+            out[name] = core._interleave(orders)   # okl's own merge of a long task's pieces
         return out
     finally:
         store.close()
+
+
+def search_inputs(u: Row, words: str) -> str:
+    """What one change's search read, hashed: its words and its list. The score reads no search made from others."""
+    return sha(words + "\n" + "\n".join(u["listed"]))
 
 
 def search() -> int:
@@ -608,6 +648,8 @@ def search() -> int:
                                 room, snapshot=stores[u["repo"]])
             words = search_words(words_of(fetched, u))
             out["units"]["|".join(map(str, key_of(u)))] = {"words_chars": len(words),
+                                                           "pieces": len(core.task_pieces(words)),
+                                                           "inputs_sha256": search_inputs(u, words),
                                                            **ranked(db, words, len(u["listed"]))}
             db.unlink()
             if n % 50 == 0:
@@ -644,8 +686,10 @@ def clustered(rows: list[Row], value: Callable[[Row], float], seed: str, unit: s
 
 def reach_rows(us: list[Row], picks: dict[Key, Row], found: dict[str, Any],
                accepted: Iterable[Row]) -> list[Row]:
-    """One row a pair whose change was picked and searched: whether each arm reached a comment of its point on the
-    change's list, the pick's set size, and the right lesson's place on the list."""
+    """One row a lesson a change was picked and searched for: whether each arm reached a comment of its point on the
+    change's list, the pick's set size, and the right lesson's place on the list. Two later comments on one change
+    making one lesson's point are one row: they are the same row in every arm, and counted twice they would weigh
+    that change twice (the independent read of §4cb: 14 of 372)."""
     point = points(accepted)
     rows = []
     for u in us:
@@ -655,11 +699,11 @@ def reach_rows(us: list[Row], picks: dict[Key, Row], found: dict[str, Any],
         chosen = set(p["picked"] or [])
         size = len(chosen)
         place = {lesson_id(url): i for i, url in enumerate(u["listed"])}
-        for pair in u["pairs"]:
+        for pair in {q["lesson"]: q for q in u["pairs"]}.values():
             members = {lesson_id(x) for x in point[pair["lesson"]]} & set(place)
             row = {"repo": u["repo"], "lesson": pair["lesson"], "change": "|".join(map(str, key_of(u))),
                    "unseen": pair["created"][:10] >= str(UNSEEN_FROM),
-                   "set_size": size, "pick": bool(chosen & members),
+                   "set_size": size, "listed": len(u["listed"]), "pick": bool(chosen & members),
                    "place": round(min(place[m] for m in members) / len(place), 3) if members else None}
             for arm in ("fused", "full_text"):
                 for k in (*KS, "matched"):
@@ -717,15 +761,20 @@ def held(rows: list[Row]) -> dict[str, Any]:
 
 
 def score(write: bool) -> int:
-    """Reach of the pick and the search over the pairs, and the reading §4cb fixed. Usable once every pick call is
-    settled, at most MOST_UNANSWERED of them out of tries, every answer from committed code and from MODEL, and the
-    search done from committed code on every unit that runs."""
+    """Reach of the pick and the search over the pairs, and the reading §4cb fixed: its headline on the pairs whose
+    later pull request was created from UNSEEN_FROM (#413's method: the headline uses pull requests created after the
+    tested model's training), all pairs beside it. Usable once every pick call is settled, at most MOST_UNANSWERED of
+    them out of tries, every answer from committed code and from MODEL, and the search done from committed code on
+    every unit that runs, from the words and list that unit has now."""
     guard = run_guard.start()
     calls, prompts, _, us, why_left = plan()
     _, accepted, _ = stage_a()
     got, out_of_tries, waiting = answers(OUT, calls)
     found = json.loads(SEARCH_OUT.read_text()) if SEARCH_OUT.exists() else {"units": {}}
     runs = {"|".join(map(str, ident(c))) for c in calls}
+    fetched = fetched_words()
+    stale = [k for u in us if (k := "|".join(map(str, key_of(u)))) in runs and k in found["units"]
+             and found["units"][k].get("inputs_sha256") != search_inputs(u, search_words(words_of(fetched, u)))]
     commits = sorted({r["okl_commit"] for r in got.values()} | ({found["okl_commit"]} if found.get("okl_commit") else set()))
     models = sorted({m for r in got.values() for m in r.get("models") or []})
     why = [w for w, bad in (
@@ -734,16 +783,20 @@ def score(write: bool) -> int:
          f"{MOST_UNANSWERED:.0%})", len(out_of_tries) > MOST_UNANSWERED * len(calls)),
         (f"rows ran on uncommitted code {commits}", any("dirty" in c for c in commits)),
         (f"the pick was answered by {models}, not {MODEL} alone", got and models != [MODEL]),
-        (f"{len(runs - set(found['units']))} changes were not searched", runs - set(found["units"]))) if bad]
+        (f"{len(runs - set(found['units']))} changes were not searched", runs - set(found["units"])),
+        (f"{len(stale)} changes' search read other words or another list than they have now", stale)) if bad]
     if why:
         print(f"RESULTS NOT USABLE: {'; '.join(why)}", file=sys.stderr)
     rows = reach_rows(us, got, found["units"], accepted)
+    unseen = [r for r in rows if r["unseen"]]
     sizes = [len(r["picked"] or []) for r in got.values()]
     overall = reach_of(rows)
     out = {
         "issue": 413, "section": SECTION, "step": "pick and search", "made": datetime.now(UTC).isoformat(),
         "usable": not why, "stage_a": STAGE_A.name, "asked": MODEL, "effort": EFFORT, "models": models,
         "run_commits": commits, "units_left_out": dict(why_left),
+        "pairs_left_out": sum(len(u["pairs"]) for u in us if "|".join(map(str, key_of(u))) not in runs),
+        "rows": len(rows), "rows_unseen": len(unseen),
         "calls": {"planned": len(calls), "answered": len(got), "out_of_tries": len(out_of_tries),
                   "try_left": len(waiting)},
         "api_priced_usd": paid.cost(OUT, calls, bound, pp.saved),
@@ -752,7 +805,10 @@ def score(write: bool) -> int:
         "per_repo": {repo: reach_of([r for r in rows if r["repo"] == repo])["reach"] for repo in REPOS},
         "place_on_list": {"reached": spread([r["place"] for r in rows if r["pick"] and r["place"] is not None]),
                           "missed": spread([r["place"] for r in rows if not r["pick"] and r["place"] is not None])},
-        "reading": held(rows), "reading_unseen": held([r for r in rows if r["unseen"]]),
+        "reading": held(unseen), "reading_all": held(rows),
+        # The unseen pairs' lists are longer, so the split is not of the model's training alone.
+        "lessons_listed_by_split": {"unseen": spread([r["listed"] for r in unseen]),
+                                    "earlier": spread([r["listed"] for r in rows if not r["unseen"]])},
         "ran_past_price_stop": sum(1 for r in got.values() if r.get("past_price_stop")),
     }
     receipt = guard.stamp(out)
