@@ -53,7 +53,8 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   `"decision"` in `.okl/config.json` or `OKL_DECISION` sets it for every check.
 - **`--warm on`** adds what a lesson means to the words it shares, from a model `okl warm start`
   keeps loaded in a local process (EmbeddingGemma-300m, int8; the `warm` extra; `okl warm index`
-  once per store, again after lessons change). On real held-out prompts it showed 46 applying
+  once per store, and each briefing embeds the lessons recorded or changed since, as many as
+  its wait for the model allows, saying any it left). On real held-out prompts it showed 46 applying
   lessons in full against 38 and added a median of 114 ms to a prompt. It holds
   about 1.6 GB of memory from startup (it runs one inference before it serves), so by default it
   runs only for a local store whose lessons `okl warm index` has embedded, and a shared database
@@ -413,7 +414,8 @@ disk (`pip install 'observed-knowledge-ledger[hybrid]'`, then `okl embed` once o
 0.8 s per prompt for the model load (the hook runs `okl check` as a new process each time; with
 numpy the search takes about 4 ms at 10,000 records and 24 ms at 50,000, after reading the
 vectors out of the store in 15 ms and 80 ms), and one vector
-per record in the store, refreshed by `okl embed` after the records change. It buys one more
+per record in the store, built by `okl embed` and kept current by each hybrid search, which embeds
+the records recorded or changed since. It buys one more
 paraphrased task in eight finding its lesson on the held-out set, nothing on tickets or bug
 reports, and one record more on two of six short prompts. Before it, the two free arms did
 more: a `symptom` on every lesson and `aliases` in your team's words (`docs/LOAD-YOUR-RULES.md`,

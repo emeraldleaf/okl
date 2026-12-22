@@ -181,3 +181,15 @@ def test_embed_command_exits_2_with_the_remedy_when_the_arm_cannot_run(tmp_path,
     monkeypatch.setattr(rerank, "load_model", no_reranker)
     assert main(["embed"]) == 2
     assert "NOT EMBEDDED" in capsys.readouterr().err
+
+
+def test_a_search_embeds_a_record_recorded_since_okl_embed(store, fake_model):
+    """Nothing else kept the vectors current after `okl embed`: a local store's search embeds what
+    was recorded since with the model it loaded for the query, and finds it."""
+    _seed(store)
+    semantic.build_index(store)
+    c = core.record(store, type="Rule", title="rate limits", scope="org", symptom="the API answers 429",
+                    fix="back off and retry")
+    assert [n.id for n in semantic.stale(store)[0]] == [c]
+    assert semantic.search(store, "the API answers 429 too often", limit=5)[0][0] == c
+    assert semantic.stale(store)[0] == []

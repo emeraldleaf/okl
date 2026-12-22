@@ -39,8 +39,8 @@
 <text x="65" y="526" font-size="26" font-weight="700" fill="#B4531F" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" text-anchor="middle">2b</text>
 <text x="65" y="544" font-size="9" fill="#7C736A" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" text-anchor="middle" letter-spacing="1">EMBED</text>
 <text x="120" y="509" font-size="15" font-weight="600" fill="#1E1B18">The task as one 512-dimension vector; the nearest records by cosine</text>
-<text x="120" y="528" font-size="12" fill="#4E4740">A local static model (potion-retrieval-32M) read from the cache, never the network; the vectors come from `okl embed`. One matrix</text>
-<text x="120" y="543" font-size="12" fill="#4E4740">product over every record.</text>
+<text x="120" y="528" font-size="12" fill="#4E4740">A local static model (potion-retrieval-32M) read from the cache, never the network; the vectors come from `okl embed`, and a search</text>
+<text x="120" y="543" font-size="12" fill="#4E4740">embeds records added since. One matrix product over every record.</text>
 <text x="120" y="562" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">108 nearest</text>
 <text x="938" y="562" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">37 not in the full-text list</text>
 <rect x="120" y="568" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="568" width="609" height="9" rx="2" fill="#B4531F"/>

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **A briefing keeps the warm model's index current, and a hybrid search keeps its own.** Nothing re-embedded a
+  lesson after `okl warm index` or `okl embed` ran, so a lesson recorded later could not be found by meaning, and
+  nothing said so: on 2026-12-22 okl's own store had 94 of its 461 live lessons, every one recorded since 2026-11-08,
+  outside both indexes. Now each briefing on a local store that uses the warm model embeds the lessons recorded or
+  changed since, as many as its wait for the model allows, and says how many it left. Each request is sized to end
+  inside that wait, so the prompt's own vector never waits behind one, and a model that does not answer it is not
+  asked again in the same briefing. A hybrid search embeds its changed records with the model it loads anyway, and
+  `okl doctor` counts what either index lacks. A shared store is never written this way.
 - **#413's second stage ran its pick and its search: on candidate pairs, the review after writing reaches the lesson a
   reviewer made again far more often than okl's search would have briefed it (REPORT §4cb).** On the 141 rows from
   pull requests opened after Sonnet 5.5's release, the pick reached 36% and the search at the same number of lessons

@@ -709,3 +709,117 @@ def test_a_harness_prompt_does_not_count_as_asking_the_model():
     assert lat.asks_model("rotate the webhook signing secrets")
     assert not lat.asks_model("<task-notification>rotate the webhook signing secrets</task-notification>")
     assert not lat.asks_model("ok")
+
+
+def _with_a_lesson_since(s: Store) -> None:
+    """Index the store, then record a lesson the index has not seen: by meaning it is about the
+    invoice concept, and it shares no word with the prompts below."""
+    warm.index(s)
+    core.record(s, type="Rule", scope="org", id="charges", title="refund a double charge from the ledger")
+
+
+DOUBLE = "a customer saw two invoice lines for one order"
+
+
+def test_a_briefing_embeds_a_lesson_recorded_since_the_index_and_briefs_it(stub):
+    """Nothing else kept the vectors current after `okl warm index`: on 2026-12-22 okl's own store
+    had 94 of 461 live lessons the model could not find by meaning. The next briefing embeds a
+    lesson recorded since, and the model finds it at once."""
+    s = _store()
+    try:
+        _with_a_lesson_since(s)
+        assert [n.id for n in warm.stale(s)[0]] == ["charges"]
+        on = core.check(s, repo="r", task=DOUBLE, warm=True)
+        assert "charges" in core.briefed_ids(on) and "warm_unindexed" not in on
+        assert warm.stale(s)[0] == []
+    finally:
+        s.close()
+
+
+def test_a_briefing_that_cannot_embed_a_lesson_says_so_and_does_not_wait_twice(stub, monkeypatch):
+    """A model that runs and does not answer the lessons' request: the briefing counts the lesson it
+    could not embed and tells the person (not only the JSON), and does not ask the model again for
+    the prompt's own vector, which would double what a prompt waits (warm.PRIME_TIMEOUT_S). The count
+    is in the JSON either way; the person is told the model was not used, the note that matters then."""
+    from okl.cli.lessons import _person_notes
+    asks = []
+
+    def unanswered(texts, kind, *, timeout=warm.TIMEOUT_S):
+        asks.append(kind)
+        raise warm.WarmUnavailableError(f"the warm model did not answer within {timeout:.1f} s")
+    s = _store()
+    try:
+        _with_a_lesson_since(s)
+        monkeypatch.setattr(warm, "PRIME_TIMEOUT_S", 0.0)   # the model answers, and the time is gone
+        on = core.check(s, repo="r", task=DOUBLE, warm=True)
+        assert on["warm"] is True and on["warm_unindexed"] == 1 and "charges" not in core.briefed_ids(on)
+        assert any("1 lesson(s) recorded or changed since the warm model's index" in n for n in _person_notes(on))
+        monkeypatch.setattr(warm, "PRIME_TIMEOUT_S", 5.0)
+        monkeypatch.setattr(warm, "embed", unanswered)
+        for task in (DOUBLE, DOUBLE + ". " + " ".join(f"filler{i}" for i in range(45)) + " then close the handle"):
+            asks.clear()
+            on = core.check(s, repo="r", task=task, warm=True)
+            assert asks == ["doc"] and on["warm_unindexed"] == 1 and "did not answer" in on["warm_unavailable"]
+            assert any("briefed without the warm model" in n for n in _person_notes(on))
+            assert warm._PRIMED == {}   # what the briefing held is let go
+    finally:
+        s.close()
+
+
+def test_a_refresh_sends_only_what_it_expects_to_end_before_its_deadline(monkeypatch):
+    """A request the deadline cut off kept the server, one request at a time, busy with it, and the
+    prompt's own vector waited behind it: one request of 32 of okl's lessons took 3.5 s on
+    2026-12-22, and the second began with 1.5 s left. The first request is one lesson; each after
+    it is sized by the rate so far to end in half the time left."""
+    from types import SimpleNamespace
+    clock, sent = [0.0], []
+
+    def slow(texts, kind, *, timeout=warm.TIMEOUT_S):
+        cost = 0.05 * len(texts)
+        assert cost <= timeout, "a request the deadline would cut off was sent"
+        clock[0] += cost
+        sent.append(len(texts))
+        return [[1.0] * warm.DIM for _ in texts]
+    monkeypatch.setattr(warm, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(warm, "embed", slow)
+    s = Store("sqlite:///:memory:")
+    try:
+        for i in range(400):
+            core.record(s, type="Rule", scope="org", id=f"l{i}", title=f"lesson number {i} about a ledger")
+        per = len(warm.phrasings(s.get_node("l0")))
+        left, why = warm.refresh(s, deadline_s=5.0)
+        assert why is None and clock[0] <= 5.0 and sent[0] == per    # the first request is one lesson
+        assert 0 < left < 400 and sum(sent) == (400 - left) * per    # what did not fit is counted, not dropped
+        assert max(sent) <= warm.INDEX_BATCH * per
+    finally:
+        s.close()
+
+
+def test_a_briefing_does_not_write_a_shared_stores_vectors(stub, monkeypatch):
+    """One reader embedding a shared store's lessons would start the model for everyone who reads it."""
+    s = _store()
+    try:
+        _with_a_lesson_since(s)
+        monkeypatch.setattr(Store, "local", property(lambda self: False))
+        core.check(s, repo="r", task=DOUBLE, warm=True)
+        assert [n.id for n in warm.stale(s)[0]] == ["charges"]
+    finally:
+        s.close()
+
+
+def test_doctor_names_an_index_that_lacks_lessons(stub, monkeypatch):
+    """Said, with how many and the command that adds them; silent once the index is whole."""
+    from types import SimpleNamespace
+
+    from okl.cli import health
+    s = _store()
+    try:
+        _with_a_lesson_since(s)
+        monkeypatch.setattr(health, "_no_store_yet", lambda client: False)
+        client = SimpleNamespace(configured=True, mode="local", _local_store=lambda: s)
+        (line,) = health._index_lines(client)
+        assert "lacks 1 of 3 live lessons" in line and "`okl warm index`" in line
+        warm.index(s)
+        assert health._index_lines(client) == []
+    finally:
+        s.close()

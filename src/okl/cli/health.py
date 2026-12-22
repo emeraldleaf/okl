@@ -24,8 +24,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     its hooks live, and, where `okl init --owner` set an owner, asks GitHub through gh whether
     the owner's approval is enforced (a few reads; informational, not a finding). Where a
     store exists it reads its lessons, to say which the interests keep out of briefings
-    (#374): informational too. It writes nothing, beyond the schema upgrade any command
-    makes when it opens an older store.
+    (#374) and what its vector indexes lack: informational too. It writes nothing, beyond the
+    schema upgrade any command makes when it opens an older store.
     """
     from .. import coexist
     cfg = _find_config()
@@ -55,9 +55,41 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     warm_line, warm_fault = warm_gap(recorded if isinstance(recorded, dict) else {}, os.environ.get("OKL_WARM"))
     if warm_line:
         print(f"\n{warm_line}" if warm_fault else warm_line)
-    for line in _interest_lines(Client()):
+    client = Client()
+    for line in (*_index_lines(client), *_interest_lines(client)):
         print(line)
     return 1 if (found or twice or warm_fault) else 0
+
+
+def _index_lines(client: Client) -> list[str]:
+    """What each of this store's vector indexes lacks: the lessons recorded or changed since it was
+    built, which that model cannot find by meaning until they are embedded. Informational, since a
+    briefing embeds them as it goes (warm.refresh, semantic.search); silent for an index the store
+    never built, and with no local store to read, since reading one would create it."""
+    from .. import semantic, warm
+    from ..client import OKLRejectedError
+    from ..store import backend_errors
+    if not client.configured or client.mode == "remote" or _no_store_yet(client):
+        return []
+    unreadable: tuple[type[Exception], ...] = (OKLUnreachableError, OKLRejectedError, OSError, *backend_errors())
+    try:
+        store = client._local_store()
+        lines = []
+        if store.has_embeddings(warm.MODEL_ID):
+            todo, live, _ = warm.stale(store)
+            if todo:
+                lines.append(f"\n• the warm model's index lacks {len(todo)} of {len(live)} live lessons, recorded or "
+                             "changed since it was built: each briefing adds what it can; `okl warm index` adds "
+                             "them all now")
+        if store.has_embeddings(semantic.MODEL_ID):
+            todo, nodes, _ = semantic.stale(store)
+            if todo:
+                lines.append(f"\n• the hybrid search's index lacks {len(todo)} of {len(nodes)} records, recorded or "
+                             "changed since `okl embed`: a hybrid briefing adds them as it searches; `okl embed` "
+                             "adds them all now")
+    except unreadable:
+        return []   # the interests lines below say the store could not be read
+    return lines
 
 
 def _interest_lines(client: Client, *, say_unread: bool = True, shown: int = 5) -> list[str]:

@@ -207,6 +207,12 @@ def prime(texts: list[str]) -> None:
         _PRIMED.update(dict.fromkeys(todo, e))
 
 
+def hold(texts: list[str], error: WarmUnavailableError) -> None:
+    """Answer `texts` with `error` when cosines() or prime() would ask: the model did not answer the
+    refresh just before, and asking again would wait a second time. unprime() lets them go."""
+    _PRIMED.update(dict.fromkeys(texts, error))
+
+
 def unprime(texts: list[str]) -> None:
     """Drop what prime() kept for `texts` and cosines() did not take: kept, a vector or an error stayed
     for the life of the process and answered the same text in a later prompt, an error even after the
@@ -255,24 +261,80 @@ def nearest(store: Store, cos: dict[str, float], visible: Callable[[Node], bool]
     return out
 
 
+def stale(store: Store) -> tuple[list[Node], list[Node], set[str]]:
+    """The live lessons whose vectors are missing or older than their phrasings, every live lesson,
+    and the ids that have vectors."""
+    have = {node_id: digest for node_id, digest, _ in store.embeddings(MODEL_ID)}
+    live = [n for n in store.all_nodes() if n.status not in RETIRED_STATUSES and phrasings(n)]
+    return [n for n in live if have.get(n.id) != phrasings_hash(n)], live, set(have)
+
+
+def _embed_lessons(store: Store, batch: list[Node], timeout: float) -> int:
+    """One request's vectors for `batch`, one per phrasing, kept in the store; how many texts it sent."""
+    texts = [p for n in batch for p in phrasings(n)]
+    rows = iter(embed(texts, "doc", timeout=timeout))
+    for n in batch:
+        store.put_embedding(n.id, MODEL_ID, phrasings_hash(n), _pack([next(rows) for _ in phrasings(n)]))
+    return len(texts)
+
+
+def _fit(lessons: list[Node], texts: float) -> int:
+    """How many of `lessons`, from the first, hold no more than `texts` phrasings together."""
+    n = total = 0
+    for node in lessons:
+        total += len(phrasings(node))
+        if total > texts:
+            break
+        n += 1
+    return n
+
+
 def index(store: Store, *, timeout: float = 120.0) -> dict[str, Any]:
     """Embed every live lesson whose phrasings changed since it was last embedded, and drop the
     vectors of lessons that are gone or retired. Asks the server; `okl warm index` starts one
     in this process when none runs."""
-    have = {node_id: digest for node_id, digest, _ in store.embeddings(MODEL_ID)}
-    live = [n for n in store.all_nodes() if n.status not in RETIRED_STATUSES and phrasings(n)]
-    todo = [n for n in live if have.get(n.id) != phrasings_hash(n)]
+    todo, live, have = stale(store)
     # A few dozen lessons a request: one request a lesson spent most of its time on the round trip.
     for i in range(0, len(todo), INDEX_BATCH):
-        batch = todo[i:i + INDEX_BATCH]
-        texts = [p for n in batch for p in phrasings(n)]
-        rows = iter(embed(texts, "doc", timeout=timeout))
-        for n in batch:
-            store.put_embedding(n.id, MODEL_ID, phrasings_hash(n), _pack([next(rows) for _ in phrasings(n)]))
-    gone = sorted(set(have) - {n.id for n in live})
+        _embed_lessons(store, todo[i:i + INDEX_BATCH], timeout)
+    gone = sorted(have - {n.id for n in live})
     for node_id in gone:
         store.delete_embedding(node_id, MODEL_ID)
     return {"model": MODEL_ID, "embedded": len(todo), "unchanged": len(live) - len(todo), "removed": len(gone)}
+
+
+def refresh(store: Store, deadline_s: float | None = None) -> tuple[int, WarmUnavailableError | None]:
+    """Embed the lessons recorded or changed since this store's vectors were made, until none is
+    left or `deadline_s` (PRIME_TIMEOUT_S unless it says) has passed. Returns how many are left, and
+    why the model did not answer when it runs and did not: a briefing then takes that answer rather
+    than wait a second time. A briefing calls it: nothing else kept the vectors current after `okl
+    warm index`, and on 2026-12-22 okl's own store had 94 of its 461 live lessons, every one
+    recorded since 2026-11-08, that the model could not find by meaning, with nothing to say so.
+
+    The first request is one lesson; each after it holds what the rate so far says ends in half the
+    time left. A request the deadline cut off kept the server, which answers one request at a time,
+    busy with it, so the prompt's own vector waited behind it and the briefing lost the model: one
+    request of 32 of okl's lessons, 421 texts, took 3.5 s that day, and the second began with 1.5 s
+    left. Half leaves room for a request twice as slow as the one before it."""
+    todo, _live, _have = stale(store)
+    end = time.monotonic() + (PRIME_TIMEOUT_S if deadline_s is None else deadline_s)
+    per_text: float | None = None
+    done = 0
+    while done < len(todo):
+        left = end - time.monotonic()
+        n = 1 if per_text is None else _fit(todo[done:done + INDEX_BATCH], left / 2 / per_text)
+        if left <= 0 or n == 0:
+            break
+        started = time.monotonic()
+        try:
+            sent = _embed_lessons(store, todo[done:done + n], left)
+        except WarmNotRunningError:
+            break   # nothing to wait for: the briefing's own ask says so, and starts it
+        except WarmUnavailableError as e:
+            return len(todo) - done, e
+        per_text = max(time.monotonic() - started, 1e-6) / max(sent, 1)
+        done += n
+    return len(todo) - done, None
 
 
 # -- the server side --------------------------------------------------------------------------

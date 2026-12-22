@@ -87,7 +87,9 @@ the model there costs a second or two, so `okl warm` keeps it loaded in a local 
 at 23.0% precision against 17.8%, and named 107 against 102, adding a median of 114 ms to a prompt
 (REPORT §4z). It holds about 1.6 GB of memory from startup (it runs one inference before it serves), more than the
 bound set before measuring. So it runs only where you ask for it: once `okl warm index` has
-embedded a local store's lessons (the `warm` extra), its briefings use it, and `"warm": false` in
+embedded a local store's lessons (the `warm` extra), its briefings use it, each embedding the lessons
+recorded or changed since (nothing did before 2026-12-22, and okl's own store then had 94 of 461 live
+lessons the model could not find), and `"warm": false` in
 `.okl/config.json` or `OKL_WARM=0` turns it off. That default is a decision recorded in §4z, not a
 passed prediction.
 

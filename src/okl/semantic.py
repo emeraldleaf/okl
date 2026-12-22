@@ -100,17 +100,29 @@ def unpack(blob: bytes) -> list[float]:
     return list(struct.unpack(f"<{len(blob) // 4}f", blob))
 
 
+def stale(store: Store, model_id: str = MODEL_ID) -> tuple[list[Node], list[Node], set[str]]:
+    """The records whose vectors are missing or older than their text, every record, and the ids
+    that have vectors."""
+    have = {node_id: digest for node_id, digest, _ in store.embeddings(model_id)}
+    nodes = store.all_nodes()
+    return [n for n in nodes if have.get(n.id) != text_hash(record_text(n))], nodes, set(have)
+
+
+def _embed_records(store: Store, model: Any, model_id: str, todo: list[Node]) -> list[list[float]]:
+    """Vectors for `todo`, kept in the store and returned."""
+    vectors = encode(model, [record_text(n) for n in todo]) if todo else []
+    for n, v in zip(todo, vectors, strict=True):
+        store.put_embedding(n.id, model_id, text_hash(record_text(n)), pack(v))
+    return vectors
+
+
 def build_index(store: Store, model_id: str = MODEL_ID, *, offline: bool = False) -> dict[str, Any]:
     """Embed every record whose text changed since it was last embedded; drop vectors of
     records that are gone. Returns the counts and the model, for `okl embed` to print."""
     model = load_model(model_id, offline=offline)
-    have = {node_id: digest for node_id, digest, _ in store.embeddings(model_id)}
-    nodes = store.all_nodes()
-    todo = [n for n in nodes if have.get(n.id) != text_hash(record_text(n))]
-    vectors = encode(model, [record_text(n) for n in todo]) if todo else []
-    for n, v in zip(todo, vectors, strict=True):
-        store.put_embedding(n.id, model_id, text_hash(record_text(n)), pack(v))
-    gone = sorted(set(have) - {n.id for n in nodes})
+    todo, nodes, have = stale(store, model_id)
+    vectors = _embed_records(store, model, model_id, todo)
+    gone = sorted(have - {n.id for n in nodes})
     for node_id in gone:
         store.delete_embedding(node_id, model_id)
     return {"model": model_id, "dim": len(vectors[0]) if vectors else None,
@@ -121,12 +133,18 @@ def search(store: Store, text: str, limit: int, model_id: str = MODEL_ID) -> lis
     """The `limit` records nearest to `text` by cosine, best first, as (id, score).
 
     Raises SemanticUnavailableError when the model is not cached or no record has a vector, so
-    the caller falls back to the full-text search and says so.
+    the caller falls back to the full-text search and says so. On a local store, records recorded
+    or changed since their vectors were made are embedded first.
     """
     rows = store.embeddings(model_id)
     if not rows:
         raise SemanticUnavailableError("no record has a vector yet; run `okl embed`")
     model = load_model(model_id, offline=True)
+    # A local store's records recorded or changed since `okl embed`, embedded with the model this
+    # search loaded anyway: nothing else kept the vectors current, and okl's own store had 94
+    # records with none on 2026-12-22. Not a shared store: one reader would write it for all.
+    if store.local and _embed_records(store, model, model_id, stale(store, model_id)[0]):
+        rows = store.embeddings(model_id)
     q = encode(model, [text])[0]
     try:
         import numpy as np

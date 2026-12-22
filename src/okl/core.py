@@ -428,7 +428,9 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     one set for that score. When it does not answer, the briefing is the model-free one and
     `warm_unavailable` says why; the floor decision does not use it. None is the default the
     client passes when nothing sets it: on for a store `okl warm index` has embedded, where the
-    model can load, and silent otherwise (§4z's decision).
+    model can load, and silent otherwise (§4z's decision). On a local store it first embeds
+    the lessons recorded or changed since the vectors were made, for as long as
+    warm.PRIME_TIMEOUT_S allows, and `warm_unindexed` counts those still left (warm.refresh).
 
     `index` adds every other live lesson this repo may see, as id and title, so an agent
     can fetch one by id when the briefing did not select it (#258's first vectorless arm,
@@ -450,7 +452,25 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     decide.check_setting(decision)
     kw: dict[str, Any] = {"interests": interests, "hybrid": hybrid, "index": index,
                           "near_misses": near_misses, "rerank": rerank, "decision": decision, "warm": warm}
+    unindexed, unanswered = _refresh_warm(store, on=warm is not False and decision != "floor", auto=warm is None)
     pieces = [] if decide.from_harness(task) else task_pieces(task)
+    # A model that runs and did not answer the refresh is not asked again by this briefing: a
+    # second wait would double what a prompt waits (warm.PRIME_TIMEOUT_S), and the answer is known.
+    held = [task, *pieces] if unanswered else []
+    if unanswered:
+        _hold_warm(held, unanswered)
+    try:
+        out = _check_pieces(store, repo, task, pieces, limit, kw=kw)
+    finally:
+        _unprime_warm(held)
+    out.update({"warm_unindexed": unindexed} if unindexed else {})
+    return out
+
+
+def _check_pieces(store: Store, repo: str, task: str, pieces: list[str], limit: int, *,
+                  kw: dict[str, Any]) -> dict[str, Any]:
+    """check() once the warm vectors are refreshed: the task as one, or piece by piece."""
+    warm, decision = kw["warm"], kw["decision"]
     if len(pieces) <= 1:
         out = _check_one(store, repo, task, limit, **kw)
         out.pop("_piece", None)
@@ -1108,6 +1128,21 @@ def _prime_warm(texts: list[str]) -> None:
 def _unprime_warm(texts: list[str]) -> None:
     """warm.unprime, from where check()'s `warm` argument hides the module."""
     warm.unprime(texts)
+
+
+def _hold_warm(texts: list[str], error: warm.WarmUnavailableError) -> None:
+    """warm.hold, from where check()'s `warm` argument hides the module."""
+    warm.hold(texts, error)
+
+
+def _refresh_warm(store: Store, *, on: bool, auto: bool) -> tuple[int, warm.WarmUnavailableError | None]:
+    """Before a briefing asks the warm model: embed the lessons recorded or changed since this
+    store's vectors were made (warm.refresh). Returns how many are still not, for the briefing to
+    say, and why a model that runs did not answer. Only on a local store: one reader writing a
+    shared store's vectors would start the model for everyone who reads it (_warm_candidates)."""
+    if not store.local or not _warm_ready(store, on=on, auto=auto):
+        return 0, None
+    return warm.refresh(store)
 
 
 def _warm_opted_in(store: Store) -> bool:
