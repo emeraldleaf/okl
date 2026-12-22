@@ -5,10 +5,11 @@
 - **#413's second stage has its pick and its search written and pre-registered, not yet run.**
   `evals/public_repeats_review.py` shows Sonnet 5.5 each reviewed change a candidate pair of §4ca's was left on, with
   every lesson its repository had by then, and asks for the review after writing's default pick. Beside it, okl's
-  search reads the pull request's title and description over the same lessons, with no model. The score reads how
-  often each reaches the lesson the reviewer made again, and applies §4at's rule for keeping the review (REPORT
-  §4cb). No paid call runs before a dry run, an independent read and a three-call price check, and the check of the
-  right lesson waits for the user's word.
+  search reads the pull request's title and description, as they were when it was opened, over the same lessons,
+  with no model. The score reads how often each reaches the lesson the reviewer made again, and applies §4at's rule
+  for keeping the review with a margin of four pairs and a check of how firm the reading is (REPORT §4cb). No paid
+  call runs before a dry run, an independent read and a three-call price check, the script refuses the pick until a
+  committed price check clears it, and the check of the right lesson waits for the user's word.
 - **#413's next ten repositories are picked by a rule written down before any was sized.**
   `evals/public_repeats_screen.py` screens a fixed pool, three repositories for each of twelve languages the pilot has
   none of. It applies #413's sources rule (a permissive licence, at least 1,500 pull requests, no fork), 500 to 3,000

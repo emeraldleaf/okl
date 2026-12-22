@@ -3,6 +3,7 @@ reach, the search's store, and what is refused. Reads only committed code and ma
 and not in CI (lesson n_119528a07fa5)."""
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from okl import core  # noqa: E402
 
 
 def _c(url, pr, at, created, commit="c1"):
-    return {"url": url, "pr": pr, "at": at, "pr_created": created, "commit": commit, "base": "b"}
+    return {"url": url, "pr": pr, "at": at, "pr_created": created, "commit": commit, "base": "b", "path": "x.py"}
 
 
 @pytest.fixture
@@ -153,7 +154,7 @@ def test_the_fused_search_is_refused_when_it_fell_back_to_full_text(monkeypatch,
         return core.Candidates([], {}, frozenset(), "no vectors" if hybrid else None, True)
     monkeypatch.setattr(r.core, "ranked_candidates", fake)
     with pytest.raises(r.RefusedError, match="fell back"):
-        r.ranked(tmp_path / "s.db", "words")
+        r.ranked(tmp_path / "s.db", "words", 10)
     assert calls == ["linear"]
 
 
@@ -171,7 +172,7 @@ def test_a_store_of_lessons_cut_to_a_changes_list_searches_only_those(tmp_path):
              "u/c": "close the socket when the handshake fails"}
     db = r.repo_store("o/n", lines, tmp_path)
     cut = rr.store_as_of({"pr": "9-c1", "lessons": [r.lesson_id("u/a"), r.lesson_id("u/b")]}, tmp_path, snapshot=db)
-    got = r.ranked(cut, "close the handle when an error is raised")
+    got = r.ranked(cut, "close the handle when an error is raised", 2)
     assert set(got["fused"]) == {r.lesson_id("u/a"), r.lesson_id("u/b")}
     assert got["fused"][0] == r.lesson_id("u/a") and r.lesson_id("u/c") not in got["full_text"]
 
@@ -228,8 +229,9 @@ def test_report_4cb_states_what_the_harness_runs():
     """The plan and the code say the same numbers (lesson doc-claim-governs-doc-and-code)."""
     text = (REPO / "evals" / "REPORT.md").read_text()
     sec = text[text.index("## 4cb."):text.index("## 5. Findings")]
-    for fact in (r.MODEL, str(r.UNSEEN_FROM), f"{r.FETCH:,}", f"{r.BOOT:,}", f"seed {r.SEED}", f"{r.LONG_TOKENS:,}",
-                 f"{round((r.OVER_BY - 1) * 100)}%", r.STAGE_A.name, "core.pick_step(\"relevant\")", *map(str, r.KS)):
+    for fact in (r.MODEL, str(r.UNSEEN_FROM), f"{r.BOOT:,}", f"seed {r.SEED}", f"{r.LONG_TOKENS:,}", f"{r.SEEDS} ",
+                 f"{round((r.OVER_BY - 1) * 100)}%", r.STAGE_A.name, "core.pick_step(\"relevant\")", f"{r.MARGIN_PAIRS} pairs",
+                 "--past-price-stop", *map(str, r.KS)):
         assert fact in sec, fact
     assert "§4cb" in r.__doc__
 
@@ -238,3 +240,63 @@ def test_the_usage_names_every_step_the_parser_takes():
     """The docstring's usage lists the steps main() accepts, in order."""
     steps = re.findall(r"public_repeats_review\.py (\S+)", r.__doc__)
     assert steps == ["fetch", "dry-run", "price", "pick", "search", "score"]
+
+
+def test_the_search_reads_a_pull_requests_words_as_it_was_opened():
+    """An edit made during review can echo the reviewer (lesson case_text_from_the_time). GitHub keeps a
+    description's versions newest first, the oldest stamped with the creation, and the title's renames in order."""
+    node = {"title": "Now", "body": "now, after review", "createdAt": "2026-07-01T00:00:00Z",
+            "userContentEdits": {"totalCount": 3, "nodes": [{"editedAt": "2026-07-01T00:00:20Z", "diff": "as opened"}]},
+            "timelineItems": {"nodes": [{"previousTitle": "First"}]}}
+    assert r.words_at_creation(node) == {"title": "First", "body": "as opened", "renamed": True, "edited": True,
+                                         "first_kept": True}
+    node["userContentEdits"]["nodes"][0]["editedAt"] = "2026-07-02T00:00:00Z"
+    assert r.words_at_creation(node)["first_kept"] is False
+    plain = {"title": "T", "body": None, "createdAt": "2026-07-01T00:00:00Z",
+             "userContentEdits": {"totalCount": 0, "nodes": []}, "timelineItems": {"nodes": []}}
+    assert r.words_at_creation(plain) == {"title": "T", "body": "", "renamed": False, "edited": False,
+                                          "first_kept": True}
+
+
+def test_the_pick_waits_for_a_committed_price_check_of_its_prompts_and_its_stop(tmp_path, monkeypatch):
+    """The plan's stop at 25% over the dry run is held by the script (lesson prereg-rule-held-by-the-script), and
+    only a committed check counts."""
+    def git(*args):
+        subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                       check=True, capture_output=True)
+    def put(name, body, commit=True):
+        (results / name).write_text(json.dumps(body))
+        if commit:
+            git("add", "-A"); git("commit", "-qm", name)
+    monkeypatch.setattr(r, "REPO", tmp_path)
+    results = tmp_path / "evals" / "results"
+    results.mkdir(parents=True)
+    git("init", "-q"); put("other.json", {})
+    assert "run `price` first" in r.price_cleared("abc", past_stop=False)
+    check = {"prompts_sha256": "abc", "usable": True, "stop": True, "estimate_usd": 300.0, "stop_above_usd": 292.5}
+    put("public-repeats-review-price-20261222-0050.json", {**check, "stop": False}, commit=False)
+    assert "run `price` first" in r.price_cleared("abc", past_stop=False)
+    (results / "public-repeats-review-price-20261222-0050.json").unlink()
+    put("public-repeats-review-price-20261222-0100.json", check)
+    assert "--past-price-stop" in r.price_cleared("abc", past_stop=False)
+    assert r.price_cleared("abc", past_stop=True) is None
+    assert "run `price` first" in r.price_cleared("other", past_stop=True)
+    put("public-repeats-review-price-20261222-0200.json", {**check, "stop": False})
+    assert r.price_cleared("abc", past_stop=False) is None
+
+
+def test_the_reading_needs_its_margin_and_says_how_firm_it_is():
+    """One pair above zero is not a pass (lesson reading-rule-not-on-the-smallest-step)."""
+    n = 100
+    assert r.read_gain(r.MARGIN_PAIRS / n + 0.001, n) == "the review finds more"
+    assert r.read_gain(1 / n, n).startswith("neither")
+    assert r.read_gain(0.0, n).startswith("§4at's condition") and r.read_gain(None, n) is None
+    rows = [{"repo": repo, "lesson": f"{repo}-{i}", "change": f"{repo}-c{i // 2}", "pick": True, "fused@matched": i % 5 == 0}
+            for repo in r.REPOS for i in range(30)]
+    got = r.held(rows)
+    assert got["reading"] == "the review finds more" and got["seeds_reading_the_same"] == r.SEEDS
+    assert set(got["without_each_repo"]) == set(r.REPOS) and got["by_change"] == got["reading"] and got["firm"]
+    one_repo = [{**x, "pick": x["repo"] == r.REPOS[0], "fused@matched": False} for x in rows]
+    got = r.held(one_repo)
+    assert got["reading"] == "the review finds more" and not got["firm"]
+    assert got["without_each_repo"][r.REPOS[0]].startswith("§4at's condition")

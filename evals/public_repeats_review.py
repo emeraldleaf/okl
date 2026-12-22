@@ -11,9 +11,10 @@ as the filter's one line. Two arms read them:
 - **The pick** (Sonnet 5.5, effort medium, no tools): the review after writing's own steps with today's default pick
   (core.pick_step("relevant")), in §4bt's prompt (uncapped_pick.PICK), shown the change, code first, and every
   lesson's line.
-- **The search** (no model): the pull request's title and description, its HTML comments left out, through okl's
-  search, full text fused with the local embedding (linear, §4at's T), and full text alone, on a store of the same
-  lessons.
+- **The search** (no model): the pull request's title and description as they were when it was opened (an edit made
+  during review can echo the reviewer), its HTML comments left out, through okl's search, full text fused with the
+  local embedding (linear, §4at's T), and full text alone, ranking every lesson on a store of the same lessons. It is
+  §4at's ranked search, not today's default briefing, which shows lessons in tiers with the warm model and has no K.
 
 A pair is reached by an arm when the arm's set holds a comment of the pair's point that is on the change's list: the
 lesson, or another comment the judge tied to it. The search's set is its first K: 5, 10, and the size of the pick's set
@@ -23,7 +24,7 @@ change to this harness.
     python3 evals/public_repeats_review.py fetch          # each later PR's words, each reviewed change (gh, read-only)
     python3 evals/public_repeats_review.py dry-run        # every pick prompt built and sized, a receipt; no model
     python3 evals/public_repeats_review.py price          # three pick calls (seed 413), one past 200,000 tokens
-    python3 evals/public_repeats_review.py pick [--limit N]
+    python3 evals/public_repeats_review.py pick [--limit N] [--past-price-stop]   # refused without a price check
     python3 evals/public_repeats_review.py search         # no model
     python3 evals/public_repeats_review.py score [--receipt]
 
@@ -34,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import fnmatch
 import functools
 import hashlib
 import json
@@ -41,6 +43,7 @@ import random
 import re
 import sqlite3
 import statistics
+import subprocess
 import sys
 import tempfile
 from collections.abc import Callable, Iterable
@@ -74,10 +77,12 @@ STAGE_A = REPO / "evals" / "results" / "public-repeats-stage-a-20261221-2146.jso
 MODEL = "claude-sonnet-5-5"
 EFFORT, WORKERS, TIMEOUT, STOP_AFTER_EMPTY, TRIES = "medium", 3, 900, 3, 2
 PICK = "relevant"                   # today's default pick (core.REVIEW_PICK_DEFAULT): no set number
-FETCH = 1000                        # the search's candidates, as §4at's T took them
 KS = (5, 10)                        # #413's reach at 5 and 10; the search is also read at the pick's own size
 SEED = 413
 BOOT = 2000                         # resamples of lessons for each interval (#413: clustered on lessons)
+# The reading's low end must clear zero by this much, about four pairs of 373, not one step of the data (lesson
+# reading-rule-not-on-the-smallest-step); SEEDS reruns of the interval say how often the reading holds.
+MARGIN_PAIRS, SEEDS = 4, 20   # the low end must clear zero by four pairs' worth (a few calls), on 20 reruns
 MOST_UNANSWERED = pp.MOST_UNANSWERED
 # Sonnet 5.5's training cutoff is not published (Anthropic's models page and Transparency Hub, read 2026-12-22); it
 # was released in September 2026, so a pull request created from this day on cannot be in its training data.
@@ -97,7 +102,7 @@ ARGV = pp.ARGV
 OUT = pr.PRIVATE / "review-pick.jsonl"
 PRICE_OUT = pr.PRIVATE / "review-price.jsonl"
 SEARCH_OUT = pr.PRIVATE / "review-search.json"
-WORDS = pr.PRIVATE / "review-prs.json"
+WORDS = pr.PRIVATE / "review-words.json"
 CHANGES = pr.PRIVATE / "review-changes"
 HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
 
@@ -176,7 +181,8 @@ def units(kept: dict[str, list[Row]], lines: dict[str, dict[str, str]], capped: 
             first = min(e["at"] for e in kept[a["repo"]] if e["pr"] == c["pr"] and e["commit"] == c["commit"])
             out[key] = {"repo": a["repo"], "pr": c["pr"], "commit": c["commit"], "base": c["base"],
                         "created": c["pr_created"], "first": first, "listed": listed, "pairs": []}
-        out[key]["pairs"].append({"later": a["later"], "lesson": a["lesson"], "created": c["pr_created"]})
+        out[key]["pairs"].append({"later": a["later"], "lesson": a["lesson"], "created": c["pr_created"],
+                                  "path": c["path"]})
     return list(out.values())
 
 
@@ -215,9 +221,34 @@ def fetched_words() -> dict[str, Any]:
     return json.loads(WORDS.read_text()) if WORDS.exists() else {}
 
 
+# A pull request's words as it was opened: GitHub lists a description's versions newest first, the oldest stamped with
+# the pull request's creation (`last: 1`, its whole text in `diff`), and a title's renames in time order. Checked on
+# apache/kafka's last 40 merged pull requests on 2026-12-22, where descriptions were often edited days into review.
+WORDS_FIELDS = ("title body createdAt userContentEdits(last: 1) { totalCount nodes { editedAt diff } } "
+                "timelineItems(first: 1, itemTypes: [RENAMED_TITLE_EVENT]) { nodes { ... on RenamedTitleEvent "
+                "{ previousTitle } } }")
+KEPT_WITHIN = 60      # seconds between a pull request's creation and its oldest kept version, for that to be the first
+
+
+def words_at_creation(node: dict[str, Any]) -> dict[str, Any]:
+    """A pull request's title and description as it was opened, from WORDS_FIELDS' answer, and whether each was
+    changed since; `first_kept` is False when the oldest version GitHub keeps is not the one it was opened with, and
+    then that oldest version stands in."""
+    renames = (node.get("timelineItems") or {}).get("nodes") or []
+    edits = node.get("userContentEdits") or {}
+    oldest = (edits.get("nodes") or [None])[0]
+    body, first_kept = node.get("body") or "", True
+    if edits.get("totalCount") and oldest is not None:
+        body = oldest.get("diff") or ""
+        gap = datetime.fromisoformat(oldest["editedAt"]) - datetime.fromisoformat(node["createdAt"])
+        first_kept = abs(gap.total_seconds()) <= KEPT_WITHIN
+    return {"title": renames[0]["previousTitle"] if renames else node.get("title") or "", "body": body,
+            "renamed": bool(renames), "edited": bool(edits.get("totalCount")), "first_kept": first_kept}
+
+
 def fetch() -> int:
-    """Each later pull request's title and description and when its base last changed, and each reviewed change, read
-    with gh into PRIVATE; what is there already is kept. Reads no label and calls no model."""
+    """Each later pull request's title and description as it was opened and when its base last changed, and each
+    reviewed change, read with gh into PRIVATE; what is there already is kept. Reads no label and calls no model."""
     lines, _, capped = stage_a()
     kept = {repo: pp.kept(repo) for repo in REPOS}
     us = units(kept, lines, capped)
@@ -230,10 +261,11 @@ def fetch() -> int:
         moved = pr.last_base_change(repo, want)
         for i in range(0, len(want), pr.PAGE):
             part = want[i:i + pr.PAGE]
-            fields = " ".join(f"p{n}: pullRequest(number: {n}) {{ title body }}" for n in part)
+            fields = " ".join(f"p{n}: pullRequest(number: {n}) {{ {WORDS_FIELDS} }}" for n in part)
             data = pr.graphql(f"query($owner:String!,$name:String!){{repository(owner:$owner,name:$name){{{fields}}}}}",
                               owner=owner, name=name)["repository"]
-            got.setdefault(repo, {}).update({str(n): {**data[f"p{n}"], "base_changed": moved.get(n)} for n in part})
+            got.setdefault(repo, {}).update({str(n): {**words_at_creation(data[f"p{n}"]), "base_changed": moved.get(n)}
+                                             for n in part})
         pr.write_whole(WORDS, json.dumps(got, indent=1))
         print(f"{repo}: {len(want)} pull requests' words", flush=True)
     CHANGES.mkdir(parents=True, exist_ok=True)
@@ -283,9 +315,14 @@ def plan() -> tuple[list[Row], dict[Key, str], dict[Key, tuple[str, ...]], list[
         if reason:
             why[reason] += 1
             continue
-        text, left = pick_prompt(u, lines, change_file(u).read_text())
+        diff = change_file(u).read_text()
+        text, left = pick_prompt(u, lines, diff)
+        gone = pr.left_out(diff, left)
+        # A pick shown a change without the file the reviewer commented on can still name the lesson, but the
+        # receipt says how often that happened (lesson cut-diff-keeps-the-file-under-test).
         call = {"kind": "pick", "repo": u["repo"], "pr": u["pr"], "commit": u["commit"], "prompt_sha256": sha(text),
-                "listed": len(u["listed"]), "change_files_left_out": len(left)}
+                "listed": len(u["listed"]), "change_files_left_out": len(left),
+                "pairs_commented_file_left_out": sum(1 for pair in u["pairs"] if pair["path"] in gone)}
         calls.append(call)
         prompts[key_of(call)] = text
         menus[key_of(call)] = tuple(lesson_id(url) for url in u["listed"])
@@ -401,6 +438,7 @@ def sized(calls: list[Row], prompts: dict[Key, str], us: list[Row]) -> dict[str,
     return {"pick_calls": len(calls), "prompt_chars": spread(chars), "lessons_listed": spread([c["listed"] for c in calls]),
             "list_chars": spread([list_chars[ident(c)] for c in calls]),
             "changes_cut": sum(1 for c in calls if c["change_files_left_out"]),
+            "pairs_commented_file_left_out": sum(c["pairs_commented_file_left_out"] for c in calls),
             "past_long_tokens": sum(1 for n in chars if n / wi.CHARS_PER_TOKEN > LONG_TOKENS),
             "estimate_usd": usd, "estimate_usd_high_by_repo": {r: round(v, 2) for r, v in sorted(by_repo.items())},
             "prompts_sha256": sha("".join(sorted(c["prompt_sha256"] for c in calls)))}
@@ -422,6 +460,9 @@ def dry_run() -> int:
         "pairs_unseen": sum(1 for u in shown for p in u["pairs"] if p["created"][:10] >= str(UNSEEN_FROM)),
         "search_words_chars": spread([len(w) for w in words]),
         "search_words_title_only": sum(1 for u in shown if not search_words(words_of(fetched, u), title=False)),
+        "later_prs": len(prs := {(u["repo"], u["pr"]): words_of(fetched, u) or {} for u in shown}),
+        "later_prs_words": {k: sum(1 for w in prs.values() if w.get(k)) for k in ("renamed", "edited")}
+        | {"first_version_not_kept": sum(1 for w in prs.values() if w.get("first_kept") is False)},
         **sized(calls, prompts, us), "rates": RATES, "room_chars": wi.ROOM, "model": MODEL, "effort": EFFORT})
     path = REPO / "evals" / "results" / f"public-repeats-review-dryrun-{datetime.now(UTC):%Y%m%d-%H%M}.json"
     path.write_text(json.dumps(receipt, indent=1) + "\n")
@@ -452,7 +493,8 @@ def price() -> int:
     rows = [got[ident(c)] for c in draw if ident(c) in got]
     total_chars = sum(len(t) for t in prompts.values())
     by_char = sum(r["usd"] for r in rows) / sum(r["chars"] for r in rows) * total_chars if rows else None
-    high = sized(calls, prompts, us)["estimate_usd"]["high"]
+    size = sized(calls, prompts, us)
+    high = size["estimate_usd"]["high"]
     receipt = guard.stamp({
         "issue": 413, "section": SECTION, "step": "price check", "made": datetime.now(UTC).isoformat(),
         "usable": len(rows) == len(draw), "asked": MODEL, "effort": EFFORT,
@@ -464,7 +506,7 @@ def price() -> int:
         "picked": [len(r["picked"] or []) for r in rows],
         "api_priced_usd": paid.cost(PRICE_OUT, draw, bound, pp.saved), "planned_calls": len(calls),
         "planned_chars": total_chars, "estimate_usd": round(by_char, 2) if by_char is not None else None,
-        "dry_run_high_usd": high, "stop_above_usd": round(OVER_BY * high, 2),
+        "dry_run_high_usd": high, "stop_above_usd": round(OVER_BY * high, 2), "prompts_sha256": size["prompts_sha256"],
         "stop": by_char is None or by_char > OVER_BY * high})
     path = REPO / "evals" / "results" / f"public-repeats-review-price-{datetime.now(UTC):%Y%m%d-%H%M}.json"
     path.write_text(json.dumps(receipt, indent=1) + "\n")
@@ -473,9 +515,33 @@ def price() -> int:
     return code or (0 if receipt["usable"] else 2)
 
 
-def pick(limit: int | None) -> int:
-    """The pick's calls."""
-    calls, prompts, menus, _, _ = plan()
+def price_cleared(prompts_sha256: str, past_stop: bool) -> str | None:
+    """Why the pick must not run on these prompts, or None: no usable price check of them, or one that said stop and
+    no word from the user to run past it (`past_stop`). The plan's stop is held here, not by how the run is started
+    (lesson prereg-rule-held-by-the-script), and only a committed check counts: they are read from HEAD, so a receipt
+    written by hand or left uncommitted clears nothing (audits read the repo, not the working tree)."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", str(REPO), *args], capture_output=True, text=True, check=True).stdout
+    names = sorted(n for n in git("ls-tree", "-r", "--name-only", "HEAD", "--", "evals/results").splitlines()
+                   if fnmatch.fnmatch(Path(n).name, "public-repeats-review-price-*.json"))
+    checks = [json.loads(git("show", f"HEAD:{n}")) for n in names]
+    mine = [c for c in checks if c.get("prompts_sha256") == prompts_sha256 and c.get("usable")]
+    if not mine:
+        return "no usable price check of these prompts: run `price` first"
+    last = mine[-1]
+    if last["stop"] and not past_stop:
+        return (f"the price check estimates ${last['estimate_usd']}, past ${last['stop_above_usd']}: the user decides, "
+                "and --past-price-stop runs it on their word")
+    return None
+
+
+def pick(limit: int | None, past_stop: bool = False) -> int:
+    """The pick's calls, once a price check of these prompts has cleared them."""
+    calls, prompts, menus, us, _ = plan()
+    why = price_cleared(sized(calls, prompts, us)["prompts_sha256"], past_stop)
+    if why:
+        return refuse(f"{why}; no call made")
+    calls = [{**c, "past_price_stop": past_stop} for c in calls]
     return send(calls, prompts, menus, OUT, limit=limit, say=lambda s: print(s, flush=True))
 
 
@@ -506,8 +572,9 @@ def repo_store(repo: str, lines: dict[str, str], room: Path) -> Path:
     return db
 
 
-def ranked(db: Path, words: str) -> dict[str, list[str]]:
-    """The search's first FETCH ids for `words`: fused with the local embedding (linear, §4at's T) and full text alone.
+def ranked(db: Path, words: str, fetch: int) -> dict[str, list[str]]:
+    """The search's first `fetch` ids for `words`, every lesson on the store when `fetch` is its size: fused with the
+    local embedding (linear, §4at's T) and full text alone, which returns only lessons sharing a word.
     RefusedError when the fused search fell back to full text: an arm that did not run must not be read as one that did
     (lesson n_b578addf6269)."""
     from okl.store import Store
@@ -515,7 +582,7 @@ def ranked(db: Path, words: str) -> dict[str, list[str]]:
     try:
         out = {}
         for name, hybrid in (("fused", "linear"), ("full_text", None)):
-            cand = core.ranked_candidates(store, words, FETCH, hybrid)
+            cand = core.ranked_candidates(store, words, fetch, hybrid)
             if hybrid and cand.note is not None:
                 raise RefusedError(f"the fused search fell back to full text: {cand.note}")
             out[name] = [n.id for n in cand.nodes]
@@ -532,7 +599,7 @@ def search() -> int:
     lines, _, capped = stage_a()
     fetched = fetched_words()
     us = [u for u in units({repo: pp.kept(repo) for repo in REPOS}, lines, capped) if not left_out(u, fetched)]
-    out: dict[str, Any] = {"okl_commit": commit, "fetch": FETCH, "units": {}}
+    out: dict[str, Any] = {"okl_commit": commit, "units": {}}
     with tempfile.TemporaryDirectory(prefix="okl-413b-search-") as tmp:
         room = Path(tmp)
         stores = {repo: repo_store(repo, lines[repo], room) for repo in REPOS}
@@ -540,7 +607,8 @@ def search() -> int:
             db = rr.store_as_of({"pr": f"{u['pr']}-{u['commit']}", "lessons": [lesson_id(x) for x in u["listed"]]},
                                 room, snapshot=stores[u["repo"]])
             words = search_words(words_of(fetched, u))
-            out["units"]["|".join(map(str, key_of(u)))] = {"words_chars": len(words), **ranked(db, words)}
+            out["units"]["|".join(map(str, key_of(u)))] = {"words_chars": len(words),
+                                                           **ranked(db, words, len(u["listed"]))}
             db.unlink()
             if n % 50 == 0:
                 print(f"{n} of {len(us)}", flush=True)
@@ -555,14 +623,14 @@ def wilson(k: int, n: int) -> list[float]:
     return [round(x, 3) for x in rr.wilson(k, n)]
 
 
-def clustered(rows: list[Row], value: Callable[[Row], float], seed: str) -> dict[str, Any]:
-    """The mean of `value` over `rows` and its 95% interval from BOOT resamples of lessons, a lesson's pairs together
-    (#413)."""
+def clustered(rows: list[Row], value: Callable[[Row], float], seed: str, unit: str = "lesson") -> dict[str, Any]:
+    """The mean of `value` over `rows` and its 95% interval from BOOT resamples of `unit`, its pairs together: the
+    lesson (#413), or the change, which several pairs can share."""
     if not rows:
         return {"n": 0}
     by: dict[str, list[Row]] = collections.defaultdict(list)
     for r in rows:
-        by[r["lesson"]].append(r)
+        by[r[unit]].append(r)
     groups = list(by.values())
     rng = random.Random(f"{SEED}-{seed}")   # noqa: S311 - a seeded bootstrap, reproducible on purpose
     means = []
@@ -570,7 +638,7 @@ def clustered(rows: list[Row], value: Callable[[Row], float], seed: str) -> dict
         drawn = [r for _ in groups for r in groups[rng.randrange(len(groups))]]  # NOSONAR - seeded on purpose
         means.append(sum(value(r) for r in drawn) / len(drawn))
     means.sort()
-    return {"n": len(rows), "lessons": len(groups), "mean": round(sum(value(r) for r in rows) / len(rows), 3),
+    return {"n": len(rows), unit + "s": len(groups), "mean": round(sum(value(r) for r in rows) / len(rows), 3),
             "ci95": [round(means[int(0.025 * BOOT)], 3), round(means[int(0.975 * BOOT) - 1], 3)]}
 
 
@@ -589,7 +657,8 @@ def reach_rows(us: list[Row], picks: dict[Key, Row], found: dict[str, Any],
         place = {lesson_id(url): i for i, url in enumerate(u["listed"])}
         for pair in u["pairs"]:
             members = {lesson_id(x) for x in point[pair["lesson"]]} & set(place)
-            row = {"repo": u["repo"], "lesson": pair["lesson"], "unseen": pair["created"][:10] >= str(UNSEEN_FROM),
+            row = {"repo": u["repo"], "lesson": pair["lesson"], "change": "|".join(map(str, key_of(u))),
+                   "unseen": pair["created"][:10] >= str(UNSEEN_FROM),
                    "set_size": size, "pick": bool(chosen & members),
                    "place": round(min(place[m] for m in members) / len(place), 3) if members else None}
             for arm in ("fused", "full_text"):
@@ -610,6 +679,41 @@ def reach_of(rows: list[Row]) -> dict[str, Any]:
     out["gain"] = {f"pick - {a}": clustered(rows, lambda r, a=a: float(r["pick"]) - float(r[a]), a)
                    for a in ("fused@matched", "fused@10", "full_text@matched")}
     return out
+
+
+def gain(r: Row) -> float:
+    """A pair's paired difference: the pick reached it and the fused search at the pick's own size did not, or the
+    reverse."""
+    return float(r["pick"]) - float(r["fused@matched"])
+
+
+def read_gain(low: float | None, n: int) -> str | None:
+    """§4cb's reading of the low end of the pick's gain over the fused search at its own size, over `n` pairs: the
+    margin is MARGIN_PAIRS of them, so one pair above zero is no pass (lesson reading-rule-not-on-the-smallest-step)."""
+    if low is None or not n:
+        return None
+    if low > MARGIN_PAIRS / n:
+        return "the review finds more"
+    if low <= 0:
+        return "§4at's condition: the low end is at or below zero"
+    return "neither: the low end clears zero by less than the margin"
+
+
+def held(rows: list[Row]) -> dict[str, Any]:
+    """The reading and how firm it is: of SEEDS reruns of its interval, how many read the same; the reading with each
+    repository left out; and the reading when changes, not lessons, are resampled. It is firm when every one of them
+    reads the same as the reading; §4cb fixed that a reading that is not firm is told to the user as not firm."""
+    def read(rs: list[Row], seed: str, unit: str = "lesson") -> str | None:
+        return read_gain(clustered(rs, gain, seed, unit).get("ci95", [None])[0], len(rs))
+    reading = read(rows, "fused@matched")
+    seeds = sum(read(rows, f"fused@matched-{i}") == reading for i in range(SEEDS))
+    left_out = {repo: read([r for r in rows if r["repo"] != repo], "fused@matched") for repo in REPOS}
+    by_change = read(rows, "fused@matched", "change")
+    return {"reading": reading, "margin": round(MARGIN_PAIRS / len(rows), 4) if rows else None,
+            "seeds_reading_the_same": seeds, "seeds": SEEDS, "without_each_repo": left_out,
+            "by_change": by_change,
+            "firm": reading is not None and seeds == SEEDS and by_change == reading
+                    and all(v == reading for v in left_out.values() if v is not None)}
 
 
 def score(write: bool) -> int:
@@ -636,7 +740,6 @@ def score(write: bool) -> int:
     rows = reach_rows(us, got, found["units"], accepted)
     sizes = [len(r["picked"] or []) for r in got.values()]
     overall = reach_of(rows)
-    lo = overall["gain"]["pick - fused@matched"].get("ci95", [None])[0]
     out = {
         "issue": 413, "section": SECTION, "step": "pick and search", "made": datetime.now(UTC).isoformat(),
         "usable": not why, "stage_a": STAGE_A.name, "asked": MODEL, "effort": EFFORT, "models": models,
@@ -649,8 +752,8 @@ def score(write: bool) -> int:
         "per_repo": {repo: reach_of([r for r in rows if r["repo"] == repo])["reach"] for repo in REPOS},
         "place_on_list": {"reached": spread([r["place"] for r in rows if r["pick"] and r["place"] is not None]),
                           "missed": spread([r["place"] for r in rows if not r["pick"] and r["place"] is not None])},
-        "reading": None if lo is None else ("the review finds more than the search at its own size" if lo > 0
-                                            else "§4at's condition: the lower bound is at or below zero"),
+        "reading": held(rows), "reading_unseen": held([r for r in rows if r["unseen"]]),
+        "ran_past_price_stop": sum(1 for r in got.values() if r.get("past_price_stop")),
     }
     receipt = guard.stamp(out)
     if why:
@@ -670,12 +773,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("step", choices=("fetch", "dry-run", "price", "pick", "search", "score"))
     ap.add_argument("--limit", type=int, help="pick: run at most this many calls")
     ap.add_argument("--receipt", action="store_true", help="score: write the receipt")
+    ap.add_argument("--past-price-stop", action="store_true",
+                    help="pick: run although the price check said stop, on the user's word")
     a = ap.parse_args(argv)
     unmined = [f"{r} ({why})" for r in REPOS if (why := pr.not_mined(r))]
     if unmined:
         return refuse(f"{', '.join(unmined)}: §4ca's repositories are not all mined here; no call made")
     steps: dict[str, Callable[[], int]] = {"fetch": fetch, "dry-run": dry_run, "price": price,
-                                           "pick": lambda: pick(a.limit), "search": search,
+                                           "pick": lambda: pick(a.limit, a.past_price_stop), "search": search,
                                            "score": lambda: score(a.receipt)}
     try:
         return steps[a.step]()

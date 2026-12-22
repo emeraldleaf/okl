@@ -9612,11 +9612,11 @@ planned and priced before any of its calls, after the user has seen the pairs.
 
 A test of the review after writing, on repositories okl did not write. Written before any call of this stage and
 before the search ran. An agent (Claude) wrote the harness (`evals/public_repeats_review.py`) and this plan, and a
-second agent that wrote neither reads both, with the prompts as the dry run builds them, before the first paid call;
-what that read changes is listed at the end.
+second agent that wrote neither reads both, with the prompts as the dry run builds them, before the first paid call.
+My own review after writing changed the plan before any run, and what it and that read change is listed at the end.
 
 **The user's choice (2026-12-22, on #413).** Shown §4ca's pairs and a model-free price for this stage, the pick and the
-right lesson's check together at $438 to $612 API-priced, the user chose to write and run the pick and the search
+right lesson's check together, the check the larger part, the user chose to write and run the pick and the search
 first, read their reach, and decide the check then. Not run, as I recommended: a pick of ten, since okl's review no
 longer picks ten by default and the search is read at ten with no model; and checks of lessons a reviewer did not
 raise again, which are no clean negative.
@@ -9648,9 +9648,14 @@ number), the change whole, code first, in what the list leaves of Sonnet's conte
 set is the ids it names that are on the list; an id that fits none is counted and left out. One prompt holding the
 whole list stands in for okl's review, which a session reads in pages and with tools, as in §4bt.
 
-**The search.** No model. The pull request's title and description, its HTML comments left out (a template's hidden
-text, not the author's words), through okl's search on a store of the same lessons, each a lesson titled with its
-line: full text fused with the local embedding (linear), §4at's T; and full text alone. The first 1,000 of each.
+**The search.** No model. The pull request's title and description as they were when it was opened, since a
+description edited during review can echo what the reviewer said: its first title, from its renames, and its
+description's oldest version GitHub keeps, which is the one it was opened with when it is stamped within a minute of
+the pull request's creation (where it is not, the oldest kept stands in, and the dry run counts those). Its HTML
+comments are left out (a template's hidden text, not the author's words). Through okl's search on a store of the same
+lessons, each a lesson titled with its line: full text fused with the local embedding (linear), §4at's T; and full
+text alone. Each ranks every lesson on the change's list. This is §4at's ranked search, not the briefing okl gives
+today, which shows lessons in tiers with the warm model and has no K; the test §4at's note names is against T.
 
 **Reach.** A pair is reached by an arm when the arm's set holds a comment of the pair's point that is on the change's
 list: its lesson, or another comment the judge tied to it on either side of an accepted pair. The pick's set is its
@@ -9666,18 +9671,38 @@ are compared at the same number of lessons.
 - the same figures on the pairs whose later pull request was created from 2026-10-01. Sonnet 5.5's training cutoff is
   not published on Anthropic's models page or its Transparency Hub (read 2026-12-22); it was released in September
   2026, so these pull requests cannot be in its training data;
-- where on its list the right lesson stood, for the pairs the pick reached and those it missed.
+- where on its list the right lesson stood, for the pairs the pick reached and those it missed;
+- the pairs whose commented file the change's cut left out of the pick's prompt (a change too long for the room keeps
+  its code first, so the file a reviewer commented on can be the one left out); the dry run counts them before any
+  call, and they stay in the set;
+- the reading and how firm it is, below, printed beside it.
 
 It is usable once every pick call is settled, no more than 1% of them out of tries, every answer came from committed
 code and from `claude-sonnet-5-5` alone, and every change that runs was searched, fused, from committed code.
 
-**The reading, fixed now.** On all pairs, from the pick's gain over the fused search at the pick's own size:
-- **Lower bound above zero: the review finds more.** The pick reaches the lesson a change broke more often than the
+**The reading, fixed now.** On all pairs, from the low end of the pick's gain over the fused search at the pick's own
+size, lessons resampled. The margin is 4 pairs: the low end must clear zero by 4 divided by the pairs read, a little
+over one point on all of them, since a low end one pair above zero flips with the seed (§4bp, lesson
+reading-rule-not-on-the-smallest-step). The score computes the reading; I do not.
+- **Low end above the margin: the review finds more.** The pick reaches the lesson a change broke more often than the
   search would at the same number of lessons.
-- **Lower bound at or below zero: §4at's condition.** Today's review picks no set number, so its own size is the K the
+- **Low end at or below zero: §4at's condition.** Today's review picks no set number, so its own size is the K the
   condition names, and the gain at 10 is reported beside it. Every pair is a candidate, so I tell the user the
   condition is met on candidate pairs and propose what §4at's note says; the user decides.
-- The pairs from 2026-10-01 are read the same way and reported beside; where they read otherwise, I say so.
+- **Between the two: neither.** The gain is too small for this set to tell, and I propose nothing from it.
+- **How firm.** The score reruns the interval on 20 seeds, reads it with each repository left out, and reads it with
+  changes resampled instead of lessons. The reading is firm only when every one of those reads the same; a reading
+  that is not firm I tell the user as not firm, with what moved it.
+- The pairs from 2026-10-01 are read the same way, at their own margin, and reported beside; where they read
+  otherwise, I say so.
+
+**What it can detect.** The paired gain's standard error is about the square root of the share of pairs one arm
+reaches and the other misses, over the pairs. Assuming that share is a fifth to two fifths (no run has measured it
+on these pairs), the smallest gain whose low end clears the margin four times in five is about 8 to 10 points on all
+373 pairs, and about 13 to 18 on the pairs from 2026-10-01, at their own margin, if they are near the 145 my sizing
+counted (the dry run counts them), before resampling lessons widens it. A smaller real gain reads neither, or §4at's condition: so a
+reading of §4at's condition here says the review did not find more by that much on candidate pairs, not that it adds
+nothing, and I say that when I tell the user.
 
 Either way I show the user the reach and propose the check below, which runs only on the user's word.
 
@@ -9685,8 +9710,8 @@ Either way I show the user the reach and propose the check below, which runs onl
 (`lesson_finding.CHECK` with `PATHS`, as the review asks it), shown the pair's lesson as the reviewer said it (the
 earlier comment and the lines it was left on), the change, and the files it touched as they are after it, in one room;
 one call a pair. The review's catch is a pair the pick reached and the check called broken. Its harness, its price
-check and its reading come in a dated amendment written before its first call. The model-free price shown to the user
-was $285 to $378, the largest checks filling Sonnet's whole context.
+check and its reading come in a dated amendment written before its first call. In the model-free price shown to the
+user it was the larger part of this stage, the largest checks filling Sonnet's whole context.
 
 **What it cannot say.** §4by's limits hold: every pair is the judge's word only, so every figure is a candidate, and a
 repeat the judge missed, or a point made once, is not here. A lesson not raised again is no clean negative, so this
@@ -9699,18 +9724,36 @@ okl's search could brief before the code. The pairs were found by word likeness 
 ten repositories were chosen by an agent and a screen, not drawn from GitHub. The model may have seen pull requests
 created before 2026-10-01.
 
-**Cost, and before the run.** The price shown to the user came from model-free sizing done before this harness existed:
-$153 to $234 API-priced for the pick, input at twice Sonnet 5.5's $2 a million tokens (a one-shot `claude -p` call
-writes its whole prompt to the one-hour cache) and output at $10. The dry run's receipt replaces it. Before any paid
-call:
+**Cost, and before the run.** The price shown to the user came from model-free sizing done before this harness existed
+and has no receipt, so it is not quoted here; it priced input at twice Sonnet 5.5's $2 a million tokens (a one-shot
+`claude -p` call writes its whole prompt to the one-hour cache) and output at $10, as the harness does. The dry run's
+receipt replaces it. Before any paid call:
 1. `fetch`, read-only on GitHub, and the dry run, whose receipt gives every prompt's size and the estimate at two rates;
 2. the read of this plan, the harness and the prompts by an agent that wrote none of them;
 3. the price check: three pick calls drawn with seed 413, one of them from the prompts past 200,000 tokens (the largest
    Sonnet 5.5 call measured had 189,427), into a file no run reads. Its estimate is their cost a character times every
    planned prompt's characters. If it is more than 25% above the dry run's high estimate, I stop and ask the user.
+   The script holds that stop: `pick` refuses unless a price check of the same prompts (by their hash) is committed,
+   and refuses one that said stop unless it is run with `--past-price-stop`, which I pass only on the user's word and
+   which each row records.
 
 Then the user says when the pick runs: it runs on Max usage, may stop at a usage limit, and a second run resumes it.
 The search runs after this plan is committed and is read only in the score, with the pick.
+
+**Changed before any run, by my review after writing (2026-12-22).** Checked against the store's lessons in one
+context, not each in a fresh one, so a weaker review. Each change is in the harness and its tests and in the text
+above:
+1. The search read each pull request's words as they are now; it reads them as they were when it was opened
+   (lesson seed:rag-defects:case_text_from_the_time).
+2. The search kept its first 1,000 lessons, a number no one measured; it ranks every lesson on the list
+   (no-arbitrary-cap-on-decision-data).
+3. The 25% stop was a sentence of this plan; the script holds it (prereg-rule-held-by-the-script).
+4. The reading had no margin and no check of how firm it is; it has both (reading-rule-not-on-the-smallest-step).
+5. The plan said nothing of what the set can detect; it does (eval-only-what-you-claim).
+6. It did not say the search is §4at's T rather than today's briefing; it does (eval-core-check-skips-config).
+7. It quoted dollar figures from sizing with no receipt; they are gone (n_6b65aa35593c).
+8. It did not count the pairs whose commented file a cut change leaves out; it does
+   (cut-diff-keeps-the-file-under-test).
 
 ## 5. Findings
 
