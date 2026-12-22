@@ -9808,6 +9808,13 @@ changed:
    which comments the lessons are, that full text alone can hold fewer than K, that the gain at 10 is not matched, and
    that the pick's effort is not a session's.
 
+**The dry run again, after the read (2026-12-22, receipt `public-repeats-review-dryrun-20261222-0341.json`, at
+560db51).** The prompts are the first dry run's, byte for byte (the same hash), so its sizes and its estimate, $154.09
+to $235.75, stand. The 372 pairs are 358 rows, 141 of them from 2026-10-01. At the list's and the code's own rates, 41
+to 123 prompts pass 200,000 tokens. The search reads 229 of the 320 texts in more than one piece, a median of 3 and at
+most 33. The rows from 2026-10-01 were shown a median of 3,175 lessons, the earlier ones 1,307. The price check's three
+are valkey #4075 (the largest, 920,813 characters), apache/kafka #24241 and ktorio/ktor #5822.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
