@@ -9815,6 +9815,12 @@ to 123 prompts pass 200,000 tokens. The search reads 229 of the 320 texts in mor
 most 33. The rows from 2026-10-01 were shown a median of 3,175 lessons, the earlier ones 1,307. The price check's three
 are valkey #4075 (the largest, 920,813 characters), apache/kafka #24241 and ktorio/ktor #5822.
 
+**The price check (2026-12-22, receipt `public-repeats-review-price-20261222-0343.json`, at 71b8828).** All three
+answered on the first try, by `claude-sonnet-5-5` alone, for $2.82 API-priced. valkey #4075 read 410,044 input
+tokens, past the largest Sonnet 5.5 call measured before it; kafka #24241 read 239,072 and ktor #5822 34,128. They
+named 29, 6 and 16 lessons, every id on its list. The stage's estimate is $205.08 at their cost a character and
+$204.08 scaled by their own model-free estimate, under the stop at $294.69, so the pick may run when the user says.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every

@@ -1,0 +1,54 @@
+{
+ "issue": 413,
+ "section": "4cb",
+ "step": "price check",
+ "made": "2026-12-22T03:43:01.217354+00:00",
+ "usable": true,
+ "asked": "claude-sonnet-5-5",
+ "effort": "medium",
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "run_commits": [
+  "71b88284"
+ ],
+ "calls": 3,
+ "answered": 3,
+ "usd": [
+  1.6853,
+  0.9706,
+  0.161
+ ],
+ "chars": [
+  920813,
+  671298,
+  82098
+ ],
+ "input_tokens": [
+  410044,
+  239072,
+  34128
+ ],
+ "output_tokens": [
+  4770,
+  1685,
+  2703
+ ],
+ "picked": [
+  29,
+  6,
+  16
+ ],
+ "api_priced_usd": 2.82,
+ "planned_calls": 320,
+ "planned_chars": 121888716,
+ "estimate_usd": 205.08,
+ "estimate_usd_scaled": 204.08,
+ "dry_run_high_usd": 235.75,
+ "stop_above_usd": 294.69,
+ "prompts_sha256": "0739c4026e930ec4",
+ "stop": false,
+ "okl_commit_at_start": "71b88284",
+ "okl_commit": "71b88284",
+ "model_env": "sandbox.clean_env (#446)"
+}
