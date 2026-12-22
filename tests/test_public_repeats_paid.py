@@ -200,9 +200,13 @@ def test_a_rerun_with_more_shown_keeps_apart_and_says_what_it_left_out(mined, mo
 
 
 def test_the_usage_names_each_number_shown_a_pre_registration_names():
-    """The module's usage says which section each number shown runs; a number added to RUNS without it fails here."""
-    for shown, section in p.RUNS.items():
-        assert f"{shown} is §{section}" in p.__doc__
+    """The module's usage says which section each run falls under, read from section() on every set of repositories a
+    section names: a number added to RUNS, or a set section() maps, without its line in the usage fails here."""
+    sets = [list(p.pr.REPOS), list(p.pr.MORE), list(p.pr.REPOS) + list(p.pr.MORE)]
+    named = {(shown, sec) for shown in p.RUNS for repos in sets if (sec := p.section(repos, shown))}
+    assert {sec for _, sec in named} == {*p.RUNS.values(), "4ca"}
+    for shown, sec in named:
+        assert f"{shown} is §{sec}" in p.__doc__, (shown, sec)
 
 
 def test_a_run_no_pre_registration_names_is_refused_before_any_call(mined, monkeypatch, capsys):

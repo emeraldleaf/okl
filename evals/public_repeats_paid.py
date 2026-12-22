@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """#413's pilot, the paid first stage: a filter on every comment the dry run keeps, then a judge on each later
-comment that passed it, shown the earlier comments most like it that passed it too. Pre-registered in REPORT §4by.
+comment that passed it, shown the earlier comments most like it that passed it too. Pre-registered in REPORT §4by,
+and run again under §4bz (more shown) and §4ca (more repositories).
 
 The filter (Haiku) asks whether a comment requests a change for a reason that could hold for other changes, and
 writes that reason as one line: the lesson a review's pick would list. The judge (Opus) asks whether a later comment
@@ -11,13 +12,17 @@ candidate (docs/EVALUATION.md item 7). The review under
 test runs on Sonnet in the stage after this one, so neither step does: a judge must not grade its own model
 (qz_judge_self).
 
-    python3 evals/public_repeats_paid.py price [--shown N]  # three calls of each kind (a rerun: its judge's alone)
-    python3 evals/public_repeats_paid.py filter [--limit N]
-    python3 evals/public_repeats_paid.py judge [--limit N] [--shown N]   # refused until every filter call has an answer
-    python3 evals/public_repeats_paid.py score [--receipt] [--shown N]
+    python3 evals/public_repeats_paid.py price [repos ...] [--shown N]  # three calls of each kind (a rerun: its judge's)
+    python3 evals/public_repeats_paid.py filter [repos ...] [--limit N]
+    python3 evals/public_repeats_paid.py judge [repos ...] [--limit N] [--shown N]   # refused until the filter is answered
+    python3 evals/public_repeats_paid.py score [repos ...] [--receipt] [--shown N]
 
---shown is how many earlier comments each judge call is shown: 3 is §4by's run, 10 is §4bz's rerun of the judge on
-the same three repositories and the same filter answers. Each number has its own rows, pairs and receipt.
+The repositories default to the pilot's three. Give any flag after them: the parser refuses one placed before them
+(§4ca's run script did, and both its scores were run again by hand).
+
+--shown is how many earlier comments each judge call is shown. On the pilot's three repositories, 3 is §4by's run and
+10 is §4bz's rerun of the judge on the same filter answers. On the seven the screen picked (pr.MORE), alone or scored
+with the three, 3 is §4ca's run, and no other number runs. Each number has its own rows, pairs and receipt.
 
 The rows stay in evals/bench/private/public-repeats/ (they quote reviewers' words); a receipt holds counts only.
 """
