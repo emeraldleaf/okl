@@ -598,7 +598,7 @@ class Client:
         self._authorize(req)
         try:
             with _req.urlopen(req, timeout=_HTTP_TIMEOUT_S) as resp:  # noqa: S310
-                body = resp.read()
+                body = _body(resp)
         except HTTPError as e:
             # The service answered — so this is NOT "unreachable". A 4xx is the caller's
             # error and must surface its detail (found by E2E: an unknown-tag 400 was
@@ -607,7 +607,7 @@ class Client:
             # failed the 3.14 suite on ResourceWarning.
             with e:
                 try:
-                    detail = json.loads(e.read()).get("detail", "")
+                    detail = json.loads(_body(e)).get("detail", "")
                 except Exception:  # noqa: BLE001
                     detail = ""
             if 400 <= e.code < 500:
@@ -1042,7 +1042,7 @@ class Client:
         self._authorize(req)
         try:
             with _req.urlopen(req, timeout=_HTTP_TIMEOUT_S) as resp:  # noqa: S310
-                body = resp.read()
+                body = _body(resp)
         except HTTPError as e:
             e.close()   # it owns the response and its socket; see _post
             if 400 <= e.code < 500:
@@ -1089,8 +1089,8 @@ def _bounded(url: str, ask: Callable[[], Any]) -> Any:
     (_UNTIL); outside a briefing, `ask` itself.
 
     On a thread, since nothing else bounds all of a request: urllib's timeout is for each connect and
-    each read, and a name lookup has none. A request given up on is left to end by itself, and does
-    not keep the process from exiting."""
+    each read, and a name lookup has none. A request given up on ends at its next read (_body), or
+    where its headers do, and never keeps the process from exiting."""
     until = _UNTIL.get()
     if until is None:
         return ask()
@@ -1101,7 +1101,8 @@ def _bounded(url: str, ask: Callable[[], Any]) -> Any:
             answer.put((ask(), None))
         except BaseException as e:  # noqa: BLE001 - raised again by the caller, whatever it is
             answer.put((None, e))
-    threading.Thread(target=run, daemon=True, name="okl-request").start()
+    # in a copy of this context, so that _body, over there, knows when to stop
+    threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True, name="okl-request").start()
     try:
         value, error = answer.get(timeout=max(0.0, until - time.monotonic()))
     except queue.Empty:
@@ -1110,6 +1111,24 @@ def _bounded(url: str, ask: Callable[[], Any]) -> Any:
     if error is not None:
         raise error
     return value
+
+
+def _body(resp: Any) -> bytes:
+    """All of a reply. In a briefing, read as it comes, and dropped once the briefing has stopped
+    waiting (_bounded): each reply still trickling in would keep a thread and a socket of a process
+    that briefs for hours, as okl's MCP server does (CodeRabbit on the pull request for #635)."""
+    until = _UNTIL.get()
+    if until is None:
+        return resp.read()
+    parts = []
+    while chunk := resp.read1(1 << 16):
+        parts.append(chunk)
+        if time.monotonic() >= until:
+            raise TimeoutError
+    whole, promised = b"".join(parts), resp.headers.get("Content-Length") or ""
+    if promised.isdecimal() and len(whole) < int(promised):   # read() raises this; read1 does not
+        raise http.client.IncompleteRead(whole, int(promised) - len(whole))
+    return whole
 
 
 def _no_answer(url: str, e: OSError | http.client.HTTPException) -> OKLNoAnswerError:

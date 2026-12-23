@@ -529,8 +529,8 @@ def _check_one(store: Store, repo: str, task: str, limit: int, *, interests: lis
     `_piece` what _merge_pieces needs and a result never shows (the ids in rank order, those the
     cutoff left out, and every candidate).
 
-    A piece that starts after `until` keeps the first stage's order: the reranker reads each piece's
-    candidates anew, so its time grew with the prompt, 9.0 s for 2,400 words (#635)."""
+    A search made after `until` keeps the first stage's order (_reranked): the reranker reads each
+    piece's candidates anew, so its time grew with the prompt, 9.0 s for 2,400 words (#635)."""
     # THE PIPELINE, in four steps. Each one narrows what reaches the agent:
     #
     #   1. SEARCH   — full-text match the task description against every record's title
@@ -546,10 +546,8 @@ def _check_one(store: Store, repo: str, task: str, limit: int, *, interests: lis
     # A message a harness delivers as a user turn searches as an empty task: nothing.
     harness = decide.from_harness(task)
     query = "" if harness else task
-    late = rerank and time.monotonic() >= until
-    rerank = rerank and not late
     hits, replaced, exhausted, cand = _live_hits(store, query, limit, repo_scope, interests, hybrid=hybrid,
-                                                 rerank=rerank)
+                                                 rerank=rerank, until=until)
     # THE FLOOR. The search is an OR of the task's subject words, so on a short or generic
     # task every slot fills with records that share one word with it ("point", "doc"):
     # twelve imperatives chosen by a word in common, at about two thousand tokens a
@@ -569,7 +567,7 @@ def _check_one(store: Store, repo: str, task: str, limit: int, *, interests: lis
                                                                                memo=memo)
     else:
         candidates, hits, matched, weak, replaced, cand = _floor_widened(
-            store, query, limit, repo_scope, interests, hybrid=hybrid, rerank=rerank,
+            store, query, limit, repo_scope, interests, hybrid=hybrid, rerank=rerank, until=until,
             first=(hits, replaced, exhausted, cand))
     # THE CUTOFF. store.search returns BM25-ranked results, but full-text matching is
     # permissive: on a mature store a plausible task matches most of it, so without a
@@ -584,8 +582,10 @@ def _check_one(store: Store, repo: str, task: str, limit: int, *, interests: lis
     left_out = [n for n in candidates if n.id not in kept_ids and n.status not in RETIRED_STATUSES]
     also: list[Node] = []
     if decision == "tiered" and query:
-        also, cut = _also_matched(store, query, asked, repo_scope, interests, hybrid=hybrid, rerank=rerank,
-                                  first=first, overflow=hits[limit:], shown=kept_ids)
+        also, cut, wider = _also_matched(store, query, asked, repo_scope, interests, hybrid=hybrid, rerank=rerank,
+                                         until=until, first=first, overflow=hits[limit:], shown=kept_ids)
+        if wider and cand.rerank_note is None:
+            cand = replace(cand, rerank_note=wider)   # it ran for the first search, not for every wider one
         listed = kept_ids | {n.id for n in also}
         weak = sum(1 for n in candidates if n.id not in listed)
     hits = hits[:limit]
@@ -614,7 +614,7 @@ def _check_one(store: Store, repo: str, task: str, limit: int, *, interests: lis
     out.update({"lessons_without_triggers": own_untriggered} if own_untriggered else {})
     out.update({"warm": bool(meaning)} if warm or meaning or warm_err else {})
     out.update({"warm_unavailable": str(warm_err), "warm_reason": warm_err.reason} if warm_err else {})
-    out.update(_arms_ran(cand, hybrid=bool(hybrid), rerank=rerank, late=late))
+    out.update(_arms_ran(cand, hybrid=bool(hybrid), rerank=rerank))
     # Zero matches has two very different causes: the store holds rules and none apply
     # here, or the store holds nothing at all. Reporting both as "proceed" is the
     # silence-as-safety failure this project exists to prevent, so the count travels
@@ -629,14 +629,14 @@ def _check_one(store: Store, repo: str, task: str, limit: int, *, interests: lis
     return out
 
 
-def _arms_ran(cand: Candidates, *, hybrid: bool, rerank: bool, late: bool) -> dict[str, Any]:
-    """What a result says of the optional arms: whether the reranker ran, and why an arm that was asked
-    for did not. Said in the result rather than raised, because a briefing must never fail on one: it
+def _arms_ran(cand: Candidates, *, hybrid: bool, rerank: bool) -> dict[str, Any]:
+    """What a result says of the optional arms: whether the reranker ran for any search, and why an arm
+    that was asked for did not, or not for all of them. Said in the result rather than raised, because a briefing must never fail on one: it
     is then the full-text one, in the first stage's order."""
     out: dict[str, Any] = {"hybrid_unavailable": cand.note} if hybrid and cand.note else {}
-    if rerank or late:
-        note = RERANK_LATE if late else cand.rerank_note
-        out |= {"rerank": note is None, **({"rerank_unavailable": note} if note else {})}
+    if rerank:
+        note = cand.rerank_note
+        out |= {"rerank": note is None or bool(cand.rerank_scores), **({"rerank_unavailable": note} if note else {})}
     return out
 
 
@@ -877,7 +877,7 @@ def _common_word_test(store: Store, share: float) -> Callable[[str], bool]:
 
 def _live_hits(store: Store, task: str, limit: int, repo_scope: str,
                interests: list[str] | None, *, hybrid: str | None = None, rerank: bool = False,
-               ) -> tuple[list[Node], list[dict[str, Any]], bool, Candidates]:
+               until: float = math.inf) -> tuple[list[Node], list[dict[str, Any]], bool, Candidates]:
     """Steps 1 and 2 without retired lessons, the pointers for the replaced ones, whether
     the search was exhausted (returned fewer rows than the window asked for), and the
     Candidates the floor needs (each one's semantic score, which arm found it).
@@ -898,7 +898,7 @@ def _live_hits(store: Store, task: str, limit: int, repo_scope: str,
                                         rerank_note=note if rerank else None)
     fetch = limit * FETCH_MULTIPLIER
     for _ in range(3):
-        cand = ranked_candidates(store, task, fetch, hybrid, rerank=rerank)
+        cand = ranked_candidates(store, task, fetch, hybrid, rerank=rerank, until=until)
         found = cand.nodes
         live: list[Node] = []
         replaced: list[dict[str, Any]] = []
@@ -942,7 +942,7 @@ class Candidates:
 
 
 def ranked_candidates(store: Store, task: str, fetch: int, hybrid: str | None,
-                      *, rerank: bool = False) -> Candidates:
+                      *, rerank: bool = False, until: float = math.inf) -> Candidates:
     """Step 1: the `fetch` best candidates for `task`, best first.
 
     Full-text alone when `hybrid` is None. Otherwise the nearest `fetch` records by the
@@ -956,27 +956,30 @@ def ranked_candidates(store: Store, task: str, fetch: int, hybrid: str | None,
 
     With `rerank`, a local cross-encoder reads the task against each of the first
     `rerank_stage.RERANK_POOL` candidates and reorders them (REPORT §4t); the rest keep
-    their first-stage order behind them.
+    their first-stage order behind them. After `until` (a time.monotonic() reading) it does not run.
     """
     query = " ".join(briefing_terms(task))
     found = store.search(query, limit=fetch) if query else []
     lexical = frozenset(n.id for n in found)
     if not hybrid:
-        return _reranked(Candidates(found, {}, lexical, None, len(found) < fetch), task, rerank)
+        return _reranked(Candidates(found, {}, lexical, None, len(found) < fetch), task, rerank, until)
     try:
         nearest = semantic.search(store, task, limit=fetch)
     except semantic.SemanticUnavailableError as e:
-        return _reranked(Candidates(found, {}, lexical, str(e), len(found) < fetch), task, rerank)
+        return _reranked(Candidates(found, {}, lexical, str(e), len(found) < fetch), task, rerank, until)
     fused = _fuse(store, found, nearest, hybrid)
     return _reranked(Candidates(fused, dict(nearest), lexical, None, len(found) < fetch and len(nearest) < fetch),
-                     task, rerank)
+                     task, rerank, until)
 
 
-def _reranked(cand: Candidates, task: str, rerank: bool) -> Candidates:
+def _reranked(cand: Candidates, task: str, rerank: bool, until: float) -> Candidates:
     """The candidates with the cross-encoder's order over their head when `rerank` (§4t);
-    unchanged, with the reason recorded, when it was asked for and cannot run here."""
+    unchanged, with the reason recorded, when it was asked for and cannot run here or `until` has
+    passed. Looked at before each run: one piece can search again, wider, several times."""
     if not rerank:
         return cand
+    if time.monotonic() >= until:
+        return replace(cand, rerank_note=RERANK_LATE)
     try:
         nodes, scores = rerank_stage.rerank(task, cand.nodes)
     except rerank_stage.RerankUnavailableError as e:
@@ -1043,7 +1046,7 @@ def _live_replacement(store: Store, n: Node, repo_scope: str,
 
 
 def _floor_widened(store: Store, query: str, limit: int, repo_scope: str, interests: list[str] | None, *,
-                   hybrid: str | None, rerank: bool,
+                   hybrid: str | None, rerank: bool, until: float = math.inf,
                    first: tuple[list[Node], list[dict[str, Any]], bool, Candidates],
                    ) -> tuple[list[Node], list[Node], dict[str, list[str]], int, list[dict[str, Any]], Candidates]:
     """The floor over the first window, widened while it leaves fewer than `limit`: the
@@ -1062,7 +1065,7 @@ def _floor_widened(store: Store, query: str, limit: int, repo_scope: str, intere
     while len(hits) < limit and not exhausted and window < limit * 27:
         window *= 3
         candidates, replaced, exhausted, cand = _live_hits(store, query, window, repo_scope, interests,
-                                                           hybrid=hybrid, rerank=rerank)
+                                                           hybrid=hybrid, rerank=rerank, until=until)
         hits, matched, weak = _apply_floor(store, candidates, briefing_terms(query), cand)
     return candidates, hits, matched, weak, replaced, cand
 
@@ -1252,26 +1255,26 @@ def _warm_candidates(store: Store, query: str, hits: list[Node], repo_scope: str
 
 
 def _also_matched(store: Store, query: str, limit: int, repo_scope: str, interests: list[str] | None, *,
-                  hybrid: str | None, rerank: bool,
+                  hybrid: str | None, rerank: bool, until: float = math.inf,
                   first: tuple[list[Node], list[dict[str, Any]], bool, Candidates],
-                  overflow: list[Node], shown: set[str]) -> tuple[list[Node], list[str]]:
+                  overflow: list[Node], shown: set[str]) -> tuple[list[Node], list[str], str | None]:
     """The tiered decision's second tier: what cleared the calibrated line past its cap, then
-    what the floor keeps, each once and not already shown, at most `limit`; and the ids of the
-    rest, which the cutoff left out. On real prompts the line alone left out most of the lessons that applied, and
+    what the floor keeps, each once and not already shown, at most `limit`; the ids of the
+    rest, which the cutoff left out; and why the reranker did not run for the last search, if it did not. On real prompts the line alone left out most of the lessons that applied, and
     nearly all of them were among the floor's (REPORT §4x, §4y).
 
     The floor is asked for `limit` beyond what is shown, so the lessons shown in full never use
     up the second tier's places: a `--limit 3` whose three shown lessons were the floor's first
     three named nothing else (review on #299)."""
-    _cands, kept, _matched, _weak, _replaced, _cand = _floor_widened(
-        store, query, limit + len(shown), repo_scope, interests, hybrid=hybrid, rerank=rerank, first=first)
+    _cands, kept, _matched, _weak, _replaced, cand = _floor_widened(
+        store, query, limit + len(shown), repo_scope, interests, hybrid=hybrid, rerank=rerank, until=until, first=first)
     seen = set(shown)
     also = []
     for n in (*overflow, *kept):
         if n.id not in seen:
             seen.add(n.id)
             also.append(n)
-    return also[:limit], [n.id for n in also[limit:]]
+    return also[:limit], [n.id for n in also[limit:]], cand.rerank_note
 
 
 # The most characters of a lesson's fix its one line in the second tier carries.

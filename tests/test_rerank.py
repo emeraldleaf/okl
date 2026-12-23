@@ -406,6 +406,48 @@ def test_model_wait_reaches_the_briefing_and_doctor_says_when_it_can_lose_one(st
     assert got["model_wait"] == 4.0 and _model_wait_lines(c) == []
     assert _model_wait_lines(Client({"repo": "r"})) == []
     (long,) = _model_wait_lines(Client({"repo": "r", "model_wait": 25}))
-    assert "model_wait is 25 s" in long and "past 12 s" in long
+    assert "can take 43 s here (`model_wait` is 25 of them)" in long and "lower model_wait to 12" in long
+    assert _model_wait_lines(Client({"repo": "r", "model_wait": 25}), 60.0) == []   # a longer timeout set here
+    (short,) = _model_wait_lines(Client({"repo": "r"}), 10.0)                       # and a shorter one
+    assert "cancelled at 10 s" in short and "lower model_wait" not in short
     (bad,) = _model_wait_lines(Client({"repo": "r", "model_wait": "soon"}))
     assert "model_wait must be a number of seconds above zero, not 'soon'" in bad
+
+
+def test_doctor_reads_the_timeout_set_on_the_prompt_hook(tmp_path, monkeypatch):
+    """`okl init` keeps a timeout a person chose, so okl's own is not always the one that cancels it."""
+    import json
+
+    from okl.coexist import prompt_hook_timeout
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    (tmp_path / ".claude").mkdir()
+    settings = tmp_path / ".claude" / "settings.json"
+
+    def with_hooks(*hooks):
+        settings.write_text(json.dumps({"hooks": {"UserPromptSubmit": [{"hooks": list(hooks)}, "not a group"]}}))
+        return prompt_hook_timeout(tmp_path, tmp_path / "home")
+    okl = {"type": "command", "command": '"$CLAUDE_PROJECT_DIR/.claude/hooks/userpromptsubmit-okl-check.sh"'}
+    assert with_hooks({**okl, "timeout": 60}, {"command": "other.sh", "timeout": 5}) == 60
+    assert with_hooks(okl) is None and with_hooks({**okl, "timeout": "soon"}) is None
+
+
+@pytest.mark.parametrize("decision", ["floor", "tiered"])
+def test_a_wider_search_after_the_time_is_up_is_not_reranked(store, monkeypatch, decision):
+    """One piece searches again, wider, while the floor leaves too few: the time was looked at only when
+    the piece began, so each of those searches was reranked past it (CodeRabbit on this change)."""
+    for i in range(60):
+        core.record(store, type="Rule", title=f"rule {i}", body="alpha", scope="org")
+    clock, runs = [100.0], []
+
+    class Slow(FakeEncoder):
+        def rerank(self, query, documents):
+            runs.append(query)
+            clock[0] += 3
+            return super().rerank(query, documents)
+    monkeypatch.setattr(core, "time", type("Clock", (), {"monotonic": staticmethod(lambda: clock[0])}))
+    monkeypatch.setattr(rerank, "load_model", lambda *a, **k: Slow())
+    core.check(store, repo="r", task="alpha beta", limit=3, rerank=True, decision=decision)
+    assert len(runs) > 1, "the search never widened, so this tests nothing"
+    runs.clear()
+    out = core.check(store, repo="r", task="alpha beta", limit=3, rerank=True, decision=decision, model_wait=1.0)
+    assert len(runs) == 1 and out["rerank_unavailable"] == core.RERANK_LATE

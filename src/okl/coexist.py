@@ -152,6 +152,21 @@ def okl_project_hooks(project_root: Path, home: Path) -> list[tuple[Path, str, s
             if c.rstrip('"').endswith(OKL_HOOK_SCRIPTS)]
 
 
+def prompt_hook_timeout(project_root: Path, home: Path) -> float | None:
+    """The shortest `timeout`, in seconds, set on okl's prompt hook in the settings Claude Code merges
+    here, or None where none is set. `okl init` keeps one a person chose, so it need not be okl's."""
+    found: list[float] = []
+    for path in settings_files(project_root, home):
+        hooks = _load(path).get("hooks")
+        groups = hooks.get("UserPromptSubmit") if isinstance(hooks, dict) else None
+        for group in groups if isinstance(groups, list) else []:
+            entries = group.get("hooks") if isinstance(group, dict) else None
+            ours = [h.get("timeout") for h in (entries if isinstance(entries, list) else [])
+                    if isinstance(h, dict) and str(h.get("command")).rstrip('"').endswith(OKL_HOOK_SCRIPTS[0])]
+            found += [float(t) for t in ours if isinstance(t, int | float) and not isinstance(t, bool)]
+    return min(found, default=None)
+
+
 def double_wiring(project_root: Path, home: Path) -> str | None:
     """The one collision okl can cause by itself: plugin enabled AND project hooks
     registered means every prompt is briefed twice and the Stop question is asked twice."""

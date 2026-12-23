@@ -56,7 +56,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     if warm_line:
         print(f"\n{warm_line}" if warm_fault else warm_line)
     client = Client()
-    print(*_model_wait_lines(client), sep="\n", end="")
+    print(*_model_wait_lines(client, coexist.prompt_hook_timeout(root, Path.home())), sep="\n", end="")
     for line in (*_index_lines(client), *_interest_lines(client)):
         print(line)
     return 1 if (found or twice or warm_fault) else 0
@@ -71,20 +71,23 @@ def _briefing_waits_s(model_wait: float) -> float:
     return 2.0 + model_wait + drift.GIT_TIMEOUT + core.LOG_WRITE_WAIT_S + semantic.REFRESH_WRITE_WAIT_S
 
 
-def _model_wait_lines(client: Client) -> list[str]:
-    """A `model_wait` okl refuses, or one so long that a slow briefing could outlast the prompt hook:
-    Claude Code then cancels the hook, and the prompt goes through with no briefing and nothing said."""
+def _model_wait_lines(client: Client, hook_timeout: float | None = None) -> list[str]:
+    """A `model_wait` okl refuses, or waits that together can outlast the prompt hook's timeout
+    (`hook_timeout`, the one set here, or okl's): Claude Code then cancels the hook, and the prompt goes
+    through with no briefing and nothing said."""
+    from .. import core
     from .install import PROMPT_HOOK_TIMEOUT
     try:
-        wait = client.model_wait
+        wait = client.model_wait or core.MODEL_WAIT_S
     except ValueError as e:
         return [f"\n! {e}; every `okl check` is refused until it is mended\n"]
-    room = PROMPT_HOOK_TIMEOUT - _briefing_waits_s(0.0)
-    if wait is None or wait <= room or client.mode == "remote":
+    allowed = PROMPT_HOOK_TIMEOUT if hook_timeout is None else hook_timeout
+    total, room = _briefing_waits_s(wait), allowed - _briefing_waits_s(0.0)
+    if total <= allowed or client.mode == "remote":
         return []
-    return [f"\n! model_wait is {wait:g} s, and the prompt hook is cancelled at {PROMPT_HOOK_TIMEOUT} s, its other waits "
-            f"included: past {room:g} s a slow briefing can be lost whole. Raise the hook's timeout with it, "
-            "or lower model_wait\n"]
+    return [f"\n! a slow briefing can take {total:g} s here (`model_wait` is {wait:g} of them), and the prompt hook is "
+            f"cancelled at {allowed:g} s: the prompt then goes through unbriefed. Raise the hook's timeout"
+            + (f", or lower model_wait to {room:g}\n" if room > 0 else "\n")]
 
 
 def _unreadable() -> tuple[type[Exception], ...]:

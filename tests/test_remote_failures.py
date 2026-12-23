@@ -433,6 +433,23 @@ def test_a_service_that_sends_a_little_at_a_time_is_given_up_on(monkeypatch, tmp
         assert time.monotonic() - started < 2.0
 
 
+def test_a_request_given_up_on_ends(monkeypatch, tmp_path):
+    """Its thread and socket stayed for as long as the service kept sending, one more for each briefing
+    of a process that runs for hours (CodeRabbit on this change)."""
+    import threading
+
+    from okl import client
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(client, "_CHECK_WAIT_S", 0.3)
+    before = set(threading.enumerate())
+    with _service_that_drips(_HEAD % b"200 OK", b" " * 40) as url, pytest.raises(client.OKLUnreachableError):
+        client.Client({"repo": "t", "service_url": url}).check("add a refund endpoint")
+    left = [t for t in threading.enumerate() if t.name == "okl-request" and t not in before]
+    for t in left:
+        t.join(1.0)   # the reply itself takes 4 s
+    assert not any(t.is_alive() for t in left)
+
+
 def test_a_briefings_requests_share_one_wait_and_what_came_is_briefed(monkeypatch):
     """The check answers and the standing lessons' requests crawl: each had its own wait, so ten of
     them could outlast the hook together. What was answered is briefed, and the rest is said."""

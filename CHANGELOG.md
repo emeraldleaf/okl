@@ -10,8 +10,8 @@
 - **The local models share one limit a briefing, and it is a setting: `model_wait` in `.okl/config.json`, or
   `OKL_MODEL_WAIT`, 10 seconds by default.** Two of them had none: the hybrid index's embedding of new records (1.7
   seconds for 5,000) and `--rerank`, which runs for each piece of a long prompt (9 seconds for 2,400 words). Past it
-  the briefing says how many records or pieces it left. `okl doctor` says when the setting is long enough to lose a
-  briefing to the hook's timeout. A shared service allows 3 seconds, under the 5 its client waits.
+  the briefing says how many records or pieces it left. `okl doctor` says when a briefing's waits no longer
+  fit the timeout set on the prompt hook. A shared service allows 3 seconds, under the 5 its client waits.
 - **A client that never finishes its request no longer keeps other prompts from the warm model.** The server read one
   connection at a time, so one that stopped part way held it for 30 seconds.
 - **A hybrid briefing looks for new records once, not once for each piece of a long prompt,** and `/check` on a

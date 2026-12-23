@@ -70,6 +70,8 @@ def serve_in_process(monkeypatch):
     from fastapi.testclient import TestClient
 
     class Reply(io.BytesIO):
+        headers: dict = {}   # as urllib's reply has, read for its length
+
         def __enter__(self):
             return self
 

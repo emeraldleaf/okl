@@ -78,8 +78,8 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   may add to one briefing, all of them together: 10 unless you set it. The warm model's embedding of new
   lessons and its reading of the prompt take at most half each; the hybrid index's embedding of new
   records and `--rerank` get what is left. When the time is up the briefing goes on without the rest and
-  says what it left out. Lower it for a faster prompt. Claude Code cancels the prompt hook at 30 seconds,
-  its other waits included, so past 12 a slow briefing can be lost whole and `okl doctor` says so. A shared
+  says what it left out. Lower it for a faster prompt. Claude Code cancels the prompt hook at its timeout
+  (30 seconds unless you set another), a briefing's other waits included; `okl doctor` says when they no longer fit. A shared
   service reads only `OKL_MODEL_WAIT`, and allows 3 seconds without it, since its client waits 5 for an answer.
 - **The Claude Code prompt hook takes two of these from the environment**: `OKL_BRIEFING_LIMIT=N`
   becomes `--limit N`, and `OKL_BRIEFING_COMPACT=1` sends only the action list, ending with how
