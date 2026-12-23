@@ -428,7 +428,8 @@ def test_doctor_reads_the_timeout_set_on_the_prompt_hook(tmp_path, monkeypatch):
         return prompt_hook_timeout(tmp_path, tmp_path / "home")
     okl = {"type": "command", "command": '"$CLAUDE_PROJECT_DIR/.claude/hooks/userpromptsubmit-okl-check.sh"'}
     assert with_hooks({**okl, "timeout": 60}, {"command": "other.sh", "timeout": 5}) == 60
-    assert with_hooks(okl) is None and with_hooks({**okl, "timeout": "soon"}) is None
+    assert with_hooks(okl) == 30 and with_hooks({**okl, "timeout": 60}, okl) == 30   # Claude Code's default
+    assert with_hooks({"command": "other.sh", "timeout": 5}) is None
 
 
 @pytest.mark.parametrize("decision", ["floor", "tiered"])
@@ -451,3 +452,6 @@ def test_a_wider_search_after_the_time_is_up_is_not_reranked(store, monkeypatch,
     runs.clear()
     out = core.check(store, repo="r", task="alpha beta", limit=3, rerank=True, decision=decision, model_wait=1.0)
     assert len(runs) == 1 and out["rerank_unavailable"] == core.RERANK_LATE
+    # the floor briefs from its last, widest search, which was not reranked; the tiered decision's
+    # lessons in full come from the first, which was
+    assert out["rerank"] is (decision == "tiered")

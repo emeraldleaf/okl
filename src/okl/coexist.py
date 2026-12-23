@@ -152,9 +152,13 @@ def okl_project_hooks(project_root: Path, home: Path) -> list[tuple[Path, str, s
             if c.rstrip('"').endswith(OKL_HOOK_SCRIPTS)]
 
 
+PROMPT_HOOK_DEFAULT_S = 30.0   # when Claude Code cancels a UserPromptSubmit hook that sets no timeout
+
+
 def prompt_hook_timeout(project_root: Path, home: Path) -> float | None:
-    """The shortest `timeout`, in seconds, set on okl's prompt hook in the settings Claude Code merges
-    here, or None where none is set. `okl init` keeps one a person chose, so it need not be okl's."""
+    """When Claude Code cancels okl's prompt hook, in seconds: the shortest over its registrations in the
+    settings merged here, one with no `timeout` counting as Claude Code's default. None where no settings
+    file registers it. `okl init` keeps a timeout a person chose, so it need not be okl's."""
     found: list[float] = []
     for path in settings_files(project_root, home):
         hooks = _load(path).get("hooks")
@@ -163,7 +167,8 @@ def prompt_hook_timeout(project_root: Path, home: Path) -> float | None:
             entries = group.get("hooks") if isinstance(group, dict) else None
             ours = [h.get("timeout") for h in (entries if isinstance(entries, list) else [])
                     if isinstance(h, dict) and str(h.get("command")).rstrip('"').endswith(OKL_HOOK_SCRIPTS[0])]
-            found += [float(t) for t in ours if isinstance(t, int | float) and not isinstance(t, bool)]
+            found += [float(t) if isinstance(t, int | float) and not isinstance(t, bool) else PROMPT_HOOK_DEFAULT_S
+                      for t in ours]
     return min(found, default=None)
 
 

@@ -630,8 +630,9 @@ def _check_one(store: Store, repo: str, task: str, limit: int, *, interests: lis
 
 
 def _arms_ran(cand: Candidates, *, hybrid: bool, rerank: bool) -> dict[str, Any]:
-    """What a result says of the optional arms: whether the reranker ran for any search, and why an arm
-    that was asked for did not, or not for all of them. Said in the result rather than raised, because a briefing must never fail on one: it
+    """What a result says of the optional arms: whether the lessons briefed in full are in the reranker's
+    order (not when a wider search replaced the one it ran on and its time was up), and why an arm that
+    was asked for did not run, or not for every search. Said in the result rather than raised, because a briefing must never fail on one: it
     is then the full-text one, in the first stage's order."""
     out: dict[str, Any] = {"hybrid_unavailable": cand.note} if hybrid and cand.note else {}
     if rerank:
