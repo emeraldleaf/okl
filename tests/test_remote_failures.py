@@ -39,8 +39,6 @@ from okl.cli.install import HOOKS, OKL_WROTE_TIMEOUTS, PROMPT_HOOK_TIMEOUT
 
 ROOT = Path(__file__).resolve().parents[1]
 PROMPT_HOOK = ROOT / "src" / "okl" / "scaffold" / "hooks" / "userpromptsubmit-okl-check.sh"
-# The timeout okl registers the prompt hook with; after it, Claude Code cancels the hook and the
-# prompt goes ahead without its output.
 
 
 @contextlib.contextmanager
@@ -372,8 +370,8 @@ def test_the_prompt_hook_finishes_before_claude_code_cancels_it():
         f"and lets the prompt through unbriefed")
 
 
-def test_the_longest_local_briefing_fits_the_prompt_hooks_timeout():
-    """A local store's waits, each at its limit in one briefing: the warm model's refresh and the long
+def test_a_local_briefings_waits_together_fit_the_prompt_hooks_timeout():
+    """A local store's waits that have a limit, each at its limit in one briefing: the warm model's refresh and the long
     prompt's pieces, git dating the briefed lessons' files, and the two writes a locked store holds up.
     Each limit is set where it is used, so one raised alone could pass the hook's timeout and let the
     prompt through unbriefed (#635). At 5 s for the log it did."""

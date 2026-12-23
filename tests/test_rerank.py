@@ -51,44 +51,75 @@ def test_rerank_says_why_when_the_model_is_missing(store, monkeypatch):
         rerank.rerank("task", [n])
 
 
-def test_a_damaged_model_leaves_the_first_order_and_says_which_folder_to_delete(store, tmp_path, monkeypatch):
-    """onnxruntime's errors and the tokenizer's bare Exception are no OSError, ValueError or RuntimeError:
-    `okl check` ended with a traceback, which blocks the prompt (#635, reproduced on damaged copies of
-    the real files). Not kept as loaded, so a repaired file loads."""
+FOLDER = "models--Xenova--ms-marco-MiniLM-L-6-v2"
+
+
+def _cache(root):
+    """A cache laid out as the hub lays it out, holding files that are not a model."""
+    snap = root / FOLDER / "snapshots" / "abc"
+    (snap / "onnx").mkdir(parents=True)
+    for name in ("config.json", "special_tokens_map.json", "tokenizer.json", "tokenizer_config.json"):
+        (snap / name).write_text("{}")
+    (snap / "onnx" / "model.onnx").write_text("not a model")
+    (root / FOLDER / "refs").mkdir()
+    (root / FOLDER / "refs" / "main").write_text("abc")
+
+
+def _loading_raises(monkeypatch, error):
     import types
 
     class Damaged:
         def __init__(self, model_name, cache_dir=None):
-            raise Exception("EOF while parsing a string")
+            raise error
     fake = types.ModuleType("fastembed.rerank.cross_encoder"); fake.TextCrossEncoder = Damaged
     monkeypatch.setitem(sys.modules, "fastembed", types.ModuleType("fastembed"))
     monkeypatch.setitem(sys.modules, "fastembed.rerank", types.ModuleType("fastembed.rerank"))
     monkeypatch.setitem(sys.modules, "fastembed.rerank.cross_encoder", fake)
     monkeypatch.setattr(rerank, "_LOADED", {})
+
+
+@pytest.mark.parametrize("error", [Exception("EOF while parsing a string"), ValueError("Expecting value")])
+def test_a_damaged_model_leaves_the_first_order_and_says_which_folder_to_delete(store, tmp_path, monkeypatch, error):
+    """A bare Exception (a cut tokenizer; onnxruntime's errors are no closer to the three types caught) ended
+    `okl check` with a traceback, which blocks the prompt; a cut config.json's ValueError read as a model
+    never fetched, whose advice, `okl embed`, keeps the damaged file (#635, both reproduced on damaged
+    copies of the real files). The person is told, and `okl embed` does not exit 0 on it."""
+    from okl import semantic
+    from okl.cli.embed import cmd_embed
+    from okl.cli.lessons import _person_notes
+    _loading_raises(monkeypatch, error)
     monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path))
     nid = core.record(store, type="Rule", title="refresh tokens rotate", scope="org")
-    res = core.check(store, decision="floor", repo="r", task="rotate the refresh tokens", rerank=True)
+
+    def check():
+        return core.check(store, decision="floor", repo="r", task="rotate the refresh tokens", rerank=True)
+    never_fetched = check()
+    assert "is not cached locally" in never_fetched["rerank_unavailable"]
+    _cache(tmp_path)
+    res = check()
     assert core.briefed_ids(res) == [nid] and res["rerank"] is False and rerank._LOADED == {}
-    assert "cannot be read (Exception: EOF" in res["rerank_unavailable"]
-    assert f"delete {tmp_path / 'models--Xenova--ms-marco-MiniLM-L-6-v2'}, then run `okl embed`" in res["rerank_unavailable"]
+    why = res["rerank_unavailable"]
+    assert f"cannot be read ({type(error).__name__}: {error}); delete {tmp_path / FOLDER}, then run `okl embed`" in why
+    assert f"okl · briefed without the reranker: {why}" in _person_notes(res)
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".okl").mkdir()
+    (tmp_path / ".okl" / "config.json").write_text('{"repo": "r", "database_url": "sqlite:///:memory:"}')
+    monkeypatch.setattr(semantic, "build_index", lambda s: {"embedded": 0, "unchanged": 0, "removed": 0,
+                                                            "model": "m", "dim": 0})
+    assert cmd_embed(argparse.Namespace()) == 2
 
 
 def test_the_real_library_reading_damaged_weights_is_an_unavailable_reranker(tmp_path, monkeypatch):
-    """onnxruntime's own error, not a guess at it, where the extra is installed: a cache laid out as the
-    hub lays it out, its weights not a model."""
-    pytest.importorskip("fastembed")
-    model = tmp_path / "models--Xenova--ms-marco-MiniLM-L-6-v2"
-    for name in ("config.json", "special_tokens_map.json", "tokenizer.json", "tokenizer_config.json", "onnx/model.onnx"):
-        path = model / "snapshots" / "abc" / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("{}" if name.endswith(".json") else "not a model")
-    (model / "refs").mkdir()
-    (model / "refs" / "main").write_text("abc")
+    """onnxruntime's own error, not a guess at it, where the extra is installed."""
+    _cache(tmp_path)
     monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path))
     monkeypatch.setattr(rerank, "_LOADED", {})
-    with pytest.raises(rerank.RerankUnavailableError, match="cannot be read .InvalidProtobuf") as e:
+    with pytest.raises(rerank.RerankUnavailableError) as e:
         rerank.load_model()
-    assert str(model) in str(e.value)
+    if "not installed" in str(e.value):
+        pytest.skip("the rerank extra is not installed here")
+    assert "cannot be read (InvalidProtobuf" in str(e.value) and str(tmp_path / FOLDER) in str(e.value)
 
 
 def test_pair_text_is_the_subject_not_the_cause(store):

@@ -87,8 +87,9 @@ OWNER_DENY = ("Bash(gh api *protection*)", "Bash(gh api *Protection*)", "Bash(gh
 
 
 # Seconds okl registers the prompt hook with. It is Claude Code's default for that event, written down
-# because okl's waits are budgeted against it: past it the prompt goes through unbriefed
-# (tests/test_remote_failures.py holds the longest check under it).
+# because okl's waits are budgeted against it: past it the prompt goes through unbriefed.
+# tests/test_remote_failures.py adds up the waits that have a limit; model work repeated for each
+# piece of a long prompt (--rerank, --hybrid) has none.
 PROMPT_HOOK_TIMEOUT = 30
 
 # okl registers exactly these commands; uninstall removes exactly these and nothing else. Each is

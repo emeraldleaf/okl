@@ -31,6 +31,10 @@ class RerankUnavailableError(RuntimeError):
     """The reranker cannot run here: no extra, no cached model, or one that cannot be read."""
 
 
+class RerankDamagedError(RerankUnavailableError):
+    """The model's files are here and do not load: a person has to delete them."""
+
+
 def pair_text(n: Node) -> str:
     """What the cross-encoder reads for a record: its subject, not its cause paragraph."""
     return ". ".join(x for x in (n.title, n.symptom, n.aliases) if x)
@@ -52,18 +56,19 @@ def load_model(model_id: str = MODEL_ID, *, offline: bool = True) -> Any:
             raise RerankUnavailableError(f"the rerank extra is not installed: pip install '{EXTRA}'") from e
         try:
             _LOADED[model_id] = TextCrossEncoder(model_name=model_id, cache_dir=str(hub.model_cache_dir()))
-        except (OSError, ValueError, RuntimeError) as e:
+        except Exception as e:
+            # Any type: damaged weights raise onnxruntime's own errors and a tokenizer cut short a bare
+            # Exception, which blocked the prompt (#635), while a cut config.json raises the ValueError a
+            # model never fetched does. So the files on disk say which it is, not the error. `okl embed`
+            # alone keeps a damaged file, and fetches it again only once the model's folder is gone.
+            folder = hub.model_cache_dir() / f"models--{model_id.replace('/', '--')}"
+            if any(folder.glob("snapshots/*/*")):
+                raise RerankDamagedError(
+                    f"the cached copy of the reranker {model_id} cannot be read ({type(e).__name__}: {e}); delete "
+                    f"{folder}, then run `okl embed` once online"
+                ) from e
             raise RerankUnavailableError(
                 f"the reranker {model_id} is not cached locally ({type(e).__name__}); run `okl embed` once online"
-            ) from e
-        except Exception as e:
-            # onnxruntime's own errors (InvalidProtobuf, Fail) from damaged weights, a bare Exception from
-            # a tokenizer cut short: none is caught above, and each blocked the prompt (#635). `okl embed`
-            # keeps the damaged file, and fetches it again only once the model's folder is gone.
-            folder = hub.model_cache_dir() / f"models--{model_id.replace('/', '--')}"
-            raise RerankUnavailableError(
-                f"the cached copy of the reranker {model_id} cannot be read ({type(e).__name__}: {e}); delete "
-                f"{folder}, then run `okl embed` once online"
             ) from e
         return _LOADED[model_id]
 
