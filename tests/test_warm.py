@@ -138,22 +138,30 @@ def _answering(monkeypatch, reply):
     srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     srv.bind(str(path))
     srv.listen(8)
+    srv.settimeout(0.05)   # closing a socket does not wake an accept() on Linux, so it looks for `over`
+    over = threading.Event()
 
     def run():
-        while True:
+        while not over.is_set():
             try:
                 conn, _ = srv.accept()
-            except OSError:   # closed: the test is over
-                return
+            except TimeoutError:
+                continue
             with conn, contextlib.suppress(OSError):   # a client that gave up has closed its end
-                while not conn.recv(1 << 16).endswith(b"\n"):
+                conn.settimeout(5)
+                while (chunk := conn.recv(1 << 16)) and not chunk.endswith(b"\n"):
                     pass
-                reply(conn)
-    threading.Thread(target=run, daemon=True).start()
+                if chunk:
+                    reply(conn)
+    server = threading.Thread(target=run, daemon=True)
+    server.start()
     try:
         yield
     finally:
+        over.set()
+        server.join(timeout=10)
         srv.close()
+    assert not server.is_alive()
 
 
 def test_a_reply_sent_a_byte_at_a_time_ends_at_the_deadline(monkeypatch):
