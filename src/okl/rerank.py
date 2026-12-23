@@ -28,7 +28,7 @@ _LOADED: dict[str, Any] = {}
 
 
 class RerankUnavailableError(RuntimeError):
-    """The reranker cannot run here: no extra or no cached model."""
+    """The reranker cannot run here: no extra, no cached model, or one that cannot be read."""
 
 
 def pair_text(n: Node) -> str:
@@ -55,6 +55,15 @@ def load_model(model_id: str = MODEL_ID, *, offline: bool = True) -> Any:
         except (OSError, ValueError, RuntimeError) as e:
             raise RerankUnavailableError(
                 f"the reranker {model_id} is not cached locally ({type(e).__name__}); run `okl embed` once online"
+            ) from e
+        except Exception as e:
+            # onnxruntime's own errors (InvalidProtobuf, Fail) from damaged weights, a bare Exception from
+            # a tokenizer cut short: none is caught above, and each blocked the prompt (#635). `okl embed`
+            # keeps the damaged file, and fetches it again only once the model's folder is gone.
+            folder = hub.model_cache_dir() / f"models--{model_id.replace('/', '--')}"
+            raise RerankUnavailableError(
+                f"the cached copy of the reranker {model_id} cannot be read ({type(e).__name__}: {e}); delete "
+                f"{folder}, then run `okl embed` once online"
             ) from e
         return _LOADED[model_id]
 

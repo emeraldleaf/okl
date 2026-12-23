@@ -90,7 +90,9 @@ a `UserPromptSubmit` hook that runs `check` on
 the prompt you actually typed (or on `OKL_TASK` instead, when that is set) and puts the
 briefing into the model's context (the
 enforced read — it must be this event: `PreToolUse` stdout never reaches the model,
-which an end-to-end test caught the hard way), and a session-end hook that blocks the first stop
+which an end-to-end test caught the hard way; it is registered with a 30-second timeout, which okl's
+own waits are kept under, since Claude Code lets a prompt through unbriefed when the hook runs past
+it; a timeout you set yourself is kept), and a session-end hook that blocks the first stop
 of a session that changed files. It first asks for the review after writing (`okl check --change`:
 check the code just written against the lessons, each in a sub-agent of its own; on by default,
 `okl init --no-review-after-writing` turns it off), then one question — *did this session learn

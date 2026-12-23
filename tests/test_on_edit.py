@@ -414,7 +414,7 @@ def test_init_gives_an_already_registered_edit_hook_okls_timeout_but_keeps_a_cho
         return [h.get("timeout") for e in hooks for h in e["hooks"] if h["command"] == command]
     assert merged(None) == [HOOK_TIMEOUT]
     assert merged(120) == [120], "a timeout the person chose was overwritten"
-    monkeypatch.setattr(install, "OKL_WROTE_TIMEOUTS", frozenset({45, HOOK_TIMEOUT}))
+    monkeypatch.setattr(install, "OKL_WROTE_TIMEOUTS", {"posttooluse-okl-edit.sh": frozenset({45, HOOK_TIMEOUT})})
     assert merged(45) == [HOOK_TIMEOUT], "a timeout an older okl wrote was not moved"
 
 

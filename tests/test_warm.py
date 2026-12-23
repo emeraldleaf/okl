@@ -1,6 +1,10 @@
 """The warm model (warm.py, #293, REPORT §4z), with a stub encoder in place of EmbeddingGemma:
 what it adds to the briefing, what happens when it does not answer, the index, and the
 server's protocol. No model is loaded here."""
+import base64
+import contextlib
+import json
+import socket
 import tempfile
 import threading
 import time
@@ -124,6 +128,97 @@ def test_the_server_answers_ping_embed_and_stop(monkeypatch):
     assert not server.is_alive()
     assert not path.exists()
     assert warm.ping() is None
+
+
+@contextlib.contextmanager
+def _answering(monkeypatch, reply):
+    """A process on the warm socket that is not okl's server: `reply(conn)` answers each request."""
+    path = Path(tempfile.mkdtemp(prefix="okl", dir="/tmp")) / "w.sock"
+    monkeypatch.setenv("OKL_WARM_SOCKET", str(path))
+    srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    srv.bind(str(path))
+    srv.listen(8)
+
+    def run():
+        while True:
+            try:
+                conn, _ = srv.accept()
+            except OSError:   # closed: the test is over
+                return
+            with conn, contextlib.suppress(OSError):   # a client that gave up has closed its end
+                while not conn.recv(1 << 16).endswith(b"\n"):
+                    pass
+                reply(conn)
+    threading.Thread(target=run, daemon=True).start()
+    try:
+        yield
+    finally:
+        srv.close()
+
+
+def test_a_reply_sent_a_byte_at_a_time_ends_at_the_deadline(monkeypatch):
+    """The timeout is for the whole exchange: set on each read, it started again at every byte, and a
+    reply dripped one every 0.6 s held a prompt 4.9 s past a 1 s deadline (#635)."""
+    def drip(conn):
+        for byte in b'{"ok": true, "vectors": ""}\n':
+            time.sleep(0.1)
+            conn.sendall(bytes([byte]))
+    with _answering(monkeypatch, drip):
+        started = time.monotonic()
+        with pytest.raises(warm.WarmUnavailableError, match="did not answer within 0.3 s") as e:
+            warm.embed(["a"], "query", timeout=0.3)
+        assert time.monotonic() - started < 1.0
+        assert e.value.reason == "unavailable"   # it runs: never read as a server to start
+
+
+def test_no_time_left_is_no_answer_in_time_not_a_server_that_is_not_running(monkeypatch):
+    """settimeout(0) means "do not wait", and its error is the one that starts a server."""
+    with _answering(monkeypatch, lambda conn: None), pytest.raises(warm.WarmUnavailableError) as e:
+        warm.embed(["a"], "query", timeout=0)
+    assert e.value.reason == "unavailable"
+
+
+def _rows(n: int, dim: int = warm.DIM) -> str:
+    return base64.b64encode(warm._pack([[1.0] + [0.0] * (dim - 1)] * n)).decode()
+
+
+@pytest.mark.parametrize("raw", [
+    pytest.param(b'{"ok": "\xff"}', id="not UTF-8"),
+    pytest.param(b"{", id="not JSON"),
+    pytest.param(b"", id="nothing"),
+    pytest.param(b"[]", id="a list"),
+    pytest.param(b"[" * 200_000, id="nested past what json reads"),
+    pytest.param(b'{"ok": true}', id="no vectors"),
+    pytest.param(b'{"ok": true, "vectors": 5}', id="vectors not text"),
+    pytest.param(b'{"ok": true, "vectors": "a"}', id="not base64"),
+    pytest.param(b'{"ok": true, "vectors": "AAAA"}', id="not whole floats"),
+    pytest.param(b'{"ok": true, "vectors": ""}', id="no rows"),
+    pytest.param(json.dumps({"ok": True, "vectors": _rows(1, warm.DIM - 1)}).encode(), id="a short row"),
+    pytest.param(json.dumps({"ok": True, "vectors": _rows(50)}).encode(), id="more rows than texts"),
+])
+def test_a_reply_that_is_not_the_expected_shape_briefs_without_the_model_and_says_why(monkeypatch, raw):
+    """Each ended `okl check` with an error, which blocks the prompt (#635): in the prompt's own vector,
+    in a long prompt's pieces (prime) and in the lessons recorded since the index (refresh)."""
+    long = DOUBLE + ". " + " ".join(f"filler{i}" for i in range(45)) + " then close the handle"
+    s = _store()
+    try:
+        warm.set_encoder(_stub)
+        try:
+            warm.index(s)
+        finally:
+            warm.set_encoder(None)
+        with _answering(monkeypatch, lambda conn: conn.sendall(raw + b"\n")):
+            for since in (False, True):
+                if since:
+                    core.record(s, type="Rule", scope="org", id="since", title="a lesson recorded since the index")
+                for task in (DOUBLE, long):
+                    on = core.check(s, repo="r", task=task, warm=True)
+                    assert on["warm"] is False and "unreadable answer" in on["warm_unavailable"]
+                    assert on["warm_reason"] == "unavailable"
+                    assert on.get("warm_unindexed", 0) == since
+            assert warm.ping() is None   # `okl warm status` reads its fields
+    finally:
+        s.close()
 
 
 def test_the_warm_setting_reads_env_over_config():

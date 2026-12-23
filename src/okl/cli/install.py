@@ -54,10 +54,11 @@ def _merge_hook_settings(claude: Path) -> bool:
                 if h.get("command", "").endswith(Path(command).name)]
         if mine:
             # Registered already: keep it, and give it okl's timeout only where it has none or one
-            # okl wrote, so a change to HOOK_TIMEOUT reaches an older settings file while a value
+            # okl wrote for that hook, so a change to okl's value reaches an older settings file while a value
             # the person chose stays theirs (lesson n_967ef9825472: never clobber).
             for h in mine:
-                if timeout and h.get("timeout") != timeout and h.get("timeout") in (None, *OKL_WROTE_TIMEOUTS):
+                wrote = OKL_WROTE_TIMEOUTS.get(Path(command).name, frozenset())
+                if timeout and h.get("timeout") != timeout and h.get("timeout") in (None, *wrote):
                     h["timeout"] = timeout
                     changed = True
             continue
@@ -85,6 +86,11 @@ OWNER_DENY = ("Bash(gh api *protection*)", "Bash(gh api *Protection*)", "Bash(gh
               "Bash(gh api *Ruleset*)", "Bash(gh api *pulls/*/merge*)", "Bash(gh pr merge *--admin*)")
 
 
+# Seconds okl registers the prompt hook with. It is Claude Code's default for that event, written down
+# because okl's waits are budgeted against it: past it the prompt goes through unbriefed
+# (tests/test_remote_failures.py holds the longest check under it).
+PROMPT_HOOK_TIMEOUT = 30
+
 # okl registers exactly these commands; uninstall removes exactly these and nothing else. Each is
 # (event, the tools it answers for events Claude Code filters by tool, command, seconds Claude
 # Code may run it, or None for its default). The read hook briefs the lessons governing a file
@@ -94,7 +100,8 @@ OWNER_DENY = ("Bash(gh api *protection*)", "Bash(gh api *Protection*)", "Bash(gh
 # session-start hook forgets what the read hook briefed once a compaction or /clear has taken the
 # lessons' text out of the agent's context (#577).
 HOOKS: tuple[tuple[str, str | None, str, int | None], ...] = (
-    ("UserPromptSubmit", None, '"$CLAUDE_PROJECT_DIR"/.claude/hooks/userpromptsubmit-okl-check.sh', None),
+    ("UserPromptSubmit", None, '"$CLAUDE_PROJECT_DIR"/.claude/hooks/userpromptsubmit-okl-check.sh',
+     PROMPT_HOOK_TIMEOUT),
     ("Stop", None, '"$CLAUDE_PROJECT_DIR"/.claude/hooks/stop-okl-encode.sh', None),
     ("PostToolUse", "Read", '"$CLAUDE_PROJECT_DIR"/.claude/hooks/posttooluse-okl-read.sh', None),
     ("PostToolUse", "Edit|Write|MultiEdit|NotebookEdit",
@@ -102,10 +109,12 @@ HOOKS: tuple[tuple[str, str | None, str, int | None], ...] = (
     ("SessionStart", "compact|clear",
      '"$CLAUDE_PROJECT_DIR"/.claude/hooks/sessionstart-okl-forget.sh', None),
 )
-# Every timeout okl has written for a hook. Init replaces one of these, or a missing one, with
-# the current value; any other is the person's and is kept. Changing HOOK_TIMEOUT? Add the old
-# value here, or repos set up before the change keep it.
-OKL_WROTE_TIMEOUTS = frozenset({60})
+# Every timeout okl has written, by hook script. Init replaces one of a hook's own, or a missing one,
+# with the current value; any other is the person's and is kept, so a value okl wrote for one hook is
+# never taken for okl's on another. Changing a timeout? Add the old value here, or repos set up before
+# the change keep it.
+OKL_WROTE_TIMEOUTS = {"posttooluse-okl-edit.sh": frozenset({60}),
+                      "userpromptsubmit-okl-check.sh": frozenset({30})}
 
 
 # The MCP server starts through .claude/hooks/okl-mcp.sh, which finds okl in the hooks'

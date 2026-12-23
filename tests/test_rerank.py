@@ -51,6 +51,46 @@ def test_rerank_says_why_when_the_model_is_missing(store, monkeypatch):
         rerank.rerank("task", [n])
 
 
+def test_a_damaged_model_leaves_the_first_order_and_says_which_folder_to_delete(store, tmp_path, monkeypatch):
+    """onnxruntime's errors and the tokenizer's bare Exception are no OSError, ValueError or RuntimeError:
+    `okl check` ended with a traceback, which blocks the prompt (#635, reproduced on damaged copies of
+    the real files). Not kept as loaded, so a repaired file loads."""
+    import types
+
+    class Damaged:
+        def __init__(self, model_name, cache_dir=None):
+            raise Exception("EOF while parsing a string")
+    fake = types.ModuleType("fastembed.rerank.cross_encoder"); fake.TextCrossEncoder = Damaged
+    monkeypatch.setitem(sys.modules, "fastembed", types.ModuleType("fastembed"))
+    monkeypatch.setitem(sys.modules, "fastembed.rerank", types.ModuleType("fastembed.rerank"))
+    monkeypatch.setitem(sys.modules, "fastembed.rerank.cross_encoder", fake)
+    monkeypatch.setattr(rerank, "_LOADED", {})
+    monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path))
+    nid = core.record(store, type="Rule", title="refresh tokens rotate", scope="org")
+    res = core.check(store, decision="floor", repo="r", task="rotate the refresh tokens", rerank=True)
+    assert core.briefed_ids(res) == [nid] and res["rerank"] is False and rerank._LOADED == {}
+    assert "cannot be read (Exception: EOF" in res["rerank_unavailable"]
+    assert f"delete {tmp_path / 'models--Xenova--ms-marco-MiniLM-L-6-v2'}, then run `okl embed`" in res["rerank_unavailable"]
+
+
+def test_the_real_library_reading_damaged_weights_is_an_unavailable_reranker(tmp_path, monkeypatch):
+    """onnxruntime's own error, not a guess at it, where the extra is installed: a cache laid out as the
+    hub lays it out, its weights not a model."""
+    pytest.importorskip("fastembed")
+    model = tmp_path / "models--Xenova--ms-marco-MiniLM-L-6-v2"
+    for name in ("config.json", "special_tokens_map.json", "tokenizer.json", "tokenizer_config.json", "onnx/model.onnx"):
+        path = model / "snapshots" / "abc" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{}" if name.endswith(".json") else "not a model")
+    (model / "refs").mkdir()
+    (model / "refs" / "main").write_text("abc")
+    monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path))
+    monkeypatch.setattr(rerank, "_LOADED", {})
+    with pytest.raises(rerank.RerankUnavailableError, match="cannot be read .InvalidProtobuf") as e:
+        rerank.load_model()
+    assert str(model) in str(e.value)
+
+
 def test_pair_text_is_the_subject_not_the_cause(store):
     """The cross-encoder reads title, symptom and aliases, never the cause paragraph."""
     n = store.get_node(core.record(store, type="Rule", title="token storage", scope="org",

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- **A prompt no longer waits on, or is blocked by, a warm model that answers badly (part of #635).** Its timeout
+  was applied to each read, so a reply sent a byte at a time held a prompt well past it; it now covers the whole
+  exchange. A reply okl cannot read ended `okl check` with an error, which blocks the prompt; the briefing now goes
+  by the words and says why.
+- **The briefing log waits half a second for a locked store, not five.** With another process holding the store
+  locked, `okl check` took 5.3 s on a one-lesson store and now takes 0.7 s. The row is lost either way, as before.
+- **The prompt hook is registered with a timeout of its own, 30 seconds.** That is Claude Code's default for the
+  event, which okl's waits already counted on without saying so. `okl init` adds it to an existing registration,
+  and keeps one you set. A test holds the longest local briefing under it.
+- **A damaged reranker file no longer blocks a prompt.** With `--rerank` on, damaged weights or a tokenizer cut
+  short ended `okl check` with a traceback. The first stage's order now stands, and the message names the folder to
+  delete: `okl embed` alone kept the damaged file.
 - **A briefing keeps the warm model's index current, and a hybrid search keeps its own.** Nothing re-embedded a
   lesson after `okl warm index` or `okl embed` ran, so a lesson recorded later could not be found by meaning, and
   nothing said so: on 2026-12-22 okl's own store held every lesson recorded since 2026-11-08 outside both indexes.

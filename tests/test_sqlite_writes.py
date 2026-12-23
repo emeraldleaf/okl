@@ -8,6 +8,7 @@ vector writes rolled back first, and the six others, the log among them, did not
 import inspect
 import re
 import sqlite3
+import time
 
 import pytest
 
@@ -60,6 +61,20 @@ def test_every_write_is_in_the_list_above_and_commits_in_one_place():
     writes = re.compile(r"\.commit\(|\"(?:INSERT|DELETE|UPDATE|REPLACE)\b")
     assert {name for name, source in methods.items()
             if writes.search(source) and "self._write()" not in source} == {"init_schema", "_write"}
+
+
+def test_the_briefing_log_waits_for_a_locked_store_only_briefly(two):
+    """It waited SQLite's own 5 s, after the briefing was made, for a counter it then lost (#635)."""
+    s, other = two
+    core.record(s, type="Rule", title="a ledger rule about rounding", scope="org", id="old")
+    briefed = core.check(s, repo="r", task="a ledger rule about rounding")
+    other.execute("BEGIN IMMEDIATE")
+    started = time.monotonic()
+    assert core.record_briefing(s, "r", briefed) is False
+    assert core.LOG_WRITE_WAIT_S / 2 < time.monotonic() - started < 2.0   # it waits, and gives up
+    other.rollback()
+    assert s._impl.conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000   # the connection's own wait is back
+    assert core.record_briefing(s, "r", briefed) is True
 
 
 def test_a_refused_briefing_log_does_not_stop_a_process_that_stays_up_from_seeing_new_lessons(two):
