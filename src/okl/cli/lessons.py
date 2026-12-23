@@ -657,7 +657,8 @@ def _person_notes(result: dict[str, Any]) -> list[str]:
                      "`okl warm index` adds them all now")
     if result.get("hybrid_unindexed"):
         notes.append(f"okl · {result['hybrid_unindexed']} record(s) recorded or changed since `okl embed` are not in the "
-                     "hybrid search's index yet: each briefing adds what it can, and `okl embed` adds them all now")
+                     "hybrid search's index, so it cannot find them by meaning: `okl embed`, run where the store is, "
+                     "adds them all")
     if result.get("rerank_unavailable"):
         notes.append(f"okl · briefed without the reranker: {result['rerank_unavailable']}")
     own = result.get("lessons_without_triggers", 0)

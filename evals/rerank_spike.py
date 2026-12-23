@@ -38,6 +38,7 @@ def main() -> int:
     encoder = rerank.load_model(args.model, offline=False)
     load_s = time.perf_counter() - t0
     store = Client()._local_store()
+    semantic.refresh(store)   # a search only reads the vectors there are
     held = [json.loads(line) for line in Path("evals/heldout_tasks.jsonl").read_text().splitlines() if line.strip()]
     authored = [json.loads(line) for line in Path("evals/tasks.jsonl").read_text().splitlines() if line.strip()]
     prompts = json.loads(Path("evals/probe_prompts.json").read_text())["prompts"]

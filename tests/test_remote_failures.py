@@ -422,7 +422,7 @@ _SLOW_BODY = b'{"repo": "t"}' + b" " * 27
 ])
 def test_a_service_that_sends_a_little_at_a_time_is_given_up_on(monkeypatch, tmp_path, head, body):
     """The timeout starts again at each read: a service sending a byte every 2 s was still waited for
-    at 35 s, so the prompt hook was cancelled and the prompt went through unbriefed (#635)."""
+    past the hook's 30, so the prompt hook was cancelled and the prompt went through unbriefed (#635)."""
     from okl import client
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(client, "_CHECK_WAIT_S", 0.4)
@@ -430,7 +430,7 @@ def test_a_service_that_sends_a_little_at_a_time_is_given_up_on(monkeypatch, tmp
         started = time.monotonic()
         with pytest.raises(client.OKLUnreachableError, match="no full reply came within the 0.4 s a briefing waits"):
             client.Client({"repo": "t", "service_url": url}).check("add a refund endpoint")
-        assert time.monotonic() - started < 2.0
+        assert time.monotonic() - started < 3.5   # the whole reply takes 4 s
 
 
 def test_a_request_given_up_on_ends(monkeypatch, tmp_path):
@@ -454,20 +454,19 @@ def test_a_briefings_requests_share_one_wait_and_what_came_is_briefed(monkeypatc
     """The check answers and the standing lessons' requests crawl: each had its own wait, so ten of
     them could outlast the hook together. What was answered is briefed, and the rest is said."""
     from okl import client
-    monkeypatch.setattr(client, "_CHECK_WAIT_S", 0.4)
-    asked = []
+    clock, asked = [100.0], []
+    monkeypatch.setattr(client, "time", type("Clock", (), {"monotonic": staticmethod(lambda: clock[0])}))
 
     def ask(self, path, payload=None):
         asked.append(path)
         if path != "/check":
-            time.sleep(0.25)
+            clock[0] += 0.6 * client._CHECK_WAIT_S
         return {"decision": self.decision} if path == "/check" else {"node": None}
     monkeypatch.setattr(client.Client, "_post_now", ask)
     monkeypatch.setattr(client.Client, "_get_now", ask)
     c = client.Client({"repo": "t", "service_url": "http://127.0.0.1:9", "standing": [f"n{i}" for i in range(10)]})
-    started = time.monotonic()
     out = c.check("add a refund endpoint")
-    assert time.monotonic() - started < 2.0 and len(asked) == 3, asked
+    assert len(asked) == 3, asked   # the check, and the two that fit
     assert "no full reply came" in out["standing_unavailable"]
 
 
@@ -480,9 +479,15 @@ def test_only_a_briefing_has_the_limit(monkeypatch):
 
 
 def test_the_services_models_fit_the_wait_its_client_gives_an_answer():
-    """Reranking a prompt of 2,400 words took 9 s, and the client gave up at 5."""
-    from okl import client, service
+    """Reranking a long prompt piece by piece took longer, and the client gave up. The guide states each."""
+    from okl import client, core, service
     assert service.MODEL_WAIT_S + 1 < client._HTTP_TIMEOUT_S
+    doc = " ".join((ROOT / "docs" / "COSTS-AND-KNOBS.md").read_text().split())
+    assert re.findall(r"may still start work: (\d+) unless you set it", doc) == [f"{core.MODEL_WAIT_S:g}"]
+    assert re.findall(r"allows (\d+) seconds without it, since its client waits (\d+) for an answer", doc) == [
+        (f"{service.MODEL_WAIT_S:g}", f"{client._HTTP_TIMEOUT_S:g}")]
+    log = " ".join((ROOT / "docs" / "COMMANDS.md").read_text().replace("#", " ").split())
+    assert re.findall(r"for up to (\d+) s \(half of `model_wait`\)", log) == [f"{core.MODEL_WAIT_S / 2:g}"]
 
 
 def test_every_registration_of_the_prompt_hook_carries_okls_timeout():

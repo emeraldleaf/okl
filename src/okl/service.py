@@ -21,8 +21,8 @@ from .client import OKLNotConfiguredError, model_wait_setting, store_url
 from .store import Store
 
 # What the hybrid index's refresh and the reranker may add to one /check, unless OKL_MODEL_WAIT says:
-# under the 5 s a client waits for the first of the answer (client._HTTP_TIMEOUT_S). A reranked prompt
-# of 2,400 words took 9 s, so its client gave up on an answer that was coming.
+# under the 5 s a client waits for the first of the answer (client._HTTP_TIMEOUT_S). A long prompt
+# reranked piece by piece took longer, so its client gave up on an answer that was coming.
 MODEL_WAIT_S = 3.0
 
 

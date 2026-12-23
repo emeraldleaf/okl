@@ -74,12 +74,12 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   unsaid, every briefing there used word search alone. While a server another okl started is
   answering, doctor says the pinned okl cannot start one again, and exits 0; it also says when the
   model is on and was stopped with `okl warm stop`.
-- **`"model_wait"`** in `.okl/config.json`, or `OKL_MODEL_WAIT`, is how many seconds the local models
-  may add to one briefing, all of them together: 10 unless you set it. The warm model's embedding of new
-  lessons and its reading of the prompt take at most half each; the hybrid index's embedding of new
-  records and `--rerank` get what is left. When the time is up the briefing goes on without the rest and
-  says what it left out. Lower it for a faster prompt. Claude Code cancels the prompt hook at its timeout
-  (30 seconds unless you set another), a briefing's other waits included; `okl doctor` says when they no longer fit. A shared
+- **`"model_wait"`** in `.okl/config.json`, or `OKL_MODEL_WAIT`, is how many seconds into a briefing
+  its local models may still start work: 10 unless you set it. The warm model's embedding of new
+  lessons and its reading of a long prompt get half each; the hybrid index's embedding of new
+  records and `--rerank` get what is left. What has started is finished (loading a model, one rerank); then
+  the briefing goes on without the rest and says what it left out. Lower it for a faster prompt. Claude Code cancels the prompt hook at its timeout
+  (30 seconds unless you set another), a briefing's other waits included; `okl doctor` exits 1 when they no longer fit. A shared
   service reads only `OKL_MODEL_WAIT`, and allows 3 seconds without it, since its client waits 5 for an answer.
 - **The Claude Code prompt hook takes two of these from the environment**: `OKL_BRIEFING_LIMIT=N`
   becomes `--limit N`, and `OKL_BRIEFING_COMPACT=1` sends only the action list, ending with how
@@ -427,7 +427,7 @@ vectors out of the store in 15 ms and 80 ms; on a local store it also reads ever
 find those recorded or changed since, a cost that grows with the store as that read does), and one vector
 per record in the store, built by `okl embed` and kept current by each hybrid briefing on a local store,
 which embeds the records recorded or changed since for as long as `model_wait` allows and says how many it
-left (never into a shared database, or a copy that `okl push` keeps). It buys one more
+left (all of them on a shared database, or a copy that `okl push` keeps: a briefing never writes those). It buys one more
 paraphrased task in eight finding its lesson on the held-out set, nothing on tickets or bug
 reports, and one record more on two of six short prompts. Before it, the two free arms did
 more: a `symptom` on every lesson and `aliases` in your team's words (`docs/LOAD-YOUR-RULES.md`,

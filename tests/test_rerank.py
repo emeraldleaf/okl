@@ -352,7 +352,7 @@ def test_the_reranker_is_cached_under_the_cache_home_not_the_temp_dir(monkeypatc
 
 
 def test_a_long_prompts_later_pieces_keep_the_first_order_once_the_time_is_up(store, monkeypatch):
-    """The reranker read every piece's candidates anew, so a prompt of 2,400 words waited 9 s (#635)."""
+    """The reranker read every piece's candidates anew, so a prompt waited longer the longer it was (#635)."""
     from okl.cli.lessons import _person_notes
     core.record(store, type="Rule", title="filler1 filler2 filler90 filler91", scope="org")
     runs = []
@@ -455,3 +455,20 @@ def test_a_wider_search_after_the_time_is_up_is_not_reranked(store, monkeypatch,
     # the floor briefs from its last, widest search, which was not reranked; the tiered decision's
     # lessons in full come from the first, which was
     assert out["rerank"] is (decision == "tiered")
+
+
+def test_doctor_exits_1_on_a_model_wait_that_refuses_every_check(tmp_path, monkeypatch, capsys):
+    """It said every check is refused, and exited 0: a hook or a CI job read the setup as clean."""
+    import json
+
+    from okl.cli import main
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    (tmp_path / ".okl").mkdir()
+    config = tmp_path / ".okl" / "config.json"
+    for extra, code in (({}, 0), ({"model_wait": "soon"}, 1), ({"model_wait": 25}, 1),
+                        ({"model_wait": "soon", "service_url": "http://127.0.0.1:9"}, 0)):   # not read there
+        config.write_text(json.dumps({"repo": "r", **extra}))
+        assert main(["doctor"]) == code, extra
+        assert ("model_wait" in capsys.readouterr().out) is bool(code)

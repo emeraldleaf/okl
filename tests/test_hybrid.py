@@ -217,7 +217,6 @@ def test_a_backlog_is_embedded_until_the_time_is_up_and_the_rest_is_said(store, 
     """It was embedded whole while the prompt waited, however large (#635)."""
     from okl.cli.lessons import _person_notes
     _with_a_record_since(store, 5)
-    monkeypatch.setattr(semantic, "REFRESH_BATCH", 2)
     looks = iter([0.0, 1.0, 2.0])
     clock = [0.0]
     encode = semantic.encode
@@ -226,11 +225,11 @@ def test_a_backlog_is_embedded_until_the_time_is_up_and_the_rest_is_said(store, 
         clock[0] = next(looks) + 1
         return encode(model, texts)
     from types import SimpleNamespace
-    monkeypatch.setattr(semantic, "time", SimpleNamespace(monotonic=lambda: clock[0]))
-    monkeypatch.setattr(semantic, "encode", slow)
-    assert semantic.refresh(store, until=2.0) == 1 and len(semantic.stale(store)[0]) == 1   # two requests of two
-    monkeypatch.undo()
-    monkeypatch.setattr(semantic, "load_model", lambda *a, **k: FakeModel())
+    with monkeypatch.context() as mp:
+        mp.setattr(semantic, "REFRESH_BATCH", 2)
+        mp.setattr(semantic, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+        mp.setattr(semantic, "encode", slow)
+        assert semantic.refresh(store, until=2.0) == 1 and len(semantic.stale(store)[0]) == 1   # two requests of two
     out = core.check(store, repo="r", task=TASK, hybrid="linear", model_wait=0.0)
     assert out["hybrid"] == "linear" and out["hybrid_unindexed"] == 1
     assert any("1 record(s) recorded or changed since `okl embed`" in n for n in _person_notes(out))
@@ -245,8 +244,9 @@ def test_a_briefing_writes_no_vectors_into_a_store_that_is_not_its_own(store, fa
         monkeypatch.setattr(Store, "local", property(lambda self: False))
     else:
         store.is_copy = True
-    core.check(store, repo="r", task=TASK, hybrid="linear")
+    out = core.check(store, repo="r", task=TASK, hybrid="linear")
     assert [n.id for n in semantic.stale(store)[0]] == [c]
+    assert out["hybrid_unindexed"] == 1   # or a search that cannot find it passes for one of the whole store
 
 
 @pytest.mark.parametrize("copy", [True, False])

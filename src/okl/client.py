@@ -57,7 +57,7 @@ _HTTP_TIMEOUT_S = 5
 # The most one briefing waits for the shared service, over all its requests (the check, the retry an
 # older service needs, one for each standing lesson): the two stalled addresses above. The timeout
 # starts again at every read, so a service that sent its answer a byte every 2 s was still being
-# waited for at 35 s, past the hook's limit, and the prompt went through unbriefed (#635). Only a
+# waited for past the hook's limit, and the prompt went through unbriefed (#635). Only a
 # briefing has it: a push or a drift reading of a large store may take longer and still move.
 _CHECK_WAIT_S = 10.0
 # When the briefing being made stops waiting (time.monotonic()); None outside one.
@@ -1094,6 +1094,11 @@ def _bounded(url: str, ask: Callable[[], Any]) -> Any:
     until = _UNTIL.get()
     if until is None:
         return ask()
+    given_up = OKLNoAnswerError(f"OKL service unreachable at {url}: no full reply came within the "
+                                f"{_CHECK_WAIT_S:g} s a briefing waits for it")
+    left = until - time.monotonic()
+    if left <= 0:   # an earlier request of the briefing took it all: this one is not sent
+        raise given_up
     answer: queue.SimpleQueue[tuple[Any, BaseException | None]] = queue.SimpleQueue()
 
     def run() -> None:
@@ -1104,10 +1109,9 @@ def _bounded(url: str, ask: Callable[[], Any]) -> Any:
     # in a copy of this context, so that _body, over there, knows when to stop
     threading.Thread(target=contextvars.copy_context().run, args=(run,), daemon=True, name="okl-request").start()
     try:
-        value, error = answer.get(timeout=max(0.0, until - time.monotonic()))
+        value, error = answer.get(timeout=left)
     except queue.Empty:
-        raise OKLNoAnswerError(f"OKL service unreachable at {url}: no full reply came within the "
-                               f"{_CHECK_WAIT_S:g} s a briefing waits for it") from None
+        raise given_up from None
     if error is not None:
         raise error
     return value

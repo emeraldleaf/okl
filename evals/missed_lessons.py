@@ -9,7 +9,8 @@ written by someone who knows the miss is a query that finds it.
 
 For each case, each query and each retrieval arm okl ships, it prints whether the lesson was
 shown in full, named in a line, or absent, and the files it would have been briefed on by
-path. It calls no model and writes nothing (OKL_BRIEFING_LOG=0).
+path. It calls no model over the network, and leaves no briefing in the log (OKL_BRIEFING_LOG=0); the
+one thing it writes to the store is what a hybrid briefing would, the vectors of new records.
 
     python3 evals/missed_lessons.py              # the table; exit 1 if the default arm misses a case,
                                                  # 2 if any text and arm pair did not run

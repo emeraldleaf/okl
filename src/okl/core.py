@@ -373,12 +373,12 @@ def _merge_ran(out: dict[str, Any], results: list[dict[str, Any]], model: str) -
         out.update({f"{model}_reason": missed[0][f"{model}_reason"]} if missed[0].get(f"{model}_reason") else {})
 
 
-# What the local models may add to one briefing, together (check's `model_wait`; the setting is
+# How long into a briefing the local models may start work (check's `model_wait`; the setting is
 # `model_wait` or OKL_MODEL_WAIT). With git's dating of the briefed lessons' files, the store's own
 # waits and okl's start it stays under the prompt hook's 30 s (tests/test_remote_failures.py).
 MODEL_WAIT_S = 2 * warm.PRIME_TIMEOUT_S
 
-RERANK_LATE = "the time the local models may add to a briefing had passed (the `model_wait` setting)"
+RERANK_LATE = "the time the local models may take had passed (`model_wait`, or OKL_MODEL_WAIT for a service)"
 
 
 NEAR_MISSES = 12   # the most records the near-miss list names: one line each, about 120 characters
@@ -425,11 +425,13 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     asked for and not possible here, the first-stage order stands and `rerank_unavailable`
     says why. Off by default.
 
-    `model_wait` is how many seconds the local models may add to one briefing, all of them
-    together (MODEL_WAIT_S when None): the warm model's refresh and its reading of the prompt take
-    at most half each, the hybrid index's refresh and the reranker what is left. Past it the
-    briefing goes on without the rest and says so: a prompt hook that waits longer is cancelled,
-    and the prompt then goes through with no briefing at all.
+    `model_wait` is how many seconds into a briefing its local models may still start work
+    (MODEL_WAIT_S when None): the warm model's refresh gets half, and so does reading a long prompt's
+    pieces; the hybrid index's refresh and the reranker get what is left. Past it the briefing goes on
+    without the rest and says so: a prompt hook that waits longer is cancelled, and the prompt then
+    goes through with no briefing at all. It is looked at before each batch of records and each run of
+    the reranker, so what has started ends: loading a model, one batch, one rerank. The vector of a
+    prompt in one piece has its own wait (warm.TIMEOUT_S).
 
     `decision` is how candidates become a briefing: "calibrated" briefs the candidates whose
     about-text (title, symptom, aliases, triggers) holds enough of the task's subject words to
@@ -530,7 +532,7 @@ def _check_one(store: Store, repo: str, task: str, limit: int, *, interests: lis
     cutoff left out, and every candidate).
 
     A search made after `until` keeps the first stage's order (_reranked): the reranker reads each
-    piece's candidates anew, so its time grew with the prompt, 9.0 s for 2,400 words (#635)."""
+    piece's candidates anew, so its time grew with the prompt (#635)."""
     # THE PIPELINE, in four steps. Each one narrows what reaches the agent:
     #
     #   1. SEARCH   — full-text match the task description against every record's title

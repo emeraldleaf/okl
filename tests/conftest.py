@@ -10,6 +10,7 @@ import json
 import shutil
 import subprocess
 import tempfile
+from email.message import Message
 from pathlib import Path
 
 import pytest
@@ -96,7 +97,7 @@ def serve_in_process(monkeypatch):
             r = api.request(req.get_method(), u.path + (f"?{u.query}" if u.query else ""),
                             content=req.data, headers=dict(req.header_items()))
             if r.status_code >= 400:
-                raise HTTPError(req.full_url, r.status_code, r.reason_phrase, None,
+                raise HTTPError(req.full_url, r.status_code, r.reason_phrase, Message(),
                                 io.BytesIO(r.content))
             return Reply(r.content)
 

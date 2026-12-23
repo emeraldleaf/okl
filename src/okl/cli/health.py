@@ -19,8 +19,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     Exit 1 when any is found, when okl itself is wired twice (its plugin enabled AND
     its hooks registered in the project or user settings, so every prompt is briefed
-    twice), or when the repo turned the warm model on and the okl its hooks run cannot
-    load it (#522) -- findings, per the CLI contract -- and 0 when none is. It reads settings files, asks git where
+    twice), when the repo turned the warm model on and the okl its hooks run cannot
+    load it (#522), or when `model_wait` is refused or a briefing's waits can outlast the prompt hook
+    (_model_wait_lines) -- findings, per the CLI contract -- and 0 when none is. It reads settings files, asks git where
     its hooks live, and, where `okl init --owner` set an owner, asks GitHub through gh whether
     the owner's approval is enforced (a few reads; informational, not a finding). Where a
     store exists it reads its lessons, to say which the interests keep out of briefings
@@ -56,10 +57,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     if warm_line:
         print(f"\n{warm_line}" if warm_fault else warm_line)
     client = Client()
-    print(*_model_wait_lines(client, coexist.prompt_hook_timeout(root, Path.home())), sep="\n", end="")
+    waits = _model_wait_lines(client, coexist.prompt_hook_timeout(root, Path.home()))
+    print(*waits, sep="\n", end="")
     for line in (*_index_lines(client), *_interest_lines(client)):
         print(line)
-    return 1 if (found or twice or warm_fault) else 0
+    return 1 if (found or twice or warm_fault or waits) else 0
 
 
 def _briefing_waits_s(model_wait: float) -> float:
@@ -74,16 +76,19 @@ def _briefing_waits_s(model_wait: float) -> float:
 def _model_wait_lines(client: Client, hook_timeout: float | None = None) -> list[str]:
     """A `model_wait` okl refuses, or waits that together can outlast the prompt hook's timeout
     (`hook_timeout`, the one set here, or okl's): Claude Code then cancels the hook, and the prompt goes
-    through with no briefing and nothing said."""
+    through with no briefing and nothing said. Nothing over a shared service, whose check does not read
+    the setting."""
     from .. import core
     from .install import PROMPT_HOOK_TIMEOUT
+    if client.mode == "remote":
+        return []
     try:
         wait = client.model_wait or core.MODEL_WAIT_S
     except ValueError as e:
         return [f"\n! {e}; every `okl check` is refused until it is mended\n"]
     allowed = PROMPT_HOOK_TIMEOUT if hook_timeout is None else hook_timeout
     total, room = _briefing_waits_s(wait), allowed - _briefing_waits_s(0.0)
-    if total <= allowed or client.mode == "remote":
+    if total <= allowed:
         return []
     return [f"\n! a slow briefing can take {total:g} s here (`model_wait` is {wait:g} of them), and the prompt hook is "
             f"cancelled at {allowed:g} s: the prompt then goes through unbriefed. Raise the hook's timeout"

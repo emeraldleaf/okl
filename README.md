@@ -130,7 +130,7 @@ Loading the rules, ADRs and specs you already wrote, and the bundled packs, is
 
 ```bash
 okl check --task "add an endpoint that returns an order for the logged-in user"
-okl doctor                  # flags other memory tools, double wiring, a warm model your hooks' okl cannot load, where drift is gated, what your interests hide, and what your vector indexes lack
+okl doctor                  # flags other memory tools, double wiring, a warm model your hooks' okl cannot load, waits longer than Claude Code's prompt hook allows, where drift is gated, what your interests hide, and what your vector indexes lack
 ```
 
 [^name]: The PyPI name differs because PyPI refuses `okl` as confusable with `oki`; everything you type afterwards is `okl`.

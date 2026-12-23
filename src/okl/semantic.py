@@ -140,16 +140,17 @@ def refresh(store: Store, until: float | None = None, model_id: str = MODEL_ID) 
     own store had records added since `okl embed` with none.
 
     Each search did this itself, so a long prompt read every record's text again for each piece, and
-    embedded a backlog of any size while the prompt waited: 1.7 s for 5,000 records (#635). Only where
-    a briefing may write the vectors (Store.briefings_embed), and only in a store `okl embed` indexed.
+    embedded a backlog of any size while the prompt waited (#635). Only in a store `okl embed` indexed;
+    where a briefing may not write the vectors (Store.briefings_embed) every stale record is left, and
+    counted, or the search would pass for one of the whole store.
     One that refuses a write, being locked or read-only, keeps the vectors it has. Raises
     SemanticUnavailableError when there is a record to embed and no model to do it."""
     from .store import backend_errors
-    if not (store.briefings_embed and store.has_embeddings(model_id)):
+    if not store.has_embeddings(model_id):
         return 0
     todo = stale(store, model_id)[0]
-    if not todo:
-        return 0
+    if not (todo and store.briefings_embed):
+        return len(todo)
     model = load_model(model_id, offline=True)
     done, writes_end = 0, None
     while done < len(todo) and (until is None or time.monotonic() < until):

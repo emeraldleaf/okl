@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, "src")
-from okl import core, rerank
+from okl import core, rerank, semantic
 from okl.client import Client
 
 
@@ -29,6 +29,7 @@ def main() -> int:
     """Everything rerank_select does when run, which it did on import before #486: importing it now does nothing."""
     model = sys.argv[1] if len(sys.argv) > 1 else rerank.MODEL_ID
     store = Client()._local_store()
+    semantic.refresh(store)   # a search only reads the vectors there are
     src = Path("evals/probe_rephrase.py").read_text()
     variants = ast.literal_eval(re.search(r"VARIANTS = (\{.*?\n\})\n", src, re.S).group(1))
     tasks = {json.loads(line)["id"]: json.loads(line)
