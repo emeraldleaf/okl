@@ -72,6 +72,12 @@ def text_hash(text: str) -> str:
 _LOADED: dict[str, Any] = {}
 
 
+def _pretrained(model_id: str) -> Any:
+    """The one call into the library that reads a model's files, for a test to replace."""
+    from model2vec import StaticModel
+    return StaticModel.from_pretrained(model_id)
+
+
 def load_model(model_id: str = MODEL_ID, *, offline: bool = True) -> Any:
     """The embedding model, or SemanticUnavailableError with the reason and the remedy.
 
@@ -82,14 +88,19 @@ def load_model(model_id: str = MODEL_ID, *, offline: bool = True) -> Any:
         if model_id in _LOADED:
             return _LOADED[model_id]
         try:
-            from model2vec import StaticModel
+            _LOADED[model_id] = _pretrained(model_id)
         except ImportError as e:
             raise SemanticUnavailableError(f"the hybrid extra is not installed: pip install '{EXTRA}'") from e
-        try:
-            _LOADED[model_id] = StaticModel.from_pretrained(model_id)
         except (OSError, ValueError, RuntimeError) as e:
             raise SemanticUnavailableError(
                 f"the model {model_id} is not cached locally ({type(e).__name__}); run `okl embed` once online"
+            ) from e
+        except Exception as e:
+            # Exception from the tokenizer, safetensors' own from the weights. Each ended `okl check`
+            # with a traceback, which blocks the prompt (CodeRabbit on #636, reproduced on cut files).
+            raise SemanticUnavailableError(
+                f"the cached copy of the model {model_id} cannot be read ({type(e).__name__}: {e}); delete it from "
+                "the Hugging Face cache, then run `okl embed` once online"
             ) from e
         return _LOADED[model_id]
 

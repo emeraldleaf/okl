@@ -17,6 +17,8 @@
   refused write left its transaction open; after one more read and a write by another process, that process saw no
   later lesson, and every lesson recorded through it failed with `database is locked`. A briefing's log was the likely
   way in, since its refusal is not said. Every SQLite write now rolls back when it fails.
+- **A damaged model file no longer blocks a prompt.** With the hybrid search on, a weights or tokenizer file cut short
+  in the cache ended `okl check` with a traceback. The briefing now goes by the words, and says which model to delete.
 - **#413's second stage ran its pick and its search: on candidate pairs, the review after writing reaches the lesson a
   reviewer made again far more often than okl's search would have briefed it (REPORT §4cb).** On the 141 rows from
   pull requests opened after Sonnet 5.5's release, the pick reached 36% and the search at the same number of lessons

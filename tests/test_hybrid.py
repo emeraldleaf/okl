@@ -300,3 +300,43 @@ def test_doctor_says_a_briefing_adds_to_the_hybrid_index_only_where_one_searches
         assert "each briefing" not in line and "`okl embed` adds them all now" in line
     finally:
         s.close()
+
+
+def test_a_damaged_model_file_leaves_the_briefing_to_the_words_and_doctor_finishing(fake_model, monkeypatch):
+    """A tokenizer or weights file cut short raises neither an OSError, a ValueError nor a
+    RuntimeError: `okl check` ended with a traceback, which blocks the prompt (CodeRabbit on #636)."""
+    from types import SimpleNamespace
+
+    from okl.cli import health
+    s = Store("sqlite:///:memory:")
+    try:
+        _seed(s)
+        semantic.build_index(s)
+        core.record(s, type="Rule", title="rate limits", scope="org", symptom="the API answers 429")
+
+        def cut(model_id):
+            raise Exception("EOF while parsing an object")
+        monkeypatch.undo()   # the real load_model, meeting a damaged file
+        monkeypatch.setattr(semantic, "_LOADED", {})
+        monkeypatch.setattr(semantic, "_pretrained", cut)
+        monkeypatch.setattr(health, "_no_store_yet", lambda client: False)
+        out = core.check(s, repo="r", task="rate limits on the API", hybrid="linear", decision="floor", warm=False)
+        assert core.briefed_ids(out) and "cannot be read (Exception: EOF" in out["hybrid_unavailable"]
+        (line,) = health._index_lines(SimpleNamespace(
+            configured=True, mode="local", interests=[], _local_store=lambda: s, warm=None,
+            decision="floor", hybrid="linear"))
+        assert "each briefing" not in line and "`okl embed` adds them all now" in line
+    finally:
+        s.close()
+
+
+def test_the_real_library_reading_a_damaged_folder_is_an_unavailable_model(tmp_path):
+    """The library's own errors, not a guess at them: weights cut to nothing, where it is installed."""
+    (tmp_path / "config.json").write_text("{}")
+    (tmp_path / "tokenizer.json").write_text("{}")
+    (tmp_path / "model.safetensors").write_bytes(b"")
+    with pytest.raises(semantic.SemanticUnavailableError) as e:
+        semantic.load_model(str(tmp_path))
+    if "not installed" in str(e.value):
+        pytest.skip("the hybrid extra is not installed here")
+    assert "cannot be read" in str(e.value)
