@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -108,7 +110,10 @@ def test_a_damaged_model_leaves_the_first_order_and_says_how_to_repair_it(store,
     (tmp_path / ".okl" / "config.json").write_text('{"repo": "r", "database_url": "sqlite:///:memory:"}')
     monkeypatch.setattr(semantic, "build_index", lambda s: {"embedded": 0, "unchanged": 0, "removed": 0,
                                                             "model": "m", "dim": 0})
-    assert cmd_embed(argparse.Namespace()) == 2
+    code = cmd_embed(argparse.Namespace())
+    doc = " ".join((Path(__file__).resolve().parents[1] / "docs" / "COSTS-AND-KNOBS.md").read_text().split())
+    said = re.findall(r"`okl embed` fetches a missing file, and exits (\d) on a damaged one until you delete the folder", doc)
+    assert said == [str(code)] == ["2"]
 
 
 def test_the_real_library_reading_damaged_weights_is_an_unavailable_reranker(tmp_path, monkeypatch):
