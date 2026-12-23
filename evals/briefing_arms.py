@@ -58,9 +58,11 @@ def standing(dev: list[dict], needed: dict[int, set[str]], k: int) -> list[str]:
 
 def ranker_top(db: Path, text: str, lessons: set[str]) -> list[str]:
     """The first TOP_N lessons of the full-text search fused with potion, on `text`."""
-    from okl import core
+    from okl import core, semantic
     from okl.store import Store
-    ids = [n.id for n in core.ranked_candidates(Store(f"sqlite:///{db}"), text, 1000, "linear").nodes]
+    store = Store(f"sqlite:///{db}")
+    semantic.refresh(store)   # a search only reads the vectors there are
+    ids = [n.id for n in core.ranked_candidates(store, text, 1000, "linear").nodes]
     return [i for i in ids if i in lessons][:TOP_N]
 
 

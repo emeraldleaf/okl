@@ -385,7 +385,7 @@ def test_model_wait_reads_the_environment_over_the_config(env, configured, want)
     assert model_wait_setting(env, configured) == want
 
 
-@pytest.mark.parametrize("bad", ["0", "-1", "ten", "nan", "inf", True, [3]])
+@pytest.mark.parametrize("bad", ["0", "-1", "ten", "nan", "inf", True, [3], 10**400])
 def test_a_model_wait_okl_cannot_use_is_refused(bad):
     """Read as the default it would hide the setting it was meant to make."""
     from okl.client import model_wait_setting
@@ -403,10 +403,11 @@ def test_model_wait_reaches_the_briefing_and_doctor_says_when_it_can_lose_one(st
     c = Client({"repo": "r", "model_wait": 4})
     monkeypatch.setattr(c, "_local_store", lambda: store)
     c.check("a task", log=False)
-    assert got["model_wait"] == 4.0 and _model_wait_lines(c) == []
-    assert _model_wait_lines(Client({"repo": "r"})) == []
-    (long,) = _model_wait_lines(Client({"repo": "r", "model_wait": 25}))
-    assert "can take 43 s here (`model_wait` is 25 of them)" in long and "lower model_wait to 12" in long
+    assert got["model_wait"] == 4.0 and _model_wait_lines(c, 30.0) == []
+    assert _model_wait_lines(Client({"repo": "r"}), 30.0) == []
+    (long,) = _model_wait_lines(Client({"repo": "r", "model_wait": 25}), 30.0)
+    assert "can take 43.5 s here (`model_wait` is 25 of them)" in long and "lower model_wait to 11.5" in long
+    assert _model_wait_lines(Client({"repo": "r", "model_wait": 25})) == []         # no prompt hook to cancel it
     assert _model_wait_lines(Client({"repo": "r", "model_wait": 25}), 60.0) == []   # a longer timeout set here
     (short,) = _model_wait_lines(Client({"repo": "r"}), 10.0)                       # and a shorter one
     assert "cancelled at 10 s" in short and "lower model_wait" not in short
@@ -466,9 +467,15 @@ def test_doctor_exits_1_on_a_model_wait_that_refuses_every_check(tmp_path, monke
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     (tmp_path / ".okl").mkdir()
-    config = tmp_path / ".okl" / "config.json"
-    for extra, code in (({}, 0), ({"model_wait": "soon"}, 1), ({"model_wait": 25}, 1),
-                        ({"model_wait": "soon", "service_url": "http://127.0.0.1:9"}, 0)):   # not read there
+    (tmp_path / ".claude").mkdir()
+    config, settings = tmp_path / ".okl" / "config.json", tmp_path / ".claude" / "settings.json"
+    hook = {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "userpromptsubmit-okl-check.sh"}]}]}}
+    plugin = {"enabledPlugins": {"okl@okl": True}}
+    for wired, extra, code in (
+            (hook, {}, 0), (hook, {"model_wait": "soon"}, 1), (hook, {"model_wait": 25}, 1), (plugin, {"model_wait": 25}, 1),
+            ({}, {"model_wait": 25}, 0), ({}, {"model_wait": "soon"}, 1),   # no prompt hook here to cancel a briefing
+            (hook, {"model_wait": "soon", "service_url": "http://127.0.0.1:9"}, 0)):   # not read there
+        settings.write_text(json.dumps(wired))
         config.write_text(json.dumps({"repo": "r", **extra}))
-        assert main(["doctor"]) == code, extra
+        assert main(["doctor"]) == code, (wired, extra)
         assert ("model_wait" in capsys.readouterr().out) is bool(code)

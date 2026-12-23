@@ -57,7 +57,7 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   as their wait for the model allows, saying any they left; a shared database needs it again after
   its lessons change). On real held-out prompts it showed 46 applying
   lessons in full against 38; it adds a median of 141 ms to a prompt (2026-12-22, with no new lesson
-  to embed; a briefing after new lessons spends up to 5 s more embedding them). It holds
+  to embed; a briefing after new lessons spends up to 5 s more embedding them, half of `model_wait`). It holds
   about 1.6 GB of memory from startup (it runs one inference before it serves), so by default it
   runs only for a local store whose lessons `okl warm index` has embedded, and a shared database
   uses it with `"warm": true`; `"warm": false` or `OKL_WARM=0` turns it off, and `okl warm stop`

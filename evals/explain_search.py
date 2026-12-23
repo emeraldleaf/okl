@@ -107,11 +107,13 @@ def store_for(half: str, task: dict, room: Path) -> Path:
 
 def ranked(db: Path, text: str, lessons: set[str], k: int) -> list[str]:
     """The first k of the task's lessons for `text`: the full-text search fused with potion, linear (§4am's R)."""
-    from okl import core
+    from okl import core, semantic
     from okl.store import Store
     if not text.strip():
         return []
-    ids = [n.id for n in core.ranked_candidates(Store(f"sqlite:///{db}"), text, 1000, "linear").nodes]
+    store = Store(f"sqlite:///{db}")
+    semantic.refresh(store)   # a search only reads the vectors there are
+    ids = [n.id for n in core.ranked_candidates(store, text, 1000, "linear").nodes]
     return [i for i in ids if i in lessons][:k]
 
 

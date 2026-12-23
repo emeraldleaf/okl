@@ -29,6 +29,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     schema upgrade any command makes when it opens an older store.
     """
     from .. import coexist
+    from .install import PROMPT_HOOK_TIMEOUT
     cfg = _find_config()
     root = project_root()
     found = coexist.detect(root, Path.home())
@@ -57,7 +58,10 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     if warm_line:
         print(f"\n{warm_line}" if warm_fault else warm_line)
     client = Client()
-    waits = _model_wait_lines(client, coexist.prompt_hook_timeout(root, Path.home()))
+    hook_timeout = coexist.prompt_hook_timeout(root, Path.home())
+    if hook_timeout is None and coexist.okl_plugin_enabled(root, Path.home()):
+        hook_timeout = PROMPT_HOOK_TIMEOUT   # the plugin's own hooks.json, which no settings file shows
+    waits = _model_wait_lines(client, hook_timeout)
     print(*waits, sep="\n", end="")
     for line in (*_index_lines(client), *_interest_lines(client)):
         print(line)
@@ -66,32 +70,33 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 def _briefing_waits_s(model_wait: float) -> float:
     """The longest a local briefing's waits that have a limit can take together, with two seconds for
-    the hook and okl to start: the local models, git dating the briefed lessons' files, and the two
-    writes a locked store holds up. Each limit is set where it is used, and the prompt hook is
+    the hook and okl to start: the local models, the vector of a prompt in one piece (asked for after the
+    hybrid refresh, which may have used all of `model_wait`), git dating the briefed lessons' files, and
+    the two writes a locked store holds up. Each limit is set where it is used, and the prompt hook is
     cancelled at a timeout of its own, so what must fit it is added up here."""
-    from .. import core, drift, semantic
-    return 2.0 + model_wait + drift.GIT_TIMEOUT + core.LOG_WRITE_WAIT_S + semantic.REFRESH_WRITE_WAIT_S
+    from .. import core, drift, semantic, warm
+    return 2.0 + model_wait + warm.TIMEOUT_S + drift.GIT_TIMEOUT + core.LOG_WRITE_WAIT_S + semantic.REFRESH_WRITE_WAIT_S
 
 
 def _model_wait_lines(client: Client, hook_timeout: float | None = None) -> list[str]:
     """A `model_wait` okl refuses, or waits that together can outlast the prompt hook's timeout
-    (`hook_timeout`, the one set here, or okl's): Claude Code then cancels the hook, and the prompt goes
-    through with no briefing and nothing said. Nothing over a shared service, whose check does not read
-    the setting."""
+    (`hook_timeout`): Claude Code then cancels the hook, and the prompt goes through with no briefing and
+    nothing said. With no prompt hook here (None: `okl init --no-claude`) nothing cancels a briefing, so
+    only a refused setting is said. Nothing over a shared service, whose check does not read the setting."""
     from .. import core
-    from .install import PROMPT_HOOK_TIMEOUT
     if client.mode == "remote":
         return []
     try:
         wait = client.model_wait or core.MODEL_WAIT_S
     except ValueError as e:
         return [f"\n! {e}; every `okl check` is refused until it is mended\n"]
-    allowed = PROMPT_HOOK_TIMEOUT if hook_timeout is None else hook_timeout
-    total, room = _briefing_waits_s(wait), allowed - _briefing_waits_s(0.0)
-    if total <= allowed:
+    if hook_timeout is None:
+        return []
+    total, room = _briefing_waits_s(wait), hook_timeout - _briefing_waits_s(0.0)
+    if total <= hook_timeout:
         return []
     return [f"\n! a slow briefing can take {total:g} s here (`model_wait` is {wait:g} of them), and the prompt hook is "
-            f"cancelled at {allowed:g} s: the prompt then goes through unbriefed. Raise the hook's timeout"
+            f"cancelled at {hook_timeout:g} s: the prompt then goes through unbriefed. Raise the hook's timeout"
             + (f", or lower model_wait to {room:g}\n" if room > 0 else "\n")]
 
 

@@ -373,12 +373,12 @@ def test_the_prompt_hook_finishes_before_claude_code_cancels_it():
 
 def test_a_local_briefings_waits_together_fit_the_prompt_hooks_timeout():
     """A local store's waits that have a limit, each at its limit in one briefing: the warm model's refresh and the long
-    prompt's pieces, git dating the briefed lessons' files, and the two writes a locked store holds up.
+    prompt's pieces, the vector of a prompt in one piece, git dating the briefed lessons' files, and the two writes a locked store holds up.
     Each limit is set where it is used, so one raised alone could pass the hook's timeout and let the
     prompt through unbriefed (#635). At 5 s for the log it did."""
-    from okl import client, core, drift, semantic
+    from okl import client, core, drift, semantic, warm
     from okl.cli.health import _briefing_waits_s
-    waits = (core.MODEL_WAIT_S, drift.GIT_TIMEOUT, core.LOG_WRITE_WAIT_S, semantic.REFRESH_WRITE_WAIT_S)
+    waits = (core.MODEL_WAIT_S, warm.TIMEOUT_S, drift.GIT_TIMEOUT, core.LOG_WRITE_WAIT_S, semantic.REFRESH_WRITE_WAIT_S)
     assert sum(waits) + 2.0 == _briefing_waits_s(core.MODEL_WAIT_S) < PROMPT_HOOK_TIMEOUT, waits
     # and over a shared service: its answer, then git
     assert 2.0 + client._CHECK_WAIT_S + drift.GIT_TIMEOUT < PROMPT_HOOK_TIMEOUT

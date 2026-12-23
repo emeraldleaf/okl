@@ -1801,16 +1801,27 @@ def test_the_docs_state_how_long_the_warm_model_waits_and_lives():
 
 def test_the_docs_state_how_long_a_briefing_refreshes_the_warm_index():
     """Every doc that says a briefing embeds the lessons recorded since the index says for how long:
-    up to warm.PRIME_TIMEOUT_S, the refresh's deadline (warm.refresh). Stated by hand, the constant
+    up to half of core.MODEL_WAIT_S, the refresh's share of a briefing's limit (core.check). Stated by hand, the constant
     could change and leave them wrong with CI green, and two of them said the 141 ms a prompt pays
     held that embedding, which the run behind it had none of (the lesson reviews on #636)."""
-    from okl.warm import PRIME_TIMEOUT_S
+    from okl.core import MODEL_WAIT_S
     for doc, stated in (("docs/COMMANDS.md", r"changed since the index, for up to (\d+) s"),
                         ("docs/overview/okl-anatomy.html", r"recorded since, for up to (\d+)(?:&nbsp;| )s"),
                         ("README.md", r"recorded since, for up to (\d+) s"),
                         ("docs/COSTS-AND-KNOBS.md", r"new lessons spends up to (\d+) s more embedding"),
                         ("docs/RETRIEVAL.md", r"new lessons spends up to (\d+) s more embedding")):
-        assert re.findall(stated, _flat(doc)) == [f"{PRIME_TIMEOUT_S:g}"], doc
+        assert re.findall(stated, _flat(doc)) == [f"{MODEL_WAIT_S / 2:g}"], doc
+
+
+def test_the_docs_state_when_the_prompt_hook_is_cancelled():
+    """COSTS-AND-KNOBS says when Claude Code cancels the prompt hook: the timeout `okl init` writes, and
+    the one doctor counts for a hook that sets none. Typed by hand, either could change and leave it
+    wrong with CI green (the lesson review of #640)."""
+    from okl.cli.install import PROMPT_HOOK_TIMEOUT
+    from okl.coexist import PROMPT_HOOK_DEFAULT_S
+    stated = re.findall(r"cancels the prompt hook at its timeout \((\d+) seconds unless you set another\)",
+                        _flat("docs/COSTS-AND-KNOBS.md"))
+    assert stated == [f"{PROMPT_HOOK_TIMEOUT:g}"] == [f"{PROMPT_HOOK_DEFAULT_S:g}"]
 
 
 def test_every_doc_that_counts_the_claude_code_hooks_counts_the_ones_init_installs():

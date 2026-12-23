@@ -324,7 +324,7 @@ def model_wait_setting(env: str | None, configured: Any) -> float | None:
         return None
     try:
         seconds = float("nan") if isinstance(raw, bool) else float(raw)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):   # OverflowError: a whole number past a float's range
         seconds = float("nan")
     if not 0 < seconds < float("inf"):
         raise ValueError(f"model_wait must be a number of seconds above zero, not {raw!r}")

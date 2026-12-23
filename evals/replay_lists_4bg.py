@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import sandbox as sb
 
-from okl import core
+from okl import core, semantic
 from okl.drift import _NOT_ADVICE
 from okl.store import RETIRED_STATUSES, Node, Store
 
@@ -85,7 +85,9 @@ def build(task: dict, snapshot: Path, side: Path) -> dict:
     """One task's list: the nine others, and where the right lesson stands in the same search."""
     db = side / f"store-{task['id']}.db"
     as_they_stood(snapshot, db, frozen_ms(task["frozen"]))
-    found = core.ranked_candidates(Store(f"sqlite:///{db}"), words(task), FETCH, "linear")
+    store = Store(f"sqlite:///{db}")
+    semantic.refresh(store)   # a search only reads the vectors there are
+    found = core.ranked_candidates(store, words(task), FETCH, "linear")
     if found.note:
         raise SystemExit(f"{task['id']}: the semantic arm did not run ({found.note}); not building a "
                          "keyword-only list")

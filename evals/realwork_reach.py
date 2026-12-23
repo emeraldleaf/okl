@@ -119,12 +119,14 @@ def reached(result: dict) -> tuple[set[str], set[str]]:
 
 def ranks(db: Path, text: str, needed: set[str]) -> dict[str, dict[str, int | None]]:
     """Each needed lesson's rank among every candidate, full-text alone and fused with potion."""
-    from okl import core
+    from okl import core, semantic
     from okl.store import Store
     store = Store(f"sqlite:///{db}")
     out: dict[str, dict[str, int | None]] = {i: {} for i in needed}
     for label, hybrid in (("lexical", None), ("lexical+potion", "linear")):
         try:
+            if hybrid:
+                semantic.refresh(store)   # a search only reads the vectors there are
             ids = [n.id for n in core.ranked_candidates(store, text, 1000, hybrid).nodes]
         except Exception:  # noqa: BLE001 - an arm that cannot run leaves its ranks empty, and says so
             ids = []

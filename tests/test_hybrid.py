@@ -378,3 +378,16 @@ def test_the_real_library_reading_a_damaged_folder_is_an_unavailable_model(tmp_p
     if "not installed" in str(e.value):
         pytest.skip("the hybrid extra is not installed here")
     assert "cannot be read" in str(e.value)
+
+
+def test_an_eval_that_ranks_with_the_hybrid_index_brings_it_up_to_date_first():
+    """A search only reads the vectors there are, and a briefing refreshes them before it searches. A script
+    that ranks through core.ranked_candidates alone reports ranks a briefing would not give when a record
+    has no vector: five scripts and a probe did (the lesson review of #640)."""
+    import re
+    from pathlib import Path
+    evals = Path(__file__).parents[1] / "evals"
+    ranking = {str(f.relative_to(evals)): f.read_text() for f in evals.rglob("*.py")
+               if re.search(r"core\.ranked_candidates\((?!\.)", f.read_text())}
+    assert len(ranking) >= 9, sorted(ranking)   # else the pattern no longer finds them, and this checks nothing
+    assert [f for f, text in ranking.items() if not re.search(r"semantic\.(refresh|build_index)\(store", text)] == []
