@@ -10,7 +10,7 @@ import pytest
 
 from okl import core, warm
 from okl.client import warm_setting
-from okl.store import Store
+from okl.store import MissingExtraError, Store
 
 # Each concept is a direction; a text points along the concepts whose words it holds.
 CONCEPTS = [("logged out", "session", "token", "reload", "refresh"), ("invoice", "billing", "charge")]
@@ -960,11 +960,14 @@ def test_doctor_names_an_index_that_lacks_lessons(stub, monkeypatch):
         monkeypatch.setattr(health, "_no_store_yet", lambda client: False)
         client = SimpleNamespace(configured=True, mode="local", interests=[], _local_store=lambda: s,
                                  warm=True, decision="ranked", hybrid=None)
+        monkeypatch.setattr(warm, "installed", lambda: False)   # asked for, with no model here to add them
+        (line,) = health._index_lines(client)
+        assert "lacks 1 of 3" in line and "each briefing" not in line and "`okl warm index`" in line
+        monkeypatch.setattr(warm, "installed", lambda: True)
         (line,) = health._index_lines(client)
         assert "lacks 1 of 3 live lessons" in line and "`okl warm index`" in line and "each briefing adds" in line
         # A repo whose briefings do not ask the model refreshes nothing: the line names only the command.
         # Unset, the model is on for this store until `okl warm stop`.
-        monkeypatch.setattr(warm, "installed", lambda: True)
         monkeypatch.setattr(warm, "stopped", lambda: False)
         (line,) = health._index_lines(SimpleNamespace(**{**vars(client), "warm": None}))
         assert "each briefing adds" in line
@@ -1003,5 +1006,11 @@ def test_doctor_is_silent_for_an_index_never_built_and_says_when_the_store_canno
         (line,) = health._index_lines(broken)
         assert "could not be read (the store file is not readable)" in line
         assert health._index_lines(SimpleNamespace(**{**vars(broken), "interests": ["security"]})) == []
+        # An address okl does not support, or a driver that is not installed, ended doctor with exit 2.
+        for error in (ValueError("unsupported OKL_DATABASE_URL scheme: 'mysql://h/db'"), MissingExtraError("okl[postgres]")):
+            def refused(error=error):
+                raise error
+            (line,) = health._index_lines(SimpleNamespace(**{**vars(client), "_local_store": refused}))
+            assert f"could not be read ({error})" in line
     finally:
         s.close()

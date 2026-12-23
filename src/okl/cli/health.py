@@ -72,14 +72,18 @@ def _index_lines(client: Client) -> list[str]:
     gets one line saying so, unless the interests lines below say it already."""
     from .. import core, semantic, warm
     from ..client import OKLRejectedError
-    from ..store import backend_errors
+    from ..store import MissingExtraError, backend_errors
     if not client.configured or client.mode == "remote" or _no_store_yet(client):
         return []
-    unreadable: tuple[type[Exception], ...] = (OKLUnreachableError, OKLRejectedError, OSError, *backend_errors())
+    # A ValueError is a store address okl does not support. It and a missing Postgres driver ended
+    # doctor with exit 2 in a repo that opened no store here before (CodeRabbit on #636).
+    unreadable: tuple[type[Exception], ...] = (OKLUnreachableError, OKLRejectedError, MissingExtraError, ValueError,
+                                               OSError, *backend_errors())
     try:
         store = client._local_store()
         # What core.check reads to refresh each index: _refresh_warm's own gate, and the hybrid search's.
-        warm_on = core.warm_refreshes(store, **core._warm_gate(client.warm, client.decision))
+        # Neither adds anything without its model here, which the line promised (CodeRabbit on #636).
+        warm_on = warm.installed() and core.warm_refreshes(store, **core._warm_gate(client.warm, client.decision))
         indexes = ((warm, "the warm model's index", "live lessons", "since it was built",
                     "each briefing adds what it can", "`okl warm index`", warm_on),
                    (semantic, "the hybrid search's index", "records", "since `okl embed`",
@@ -87,6 +91,11 @@ def _index_lines(client: Client) -> list[str]:
         lines = []
         for model, index, unit, since, as_it_goes, command, adds in indexes:
             todo, every, _ = model.stale(store) if store.has_embeddings(model.MODEL_ID) else ([], [], set())
+            if todo and adds and model is semantic:   # loaded only to say so, and never downloaded
+                try:
+                    semantic.load_model()
+                except semantic.SemanticUnavailableError:
+                    adds = False
             if todo:
                 lines.append(f"\n• {index} lacks {len(todo)} of {len(every)} {unit}, recorded or changed {since}: "
                              + (f"{as_it_goes}; " if adds else "") + f"{command} adds them all now")

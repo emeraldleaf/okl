@@ -290,5 +290,13 @@ def test_doctor_says_a_briefing_adds_to_the_hybrid_index_only_where_one_searches
                 decision="floor", hybrid=hybrid))
             assert "the hybrid search's index lacks 1 of" in line and "`okl embed` adds them all now" in line
             assert ("each briefing adds them as it searches" in line) is adds, hybrid
+
+        def missing(*a, **k):
+            raise semantic.SemanticUnavailableError("the model is not cached locally")
+        monkeypatch.setattr(semantic, "load_model", missing)   # a search falls back to the words, and adds nothing
+        (line,) = health._index_lines(SimpleNamespace(
+            configured=True, mode="local", interests=[], _local_store=lambda: s, warm=None,
+            decision="floor", hybrid="linear"))
+        assert "each briefing" not in line and "`okl embed` adds them all now" in line
     finally:
         s.close()
