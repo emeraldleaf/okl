@@ -48,9 +48,9 @@
       "title": "Read a record's own body before gating it — it may already declare its portability",
       "scope": "org",
       "files": "seed/,src/okl/store.py",
-      "verified_at": 1797992511019,
-      "verified_by": "`python3 ci/check-portable-ungated.py` exit 0, matched 'PORTABLE RECORDS UNGATED' on commit 317970ee3a57 @ 2026-12-23T02:21Z",
-      "verified_commit": "317970ee3a57df6f12570c4421f82e3bcea9e65c"
+      "verified_at": 1797995811933,
+      "verified_by": "`python3 ci/check-portable-ungated.py` exit 0, matched 'PORTABLE RECORDS UNGATED' on commit 3256cc06600a @ 2026-12-23T03:16Z",
+      "verified_commit": "3256cc06600ae32aa0d33077abdfb648a13230e1"
     },
     {
       "id": "n_9ba48d85ed19",
