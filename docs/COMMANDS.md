@@ -383,9 +383,11 @@ okl warm start       # start the local process that keeps EmbeddingGemma (int8) 
                      #   user, at the socket ~/.cache/okl/warm.sock (under XDG_CACHE_HOME when that
                      #   is set; OKL_WARM_SOCKET names another path). Its log is the socket's path
                      #   with .log for .sock: ~/.cache/okl/warm.log by default.
-okl warm index       # embed this store's lessons for it, one vector per phrasing. Once is
-                     #   enough: each briefing then embeds the lessons recorded or changed
-                     #   since, says any it could not, and `okl doctor` counts what is missing
+okl warm index       # embed this store's lessons for it, one vector per phrasing. On a local
+                     #   store once is enough: each briefing then embeds the lessons recorded
+                     #   or changed since, says any it could not, and `okl doctor` counts what
+                     #   is missing. A shared database's briefings write no vectors, so it
+                     #   needs `okl warm index` again after its lessons change
 okl check --index    # append every other lesson in scope as `- [id] title`, so an agent can
                      #   fetch one with `okl show <id>` when the briefing did not select it.
                      #   A treatment under measurement (REPORT §4r); about 120 characters a lesson.

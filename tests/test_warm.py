@@ -860,6 +860,29 @@ def test_a_store_another_process_holds_locked_is_briefed_with_the_vectors_it_has
         s.close()
 
 
+def test_a_write_refused_part_way_through_a_request_counts_only_what_the_index_lacks(stub, monkeypatch):
+    """A request's lessons are written one by one: when a locked store refuses one, those before it are
+    in the index, and the count the briefing says was every lesson of the request (review on #636)."""
+    import sqlite3
+    s = Store("sqlite:///:memory:")
+    try:
+        for i in range(6):
+            core.record(s, type="Rule", scope="org", id=f"l{i}", title=f"lesson number {i} about a ledger")
+        todo = [n.id for n in warm.stale(s)[0]]
+        refused = todo[3]   # the first request is one lesson; the next holds the rest, and its third write is refused
+        real = s.put_embedding
+
+        def put(node_id, *a):
+            if node_id == refused:
+                raise sqlite3.OperationalError("database is locked")
+            real(node_id, *a)
+        monkeypatch.setattr(s, "put_embedding", put)
+        left, why = warm.refresh(s)
+        assert why is None and left == len(warm.stale(s)[0]) == 3
+    finally:
+        s.close()
+
+
 def test_a_request_twice_as_slow_as_the_one_before_still_ends_before_the_deadline(monkeypatch):
     """Each request holds what the rate so far says ends in half the time left: a server that slows
     down, each request twice as slow a text as the one before, still answers each before the time

@@ -272,9 +272,11 @@ def stale(store: Store) -> tuple[list[Node], list[Node], set[str]]:
     return [n for n in live if have.get(n.id) != phrasings_hash(n)], live, set(have)
 
 
-def _embed_lessons(store: Store, batch: list[Node], timeout: float, end: float | None = None) -> int:
+def _embed_lessons(store: Store, batch: list[Node], timeout: float, end: float | None = None,
+                   kept: list[str] | None = None) -> int:
     """One request's vectors for `batch`, one per phrasing, kept in the store; how many texts it sent.
-    With `end` (a time.monotonic() reading), each write waits for a locked store only until then."""
+    With `end` (a time.monotonic() reading), each write waits for a locked store only until then.
+    Each lesson written goes on `kept`, so a write refused part way still counts those before it."""
     texts = [p for n in batch for p in phrasings(n)]
     rows = iter(embed(texts, "doc", timeout=timeout))
     for n in batch:
@@ -282,6 +284,8 @@ def _embed_lessons(store: Store, batch: list[Node], timeout: float, end: float |
         with (store.write_wait(max(0.0, end - time.monotonic())) if end is not None
               else contextlib.nullcontext()):
             store.put_embedding(n.id, MODEL_ID, phrasings_hash(n), vector)
+        if kept is not None:
+            kept.append(n.id)
     return len(texts)
 
 
@@ -339,8 +343,9 @@ def refresh(store: Store, deadline_s: float | None = None) -> tuple[int, WarmUna
         if left <= 0 or n == 0:
             break
         started = time.monotonic()
+        kept: list[str] = []
         try:
-            sent = _embed_lessons(store, todo[done:done + n], left, end)
+            sent = _embed_lessons(store, todo[done:done + n], left, end, kept)
         except WarmNotRunningError:
             # Nothing to wait for. A briefing that asks the model says it is not running and starts
             # it; one that asks nothing (no subject, a harness prompt) leaves the count to say so.
@@ -348,6 +353,9 @@ def refresh(store: Store, deadline_s: float | None = None) -> tuple[int, WarmUna
         except WarmUnavailableError as e:
             return len(todo) - done, e
         except backend_errors():
+            # A store another process holds locked: the lessons of this request written before the
+            # refused one are in the index, and the count left says only the rest (review on #636).
+            done += len(kept)
             break
         per_text = max(time.monotonic() - started, 1e-6) / max(sent, 1)
         done += n
