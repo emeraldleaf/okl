@@ -435,8 +435,9 @@ Measured in REPORT §4t and not made the default. It costs a 92 MB ONNX cross-en
 under `FASTEMBED_CACHE_PATH` when you set it; the temp directory fastembed would use by default
 is pruned by the OS), about 0.5 s per check with the model loaded and 0.9 s for a process's first call (the hook runs
 `okl check` as a new process each time, so each check pays the load), and nothing in the
-store. When a cached file is damaged the first stage's order stands, `okl check` tells you which folder to
-delete (`rerank_unavailable` in the JSON), and `okl embed` exits 2 until you have, then fetches it again. It reorders the first 24 candidates by how well each record answers the task. On the
+store. When a cached file is missing or damaged the first stage's order stands and `okl check` says how to
+repair it (`rerank_unavailable` in the JSON): `okl embed` fetches a missing file, and exits 2 on a
+damaged one until you delete the folder it names. It reorders the first 24 candidates by how well each record answers the task. On the
 held-out set that moved one paraphrase into the briefing and one bug report out, left the
 precision prompts' counts unchanged, and the pre-registered falsifier fired. The relevance
 floor still decides what is briefed, on words and cosine, because the cross-encoder's scores

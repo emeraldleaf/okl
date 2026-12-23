@@ -13,8 +13,8 @@
   and keeps one you set. A test holds the sum of a local briefing's own waits under it.
 - **A damaged reranker file no longer blocks a prompt.** With `--rerank` on, damaged weights or a tokenizer cut
   short ended `okl check` with a traceback. The first stage's order now stands, and the person is told, as
-  for any reranker that was asked for and did not run. The message names the folder to delete, since `okl embed`
-  alone keeps the damaged file; it now exits 2 on one.
+  for any reranker that was asked for and did not run. The message says to run `okl embed`, which fetches a missing
+  file, and names the folder to delete when a damaged one stays; `okl embed` now exits 2 on that.
 - **A briefing keeps the warm model's index current, and a hybrid search keeps its own.** Nothing re-embedded a
   lesson after `okl warm index` or `okl embed` ran, so a lesson recorded later could not be found by meaning, and
   nothing said so: on 2026-12-22 okl's own store held every lesson recorded since 2026-11-08 outside both indexes.

@@ -79,7 +79,7 @@ def _loading_raises(monkeypatch, error):
 
 
 @pytest.mark.parametrize("error", [Exception("EOF while parsing a string"), ValueError("Expecting value")])
-def test_a_damaged_model_leaves_the_first_order_and_says_which_folder_to_delete(store, tmp_path, monkeypatch, error):
+def test_a_damaged_model_leaves_the_first_order_and_says_how_to_repair_it(store, tmp_path, monkeypatch, error):
     """A bare Exception (a cut tokenizer; onnxruntime's errors are no closer to the three types caught) ended
     `okl check` with a traceback, which blocks the prompt; a cut config.json's ValueError read as a model
     never fetched, whose advice, `okl embed`, keeps the damaged file (#635, both reproduced on damaged
@@ -99,7 +99,8 @@ def test_a_damaged_model_leaves_the_first_order_and_says_which_folder_to_delete(
     res = check()
     assert core.briefed_ids(res) == [nid] and res["rerank"] is False and rerank._LOADED == {}
     why = res["rerank_unavailable"]
-    assert f"cannot be read ({type(error).__name__}: {error}); delete {tmp_path / FOLDER}, then run `okl embed`" in why
+    assert f"cannot be read ({type(error).__name__}: {error}); run `okl embed` once online" in why
+    assert f"if it says this again, delete {tmp_path / FOLDER} and run it once more" in why
     assert f"okl · briefed without the reranker: {why}" in _person_notes(res)
 
     monkeypatch.chdir(tmp_path)

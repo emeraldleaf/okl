@@ -32,7 +32,7 @@ class RerankUnavailableError(RuntimeError):
 
 
 class RerankDamagedError(RerankUnavailableError):
-    """The model's files are here and do not load: a person has to delete them."""
+    """The model's files are here and do not load: a person may have to delete them."""
 
 
 def pair_text(n: Node) -> str:
@@ -60,12 +60,12 @@ def load_model(model_id: str = MODEL_ID, *, offline: bool = True) -> Any:
             # Any type: damaged weights raise onnxruntime's own errors and a tokenizer cut short a bare
             # Exception, which blocked the prompt (#635), while a cut config.json raises the ValueError a
             # model never fetched does. So the files on disk say which it is, not the error. `okl embed`
-            # alone keeps a damaged file, and fetches it again only once the model's folder is gone.
+            # fetches a missing file, but keeps a damaged one until the model's folder is gone.
             folder = hub.model_cache_dir() / f"models--{model_id.replace('/', '--')}"
             if any(folder.glob("snapshots/*/*")):
                 raise RerankDamagedError(
-                    f"the cached copy of the reranker {model_id} cannot be read ({type(e).__name__}: {e}); delete "
-                    f"{folder}, then run `okl embed` once online"
+                    f"the cached copy of the reranker {model_id} cannot be read ({type(e).__name__}: {e}); run "
+                    f"`okl embed` once online, and if it says this again, delete {folder} and run it once more"
                 ) from e
             raise RerankUnavailableError(
                 f"the reranker {model_id} is not cached locally ({type(e).__name__}); run `okl embed` once online"
