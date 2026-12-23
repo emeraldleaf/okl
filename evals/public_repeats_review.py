@@ -83,7 +83,10 @@ STAGE_A = REPO / "evals" / "results" / "public-repeats-stage-a-20261221-2146.jso
 # a judge must not grade its own (qz_judge_self).
 MODEL = "claude-sonnet-5-5"
 EFFORT, WORKERS, TIMEOUT, STOP_AFTER_EMPTY, TRIES = "medium", 3, 900, 3, 2
-PICK = "relevant"                   # today's default pick (core.REVIEW_PICK_DEFAULT): no set number
+# The pick §4cb registered, and today's default (core.REVIEW_PICK_DEFAULT): no set number. Written out, not read from
+# core, so a change of default cannot change what the registered run measures, and a test fails when the two part:
+# whoever changes the default then reruns §4cb or stops calling this today's (the lesson review on #636).
+PICK = "relevant"
 KS = (5, 10)                        # #413's reach at 5 and 10; the search is also read at the pick's own size
 SEED = 413
 BOOT = 2000                         # resamples of lessons for each interval (#413: clustered on lessons)

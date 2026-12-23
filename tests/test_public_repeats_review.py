@@ -106,6 +106,12 @@ def test_a_search_made_from_another_lesson_text_is_not_read_as_this_ones(kept):
     assert r.search_inputs(u, "other words", lines) != before
 
 
+def test_the_registered_pick_is_still_todays_default():
+    """§4cb measures today's default pick, written out so a later default cannot change the registered run: when the
+    default moves, this fails, and §4cb is rerun or no longer called today's (the lesson review on #636)."""
+    assert r.PICK == core.REVIEW_PICK_DEFAULT
+
+
 def test_the_pick_prompt_asks_todays_default_pick_and_holds_the_change_and_every_lesson(kept):
     """§4bt's words with core.pick_step("relevant"), the change, and every lesson's line in okl's format."""
     by, lines, accepted = kept
