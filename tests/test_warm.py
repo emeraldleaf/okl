@@ -988,8 +988,8 @@ def test_doctor_names_an_index_that_lacks_lessons(stub, monkeypatch):
 
 
 def test_doctor_is_silent_for_an_index_never_built_and_says_when_the_store_cannot_be_read(monkeypatch):
-    """No warm vectors: the store never opted in, nothing to say. A store that cannot be read is said
-    once: here, unless the interests lines say it."""
+    """No warm vectors: the store never opted in, nothing to say. A store or an index that cannot be
+    read is said, with interests or without, and never ends doctor."""
     from types import SimpleNamespace
 
     from okl.cli import health
@@ -1005,7 +1005,9 @@ def test_doctor_is_silent_for_an_index_never_built_and_says_when_the_store_canno
         broken = SimpleNamespace(**{**vars(client), "_local_store": unreadable})
         (line,) = health._index_lines(broken)
         assert "could not be read (the store file is not readable)" in line
-        assert health._index_lines(SimpleNamespace(**{**vars(broken), "interests": ["security"]})) == []
+        # The interests lines read no index, so they do not say it for this one (CodeRabbit on #636).
+        (line,) = health._index_lines(SimpleNamespace(**{**vars(broken), "interests": ["security"]}))
+        assert "could not be read (the store file is not readable)" in line
         # An address okl does not support, or a driver that is not installed, ended doctor with exit 2.
         for error in (ValueError("unsupported OKL_DATABASE_URL scheme: 'mysql://h/db'"), MissingExtraError("okl[postgres]")):
             def refused(error=error):
@@ -1015,5 +1017,11 @@ def test_doctor_is_silent_for_an_index_never_built_and_says_when_the_store_canno
             hiding = SimpleNamespace(configured=True, mode="local", interests=["security"], repo="r", all_nodes=refused)
             (line,) = health._interest_lines(hiding)
             assert f"could not be read ({error})" in line
+
+        def shut(client):   # Path.exists in a folder this user cannot search, before Python 3.14
+            raise PermissionError("the folder is shut")
+        monkeypatch.setattr(health, "_no_store_yet", shut)
+        for lines in (health._index_lines(client), health._interest_lines(hiding)):
+            assert len(lines) == 1 and "could not be read (the folder is shut)" in lines[0]
     finally:
         s.close()

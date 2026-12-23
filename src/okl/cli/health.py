@@ -78,11 +78,14 @@ def _index_lines(client: Client) -> list[str]:
     floor decision, no hybrid) until review on #636; a shared one waits for `okl warm index` or
     `okl embed`. Silent for an index the store never built, and
     with no local store to read, since reading one would create it. A store that cannot be read
-    gets one line saying so, unless the interests lines below say it already."""
+    gets one line saying so, whatever the interests lines say: they read the lessons and not the
+    indexes, so a broken index was hidden where they were trusted to say it (CodeRabbit on #636)."""
     from .. import core, semantic, warm
-    if not client.configured or client.mode == "remote" or _no_store_yet(client):
+    if not client.configured or client.mode == "remote":
         return []
     try:
+        if _no_store_yet(client):   # in the try: a folder this user cannot search raises here
+            return []
         store = client._local_store()
         # What core.check reads to refresh each index: _refresh_warm's own gate, and the hybrid search's.
         # Neither adds anything without its model here, which the line promised (CodeRabbit on #636).
@@ -103,8 +106,6 @@ def _index_lines(client: Client) -> list[str]:
                 lines.append(f"\n• {index} lacks {len(todo)} of {len(every)} {unit}, recorded or changed {since}: "
                              + (f"{as_it_goes}; " if adds else "") + f"{command} adds them all now")
     except _unreadable() as e:
-        if client.interests:
-            return []   # the interests lines below say the store could not be read
         why = (str(e).strip().splitlines() or [type(e).__name__])[0]
         return [f"\n• what the vector indexes lack: not reported, the store could not be read ({why})"]
     return lines
@@ -121,9 +122,11 @@ def _interest_lines(client: Client, *, say_unread: bool = True, shown: int = 5) 
     """
     from .. import core
     from ..store import split_tags
-    if not client.configured or not client.interests or _no_store_yet(client):
+    if not client.configured or not client.interests:
         return []
     try:
+        if _no_store_yet(client):   # in the try, as in _index_lines
+            return []
         hidden = core.hidden_by_interests(client.all_nodes(), client.repo, client.interests)
     except _unreadable() as e:
         why = (str(e).strip().splitlines() or [type(e).__name__])[0]
