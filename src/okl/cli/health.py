@@ -78,9 +78,8 @@ def _index_lines(client: Client) -> list[str]:
     unreadable: tuple[type[Exception], ...] = (OKLUnreachableError, OKLRejectedError, OSError, *backend_errors())
     try:
         store = client._local_store()
-        # What core.check reads to refresh each index: _refresh_warm's gate, and the hybrid search.
-        warm_on = store.local and core._warm_ready(
-            store, on=client.warm is not False and client.decision != "floor", auto=client.warm is None)
+        # What core.check reads to refresh each index: _refresh_warm's own gate, and the hybrid search's.
+        warm_on = core.warm_refreshes(store, **core._warm_gate(client.warm, client.decision))
         indexes = ((warm, "the warm model's index", "live lessons", "since it was built",
                     "each briefing adds what it can", "`okl warm index`", warm_on),
                    (semantic, "the hybrid search's index", "records", "since `okl embed`",

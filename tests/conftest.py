@@ -50,6 +50,10 @@ def _no_real_store():
         # length limit.
         warm_dir = tempfile.mkdtemp(prefix="okl", dir="/tmp")
         mp.setenv("OKL_WARM_SOCKET", str(Path(warm_dir) / "warm.sock"))
+        # The stores a hybrid search found locked, kept for REFUSED_FOR_S per process: one test's
+        # refused `sqlite:///:memory:` would silence the vector writes of the next on its worker
+        # (the lesson review on #636).
+        mp.setattr("okl.semantic._REFUSED", {})
         yield
     shutil.rmtree(warm_dir, ignore_errors=True)
 

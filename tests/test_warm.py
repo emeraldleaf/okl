@@ -963,7 +963,13 @@ def test_doctor_names_an_index_that_lacks_lessons(stub, monkeypatch):
         (line,) = health._index_lines(client)
         assert "lacks 1 of 3 live lessons" in line and "`okl warm index`" in line and "each briefing adds" in line
         # A repo whose briefings do not ask the model refreshes nothing: the line names only the command.
-        for off in ({"warm": False}, {"decision": "floor"}):
+        # Unset, the model is on for this store until `okl warm stop`.
+        monkeypatch.setattr(warm, "installed", lambda: True)
+        monkeypatch.setattr(warm, "stopped", lambda: False)
+        (line,) = health._index_lines(SimpleNamespace(**{**vars(client), "warm": None}))
+        assert "each briefing adds" in line
+        for off, stopped in (({"warm": False}, False), ({"decision": "floor"}, False), ({"warm": None}, True)):
+            monkeypatch.setattr(warm, "stopped", lambda stopped=stopped: stopped)
             (line,) = health._index_lines(SimpleNamespace(**{**vars(client), **off}))
             assert "lacks 1 of 3" in line and "each briefing" not in line and "`okl warm index`" in line, off
         # A shared database: no briefing writes its vectors, so the line names only the command.

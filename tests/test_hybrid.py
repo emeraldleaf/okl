@@ -246,6 +246,54 @@ def test_a_search_on_a_store_another_process_holds_locked_uses_the_vectors_it_ha
         s.close()
 
 
+def test_a_searchs_writes_share_one_wait(fake_model, monkeypatch):
+    """The wait was a write's, not the search's: a store held on and off by another process could
+    cost it once for every record (the lesson review on #636)."""
+    import contextlib
+    from types import SimpleNamespace
+    s = Store("sqlite:///:memory:")
+    clock, waits = [1000.0], []
+    monkeypatch.setattr(semantic, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    try:
+        _seed(s)
+        semantic.build_index(s)
+        for i in range(3):
+            core.record(s, type="Rule", title=f"rate limits {i}", scope="org", symptom="the API answers 429")
+        put = s.put_embedding
+
+        def slow(*a):
+            clock[0] += 0.3
+            put(*a)
+        monkeypatch.setattr(s, "put_embedding", slow)
+        monkeypatch.setattr(s, "write_wait", lambda seconds: waits.append(seconds) or contextlib.nullcontext())
+        semantic.search(s, "where should the JWT be saved", limit=5)
+        assert waits == pytest.approx([0.5, 0.2, 0.0]) and semantic.stale(s)[0] == []
+    finally:
+        s.close()
+
+
+def test_doctor_says_a_briefing_adds_to_the_hybrid_index_only_where_one_searches_it(fake_model, monkeypatch):
+    """Said to a repo with no hybrid search, whose briefings add nothing, until review on #636; and
+    the gate had no test (the lesson review there)."""
+    from types import SimpleNamespace
+
+    from okl.cli import health
+    s = Store("sqlite:///:memory:")
+    try:
+        _seed(s)
+        semantic.build_index(s)
+        core.record(s, type="Rule", title="rate limits", scope="org", symptom="the API answers 429")
+        monkeypatch.setattr(health, "_no_store_yet", lambda client: False)
+        for hybrid, adds in (("linear", True), (None, False)):
+            (line,) = health._index_lines(SimpleNamespace(
+                configured=True, mode="local", interests=[], _local_store=lambda: s, warm=None,
+                decision="floor", hybrid=hybrid))
+            assert "the hybrid search's index lacks 1 of" in line and "`okl embed` adds them all now" in line
+            assert ("each briefing adds them as it searches" in line) is adds, hybrid
+    finally:
+        s.close()
+
+
 def test_a_vector_write_another_process_refused_leaves_no_transaction_open(tmp_path):
     """Left open, the connection's next read held a lock until its next commit, and the other
     process's own commit failed after its wait (review on #636)."""

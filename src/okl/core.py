@@ -452,7 +452,7 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     decide.check_setting(decision)
     kw: dict[str, Any] = {"interests": interests, "hybrid": hybrid, "index": index,
                           "near_misses": near_misses, "rerank": rerank, "decision": decision, "warm": warm}
-    unindexed, unanswered = _refresh_warm(store, on=warm is not False and decision != "floor", auto=warm is None)
+    unindexed, unanswered = _refresh_warm(store, **_warm_gate(warm, decision))
     pieces = [] if decide.from_harness(task) else task_pieces(task)
     # A model that runs and did not answer the refresh is not asked again by this briefing: a
     # second wait would double what a prompt waits (warm.PRIME_TIMEOUT_S), and the answer is known.
@@ -481,7 +481,7 @@ def _check_pieces(store: Store, repo: str, task: str, pieces: list[str], limit: 
     # gives a last piece words back to name one; a full piece of short words alone cannot be helped.
     searched = [piece for piece in pieces if briefing_terms(piece)]
     left_out = [w for piece in pieces if not briefing_terms(piece) for w in _briefing_words(piece)]
-    primed = bool(searched) and _warm_ready(store, on=warm is not False and decision != "floor", auto=warm is None)
+    primed = bool(searched) and _warm_ready(store, **_warm_gate(warm, decision))
     memo: dict[str, Any] = {}  # what every piece reads alike: the live lessons and their rarity
     try:
         if primed:   # inside the try: a prime that fails part way leaves nothing kept either
@@ -532,7 +532,7 @@ def _check_one(store: Store, repo: str, task: str, limit: int, *, interests: lis
     own_untriggered = 0
     asked, first = limit, (hits, replaced, exhausted, cand)
     meaning, hits, warm_err = _warm_candidates(store, query, hits, repo_scope, interests,
-                                               on=warm is not False and decision != "floor", auto=warm is None)
+                                               **_warm_gate(warm, decision))
     if decision in ("calibrated", "tiered"):
         hits, matched, weak, limit, untriggered, own_untriggered = _calibrated(store, hits, query, limit,
                                                                                meaning=meaning, words=candidates,
@@ -1140,9 +1140,22 @@ def _refresh_warm(store: Store, *, on: bool, auto: bool) -> tuple[int, warm.Warm
     store's vectors were made (warm.refresh). Returns how many are still not, for the briefing to
     say, and why a model that runs did not answer. Only on a local store: one reader writing a
     shared store's vectors would start the model for everyone who reads it (_warm_candidates)."""
-    if not store.local or not _warm_ready(store, on=on, auto=auto):
+    if not warm_refreshes(store, on=on, auto=auto):
         return 0, None
     return warm.refresh(store)
+
+
+def _warm_gate(setting: bool | None, decision: str) -> dict[str, bool]:
+    """The `on` and `auto` a briefing's `warm` setting and decision give _refresh_warm, _warm_ready
+    and _warm_candidates, in one place: `okl doctor` says what a briefing's refresh does, and its
+    copy of this test could drift from theirs unseen (the lesson review on #636)."""
+    return {"on": setting is not False and decision != "floor", "auto": setting is None}
+
+
+def warm_refreshes(store: Store, *, on: bool, auto: bool) -> bool:
+    """Whether a briefing embeds this store's lessons recorded since its warm index (_refresh_warm),
+    for `okl doctor` to say so only where it does."""
+    return store.local and _warm_ready(store, on=on, auto=auto)
 
 
 def _warm_opted_in(store: Store) -> bool:

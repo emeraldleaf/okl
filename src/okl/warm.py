@@ -214,9 +214,10 @@ def hold(texts: list[str], error: WarmUnavailableError) -> None:
 
 
 def unprime(texts: list[str]) -> None:
-    """Drop what prime() kept for `texts` and cosines() did not take: kept, a vector or an error stayed
-    for the life of the process and answered the same text in a later prompt, an error even after the
-    model came back (the sweep before 0.23.0, #594)."""
+    """Drop what prime() and hold() kept for `texts`: an error, which cosines() leaves for a repeated
+    piece, and a vector it did not take. Kept, either stayed for the life of the process and answered
+    the same text in a later prompt, an error even after the model came back (the sweep before
+    0.23.0, #594)."""
     for t in texts:
         _PRIMED.pop(t, None)
 

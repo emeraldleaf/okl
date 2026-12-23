@@ -85,7 +85,8 @@ most of it on paraphrases. The Claude Code prompt hook starts a new process for 
 the model there costs a second or two, so `okl warm` keeps it loaded in a local process instead
 (int8, a 309.5 MB file). On real held-out prompts it showed 46 applying lessons in full against 38,
 at 23.0% precision against 17.8%, and named 107 against 102 (REPORT §4z); it adds a median of 141 ms to a prompt
-(2026-12-22, each briefing's embedding of new lessons included). It holds about 1.6 GB of memory from startup (it runs one inference before it serves), more than the
+(2026-12-22, with no new lesson to embed; a briefing after new lessons spends up to 5 s more embedding
+them). It holds about 1.6 GB of memory from startup (it runs one inference before it serves), more than the
 bound set before measuring. So it runs only where you ask for it: once `okl warm index` has
 embedded a local store's lessons (the `warm` extra), its briefings use it, each embedding the lessons
 recorded or changed since (nothing did before 2026-12-22, and okl's own store then held every lesson

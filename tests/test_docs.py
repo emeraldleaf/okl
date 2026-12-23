@@ -1800,12 +1800,16 @@ def test_the_docs_state_how_long_the_warm_model_waits_and_lives():
 
 
 def test_the_docs_state_how_long_a_briefing_refreshes_the_warm_index():
-    """COMMANDS and the anatomy sheet say a briefing embeds the lessons recorded since the index for
-    up to warm.PRIME_TIMEOUT_S, the refresh's deadline (warm.refresh): stated by hand, the constant
-    could change and leave both wrong with CI green (the lesson review on #636)."""
+    """Every doc that says a briefing embeds the lessons recorded since the index says for how long:
+    up to warm.PRIME_TIMEOUT_S, the refresh's deadline (warm.refresh). Stated by hand, the constant
+    could change and leave them wrong with CI green, and two of them said the 141 ms a prompt pays
+    held that embedding, which the run behind it had none of (the lesson reviews on #636)."""
     from okl.warm import PRIME_TIMEOUT_S
     for doc, stated in (("docs/COMMANDS.md", r"changed since the index, for up to (\d+) s"),
-                        ("docs/overview/okl-anatomy.html", r"recorded since, for up to (\d+)(?:&nbsp;| )s")):
+                        ("docs/overview/okl-anatomy.html", r"recorded since, for up to (\d+)(?:&nbsp;| )s"),
+                        ("README.md", r"recorded since, for up to (\d+) s"),
+                        ("docs/COSTS-AND-KNOBS.md", r"new lessons spends up to (\d+) s more embedding"),
+                        ("docs/RETRIEVAL.md", r"new lessons spends up to (\d+) s more embedding")):
         assert re.findall(stated, _flat(doc)) == [f"{PRIME_TIMEOUT_S:g}"], doc
 
 

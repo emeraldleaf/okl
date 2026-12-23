@@ -9907,11 +9907,12 @@ the lesson texts the store it searched held; it now hashes those too (cfc6953, `
 fingerprint changed with it, so the search and the briefing ran again from cfc6953, model-free but for the warm model
 running here: 320 changes searched, 320 briefed, the warm model missing none and falling back on no long text. The
 receipt is usable, and the briefing section names cfc6953 for every change. Set beside the 0903 receipt figure by
-figure, all 503 are the same, leaving out when each was made and the commit it ran from, so the independent recount
+figure, every one is the same; only when each was made and the commits it ran from differ. So the independent recount
 above holds for it. The same review asked two other things of the harness, and neither changes a unit. No two of the
-321 changes are one commit's (the diffs are kept by commit; such a run is now refused). And every one of the 288
-descriptions fetched is the one it was opened with (`first_kept` true for all), so the stand-in the design allows for
-an edited one was never needed.
+321 changes are one commit's (the diffs are kept by commit; such a run is now refused). And every one of the 287
+descriptions the run read is the one its pull request was opened with (`first_version_not_kept` 0 in the dry run's
+receipt, `public-repeats-review-dryrun-20261222-0341.json`), so the stand-in the design allows for an edited one was
+never needed.
 
 ## 5. Findings
 

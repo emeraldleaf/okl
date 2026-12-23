@@ -897,10 +897,19 @@ class _Backend(Protocol):
         - One vector per record per model: a re-put replaces it, delete drops it (nothing
           happens when there is none), and embeddings returns every (id, text hash, vector)
           under `model`, byte for byte, and no other model's.
+        - A write that raises leaves no transaction open and the connection usable. SQLite's
+          refused write left one, and the next read then held a lock that kept every other
+          process from committing (review on #636).
         - has_embeddings(model) is True exactly when embeddings(model) would return a row,
           without reading the vectors. An explicit warm check asks it before it calls the
           model (#594), on every backend, so a backend that answered True for an empty model
           would start the model for nothing, and one that answered False would never warm.
+
+      write_wait(seconds)
+        - Inside the block, a write that finds the store locked by another process waits at most
+          `seconds` and then raises; the wait the connection had before is back after the block,
+          raised or not. Writes inside it otherwise behave as outside. Postgres has no
+          store-wide lock to wait for, so there it changes nothing (#636).
 
       log_briefing(b) / briefings(repo)
         - Append-only: logging the same briefing twice stores two rows.

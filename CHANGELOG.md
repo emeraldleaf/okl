@@ -10,9 +10,9 @@
   inside that wait, so the prompt's own vector never waits behind one, and a model that does not answer it is not
   asked again in the same briefing. A hybrid search on a store `okl embed` has indexed embeds its changed records
   with the model it loads anyway, and `okl doctor` counts what either index lacks. A shared store is never written
-  this way, and a store another process holds locked keeps the vectors it has: the briefing waits for its lock only
-  within its own wait, where SQLite's was 5 s a write. Re-measured with this in
-  place, the warm model adds a median of 141 ms to a prompt; the docs had quoted 114 ms, from October.
+  this way, and a store another process holds locked keeps the vectors it has: the embedding waits for its lock only
+  within its own wait, where SQLite's was 5 s a write. Re-measured with each briefing refreshing its index and none to
+  embed, the warm model adds a median of 141 ms to a prompt; the docs had quoted 114 ms, from October.
 - **#413's second stage ran its pick and its search: on candidate pairs, the review after writing reaches the lesson a
   reviewer made again far more often than okl's search would have briefed it (REPORT §4cb).** On the 141 rows from
   pull requests opened after Sonnet 5.5's release, the pick reached 36% and the search at the same number of lessons
