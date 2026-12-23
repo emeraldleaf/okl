@@ -205,21 +205,67 @@ def test_a_search_does_not_write_a_shared_stores_vectors(store, fake_model, monk
     assert [n.id for n in semantic.stale(store)[0]] == [c]
 
 
-def test_a_search_on_a_store_another_process_holds_locked_uses_the_vectors_it_has(fake_model, tmp_path):
+def test_a_search_on_a_store_another_process_holds_locked_uses_the_vectors_it_has(fake_model, tmp_path, monkeypatch):
     """The search writes the store: a write error ended the briefing with exit 2, which blocks the
-    prompt, where the search before it only read. Now it searches the vectors the store has."""
+    prompt, where the search before it only read. Now it searches the vectors the store has, after a
+    wait of its own rather than SQLite's 5 s a write, leaves nothing open that would hold the other
+    process's commit, and writes that store again only after REFUSED_FOR_S: a long prompt searches
+    once a piece, and each wait came again (review on #636)."""
     import sqlite3
+    import time
+    from types import SimpleNamespace
     path = tmp_path / "okl.db"
     s = Store(f"sqlite:///{path}")
     other = sqlite3.connect(path)
+    clock = [1000.0]
+    monkeypatch.setattr(semantic, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(semantic, "SEARCH_WRITE_WAIT_S", 0.05)
+    monkeypatch.setattr(semantic, "_REFUSED", {})
+    writes = []
+    real = semantic._embed_records
+    monkeypatch.setattr(semantic, "_embed_records", lambda *a, **k: writes.append(a[3]) or real(*a, **k))
     try:
         a, _ = _seed(s)
         semantic.build_index(s)
         core.record(s, type="Rule", title="rate limits", scope="org", symptom="the API answers 429")
-        s._impl.conn.execute("PRAGMA busy_timeout = 50")   # SQLite's own wait, shortened for the test
+        writes.clear()   # build_index's own
         other.execute("BEGIN IMMEDIATE")
+        started = time.monotonic()
         assert semantic.search(s, "where should the JWT be saved", limit=5)[0][0] == a
-        assert len(semantic.stale(s)[0]) == 1
+        assert time.monotonic() - started < 2.0, "the search waited SQLite's 5 s for the lock"
+        assert len(semantic.stale(s)[0]) == 1 and not s._impl.conn.in_transaction
+        assert s._impl.conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000   # the connection's own wait is back
+        other.rollback()
+        semantic.search(s, "where should the JWT be saved", limit=5)
+        assert len(writes) == 1 and len(semantic.stale(s)[0]) == 1   # refused a moment ago: not tried again
+        clock[0] += semantic.REFUSED_FOR_S
+        semantic.search(s, "where should the JWT be saved", limit=5)
+        assert len(writes) == 2 and semantic.stale(s)[0] == []
+    finally:
+        other.close()
+        s.close()
+
+
+def test_a_vector_write_another_process_refused_leaves_no_transaction_open(tmp_path):
+    """Left open, the connection's next read held a lock until its next commit, and the other
+    process's own commit failed after its wait (review on #636)."""
+    import sqlite3
+    path = tmp_path / "okl.db"
+    s = Store(f"sqlite:///{path}")
+    other = sqlite3.connect(path, timeout=0.2)
+    try:
+        nid = core.record(s, type="Rule", title="rate limits", scope="org")
+        other.execute("BEGIN IMMEDIATE")
+        with s.write_wait(0.05):
+            for write in (lambda: s.put_embedding(nid, "m", "h", b"\0" * 4), lambda: s.delete_embedding(nid, "m")):
+                with pytest.raises(sqlite3.OperationalError, match="locked"):
+                    write()
+                assert not s._impl.conn.in_transaction
+        other.rollback()
+        s.embeddings("m")                     # a read after the refusal holds nothing
+        other.execute("INSERT INTO embedding(node_id, model, text_hash, vector) VALUES(?,?,?,?)", (nid, "m", "h", b"x"))
+        other.commit()
+        assert s.embeddings("m") == [(nid, "h", b"x")]
     finally:
         other.close()
         s.close()

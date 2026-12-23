@@ -64,11 +64,13 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 def _index_lines(client: Client) -> list[str]:
     """What each of this store's vector indexes lacks: the lessons recorded or changed since it was
     built, which that model cannot find by meaning until they are embedded. Informational: on a
-    local store a briefing embeds them as it goes (warm.refresh, semantic.search), and a shared
-    one waits for `okl warm index` or `okl embed`. Silent for an index the store never built, and
+    local store a briefing that uses the model embeds them as it goes (warm.refresh, semantic.search),
+    and said so to a repo whose briefings do not (`"warm": false`, OKL_WARM=0, `okl warm stop`, the
+    floor decision, no hybrid) until review on #636; a shared one waits for `okl warm index` or
+    `okl embed`. Silent for an index the store never built, and
     with no local store to read, since reading one would create it. A store that cannot be read
     gets one line saying so, unless the interests lines below say it already."""
-    from .. import semantic, warm
+    from .. import core, semantic, warm
     from ..client import OKLRejectedError
     from ..store import backend_errors
     if not client.configured or client.mode == "remote" or _no_store_yet(client):
@@ -76,16 +78,19 @@ def _index_lines(client: Client) -> list[str]:
     unreadable: tuple[type[Exception], ...] = (OKLUnreachableError, OKLRejectedError, OSError, *backend_errors())
     try:
         store = client._local_store()
+        # What core.check reads to refresh each index: _refresh_warm's gate, and the hybrid search.
+        warm_on = store.local and core._warm_ready(
+            store, on=client.warm is not False and client.decision != "floor", auto=client.warm is None)
         indexes = ((warm, "the warm model's index", "live lessons", "since it was built",
-                    "each briefing adds what it can", "`okl warm index`"),
+                    "each briefing adds what it can", "`okl warm index`", warm_on),
                    (semantic, "the hybrid search's index", "records", "since `okl embed`",
-                    "a hybrid briefing adds them as it searches", "`okl embed`"))
+                    "each briefing adds them as it searches", "`okl embed`", store.local and bool(client.hybrid)))
         lines = []
-        for model, index, unit, since, as_it_goes, command in indexes:
+        for model, index, unit, since, as_it_goes, command, adds in indexes:
             todo, every, _ = model.stale(store) if store.has_embeddings(model.MODEL_ID) else ([], [], set())
             if todo:
                 lines.append(f"\n• {index} lacks {len(todo)} of {len(every)} {unit}, recorded or changed {since}: "
-                             + (f"{as_it_goes}; " if store.local else "") + f"{command} adds them all now")
+                             + (f"{as_it_goes}; " if adds else "") + f"{command} adds them all now")
     except unreadable as e:
         if client.interests:
             return []   # the interests lines below say the store could not be read

@@ -82,6 +82,30 @@ def test_the_list_order_is_drawn_from_the_commit_not_the_date(kept):
     assert u["listed"] != sorted(u["listed"], key=lambda x: next(c["at"] for c in by["o/n"] if c["url"] == x))
 
 
+def test_two_pull_requests_at_one_commit_are_refused_not_read_as_one_diff(kept):
+    """change_file keeps a change by repository and commit, so two pull requests whose change is one commit, each on its
+    own base, would read one diff (review on #636)."""
+    by, lines, accepted = kept
+    twin = _c("u/twin", 11, "2026-07-02T02:00:00Z", "2026-07-01T00:00:00Z")   # PR 11, at PR 9's commit c1
+    by = {"o/n": [*by["o/n"], twin]}
+    lines = {"o/n": {**lines["o/n"], "u/twin": "line of u/twin"}}
+    later = [*r.pp.capped(accepted)[1:], {"repo": "o/n", "later": "u/twin", "lesson": "u/a"}]
+    with pytest.raises(r.RefusedError, match="more than one pull request"):
+        r.units(by, lines, later)
+
+
+def test_a_search_made_from_another_lesson_text_is_not_read_as_this_ones(kept):
+    """The store the search reads holds each listed lesson's text: hashing the links alone let a search made from
+    other texts stand (review on #636)."""
+    by, lines, accepted = kept
+    (u,) = r.units(by, lines, r.pp.capped(accepted)[1:])
+    before = r.search_inputs(u, "words", lines)
+    assert r.search_inputs(u, "words", lines) == before
+    edited = {"o/n": {**lines["o/n"], "u/a": "another text for u/a"}}
+    assert r.search_inputs(u, "words", edited) != before
+    assert r.search_inputs(u, "other words", lines) != before
+
+
 def test_the_pick_prompt_asks_todays_default_pick_and_holds_the_change_and_every_lesson(kept):
     """§4bt's words with core.pick_step("relevant"), the change, and every lesson's line in okl's format."""
     by, lines, accepted = kept
@@ -225,10 +249,9 @@ def test_the_fused_search_is_refused_when_it_fell_back_to_full_text(monkeypatch,
 def test_a_store_of_lessons_cut_to_a_changes_list_searches_only_those(tmp_path):
     """The store the search reads holds the change's lessons and no other, each with its vector (realwork_reach's
     store_as_of, on a store this harness builds)."""
-    pytest.importorskip("model2vec")
     from okl import semantic
     try:
-        semantic.load_model()
+        semantic.load_model()   # raises SemanticUnavailableError without the hybrid extra too
     except semantic.SemanticUnavailableError:
         pytest.skip("the local embedding model is not cached here")
     import realwork_reach as rr

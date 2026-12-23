@@ -20,7 +20,7 @@ import re
 import time
 import uuid
 import weakref
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import asdict, dataclass, field, fields
 from typing import Any, Protocol, runtime_checkable
 
@@ -790,6 +790,13 @@ class Store:
         """Drop one record's vector under `model`; nothing happens when there is none."""
         self._impl.delete_embedding(node_id, model)
 
+    def write_wait(self, seconds: float) -> contextlib.AbstractContextManager[None]:
+        """Within it, a write on this thread waits at most `seconds` for a lock another process holds,
+        then raises, rather than SQLite's 5 s: a briefing's refresh and a search write vectors only
+        when they can, inside a wait of their own. The connection's wait is back after it. Changes
+        nothing on Postgres, which neither writes this way (Store.local)."""
+        return self._impl.write_wait(seconds)
+
     def close(self) -> None:
         """Close the database connection; calling it again does nothing."""
         self._impl.close()
@@ -925,6 +932,7 @@ class _Backend(Protocol):
     def embeddings(self, model: str) -> list[tuple[str, str, bytes]]: ...
     def has_embeddings(self, model: str) -> bool: ...
     def delete_embedding(self, node_id: str, model: str) -> None: ...
+    def write_wait(self, seconds: float) -> contextlib.AbstractContextManager[None]: ...
     def close(self) -> None: ...
 
 
@@ -1360,9 +1368,16 @@ class _SQLiteBackend(_Backend):
 
     def put_embedding(self, node_id: str, model: str, text_hash: str, vector: bytes) -> None:
         with self._lock:
-            self.conn.execute("INSERT OR REPLACE INTO embedding(node_id, model, text_hash, vector) "
-                              "VALUES(?,?,?,?)", (node_id, model, text_hash, vector))
-            self.conn.commit()
+            try:
+                self.conn.execute("INSERT OR REPLACE INTO embedding(node_id, model, text_hash, vector) "
+                                  "VALUES(?,?,?,?)", (node_id, model, text_hash, vector))
+                self.conn.commit()
+            except BaseException:
+                # A write another process's lock refused left the transaction open: the next read
+                # then held a lock until this connection's next commit, and that process's own commit
+                # failed after its wait (review on #636).
+                self.conn.rollback()
+                raise
 
     def embeddings(self, model: str) -> list[tuple[str, str, bytes]]:
         with self._lock:
@@ -1376,8 +1391,23 @@ class _SQLiteBackend(_Backend):
 
     def delete_embedding(self, node_id: str, model: str) -> None:
         with self._lock:
-            self.conn.execute("DELETE FROM embedding WHERE node_id=? AND model=?", (node_id, model))
-            self.conn.commit()
+            try:
+                self.conn.execute("DELETE FROM embedding WHERE node_id=? AND model=?", (node_id, model))
+                self.conn.commit()
+            except BaseException:
+                self.conn.rollback()      # as put_embedding: a refused write leaves nothing open
+                raise
+
+    @contextlib.contextmanager
+    def write_wait(self, seconds: float) -> Iterator[None]:
+        # The thread holds the lock throughout, so no other thread's write runs under this wait.
+        with self._lock:
+            before = self.conn.execute("PRAGMA busy_timeout").fetchone()[0]
+            self.conn.execute(f"PRAGMA busy_timeout = {max(0, int(seconds * 1000))}")
+            try:
+                yield
+            finally:
+                self.conn.execute(f"PRAGMA busy_timeout = {int(before)}")
 
     def briefings(self, repo: str | None) -> list[Briefing]:
         with self._lock:
@@ -1684,6 +1714,9 @@ class _PostgresBackend(_Backend):
     def delete_embedding(self, node_id: str, model: str) -> None:
         with self.conn.cursor() as cur:
             cur.execute("DELETE FROM embedding WHERE node_id = %s AND model = %s", (node_id, model))
+
+    def write_wait(self, seconds: float) -> contextlib.AbstractContextManager[None]:
+        return contextlib.nullcontext()
 
     def briefings(self, repo: str | None) -> list[Briefing]:
         sql = "SELECT at, repo, node_ids, drifted_ids FROM briefing"

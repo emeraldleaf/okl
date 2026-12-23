@@ -2732,14 +2732,18 @@ Receipts:
   all 120 do, counted with `core.briefing_terms` at ea04e35, so every difference is the model's.
   Later runs print that count on the receipt and time only the tiered decision (review on #300).
   The re-run at bd17a83 does both (`warm-latency-20261029-1156.txt`): 120 of 120 prompts asked
-  the model, which added a median of 101 ms (p95 259 ms). The figures quoted elsewhere stay the
-  larger 114 ms.
+  the model, which added a median of 101 ms (p95 259 ms). The figures quoted elsewhere stayed the
+  larger 114 ms until the re-run below.
 - `warm-latency-20261222-1312.txt` and `warm-latency-20261222-1313.txt`: the same command over the same
   120 prompts, re-run at fbedb09, after each briefing on a local store began embedding the lessons
   recorded since the index (the store had none left to embed, as a briefing finds it once it has run).
   120 of 120 asked the model, which added a median of 141 ms (p95 205 ms) and 123 ms (p95 177 ms).
   The docs now quote the larger, 141 ms, in place of 114 ms. This does not say how much of the rise
-  is the refresh: the code and the store have both changed since October.
+  is the refresh: the code and the store have both changed since October. Both runs read okl's own
+  store, `.okl/okl.db`, with the branch's code, not a copy: `okl warm index` and `okl embed`, run just
+  before, had embedded every lesson, so the refresh found none to embed and wrote nothing, and the
+  branch changes no schema. So 141 ms is a prompt's cost with nothing to embed; a briefing after
+  new lessons spends up to the refresh's deadline (`warm.PRIME_TIMEOUT_S`) on them as well.
 - `warm-memory-20261027-0530.txt`: memory, prompt by prompt.
 - `warm-model-files-20261029.txt`: the model's files at the revision okl runs, from the model
   repository's listing: int8 309.5 MB, full precision 1,235.0 MB, 4-bit 197.2 MB.

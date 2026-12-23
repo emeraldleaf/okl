@@ -723,7 +723,7 @@ DOUBLE = "a customer saw two invoice lines for one order"
 
 def test_a_briefing_embeds_a_lesson_recorded_since_the_index_and_briefs_it(stub):
     """Nothing else kept the vectors current after `okl warm index`: on 2026-12-22 okl's own store
-    had 94 of 461 live lessons the model could not find by meaning. The next briefing embeds a
+    held every lesson recorded since 2026-11-08 outside the index. The next briefing embeds a
     lesson recorded since, and the model finds it at once."""
     s = _store()
     try:
@@ -769,6 +769,38 @@ def test_a_briefing_that_cannot_embed_a_lesson_says_so_and_does_not_wait_twice(s
         s.close()
 
 
+def test_a_held_or_primed_error_answers_a_repeated_piece_until_unprime(stub, monkeypatch):
+    """A prompt that repeats a piece took the held error once, and asked the model again for the
+    second: a second wait for an answer it had (review on #636). A vector is still taken once."""
+    asks = []
+
+    def unanswered(texts, kind, *, timeout=warm.TIMEOUT_S):
+        asks.append(list(texts))
+        raise warm.WarmUnavailableError("the warm model did not answer")
+    monkeypatch.setattr(warm, "_PRIMED", {})
+    s = _store()
+    try:
+        warm.index(s)
+        monkeypatch.setattr(warm, "embed", unanswered)
+        error = warm.WarmUnavailableError("the refresh found the model not answering")
+        warm.hold(["close the file"], error)
+        for _ in range(2):
+            with pytest.raises(warm.WarmUnavailableError, match="refresh found"):
+                warm.cosines(s, "close the file")
+        warm.prime(["open the socket", "open the socket"])
+        for _ in range(2):
+            with pytest.raises(warm.WarmUnavailableError, match="did not answer"):
+                warm.cosines(s, "open the socket")
+        assert asks == [["open the socket"]]   # one ask, for the prime: neither repeat asked again
+        warm.unprime(["close the file", "open the socket"])
+        assert warm._PRIMED == {}
+        monkeypatch.setattr(warm, "_PRIMED", {"a vector": [1.0] + [0.0] * (warm.DIM - 1)})
+        warm.cosines(s, "a vector")
+        assert "a vector" not in warm._PRIMED   # a vector is taken, so a later prompt asks afresh
+    finally:
+        s.close()
+
+
 def test_a_model_that_is_not_running_is_not_held_so_the_briefing_says_so_and_starts_it(stub, monkeypatch):
     """Nothing answers the refresh: nothing to wait for, so the briefing asks as it always did, and its
     `not_running` is what makes the client start the server (client._revive_warm). Held, the refresh's
@@ -802,20 +834,25 @@ def test_a_briefing_that_does_not_use_the_model_does_not_refresh_its_vectors(stu
         s.close()
 
 
-def test_a_store_another_process_holds_locked_is_briefed_with_the_vectors_it_has(stub, tmp_path):
+def test_a_store_another_process_holds_locked_is_briefed_with_the_vectors_it_has(stub, tmp_path, monkeypatch):
     """The refresh writes the store: a write error ended `okl check` with exit 2, which blocks the
-    prompt, where the briefing before it only read. Now the refresh stops and the briefing goes on."""
+    prompt, where the briefing before it only read. Now the refresh stops and the briefing goes on,
+    and its write waits for the lock only as long as its deadline leaves: SQLite's own wait, 5 s a
+    write, ran past it (review on #636)."""
     import sqlite3
     path = tmp_path / "okl.db"
     s = Store(f"sqlite:///{path}")
     other = sqlite3.connect(path)
+    monkeypatch.setattr(warm, "PRIME_TIMEOUT_S", 0.3)
     try:
         core.record(s, type="Rule", scope="org", id="tokens", title="store access tokens in memory")
         _with_a_lesson_since(s)
-        s._impl.conn.execute("PRAGMA busy_timeout = 50")   # SQLite's own wait, shortened for the test
         other.execute("BEGIN IMMEDIATE")
+        started = time.monotonic()
         on = core.check(s, repo="r", task=DOUBLE, warm=True)
+        assert time.monotonic() - started < 2.0, "the refresh's write waited past its deadline"
         assert on["warm"] is True and on["warm_unindexed"] == 1
+        assert s._impl.conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000   # the connection's own wait is back
         other.rollback()
         assert warm.refresh(s) == (0, None)
     finally:
@@ -898,9 +935,14 @@ def test_doctor_names_an_index_that_lacks_lessons(stub, monkeypatch):
     try:
         _with_a_lesson_since(s)
         monkeypatch.setattr(health, "_no_store_yet", lambda client: False)
-        client = SimpleNamespace(configured=True, mode="local", interests=[], _local_store=lambda: s)
+        client = SimpleNamespace(configured=True, mode="local", interests=[], _local_store=lambda: s,
+                                 warm=True, decision="ranked", hybrid=None)
         (line,) = health._index_lines(client)
         assert "lacks 1 of 3 live lessons" in line and "`okl warm index`" in line and "each briefing adds" in line
+        # A repo whose briefings do not ask the model refreshes nothing: the line names only the command.
+        for off in ({"warm": False}, {"decision": "floor"}):
+            (line,) = health._index_lines(SimpleNamespace(**{**vars(client), **off}))
+            assert "lacks 1 of 3" in line and "each briefing" not in line and "`okl warm index`" in line, off
         # A shared database: no briefing writes its vectors, so the line names only the command.
         with monkeypatch.context() as shared:
             shared.setattr(Store, "local", property(lambda self: False))
@@ -922,7 +964,8 @@ def test_doctor_is_silent_for_an_index_never_built_and_says_when_the_store_canno
     s = _store()
     try:
         monkeypatch.setattr(health, "_no_store_yet", lambda client: False)
-        client = SimpleNamespace(configured=True, mode="local", interests=[], _local_store=lambda: s)
+        client = SimpleNamespace(configured=True, mode="local", interests=[], _local_store=lambda: s,
+                                 warm=None, decision="ranked", hybrid=None)
         assert health._index_lines(client) == []
 
         def unreadable():

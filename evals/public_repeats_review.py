@@ -193,6 +193,12 @@ def units(kept: dict[str, list[Row]], lines: dict[str, dict[str, str]], capped: 
                         "created": c["pr_created"], "first": first, "listed": listed, "pairs": []}
         out[key]["pairs"].append({"later": a["later"], "lesson": a["lesson"], "created": c["pr_created"],
                                   "path": c["path"]})
+    # change_file keeps a change by its repository and commit: two pull requests at one commit, each on its own
+    # base, would read one diff (review on #636). None of §4cb's 321 shares one; a run that would is refused.
+    shared = collections.Counter((u["repo"], u["commit"]) for u in out.values() if u["commit"])
+    if twice := sorted(f"{repo}@{commit}" for (repo, commit), n in shared.items() if n > 1):
+        raise RefusedError(f"{len(twice)} commits are the change of more than one pull request ({', '.join(twice[:3])}): "
+                           "change_file would read one diff for each")
     return list(out.values())
 
 
@@ -642,9 +648,11 @@ def ranked(db: Path, words: str, fetch: int) -> dict[str, list[str]]:
         store.close()
 
 
-def search_inputs(u: Row, words: str) -> str:
-    """What one change's search read, hashed: its words and its list. The score reads no search made from others."""
-    return sha(words + "\n" + "\n".join(u["listed"]))
+def search_inputs(u: Row, words: str, lines: dict[str, dict[str, str]]) -> str:
+    """What one change's search read, hashed: its words, its list, and each listed lesson's text, which the store it
+    searched holds (repo_store). The score reads no search made from others; before review on #636 it hashed the
+    list's links alone, and a search from another lesson text passed for this one."""
+    return sha(words + "\n" + "\n".join(f"{url}\t{lines[u['repo']][url]}" for url in u["listed"]))
 
 
 def search() -> int:
@@ -665,7 +673,7 @@ def search() -> int:
             words = search_words(words_of(fetched, u))
             out["units"]["|".join(map(str, key_of(u)))] = {"words_chars": len(words),
                                                            "pieces": len(core.task_pieces(words)),
-                                                           "inputs_sha256": search_inputs(u, words),
+                                                           "inputs_sha256": search_inputs(u, words, lines),
                                                            **ranked(db, words, len(u["listed"]))}
             db.unlink()
             if n % 50 == 0:
@@ -717,7 +725,7 @@ def briefing() -> int:
             full, named = rr.reached(result)
             # A long text is briefed in pieces, and `warm` is true when any piece had the model: the pieces it
             # missed are only in `warm_unavailable`, kept so the score can count a change the model partly missed.
-            out["units"]["|".join(map(str, key_of(u)))] = {"inputs_sha256": search_inputs(u, words), "okl_commit": at,
+            out["units"]["|".join(map(str, key_of(u)))] = {"inputs_sha256": search_inputs(u, words, lines), "okl_commit": at,
                                                            "answered": bool(result), "warm": bool(result.get("warm")),
                                                            "warm_unavailable": result.get("warm_unavailable"),
                                                            "full": sorted(full), "named": sorted(named)}
@@ -883,10 +891,10 @@ def score(write: bool) -> int:
     later pull request was created from UNSEEN_FROM (#413's method: the headline uses pull requests created after the
     tested model's training), all pairs beside it. Usable once every pick call is settled, at most MOST_UNANSWERED of
     them out of tries, every answer from committed code and from MODEL, and the search done from committed code on
-    every unit that runs, from the words and list that unit has now."""
+    every unit that runs, from the words, list and lesson texts that unit has now."""
     guard = run_guard.start()
     calls, prompts, _, us, why_left = plan()
-    _, accepted, _ = stage_a()
+    lines, accepted, _ = stage_a()
     got, out_of_tries, waiting = answers(OUT, calls)
     found = json.loads(SEARCH_OUT.read_text()) if SEARCH_OUT.exists() else {"units": {}}
     briefed = json.loads(BRIEFING_OUT.read_text()) if BRIEFING_OUT.exists() else None
@@ -895,7 +903,7 @@ def score(write: bool) -> int:
 
     def stale_in(made: dict[str, Any]) -> list[str]:
         return [k for u in us if (k := "|".join(map(str, key_of(u)))) in runs and k in made
-                and made[k].get("inputs_sha256") != search_inputs(u, search_words(words_of(fetched, u)))]
+                and made[k].get("inputs_sha256") != search_inputs(u, search_words(words_of(fetched, u)), lines)]
     stale = stale_in(found["units"])
     commits = sorted({r["okl_commit"] for r in got.values()} | ({found["okl_commit"]} if found.get("okl_commit") else set()))
     models = sorted({m for r in got.values() for m in r.get("models") or []})

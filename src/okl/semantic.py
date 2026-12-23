@@ -25,8 +25,10 @@ not something to build before a store exists that needs it.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import struct
+import time
 from typing import Any
 
 from . import hub
@@ -41,6 +43,14 @@ EXTRA = "observed-knowledge-ledger[hybrid]"
 # short real prompts gain at most one record each; 0.25, the first pass, admitted 31 records
 # to one of them. Lower lines buy paraphrase recall at the cost of precision; see §4q.
 SUBJECT_SIMILARITY = 0.40
+# How long a search's writes wait for a store another process holds locked, and how long after one
+# was refused this process leaves that store unwritten (search). A write by another okl command
+# holds the lock for milliseconds; a wait past it is lost to the prompt, and the next search a
+# minute on, or `okl embed`, adds what this one could not.
+SEARCH_WRITE_WAIT_S = 0.5
+REFUSED_FOR_S = 60.0
+# Stores whose vectors a search could not write, by url, with when (time.monotonic()).
+_REFUSED: dict[str, float] = {}
 
 
 class SemanticUnavailableError(RuntimeError):
@@ -109,11 +119,14 @@ def stale(store: Store, model_id: str = MODEL_ID,
     return [n for n in nodes if have.get(n.id) != text_hash(record_text(n))], nodes, set(have)
 
 
-def _embed_records(store: Store, model: Any, model_id: str, todo: list[Node]) -> list[list[float]]:
-    """Vectors for `todo`, kept in the store and returned."""
+def _embed_records(store: Store, model: Any, model_id: str, todo: list[Node],
+                   wait: float | None = None) -> list[list[float]]:
+    """Vectors for `todo`, kept in the store and returned. With `wait`, the writes wait that long
+    for a store another process holds locked (Store.write_wait), not SQLite's 5 s."""
     vectors = encode(model, [record_text(n) for n in todo]) if todo else []
-    for n, v in zip(todo, vectors, strict=True):
-        store.put_embedding(n.id, model_id, text_hash(record_text(n)), pack(v))
+    with store.write_wait(wait) if wait is not None else contextlib.nullcontext():
+        for n, v in zip(todo, vectors, strict=True):
+            store.put_embedding(n.id, model_id, text_hash(record_text(n)), pack(v))
     return vectors
 
 
@@ -142,16 +155,20 @@ def search(store: Store, text: str, limit: int, model_id: str = MODEL_ID) -> lis
         raise SemanticUnavailableError("no record has a vector yet; run `okl embed`")
     model = load_model(model_id, offline=True)
     # A local store's records recorded or changed since `okl embed`, embedded with the model this
-    # search loaded anyway: nothing else kept the vectors current, and okl's own store had 94
-    # records with none on 2026-12-22. Not a shared store: one reader would write it for all.
-    # Finding them reads every record's text, a cost that grows with the store as the vectors'
-    # read does. A store another process holds locked keeps the vectors it has.
-    if store.local:
+    # search loaded anyway: nothing else kept the vectors current, and on 2026-12-22 okl's own
+    # store had records added since with none. Not a shared store: one reader would write it for
+    # all. Finding them reads every record's text, a cost that grows with the store as the vectors'
+    # read does. A store another process holds locked keeps the vectors it has, after a wait of
+    # SEARCH_WRITE_WAIT_S, not SQLite's 5 s a write, and is not written again for REFUSED_FOR_S: a
+    # briefing searches each piece of a long prompt, and up to three times a piece when it widens
+    # the window, so each search's wait came again on top of the hook's own (review on #636).
+    if store.local and time.monotonic() - _REFUSED.get(store.url, float("-inf")) >= REFUSED_FOR_S:
         from .store import backend_errors
         try:
-            if _embed_records(store, model, model_id, stale(store, model_id, rows)[0]):
+            if _embed_records(store, model, model_id, stale(store, model_id, rows)[0], SEARCH_WRITE_WAIT_S):
                 rows = store.embeddings(model_id)
         except backend_errors():
+            _REFUSED[store.url] = time.monotonic()
             rows = store.embeddings(model_id)
     q = encode(model, [text])[0]
     try:

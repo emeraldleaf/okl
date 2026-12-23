@@ -1799,6 +1799,16 @@ def test_the_docs_state_how_long_the_warm_model_waits_and_lives():
         assert stated == [f"{IDLE_EXIT_S / 3600:g}"], (doc, stated)
 
 
+def test_the_docs_state_how_long_a_briefing_refreshes_the_warm_index():
+    """COMMANDS and the anatomy sheet say a briefing embeds the lessons recorded since the index for
+    up to warm.PRIME_TIMEOUT_S, the refresh's deadline (warm.refresh): stated by hand, the constant
+    could change and leave both wrong with CI green (the lesson review on #636)."""
+    from okl.warm import PRIME_TIMEOUT_S
+    for doc, stated in (("docs/COMMANDS.md", r"changed since the index, for up to (\d+) s"),
+                        ("docs/overview/okl-anatomy.html", r"recorded since, for up to (\d+)(?:&nbsp;| )s")):
+        assert re.findall(stated, _flat(doc)) == [f"{PRIME_TIMEOUT_S:g}"], doc
+
+
 def test_every_doc_that_counts_the_claude_code_hooks_counts_the_ones_init_installs():
     """A count typed by hand drifts when a hook is added: COSTS-AND-KNOBS still said "three hook
     scripts" when `okl init` installed five, and #578's lesson review, not a check, found it. Every

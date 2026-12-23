@@ -235,9 +235,12 @@ def cosines(store: Store, text: str) -> dict[str, float]:
     rows = store.embeddings(MODEL_ID)
     if not rows:
         raise WarmNotIndexedError("no lesson has warm vectors yet: `okl warm index`")
-    primed = _PRIMED.pop(text, None)
+    primed = _PRIMED.get(text)
     if isinstance(primed, WarmUnavailableError):
+        # Kept until unprime(): a prompt that repeats a piece asked the model again for the second,
+        # and waited a second time for the answer it had (review on #636).
         raise primed
+    _PRIMED.pop(text, None)
     q = primed if primed is not None else embed([text], "query")[0]
     try:
         import numpy as np
@@ -269,12 +272,16 @@ def stale(store: Store) -> tuple[list[Node], list[Node], set[str]]:
     return [n for n in live if have.get(n.id) != phrasings_hash(n)], live, set(have)
 
 
-def _embed_lessons(store: Store, batch: list[Node], timeout: float) -> int:
-    """One request's vectors for `batch`, one per phrasing, kept in the store; how many texts it sent."""
+def _embed_lessons(store: Store, batch: list[Node], timeout: float, end: float | None = None) -> int:
+    """One request's vectors for `batch`, one per phrasing, kept in the store; how many texts it sent.
+    With `end` (a time.monotonic() reading), each write waits for a locked store only until then."""
     texts = [p for n in batch for p in phrasings(n)]
     rows = iter(embed(texts, "doc", timeout=timeout))
     for n in batch:
-        store.put_embedding(n.id, MODEL_ID, phrasings_hash(n), _pack([next(rows) for _ in phrasings(n)]))
+        vector = _pack([next(rows) for _ in phrasings(n)])
+        with (store.write_wait(max(0.0, end - time.monotonic())) if end is not None
+              else contextlib.nullcontext()):
+            store.put_embedding(n.id, MODEL_ID, phrasings_hash(n), vector)
     return len(texts)
 
 
@@ -308,8 +315,8 @@ def refresh(store: Store, deadline_s: float | None = None) -> tuple[int, WarmUna
     left or `deadline_s` (PRIME_TIMEOUT_S unless it says) has passed. Returns how many are left, and
     why the model did not answer when it runs and did not: a briefing then takes that answer rather
     than wait a second time. A briefing calls it: nothing else kept the vectors current after `okl
-    warm index`, and on 2026-12-22 okl's own store had 94 of its 461 live lessons, every one
-    recorded since 2026-11-08, that the model could not find by meaning, with nothing to say so.
+    warm index`, and on 2026-12-22 okl's own store held every lesson recorded since 2026-11-08
+    outside the index, where the model could not find it by meaning, with nothing to say so.
 
     The first request is one lesson; each after it holds what the rate so far says ends in half the
     time left. A request the deadline cut off kept the server, which answers one request at a time,
@@ -317,9 +324,10 @@ def refresh(store: Store, deadline_s: float | None = None) -> tuple[int, WarmUna
     request of 32 of okl's lessons, 421 texts, took 3.5 s that day, and the second began with 1.5 s
     left. Half leaves room for a request twice as slow as the one before it.
 
-    A store it cannot write, one another process holds locked, ends the refresh after SQLite's
-    busy wait, and the briefing goes on with the vectors it has: before, the briefing only read,
-    and a raised write error ended `okl check` with exit 2, which blocks the prompt."""
+    A store it cannot write, one another process holds locked, ends the refresh, and the briefing
+    goes on with the vectors it has: before, the briefing only read, and a raised write error ended
+    `okl check` with exit 2, which blocks the prompt. Each write waits for the lock only as long as
+    the deadline leaves (Store.write_wait): SQLite's own wait, 5 s a write, ran past it."""
     from .store import backend_errors
     todo, _live, _have = stale(store)
     end = time.monotonic() + (PRIME_TIMEOUT_S if deadline_s is None else deadline_s)
@@ -332,7 +340,7 @@ def refresh(store: Store, deadline_s: float | None = None) -> tuple[int, WarmUna
             break
         started = time.monotonic()
         try:
-            sent = _embed_lessons(store, todo[done:done + n], left)
+            sent = _embed_lessons(store, todo[done:done + n], left, end)
         except WarmNotRunningError:
             # Nothing to wait for. A briefing that asks the model says it is not running and starts
             # it; one that asks nothing (no subject, a harness prompt) leaves the count to say so.
