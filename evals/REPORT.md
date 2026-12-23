@@ -9901,6 +9901,18 @@ agent on 6% of all rows and named it on 12%, where the pick, reading the change,
 missed, it added 2 of the headline's and 11 of all. This is descriptive and a candidate, as every figure here is: the two read different things
 at different times and name sets of different sizes, so it says nothing of which is better.
 
+**Rerun after the review on #636 (receipt `public-repeats-review-20261223-0114.json`).** The fingerprint the score uses
+to refuse a search or a briefing made from other inputs hashed each change's words and the links on its list, but not
+the lesson texts the store it searched held; it now hashes those too (cfc6953, `search_inputs`). Every stored
+fingerprint changed with it, so the search and the briefing ran again from cfc6953, model-free but for the warm model
+running here: 320 changes searched, 320 briefed, the warm model missing none and falling back on no long text. The
+receipt is usable, and the briefing section names cfc6953 for every change. Set beside the 0903 receipt figure by
+figure, all 503 are the same, leaving out when each was made and the commit it ran from, so the independent recount
+above holds for it. The same review asked two other things of the harness, and neither changes a unit. No two of the
+321 changes are one commit's (the diffs are kept by commit; such a run is now refused). And every one of the 288
+descriptions fetched is the one it was opened with (`first_kept` true for all), so the stand-in the design allows for
+an edited one was never needed.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
