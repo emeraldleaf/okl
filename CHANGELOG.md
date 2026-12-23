@@ -13,6 +13,10 @@
   this way, and a store another process holds locked keeps the vectors it has: the embedding waits for its lock only
   within its own wait, where SQLite's was 5 s a write. Re-measured with each briefing refreshing its index and none to
   embed, the warm model adds a median of 141 ms to a prompt; the docs had quoted 114 ms, from October.
+- **A write a locked SQLite store refused could leave `okl mcp` or the service blind until it was restarted.** The
+  refused write left its transaction open; after one more read and a write by another process, that process saw no
+  later lesson, and every lesson recorded through it failed with `database is locked`. A briefing's log was the likely
+  way in, since its refusal is not said. Every SQLite write now rolls back when it fails.
 - **#413's second stage ran its pick and its search: on candidate pairs, the review after writing reaches the lesson a
   reviewer made again far more often than okl's search would have briefed it (REPORT §4cb).** On the 141 rows from
   pull requests opened after Sonnet 5.5's release, the pick reached 36% and the search at the same number of lessons

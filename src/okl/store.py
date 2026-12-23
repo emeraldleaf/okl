@@ -851,6 +851,12 @@ class _Backend(Protocol):
         - SQLite built without FTS5 owes the same: any word, best first, by the same
           field weights. Its fallback matched the whole query as one phrase, unranked.
 
+      every write
+        - Whole or not at all, and one that raises leaves no transaction open and the connection
+          usable. SQLite's refused write left one, and the next read held it on the store as it
+          then was: once another process wrote, this connection read the old rows and its every
+          write failed (review on #636).
+
       upsert_node / upsert_edge
         - Idempotent on the primary key: writing the same id twice replaces, never
           duplicates, and leaves any derived index consistent with the row.
@@ -897,10 +903,6 @@ class _Backend(Protocol):
         - One vector per record per model: a re-put replaces it, delete drops it (nothing
           happens when there is none), and embeddings returns every (id, text hash, vector)
           under `model`, byte for byte, and no other model's.
-        - A write that raises leaves no transaction open and the connection usable. SQLite's
-          refused write left one, and the next read held it on the store as it then was: once
-          another process wrote, this connection read the old rows and its every write failed
-          (review on #636).
         - has_embeddings(model) is True exactly when embeddings(model) would return a row,
           without reading the vectors. An explicit warm check asks it before it calls the
           model (#594), on every backend, so a backend that answered True for an empty model
@@ -1229,8 +1231,24 @@ class _SQLiteBackend(_Backend):
         return (not {"symptom", "tags", "aliases", "triggers"} <= cols
                 or fts_tokenizer(row[0] if row else "") != FTS_TOKENIZE)
 
-    def upsert_node(self, node: Node) -> None:
+    @contextlib.contextmanager
+    def _write(self) -> Iterator[None]:
+        """Every write runs in this: committed whole, or rolled back and raised. A write another
+        process's lock refused left its transaction open, and the next read held it on the store as
+        it then was: once that process wrote, this connection read the old rows and its every write
+        failed, until okl-mcp or the service was restarted. The briefing log's refusal is swallowed
+        (core.record_briefing), so nothing said so. Where SQLite has no WAL (__init__), that read's
+        lock failed the other process's commit instead (review on #636)."""
         with self._lock:
+            try:
+                yield
+                self.conn.commit()
+            except BaseException:
+                self.conn.rollback()
+                raise
+
+    def upsert_node(self, node: Node) -> None:
+        with self._write():
             vals = asdict(node)
             cols = ",".join(_NODE_COLS)
             ph = ",".join("?" for _ in _NODE_COLS)
@@ -1247,13 +1265,11 @@ class _SQLiteBackend(_Backend):
                      node.symptom or "", node.fix or "",
                      # comma-separated -> space-separated so FTS tokenises each tag
                      (node.tags or "").replace(",", " "), node.aliases or "", node.triggers or ""))
-            self.conn.commit()
 
     def upsert_edge(self, edge: Edge) -> None:
-        with self._lock:
+        with self._write():
             self.conn.execute("INSERT OR REPLACE INTO edge(src,rel,dst,created_at) VALUES(?,?,?,?)",
                               (edge.src, edge.rel, edge.dst, edge.created_at))
-            self.conn.commit()
 
     def get_node(self, node_id: str) -> Node | None:
         with self._lock:
@@ -1369,26 +1385,16 @@ class _SQLiteBackend(_Backend):
             return [_row_to_node(dict(r)) for r in self.conn.execute("SELECT * FROM node").fetchall()]
 
     def log_briefing(self, briefing: Briefing) -> None:
-        with self._lock:
+        with self._write():
             self.conn.execute(
                 "INSERT INTO briefing(at, repo, node_ids, drifted_ids) VALUES(?,?,?,?)",
                 (briefing.at, briefing.repo, json.dumps(list(briefing.node_ids)),
                  json.dumps(list(briefing.drifted_ids))))
-            self.conn.commit()
 
     def put_embedding(self, node_id: str, model: str, text_hash: str, vector: bytes) -> None:
-        with self._lock:
-            try:
-                self.conn.execute("INSERT OR REPLACE INTO embedding(node_id, model, text_hash, vector) "
-                                  "VALUES(?,?,?,?)", (node_id, model, text_hash, vector))
-                self.conn.commit()
-            except BaseException:
-                # A write another process's lock refused left the transaction open, and the next read
-                # held it on the store as it then was: once that process wrote, this connection read
-                # the old rows and its every write failed. Where SQLite has no WAL (__init__), that
-                # read's lock failed the other process's commit instead (review on #636).
-                self.conn.rollback()
-                raise
+        with self._write():
+            self.conn.execute("INSERT OR REPLACE INTO embedding(node_id, model, text_hash, vector) "
+                              "VALUES(?,?,?,?)", (node_id, model, text_hash, vector))
 
     def embeddings(self, model: str) -> list[tuple[str, str, bytes]]:
         with self._lock:
@@ -1401,13 +1407,8 @@ class _SQLiteBackend(_Backend):
             return self.conn.execute("SELECT 1 FROM embedding WHERE model=? LIMIT 1", (model,)).fetchone() is not None
 
     def delete_embedding(self, node_id: str, model: str) -> None:
-        with self._lock:
-            try:
-                self.conn.execute("DELETE FROM embedding WHERE node_id=? AND model=?", (node_id, model))
-                self.conn.commit()
-            except BaseException:
-                self.conn.rollback()      # as put_embedding: a refused write leaves nothing open
-                raise
+        with self._write():
+            self.conn.execute("DELETE FROM embedding WHERE node_id=? AND model=?", (node_id, model))
 
     @contextlib.contextmanager
     def write_wait(self, seconds: float) -> Iterator[None]:
@@ -1429,12 +1430,11 @@ class _SQLiteBackend(_Backend):
             return [_row_to_briefing(dict(r)) for r in rows.fetchall()]
 
     def log_retirement(self, retirement: Retirement) -> None:
-        with self._lock:
+        with self._write():
             self.conn.execute(
                 "INSERT INTO retirement(at, node_id, kind, reason, by_id) VALUES(?,?,?,?,?)",
                 (retirement.at, retirement.node_id, retirement.kind, retirement.reason,
                  retirement.by))
-            self.conn.commit()
 
     def retirements(self, node_id: str) -> list[Retirement]:
         with self._lock:
@@ -1445,13 +1445,12 @@ class _SQLiteBackend(_Backend):
                                reason=r["reason"], by=r["by_id"]) for r in rows]
 
     def log_check(self, run: CheckRun) -> None:
-        with self._lock:
+        with self._write():
             self.conn.execute(
                 "INSERT INTO check_run(at, node_id, passed, command, outcome, expect, commit_id, "
                 "seconds, covers) VALUES(?,?,?,?,?,?,?,?,?)",
                 (run.at, run.node_id, int(run.passed), run.command, run.outcome, run.expect,
                  run.commit, run.seconds, run.covers))
-            self.conn.commit()
 
     def coverage_claims(self) -> dict[tuple[str, str], str]:
         with self._lock:
@@ -1471,20 +1470,14 @@ class _SQLiteBackend(_Backend):
                       f"VALUES({','.join('?' * len(_REVIEW_COLUMNS))})")
 
     def log_review(self, run: ReviewRun) -> None:
-        with self._lock:
+        with self._write():
             self.conn.execute(self._REVIEW_INSERT, _review_values(run, int))
-            self.conn.commit()
 
     def replace_reviews(self, session_id: str, repo: str, runs: list[ReviewRun]) -> None:
-        with self._lock:
-            try:
-                self.conn.execute("DELETE FROM review_log WHERE session_id=? AND repo=?", (session_id, repo))
-                for run in runs:
-                    self.conn.execute(self._REVIEW_INSERT, _review_values(run, int))
-                self.conn.commit()
-            except BaseException:
-                self.conn.rollback()      # a log cut off part way (the Stop hook's deadline) leaves the old rows
-                raise
+        with self._write():     # a log cut off part way (the Stop hook's deadline) leaves the old rows
+            self.conn.execute("DELETE FROM review_log WHERE session_id=? AND repo=?", (session_id, repo))
+            for run in runs:
+                self.conn.execute(self._REVIEW_INSERT, _review_values(run, int))
 
     def reviews(self, repo: str | None) -> list[ReviewRun]:
         with self._lock:

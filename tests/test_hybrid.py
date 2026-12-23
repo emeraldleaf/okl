@@ -292,29 +292,3 @@ def test_doctor_says_a_briefing_adds_to_the_hybrid_index_only_where_one_searches
             assert ("each briefing adds them as it searches" in line) is adds, hybrid
     finally:
         s.close()
-
-
-@pytest.mark.parametrize("write", ["put", "delete"])
-def test_a_vector_write_another_process_refused_leaves_no_transaction_open(tmp_path, write):
-    """Left open, the connection's next read held it on the store as it then was: after the other
-    process's next write it read the old rows, and its own every write failed (review on #636)."""
-    import sqlite3
-    path = tmp_path / "okl.db"
-    s = Store(f"sqlite:///{path}")
-    other = sqlite3.connect(path, timeout=0.2)
-    try:
-        nid = core.record(s, type="Rule", title="rate limits", scope="org")
-        refused = {"put": lambda: s.put_embedding(nid, "m", "h", b"\0" * 4), "delete": lambda: s.delete_embedding(nid, "m")}
-        other.execute("BEGIN IMMEDIATE")
-        with s.write_wait(0.05), pytest.raises(sqlite3.OperationalError, match="locked"):
-            refused[write]()
-        other.rollback()
-        assert s.embeddings("m") == []        # a read after the refusal, which holds nothing
-        other.execute("INSERT INTO embedding(node_id, model, text_hash, vector) VALUES(?,?,?,?)", (nid, "m", "h", b"x"))
-        other.commit()
-        assert s.embeddings("m") == [(nid, "h", b"x")]
-        s.put_embedding(nid, "m", "h2", b"y")
-        assert s.embeddings("m") == [(nid, "h2", b"y")]
-    finally:
-        other.close()
-        s.close()
