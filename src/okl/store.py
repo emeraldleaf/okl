@@ -898,8 +898,9 @@ class _Backend(Protocol):
           happens when there is none), and embeddings returns every (id, text hash, vector)
           under `model`, byte for byte, and no other model's.
         - A write that raises leaves no transaction open and the connection usable. SQLite's
-          refused write left one, and the next read then held a lock that kept every other
-          process from committing (review on #636).
+          refused write left one, and the next read held it on the store as it then was: once
+          another process wrote, this connection read the old rows and its every write failed
+          (review on #636).
         - has_embeddings(model) is True exactly when embeddings(model) would return a row,
           without reading the vectors. An explicit warm check asks it before it calls the
           model (#594), on every backend, so a backend that answered True for an empty model
@@ -1382,9 +1383,10 @@ class _SQLiteBackend(_Backend):
                                   "VALUES(?,?,?,?)", (node_id, model, text_hash, vector))
                 self.conn.commit()
             except BaseException:
-                # A write another process's lock refused left the transaction open: the next read
-                # then held a lock until this connection's next commit, and that process's own commit
-                # failed after its wait (review on #636).
+                # A write another process's lock refused left the transaction open, and the next read
+                # held it on the store as it then was: once that process wrote, this connection read
+                # the old rows and its every write failed. Where SQLite has no WAL (__init__), that
+                # read's lock failed the other process's commit instead (review on #636).
                 self.conn.rollback()
                 raise
 

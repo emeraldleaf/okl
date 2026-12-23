@@ -208,8 +208,8 @@ def test_a_search_does_not_write_a_shared_stores_vectors(store, fake_model, monk
 def test_a_search_on_a_store_another_process_holds_locked_uses_the_vectors_it_has(fake_model, tmp_path, monkeypatch):
     """The search writes the store: a write error ended the briefing with exit 2, which blocks the
     prompt, where the search before it only read. Now it searches the vectors the store has, after a
-    wait of its own rather than SQLite's 5 s a write, leaves nothing open that would hold the other
-    process's commit, and writes that store again only after REFUSED_FOR_S: a long prompt searches
+    wait of its own rather than SQLite's 5 s a write, leaves no transaction open that would hold its
+    next searches to the store as it is now, and writes that store again only after REFUSED_FOR_S: a long prompt searches
     once a piece, and each wait came again (review on #636)."""
     import sqlite3
     import time
@@ -294,26 +294,27 @@ def test_doctor_says_a_briefing_adds_to_the_hybrid_index_only_where_one_searches
         s.close()
 
 
-def test_a_vector_write_another_process_refused_leaves_no_transaction_open(tmp_path):
-    """Left open, the connection's next read held a lock until its next commit, and the other
-    process's own commit failed after its wait (review on #636)."""
+@pytest.mark.parametrize("write", ["put", "delete"])
+def test_a_vector_write_another_process_refused_leaves_no_transaction_open(tmp_path, write):
+    """Left open, the connection's next read held it on the store as it then was: after the other
+    process's next write it read the old rows, and its own every write failed (review on #636)."""
     import sqlite3
     path = tmp_path / "okl.db"
     s = Store(f"sqlite:///{path}")
     other = sqlite3.connect(path, timeout=0.2)
     try:
         nid = core.record(s, type="Rule", title="rate limits", scope="org")
+        refused = {"put": lambda: s.put_embedding(nid, "m", "h", b"\0" * 4), "delete": lambda: s.delete_embedding(nid, "m")}
         other.execute("BEGIN IMMEDIATE")
-        with s.write_wait(0.05):
-            for write in (lambda: s.put_embedding(nid, "m", "h", b"\0" * 4), lambda: s.delete_embedding(nid, "m")):
-                with pytest.raises(sqlite3.OperationalError, match="locked"):
-                    write()
-                assert not s._impl.conn.in_transaction
+        with s.write_wait(0.05), pytest.raises(sqlite3.OperationalError, match="locked"):
+            refused[write]()
         other.rollback()
-        s.embeddings("m")                     # a read after the refusal holds nothing
+        assert s.embeddings("m") == []        # a read after the refusal, which holds nothing
         other.execute("INSERT INTO embedding(node_id, model, text_hash, vector) VALUES(?,?,?,?)", (nid, "m", "h", b"x"))
         other.commit()
         assert s.embeddings("m") == [(nid, "h", b"x")]
+        s.put_embedding(nid, "m", "h2", b"y")
+        assert s.embeddings("m") == [(nid, "h2", b"y")]
     finally:
         other.close()
         s.close()
