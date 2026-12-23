@@ -74,6 +74,13 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   unsaid, every briefing there used word search alone. While a server another okl started is
   answering, doctor says the pinned okl cannot start one again, and exits 0; it also says when the
   model is on and was stopped with `okl warm stop`.
+- **`"model_wait"`** in `.okl/config.json`, or `OKL_MODEL_WAIT`, is how many seconds the local models
+  may add to one briefing, all of them together: 10 unless you set it. The warm model's embedding of new
+  lessons and its reading of the prompt take at most half each; the hybrid index's embedding of new
+  records and `--rerank` get what is left. When the time is up the briefing goes on without the rest and
+  says what it left out. Lower it for a faster prompt. Claude Code cancels the prompt hook at 30 seconds,
+  its other waits included, so past 12 a slow briefing can be lost whole and `okl doctor` says so. A shared
+  service reads only `OKL_MODEL_WAIT`, and allows 3 seconds without it, since its client waits 5 for an answer.
 - **The Claude Code prompt hook takes two of these from the environment**: `OKL_BRIEFING_LIMIT=N`
   becomes `--limit N`, and `OKL_BRIEFING_COMPACT=1` sends only the action list, ending with how
   many matched lessons it left out. They are for a model with a small context window; see
@@ -418,8 +425,9 @@ disk (`pip install 'observed-knowledge-ledger[hybrid]'`, then `okl embed` once o
 numpy the search takes about 4 ms at 10,000 records and 24 ms at 50,000, after reading the
 vectors out of the store in 15 ms and 80 ms; on a local store it also reads every record's text, to
 find those recorded or changed since, a cost that grows with the store as that read does), and one vector
-per record in the store, built by `okl embed` and kept current by each hybrid search on a local store,
-which embeds the records recorded or changed since. It buys one more
+per record in the store, built by `okl embed` and kept current by each hybrid briefing on a local store,
+which embeds the records recorded or changed since for as long as `model_wait` allows and says how many it
+left (never into a shared database, or a copy that `okl push` keeps). It buys one more
 paraphrased task in eight finding its lesson on the held-out set, nothing on tickets or bug
 reports, and one record more on two of six short prompts. Before it, the two free arms did
 more: a `symptom` on every lesson and `aliases` in your team's words (`docs/LOAD-YOUR-RULES.md`,
@@ -435,7 +443,9 @@ Measured in REPORT §4t and not made the default. It costs a 92 MB ONNX cross-en
 under `FASTEMBED_CACHE_PATH` when you set it; the temp directory fastembed would use by default
 is pruned by the OS), about 0.5 s per check with the model loaded and 0.9 s for a process's first call (the hook runs
 `okl check` as a new process each time, so each check pays the load), and nothing in the
-store. When a cached file is missing or damaged the first stage's order stands and `okl check` says how to
+store. A long prompt is searched in pieces of up to 40 subject words and each is reranked, so the time
+grows with the prompt, up to `model_wait`; the pieces after that keep the first stage's order, and the
+briefing says for how many. When a cached file is missing or damaged the first stage's order stands and `okl check` says how to
 repair it (`rerank_unavailable` in the JSON): `okl embed` fetches a missing file, and exits 2 on a
 damaged one until you delete the folder it names. It reorders the first 24 candidates by how well each record answers the task. On the
 held-out set that moved one paraphrase into the briefing and one bug report out, left the

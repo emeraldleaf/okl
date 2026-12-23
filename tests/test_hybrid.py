@@ -183,71 +183,112 @@ def test_embed_command_exits_2_with_the_remedy_when_the_arm_cannot_run(tmp_path,
     assert "NOT EMBEDDED" in capsys.readouterr().err
 
 
-def test_a_search_embeds_a_record_recorded_since_okl_embed(store, fake_model):
-    """Nothing else kept the vectors current after `okl embed`: a local store's search embeds what
-    was recorded since with the model it loaded for the query, and finds it."""
+TASK = "the API answers 429 too often"
+
+
+def _with_a_record_since(store, n=1):
+    """Index the store, then record what the index has not seen; the ids."""
     _seed(store)
     semantic.build_index(store)
-    c = core.record(store, type="Rule", title="rate limits", scope="org", symptom="the API answers 429",
-                    fix="back off and retry")
+    return [core.record(store, type="Rule", title=f"rate limits {i}", scope="org", symptom="the API answers 429",
+                        fix="back off and retry") for i in range(n)]
+
+
+def test_a_hybrid_briefing_embeds_a_record_recorded_since_okl_embed(store, fake_model):
+    """Nothing else kept the vectors current after `okl embed`: a local store's briefing embeds what
+    was recorded since, and its search finds it."""
+    (c,) = _with_a_record_since(store)
     assert [n.id for n in semantic.stale(store)[0]] == [c]
-    assert semantic.search(store, "the API answers 429 too often", limit=5)[0][0] == c
-    assert semantic.stale(store)[0] == []
+    out = core.check(store, repo="r", task=TASK, hybrid="linear")
+    assert "hybrid_unindexed" not in out and semantic.stale(store)[0] == []
+    assert semantic.search(store, TASK, limit=5)[0][0] == c
 
 
-def test_a_search_does_not_write_a_shared_stores_vectors(store, fake_model, monkeypatch):
-    """One reader embedding a shared store's records would write them for everyone who reads it."""
-    _seed(store)
-    semantic.build_index(store)
-    c = core.record(store, type="Rule", title="rate limits", scope="org", symptom="the API answers 429")
-    monkeypatch.setattr(Store, "local", property(lambda self: False))
-    semantic.search(store, "the API answers 429 too often", limit=5)
+def test_a_long_prompt_looks_for_stale_records_once(store, fake_model, monkeypatch):
+    """Each piece's search read every record's text again to find them (#635)."""
+    _with_a_record_since(store)
+    looks, real = [], semantic.stale
+    monkeypatch.setattr(semantic, "stale", lambda *a: looks.append(1) or real(*a))
+    out = core.check(store, repo="r", task=TASK + " " + " ".join(f"filler{i}" for i in range(120)), hybrid="linear")
+    assert out["pieces"] > 2 and looks == [1]
+
+
+def test_a_backlog_is_embedded_until_the_time_is_up_and_the_rest_is_said(store, fake_model, monkeypatch):
+    """It was embedded whole while the prompt waited, however large (#635)."""
+    from okl.cli.lessons import _person_notes
+    _with_a_record_since(store, 5)
+    monkeypatch.setattr(semantic, "REFRESH_BATCH", 2)
+    looks = iter([0.0, 1.0, 2.0])
+    clock = [0.0]
+    encode = semantic.encode
+
+    def slow(model, texts):
+        clock[0] = next(looks) + 1
+        return encode(model, texts)
+    from types import SimpleNamespace
+    monkeypatch.setattr(semantic, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(semantic, "encode", slow)
+    assert semantic.refresh(store, until=2.0) == 1 and len(semantic.stale(store)[0]) == 1   # two requests of two
+    monkeypatch.undo()
+    monkeypatch.setattr(semantic, "load_model", lambda *a, **k: FakeModel())
+    out = core.check(store, repo="r", task=TASK, hybrid="linear", model_wait=0.0)
+    assert out["hybrid"] == "linear" and out["hybrid_unindexed"] == 1
+    assert any("1 record(s) recorded or changed since `okl embed`" in n for n in _person_notes(out))
+
+
+@pytest.mark.parametrize("kind", ["a shared database", "a copy okl push keeps"])
+def test_a_briefing_writes_no_vectors_into_a_store_that_is_not_its_own(store, fake_model, monkeypatch, kind):
+    """One reader embedding a shared store's records would write them for everyone who reads it, and a
+    copy is a mirror: a `/check` on a SQLite one wrote it (#635)."""
+    (c,) = _with_a_record_since(store)
+    if kind == "a shared database":
+        monkeypatch.setattr(Store, "local", property(lambda self: False))
+    else:
+        store.is_copy = True
+    core.check(store, repo="r", task=TASK, hybrid="linear")
     assert [n.id for n in semantic.stale(store)[0]] == [c]
 
 
-def test_a_search_on_a_store_another_process_holds_locked_uses_the_vectors_it_has(fake_model, tmp_path, monkeypatch):
-    """The search writes the store: a write error ended the briefing with exit 2, which blocks the
-    prompt, where the search before it only read. Now it searches the vectors the store has, after a
-    wait of its own rather than SQLite's 5 s a write, leaves no transaction open that would hold its
-    next searches to the store as it is now, and writes that store again only after REFUSED_FOR_S: a long prompt searches
-    once a piece, and each wait came again (review on #636)."""
+@pytest.mark.parametrize("copy", [True, False])
+def test_only_a_service_that_is_not_a_copy_embeds_as_it_answers(store, fake_model, copy):
+    """The same through the route a client calls."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from okl.service import create_app
+    (c,) = _with_a_record_since(store)
+    r = TestClient(create_app(store, copy=copy)).post("/check", json={"repo": "r", "task": TASK, "hybrid": "linear"})
+    assert r.status_code == 200 and r.json()["hybrid"] == "linear"
+    assert [n.id for n in semantic.stale(store)[0]] == ([c] if copy else [])
+
+
+def test_a_hybrid_briefing_on_a_store_another_process_holds_locked_uses_the_vectors_it_has(fake_model, tmp_path):
+    """The refresh writes the store: a write error ended the briefing with exit 2, which blocks the
+    prompt. Now it searches the vectors the store has, after a wait of its own rather than SQLite's
+    5 s a write, waited once however many pieces the prompt has, and leaves no transaction open that
+    would hold its next searches to the store as it is now (review on #636)."""
     import sqlite3
     import time
-    from types import SimpleNamespace
     path = tmp_path / "okl.db"
     s = Store(f"sqlite:///{path}")
     other = sqlite3.connect(path)
-    clock = [1000.0]
-    monkeypatch.setattr(semantic, "time", SimpleNamespace(monotonic=lambda: clock[0]))
-    monkeypatch.setattr(semantic, "SEARCH_WRITE_WAIT_S", 0.05)
-    monkeypatch.setattr(semantic, "_REFUSED", {})
-    writes = []
-    real = semantic._embed_records
-    monkeypatch.setattr(semantic, "_embed_records", lambda *a, **k: writes.append(a[3]) or real(*a, **k))
     try:
-        a, _ = _seed(s)
-        semantic.build_index(s)
-        core.record(s, type="Rule", title="rate limits", scope="org", symptom="the API answers 429")
-        writes.clear()   # build_index's own
+        _with_a_record_since(s)
         other.execute("BEGIN IMMEDIATE")
         started = time.monotonic()
-        assert semantic.search(s, "where should the JWT be saved", limit=5)[0][0] == a
-        assert time.monotonic() - started < 2.0, "the search waited SQLite's 5 s for the lock"
-        assert len(semantic.stale(s)[0]) == 1 and not s._impl.conn.in_transaction
+        out = core.check(s, repo="r", task=TASK + " " + " ".join(f"filler{i}" for i in range(120)), hybrid="linear")
+        assert time.monotonic() - started < 2.0, "the briefing waited more than once, or SQLite's 5 s, for the lock"
+        assert out["hybrid"] == "linear" and out["hybrid_unindexed"] == 1 and not s._impl.conn.in_transaction
         assert s._impl.conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000   # the connection's own wait is back
         other.rollback()
-        semantic.search(s, "where should the JWT be saved", limit=5)
-        assert len(writes) == 1 and len(semantic.stale(s)[0]) == 1   # refused a moment ago: not tried again
-        clock[0] += semantic.REFUSED_FOR_S
-        semantic.search(s, "where should the JWT be saved", limit=5)
-        assert len(writes) == 2 and semantic.stale(s)[0] == []
+        assert semantic.refresh(s) == 0 and semantic.stale(s)[0] == []
     finally:
         other.close()
         s.close()
 
 
-def test_a_searchs_writes_share_one_wait(fake_model, monkeypatch):
-    """The wait was a write's, not the search's: a store held on and off by another process could
+def test_a_refreshs_writes_share_one_wait(fake_model, monkeypatch):
+    """The wait was a write's, not the refresh's: a store held on and off by another process could
     cost it once for every record (the lesson review on #636)."""
     import contextlib
     from types import SimpleNamespace
@@ -255,10 +296,7 @@ def test_a_searchs_writes_share_one_wait(fake_model, monkeypatch):
     clock, waits = [1000.0], []
     monkeypatch.setattr(semantic, "time", SimpleNamespace(monotonic=lambda: clock[0]))
     try:
-        _seed(s)
-        semantic.build_index(s)
-        for i in range(3):
-            core.record(s, type="Rule", title=f"rate limits {i}", scope="org", symptom="the API answers 429")
+        _with_a_record_since(s, 3)
         put = s.put_embedding
 
         def slow(*a):
@@ -266,7 +304,7 @@ def test_a_searchs_writes_share_one_wait(fake_model, monkeypatch):
             put(*a)
         monkeypatch.setattr(s, "put_embedding", slow)
         monkeypatch.setattr(s, "write_wait", lambda seconds: waits.append(seconds) or contextlib.nullcontext())
-        semantic.search(s, "where should the JWT be saved", limit=5)
+        assert semantic.refresh(s) == 0
         assert waits == pytest.approx([0.5, 0.2, 0.0]) and semantic.stale(s)[0] == []
     finally:
         s.close()
@@ -289,7 +327,7 @@ def test_doctor_says_a_briefing_adds_to_the_hybrid_index_only_where_one_searches
                 configured=True, mode="local", interests=[], _local_store=lambda: s, warm=None,
                 decision="floor", hybrid=hybrid))
             assert "the hybrid search's index lacks 1 of" in line and "`okl embed` adds them all now" in line
-            assert ("each briefing adds them as it searches" in line) is adds, hybrid
+            assert ("each briefing adds what it can" in line) is adds, hybrid
 
         def missing(*a, **k):
             raise semantic.SemanticUnavailableError("the model is not cached locally")

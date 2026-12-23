@@ -17,8 +17,13 @@ import threading
 from typing import Any, Literal
 
 from . import core, decide
-from .client import OKLNotConfiguredError, store_url
+from .client import OKLNotConfiguredError, model_wait_setting, store_url
 from .store import Store
+
+# What the hybrid index's refresh and the reranker may add to one /check, unless OKL_MODEL_WAIT says:
+# under the 5 s a client waits for the first of the answer (client._HTTP_TIMEOUT_S). A reranked prompt
+# of 2,400 words took 9 s, so its client gave up on an answer that was coming.
+MODEL_WAIT_S = 3.0
 
 
 def _version() -> str:
@@ -257,6 +262,9 @@ def create_app(store: Store | None = None, copy: bool | None = None) -> FastAPI:
     # maintainer's choice, 2026-12-04), and a push would overwrite whatever was decided here
     # (lesson importer-keeps-local-decision, review of #505).
     is_copy = os.environ.get("OKL_SERVICE_COPY") == "1" if copy is None else copy
+    _store.is_copy = is_copy
+    # Refused here rather than at each request: a value okl cannot read should stop the deploy.
+    model_wait = model_wait_setting(os.environ.get("OKL_MODEL_WAIT"), None) or MODEL_WAIT_S
 
     def _writable(what: str) -> None:
         if is_copy:
@@ -285,7 +293,8 @@ def create_app(store: Store | None = None, copy: bool | None = None) -> FastAPI:
             raise HTTPException(status_code=422, detail="give a task, or the paths of the files about to change")
         result = core.check(_store, req.repo, req.task, limit=req.limit,
                             interests=req.interests, hybrid=req.hybrid, index=req.index,
-                            near_misses=req.near_misses, rerank=req.rerank, decision=req.decision)
+                            near_misses=req.near_misses, rerank=req.rerank, decision=req.decision,
+                            model_wait=model_wait)
         # The service is the only party that sees every client's briefings (#129).
         if req.log:
             core.record_briefing(_store, req.repo, result)

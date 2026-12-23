@@ -349,3 +349,63 @@ def test_the_reranker_is_cached_under_the_cache_home_not_the_temp_dir(monkeypatc
     monkeypatch.setattr(rerank, "_LOADED", {})
     rerank.load_model("m")
     assert seen["cache_dir"] == str(tmp_path / "theirs")
+
+
+def test_a_long_prompts_later_pieces_keep_the_first_order_once_the_time_is_up(store, monkeypatch):
+    """The reranker read every piece's candidates anew, so a prompt of 2,400 words waited 9 s (#635)."""
+    from okl.cli.lessons import _person_notes
+    core.record(store, type="Rule", title="filler1 filler2 filler90 filler91", scope="org")
+    runs = []
+
+    class Slow(FakeEncoder):
+        def rerank(self, query, documents):
+            runs.append(query)
+            clock[0] += 3
+            return super().rerank(query, documents)
+    clock = [100.0]
+    monkeypatch.setattr(core, "time", type("Clock", (), {"monotonic": staticmethod(lambda: clock[0])}))
+    monkeypatch.setattr(rerank, "load_model", lambda *a, **k: Slow())
+    long = " ".join(f"filler{i}" for i in range(120))
+    whole = core.check(store, repo="r", task=long, rerank=True)
+    assert whole["rerank"] is True and "rerank_unavailable" not in whole
+    once = core.check(store, repo="r", task=long, rerank=True, model_wait=1.0)
+    assert once["pieces"] == 3 and once["rerank"] is True and core.briefed_ids(once) == core.briefed_ids(whole)
+    assert once["rerank_unavailable"].startswith("for 2 of the 3 pieces: ") and "model_wait" in once["rerank_unavailable"]
+    assert any("without the reranker: for 2 of the 3 pieces" in n for n in _person_notes(once))
+    runs.clear()
+    none = core.check(store, repo="r", task=long, rerank=True, model_wait=0.0)
+    assert runs == [] and none["rerank"] is False and none["rerank_unavailable"] == core.RERANK_LATE
+
+
+@pytest.mark.parametrize(("env", "configured", "want"), [
+    (None, None, None), ("", 4, 4.0), ("2.5", 4, 2.5), (None, "3", 3.0)])
+def test_model_wait_reads_the_environment_over_the_config(env, configured, want):
+    """As the settings beside it do; None is the default, core.MODEL_WAIT_S."""
+    from okl.client import model_wait_setting
+    assert model_wait_setting(env, configured) == want
+
+
+@pytest.mark.parametrize("bad", ["0", "-1", "ten", "nan", "inf", True, [3]])
+def test_a_model_wait_okl_cannot_use_is_refused(bad):
+    """Read as the default it would hide the setting it was meant to make."""
+    from okl.client import model_wait_setting
+    with pytest.raises(ValueError, match="model_wait must be a number of seconds above zero"):
+        model_wait_setting(None, bad)
+
+
+def test_model_wait_reaches_the_briefing_and_doctor_says_when_it_can_lose_one(store, monkeypatch):
+    """In a local check, through the client; and a wait past the prompt hook's timeout loses the whole
+    briefing with nothing said, so doctor says it."""
+    from okl.cli.health import _model_wait_lines
+    from okl.client import Client
+    got = {}
+    monkeypatch.setattr(core, "check", lambda *a, **k: got.update(k) or {"next_actions": []})
+    c = Client({"repo": "r", "model_wait": 4})
+    monkeypatch.setattr(c, "_local_store", lambda: store)
+    c.check("a task", log=False)
+    assert got["model_wait"] == 4.0 and _model_wait_lines(c) == []
+    assert _model_wait_lines(Client({"repo": "r"})) == []
+    (long,) = _model_wait_lines(Client({"repo": "r", "model_wait": 25}))
+    assert "model_wait is 25 s" in long and "past 12 s" in long
+    (bad,) = _model_wait_lines(Client({"repo": "r", "model_wait": "soon"}))
+    assert "model_wait must be a number of seconds above zero, not 'soon'" in bad

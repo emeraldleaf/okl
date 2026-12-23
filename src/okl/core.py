@@ -17,6 +17,7 @@ import math
 import os
 import re
 import shlex
+import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import asdict, dataclass, field, replace
@@ -352,23 +353,32 @@ def _merge_pieces(task: str, results: list[dict[str, Any]]) -> dict[str, Any]:
     out["replaced"] = list({e["id"]: e for r in results for e in r.get("replaced") or []}.values())[:3]
     if out["match_count"] or "store_records" not in out:
         out.pop("store_records", None)
-    _merge_warm(out, results)
+    _merge_ran(out, results, "warm")
+    _merge_ran(out, results, "rerank")
     return out
 
 
-def _merge_warm(out: dict[str, Any], results: list[dict[str, Any]]) -> None:
-    """The warm model's flags over every piece: on when it answered for any, and said when it did
-    not answer for some, with the first reason."""
-    missed = [r for r in results if r.get("warm_unavailable")]
-    out.pop("warm_unavailable", None)
-    out.pop("warm_reason", None)
-    if any("warm" in r for r in results):
-        out["warm"] = any(r.get("warm") for r in results)
+def _merge_ran(out: dict[str, Any], results: list[dict[str, Any]], model: str) -> None:
+    """The flags of `model` ("warm" or "rerank") over every piece: on when it ran for any, and said
+    when it did not for some, with the first reason."""
+    missed = [r for r in results if r.get(f"{model}_unavailable")]
+    out.pop(f"{model}_unavailable", None)
+    out.pop(f"{model}_reason", None)
+    if any(model in r for r in results):
+        out[model] = any(r.get(model) for r in results)
     if missed:
-        why = missed[0]["warm_unavailable"]
-        out["warm_unavailable"] = (why if len(missed) == len(results)
-                                   else f"for {len(missed)} of the {len(results)} pieces: {why}")
-        out["warm_reason"] = missed[0].get("warm_reason")
+        why = missed[0][f"{model}_unavailable"]
+        out[f"{model}_unavailable"] = (why if len(missed) == len(results)
+                                       else f"for {len(missed)} of the {len(results)} pieces: {why}")
+        out.update({f"{model}_reason": missed[0][f"{model}_reason"]} if missed[0].get(f"{model}_reason") else {})
+
+
+# What the local models may add to one briefing, together (check's `model_wait`; the setting is
+# `model_wait` or OKL_MODEL_WAIT). With git's dating of the briefed lessons' files, the store's own
+# waits and okl's start it stays under the prompt hook's 30 s (tests/test_remote_failures.py).
+MODEL_WAIT_S = 2 * warm.PRIME_TIMEOUT_S
+
+RERANK_LATE = "the time the local models may add to a briefing had passed (the `model_wait` setting)"
 
 
 NEAR_MISSES = 12   # the most records the near-miss list names: one line each, about 120 characters
@@ -392,7 +402,8 @@ COMMON_WORD_MIN_RECORDS = 5
 def check(store: Store, repo: str, task: str, limit: int = 12,
           interests: list[str] | None = None, *, hybrid: str | None = None,
           index: bool = False, near_misses: bool = False, rerank: bool = False,
-          decision: str = decide.DEFAULT, warm: bool | None = False) -> dict[str, Any]:
+          decision: str = decide.DEFAULT, warm: bool | None = False,
+          model_wait: float | None = None) -> dict[str, Any]:
     """Return the slice of the encoded body relevant to starting `task` in `repo`.
 
     Matches on the task text across all node types, then buckets by type so the
@@ -414,6 +425,12 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     asked for and not possible here, the first-stage order stands and `rerank_unavailable`
     says why. Off by default.
 
+    `model_wait` is how many seconds the local models may add to one briefing, all of them
+    together (MODEL_WAIT_S when None): the warm model's refresh and its reading of the prompt take
+    at most half each, the hybrid index's refresh and the reranker what is left. Past it the
+    briefing goes on without the rest and says so: a prompt hook that waits longer is cancelled,
+    and the prompt then goes through with no briefing at all.
+
     `decision` is how candidates become a briefing: "calibrated" briefs the candidates whose
     about-text (title, symptom, aliases, triggers) holds enough of the task's subject words to
     clear a line calibrated on real subjectless prompts, at most decide.CALIBRATED_CAP of them
@@ -430,7 +447,8 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     client passes when nothing sets it: on for a store `okl warm index` has embedded, where the
     model can load, and silent otherwise (§4z's decision). On a local store it first embeds
     the lessons recorded or changed since the vectors were made, for as long as
-    warm.PRIME_TIMEOUT_S allows, and `warm_unindexed` counts those still left (warm.refresh).
+    `model_wait` allows, and `warm_unindexed` counts those still left (warm.refresh);
+    `hybrid_unindexed` counts them for the hybrid index (semantic.refresh).
 
     `index` adds every other live lesson this repo may see, as id and title, so an agent
     can fetch one by id when the briefing did not select it (#258's first vectorless arm,
@@ -452,7 +470,9 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     decide.check_setting(decision)
     kw: dict[str, Any] = {"interests": interests, "hybrid": hybrid, "index": index,
                           "near_misses": near_misses, "rerank": rerank, "decision": decision, "warm": warm}
-    unindexed, unanswered = _refresh_warm(store, **_warm_gate(warm, decision))
+    half = (MODEL_WAIT_S if model_wait is None else model_wait) / 2   # the warm model's two steps, half each
+    until = time.monotonic() + 2 * half
+    unindexed, unanswered = _refresh_warm(store, half, **_warm_gate(warm, decision))
     pieces = [] if decide.from_harness(task) else task_pieces(task)
     # A model that runs and did not answer the refresh is not asked again by this briefing: a
     # second wait would double what a prompt waits (warm.PRIME_TIMEOUT_S), and the answer is known.
@@ -460,7 +480,7 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     if unanswered:
         _hold_warm(held, unanswered)
     try:
-        out = _check_pieces(store, repo, task, pieces, limit, kw=kw)
+        out = _check_pieces(store, repo, task, pieces, limit, half=half, until=until, kw=kw)
     finally:
         _unprime_warm(held)
     out.update({"warm_unindexed": unindexed} if unindexed else {})
@@ -468,12 +488,15 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
 
 
 def _check_pieces(store: Store, repo: str, task: str, pieces: list[str], limit: int, *,
-                  kw: dict[str, Any]) -> dict[str, Any]:
-    """check() once the warm vectors are refreshed: the task as one, or piece by piece."""
+                  half: float, until: float, kw: dict[str, Any]) -> dict[str, Any]:
+    """check() once the warm vectors are refreshed: the task as one, or piece by piece. `half` is what
+    the pieces' vectors may take, and `until` when the local models' time is up (`model_wait`)."""
     warm, decision = kw["warm"], kw["decision"]
     if len(pieces) <= 1:
-        out = _check_one(store, repo, task, limit, **kw)
+        unembedded = _refresh_hybrid(store, kw["hybrid"], pieces, until)
+        out = _check_one(store, repo, task, limit, until=until, **kw)
         out.pop("_piece", None)
+        out.update({"hybrid_unindexed": unembedded} if unembedded else {})
         return out
     # A run of short words alone names no subject (briefing_terms), and its piece searched nothing
     # while the briefing said the whole prompt was searched (the sweep before 0.23.0, #590): only a
@@ -485,9 +508,11 @@ def _check_pieces(store: Store, repo: str, task: str, pieces: list[str], limit: 
     memo: dict[str, Any] = {}  # what every piece reads alike: the live lessons and their rarity
     try:
         if primed:   # inside the try: a prime that fails part way leaves nothing kept either
-            _prime_warm(searched)   # one call for every piece's vector, not one each
-        out = _merge_pieces(task, [_check_one(store, repo, piece, limit, memo=memo, **kw)
+            _prime_warm(searched, half)   # one call for every piece's vector, not one each
+        unembedded = _refresh_hybrid(store, kw["hybrid"], searched, until)
+        out = _merge_pieces(task, [_check_one(store, repo, piece, limit, until=until, memo=memo, **kw)
                                    for piece in searched or pieces])
+        out.update({"hybrid_unindexed": unembedded} if unembedded else {})
     finally:
         if primed:
             _unprime_warm(searched)   # a vector no piece took, kept, would answer a later prompt's text
@@ -499,10 +524,13 @@ def _check_pieces(store: Store, repo: str, task: str, pieces: list[str], limit: 
 
 def _check_one(store: Store, repo: str, task: str, limit: int, *, interests: list[str] | None,
                hybrid: str | None, index: bool, near_misses: bool, rerank: bool, decision: str,
-               warm: bool | None, memo: dict[str, Any] | None = None) -> dict[str, Any]:
+               warm: bool | None, until: float = math.inf, memo: dict[str, Any] | None = None) -> dict[str, Any]:
     """check() for one task or one piece of a long one: the result check returns, and under
     `_piece` what _merge_pieces needs and a result never shows (the ids in rank order, those the
-    cutoff left out, and every candidate)."""
+    cutoff left out, and every candidate).
+
+    A piece that starts after `until` keeps the first stage's order: the reranker reads each piece's
+    candidates anew, so its time grew with the prompt, 9.0 s for 2,400 words (#635)."""
     # THE PIPELINE, in four steps. Each one narrows what reaches the agent:
     #
     #   1. SEARCH   — full-text match the task description against every record's title
@@ -518,6 +546,8 @@ def _check_one(store: Store, repo: str, task: str, limit: int, *, interests: lis
     # A message a harness delivers as a user turn searches as an empty task: nothing.
     harness = decide.from_harness(task)
     query = "" if harness else task
+    late = rerank and time.monotonic() >= until
+    rerank = rerank and not late
     hits, replaced, exhausted, cand = _live_hits(store, query, limit, repo_scope, interests, hybrid=hybrid,
                                                  rerank=rerank)
     # THE FLOOR. The search is an OR of the task's subject words, so on a short or generic
@@ -584,14 +614,7 @@ def _check_one(store: Store, repo: str, task: str, limit: int, *, interests: lis
     out.update({"lessons_without_triggers": own_untriggered} if own_untriggered else {})
     out.update({"warm": bool(meaning)} if warm or meaning or warm_err else {})
     out.update({"warm_unavailable": str(warm_err), "warm_reason": warm_err.reason} if warm_err else {})
-    if hybrid and cand.note:
-        # Asked for and not possible here: the briefing above is the full-text one. Said in
-        # the result rather than raised, because a briefing must never fail on an optional arm.
-        out["hybrid_unavailable"] = cand.note
-    if rerank:
-        out["rerank"] = cand.rerank_note is None
-        if cand.rerank_note:
-            out["rerank_unavailable"] = cand.rerank_note
+    out.update(_arms_ran(cand, hybrid=bool(hybrid), rerank=rerank, late=late))
     # Zero matches has two very different causes: the store holds rules and none apply
     # here, or the store holds nothing at all. Reporting both as "proceed" is the
     # silence-as-safety failure this project exists to prevent, so the count travels
@@ -603,6 +626,17 @@ def _check_one(store: Store, repo: str, task: str, limit: int, *, interests: lis
                   index_scope=(repo_scope, interests) if index else None)
     _attach_cover(out, store)
     out["_piece"] = {"order": [n.id for n in hits], "cut": cut, "candidates": [n.id for n in candidates]}
+    return out
+
+
+def _arms_ran(cand: Candidates, *, hybrid: bool, rerank: bool, late: bool) -> dict[str, Any]:
+    """What a result says of the optional arms: whether the reranker ran, and why an arm that was asked
+    for did not. Said in the result rather than raised, because a briefing must never fail on one: it
+    is then the full-text one, in the first stage's order."""
+    out: dict[str, Any] = {"hybrid_unavailable": cand.note} if hybrid and cand.note else {}
+    if rerank or late:
+        note = RERANK_LATE if late else cand.rerank_note
+        out |= {"rerank": note is None, **({"rerank_unavailable": note} if note else {})}
     return out
 
 
@@ -1120,9 +1154,9 @@ def _calibrated(store: Store, hits: list[Node], query: str, limit: int, *,
     return kept, matched, weak, min(limit, decide.CALIBRATED_CAP), packs, untriggered
 
 
-def _prime_warm(texts: list[str]) -> None:
+def _prime_warm(texts: list[str], limit_s: float) -> None:
     """warm.prime, from where check()'s `warm` argument hides the module."""
-    warm.prime(texts)
+    warm.prime(texts, limit_s)
 
 
 def _unprime_warm(texts: list[str]) -> None:
@@ -1135,14 +1169,27 @@ def _hold_warm(texts: list[str], error: warm.WarmUnavailableError) -> None:
     warm.hold(texts, error)
 
 
-def _refresh_warm(store: Store, *, on: bool, auto: bool) -> tuple[int, warm.WarmUnavailableError | None]:
+def _refresh_hybrid(store: Store, hybrid: str | None, texts: list[str], until: float) -> int:
+    """Before a hybrid briefing searches: embed the records its index lacks (semantic.refresh), until
+    `until`; how many are left. Nothing for a prompt that names no subject, which searches nothing. A
+    model that cannot run is not said here: the search raises the same reason."""
+    if not hybrid or not any(briefing_terms(t) for t in texts):
+        return 0
+    try:
+        return semantic.refresh(store, until)
+    except semantic.SemanticUnavailableError:
+        return 0
+
+
+def _refresh_warm(store: Store, deadline_s: float, *, on: bool,
+                  auto: bool) -> tuple[int, warm.WarmUnavailableError | None]:
     """Before a briefing asks the warm model: embed the lessons recorded or changed since this
     store's vectors were made (warm.refresh). Returns how many are still not, for the briefing to
     say, and why a model that runs did not answer. Only on a local store: one reader writing a
     shared store's vectors would start the model for everyone who reads it (_warm_candidates)."""
     if not warm_refreshes(store, on=on, auto=auto):
         return 0, None
-    return warm.refresh(store)
+    return warm.refresh(store, deadline_s)
 
 
 def _warm_gate(setting: bool | None, decision: str) -> dict[str, bool]:
@@ -1155,7 +1202,7 @@ def _warm_gate(setting: bool | None, decision: str) -> dict[str, bool]:
 def warm_refreshes(store: Store, *, on: bool, auto: bool) -> bool:
     """Whether a briefing embeds this store's lessons recorded since its warm index (_refresh_warm),
     for `okl doctor` to say so only where it does."""
-    return store.local and _warm_ready(store, on=on, auto=auto)
+    return store.briefings_embed and _warm_ready(store, on=on, auto=auto)
 
 
 def _warm_opted_in(store: Store) -> bool:

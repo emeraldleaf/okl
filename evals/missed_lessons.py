@@ -18,6 +18,7 @@ path. It calls no model and writes nothing (OKL_BRIEFING_LOG=0).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import subprocess
@@ -73,9 +74,11 @@ def ranks(text: str, lesson: str) -> str:
     """Where `lesson` ranks among every candidate, before any floor or cap: by the full-text
     search alone, and fused with the local embedding (potion). How far off a miss was."""
     sys.path.insert(0, str(REPO / "src"))
-    from okl import core
+    from okl import core, semantic
     from okl.client import Client
     store = Client()._local_store()
+    with contextlib.suppress(semantic.SemanticUnavailableError):   # the ranks below are then the words' alone
+        semantic.refresh(store)
     out = []
     for label, hybrid in (("lexical", None), ("lexical+potion", "linear")):
         ids = [n.id for n in core.ranked_candidates(store, text, 1000, hybrid).nodes]

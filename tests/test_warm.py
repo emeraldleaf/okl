@@ -273,6 +273,44 @@ def test_a_client_that_vanishes_does_not_end_the_server(monkeypatch):
     server.join(timeout=5)
 
 
+def _unfinished(path: Path) -> socket.socket:
+    """A client that connects, sends the start of a request, and stops there."""
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect(str(path))
+    s.sendall(b'{"op": "embed", ')
+    return s
+
+
+def test_a_client_that_never_finishes_its_request_keeps_no_prompt_from_the_model(monkeypatch):
+    """The server read one connection to its end before it looked at the next: a client that stopped
+    part way kept every prompt waiting, and so briefed without the model, for 30 s (#635)."""
+    path, server = _serving(monkeypatch)
+    stuck = [_unfinished(path) for _ in range(3)]
+    try:
+        for _ in range(3):
+            assert warm.embed(["a session token"], "query") == _stub(["a session token"], "query")
+        stuck[0].sendall(b'"kind": "query", "texts": ["late"]}\n')   # it was slow, not gone: still answered
+        stuck[0].settimeout(5)
+        assert stuck[0].recv(20).startswith(b'{"ok": true')
+        assert warm.stop() is True   # and none of them holds the server up
+        server.join(timeout=5)
+        assert not server.is_alive()
+    finally:
+        for s in stuck:
+            s.close()
+
+
+def test_the_server_closes_a_connection_whose_request_never_comes(monkeypatch):
+    """Kept open, each would hold a file of a process that runs for hours."""
+    monkeypatch.setattr(warm, "REQUEST_S", 0.2)
+    path, server = _serving(monkeypatch)
+    with contextlib.closing(_unfinished(path)) as s:
+        s.settimeout(5)
+        assert s.recv(1) == b""
+    warm.stop()
+    server.join(timeout=5)
+
+
 def test_one_server_at_a_time(monkeypatch):
     """While one server holds the lock a second exits at once, and start() spawns nothing: a
     server still loading answers no ping, and every prompt started another (review on #300)."""
@@ -571,8 +609,8 @@ def test_a_stop_is_answered_when_the_server_looks_for_the_record_first(monkeypat
             sending.set()
         return real_ask(request, timeout)
 
-    def handle(conn, encode, state):
-        answer = real_handle(conn, encode, state)
+    def handle(*args):
+        answer = real_handle(*args)
         sending.wait(5)
         return answer
 
@@ -593,9 +631,9 @@ def test_a_person_s_status_and_stop_wait_for_a_busy_server(monkeypatch, capsys):
     _path, server = _serving(monkeypatch)
     real_handle = warm._handle
 
-    def busy(conn, encode, state):
+    def busy(*args):
         time.sleep(warm.TIMEOUT_S + 0.5)
-        return real_handle(conn, encode, state)
+        return real_handle(*args)
 
     monkeypatch.setattr(warm, "_handle", busy)
     assert main(["warm", "status"]) == 0
@@ -854,11 +892,9 @@ def test_a_briefing_that_cannot_embed_a_lesson_says_so_and_does_not_wait_twice(s
     s = _store()
     try:
         _with_a_lesson_since(s)
-        monkeypatch.setattr(warm, "PRIME_TIMEOUT_S", 0.0)   # the model answers, and the time is gone
-        on = core.check(s, repo="r", task=DOUBLE, warm=True)
+        on = core.check(s, repo="r", task=DOUBLE, warm=True, model_wait=0.0)   # the model answers, and the time is gone
         assert on["warm"] is True and on["warm_unindexed"] == 1 and "charges" not in core.briefed_ids(on)
         assert any("1 lesson(s) recorded or changed since the warm model's index" in n for n in _person_notes(on))
-        monkeypatch.setattr(warm, "PRIME_TIMEOUT_S", 5.0)
         monkeypatch.setattr(warm, "embed", unanswered)
         for task in (DOUBLE, DOUBLE + ". " + " ".join(f"filler{i}" for i in range(45)) + " then close the handle"):
             asks.clear()
@@ -946,13 +982,12 @@ def test_a_store_another_process_holds_locked_is_briefed_with_the_vectors_it_has
     path = tmp_path / "okl.db"
     s = Store(f"sqlite:///{path}")
     other = sqlite3.connect(path)
-    monkeypatch.setattr(warm, "PRIME_TIMEOUT_S", 0.3)
     try:
         core.record(s, type="Rule", scope="org", id="tokens", title="store access tokens in memory")
         _with_a_lesson_since(s)
         other.execute("BEGIN IMMEDIATE")
         started = time.monotonic()
-        on = core.check(s, repo="r", task=DOUBLE, warm=True)
+        on = core.check(s, repo="r", task=DOUBLE, warm=True, model_wait=0.6)
         assert time.monotonic() - started < 2.0, "the refresh's write waited past its deadline"
         assert on["warm"] is True and on["warm_unindexed"] == 1
         assert s._impl.conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000   # the connection's own wait is back

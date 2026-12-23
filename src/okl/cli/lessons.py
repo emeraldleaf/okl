@@ -634,7 +634,7 @@ def _person_notes(result: dict[str, Any]) -> list[str]:
     predate their triggers, which the calibrated decision reads (REPORT §4w; a pack of the
     repo's own is not bundled, so it never prompts this), a service that answered by a
     decision other than the one asked for, a warm model or a reranker that was asked for and did not
-    run, and lessons the warm model's index does not hold yet."""
+    run, and lessons the warm model's index or the hybrid search's does not hold yet."""
     notes = []
     bundled = {f.stem for f in _bundled_seed_dir().glob("*.json")}
     behind = [p for p in result.get("packs_without_triggers") or [] if p in bundled]
@@ -655,6 +655,9 @@ def _person_notes(result: dict[str, Any]) -> list[str]:
         notes.append(f"okl · {result['warm_unindexed']} lesson(s) recorded or changed since the warm model's index "
                      "are not in it yet, so it cannot find them by meaning: each briefing adds what it can, and "
                      "`okl warm index` adds them all now")
+    if result.get("hybrid_unindexed"):
+        notes.append(f"okl · {result['hybrid_unindexed']} record(s) recorded or changed since `okl embed` are not in the "
+                     "hybrid search's index yet: each briefing adds what it can, and `okl embed` adds them all now")
     if result.get("rerank_unavailable"):
         notes.append(f"okl · briefed without the reranker: {result['rerank_unavailable']}")
     own = result.get("lessons_without_triggers", 0)

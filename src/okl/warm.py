@@ -24,6 +24,7 @@ import importlib.util
 import json
 import os
 import re
+import selectors
 import shutil
 import socket
 import struct
@@ -61,7 +62,8 @@ TIMEOUT_S = 0.5    # what a prompt waits for the prompt's vector before briefing
 # does, and a server embedding a batch for `okl warm index` is busy for longer (#320).
 COMMAND_TIMEOUT_S = 5.0
 # The most a long prompt's pieces wait for their vectors together (prime): TIMEOUT_S each, but no
-# more than this, the time one read of a remote store is given (client._HTTP_TIMEOUT_S). Sixty pieces
+# more than this, the time one read of a remote store is given (client._HTTP_TIMEOUT_S), and the most
+# the refresh before them takes. `model_wait` sets both, half of it each (core.check). Sixty pieces
 # at TIMEOUT_S each would wait 30 s for a model that accepts and never answers: Claude Code's whole
 # limit on a prompt hook, past which the prompt goes through unbriefed.
 PRIME_TIMEOUT_S = 5.0
@@ -71,6 +73,10 @@ IDLE_EXIT_S = 4 * 3600
 # `okl warm start` or `okl warm serve` right after the stop found its lock still held and started
 # nothing (#602). A prompt waits for neither.
 SETTLE_S = 5.0
+# How long the server keeps a connection whose request has not all come, and how long a reply waits for
+# its client to read it. okl's own client sends its whole request at once and then reads.
+REQUEST_S = 30.0
+REPLY_S = 5.0
 # How long after a start the default waits before starting the server again: loading takes about
 # a second, so a server that is not up by then failed, and starting another each prompt would
 # fail the same way (review on #300).
@@ -216,16 +222,17 @@ def embed(texts: list[str], kind: str, *, timeout: float = TIMEOUT_S) -> list[li
 _PRIMED: dict[str, list[float] | WarmUnavailableError] = {}
 
 
-def prime(texts: list[str]) -> None:
+def prime(texts: list[str], limit_s: float | None = None) -> None:
     """Embed `texts` in one call, for cosines() to take: a long prompt's pieces (core.task_pieces),
     which one call each kept waiting a round trip apiece. Given the time the calls one by one would
-    have had, TIMEOUT_S each, and no more than PRIME_TIMEOUT_S together. When the model does not
-    answer, each text's cosines() raises why rather than ask again, so a prompt waits that time once."""
+    have had, TIMEOUT_S each, and no more than `limit_s` together (PRIME_TIMEOUT_S unless it says).
+    When the model does not answer, each text's cosines() raises why rather than ask again, so a prompt waits that time once."""
     todo = [t for t in dict.fromkeys(texts) if t not in _PRIMED]
     if not todo:
         return
+    timeout = min(TIMEOUT_S * len(todo), PRIME_TIMEOUT_S if limit_s is None else limit_s)
     try:
-        _PRIMED.update(zip(todo, embed(todo, "query", timeout=min(TIMEOUT_S * len(todo), PRIME_TIMEOUT_S)), strict=True))
+        _PRIMED.update(zip(todo, embed(todo, "query", timeout=timeout), strict=True))
     except WarmUnavailableError as e:
         _PRIMED.update(dict.fromkeys(todo, e))
 
@@ -474,45 +481,104 @@ def _serve(path: Path, idle_exit_s: float) -> int:
     srv.bind(str(path))
     path.chmod(0o600)   # this user's prompts only
     srv.listen(8)
-    srv.settimeout(60)
+    srv.setblocking(False)
     last = time.monotonic()
+    unread = _Unread(srv)
     try:
         # A stop asked while this was busy can time out before its answer, so the record
         # `okl warm stop` leaves is read here too (review on #300).
         while time.monotonic() - last < idle_exit_s and not stopped():
-            try:
-                conn, _ = srv.accept()
-            except TimeoutError:
+            asked = unread.next(60.0)
+            if asked is None:
                 continue
             last = time.monotonic()
+            conn, request = asked
             with conn:
                 try:
-                    if _handle(conn, encode, state) == "stop":
+                    if _handle(conn, request, encode, state) == "stop":
                         break
                 except Exception as e:  # noqa: BLE001 - one vanished or broken client must not end the server
                     # A prompt gives up after TIMEOUT_S and closes its end, so a late answer
                     # meets a broken pipe; that ended the server (review on #300).
                     sys.stderr.write(f"okl warm: a request failed: {e!r}\n")
     finally:
+        unread.close()
         srv.close()
         with contextlib.suppress(FileNotFoundError):
             path.unlink()
     return 0
 
 
-def _handle(conn: socket.socket, encode: Encoder, state: dict[str, Any]) -> str | None:
-    """Answer one connection; return "stop" when asked to. `state` holds the load time and how
-    many embed requests were answered, which ping reports: answered, not necessarily received,
-    since a check that gave up has closed its end (review on #300)."""
-    conn.settimeout(30)
-    buf = b""
-    while not buf.endswith(b"\n"):
-        chunk = conn.recv(1 << 16)
-        if not chunk:
-            break
+class _Unread:
+    """The connections whose request has not all come yet, read side by side: the server read one to its
+    end before it looked at the next, so a client that connected and never finished its request kept
+    every prompt from the model for 30 s, and again each time (#635). The model still answers one
+    request at a time."""
+
+    def __init__(self, srv: socket.socket) -> None:
+        self._srv = srv
+        self._selector = selectors.DefaultSelector()
+        self._selector.register(srv, selectors.EVENT_READ)
+        self._parts: dict[socket.socket, tuple[bytearray, float]] = {}   # what came, and when to give up
+        self._whole: list[tuple[socket.socket, bytes]] = []
+
+    def next(self, wait_s: float) -> tuple[socket.socket, bytes] | None:
+        """A connection and its whole request, or None when none was complete within `wait_s`."""
+        end = time.monotonic() + wait_s
+        while not self._whole:
+            now = time.monotonic()
+            for conn in [c for c, (_, until) in self._parts.items() if until <= now]:
+                self._drop(conn)
+            if now >= end:
+                return None
+            for key, _ in self._selector.select(min([end, *(until for _, until in self._parts.values())]) - now):
+                if key.fileobj is self._srv:
+                    self._accept()
+                else:
+                    self._read(key.fileobj)
+        return self._whole.pop(0)
+
+    def _accept(self) -> None:
+        with contextlib.suppress(OSError):   # it left between the connect and here
+            conn, _ = self._srv.accept()
+            conn.setblocking(False)
+            self._parts[conn] = (bytearray(), time.monotonic() + REQUEST_S)
+            self._selector.register(conn, selectors.EVENT_READ)
+
+    def _read(self, conn: Any) -> None:
+        buf, _ = self._parts[conn]
+        try:
+            chunk = conn.recv(1 << 16)
+        except BlockingIOError:
+            return
+        except OSError:   # reset by a client that vanished
+            self._drop(conn)
+            return
         buf += chunk
+        if not chunk or buf.endswith(b"\n"):   # its end: whole, or all there will be
+            self._selector.unregister(conn)
+            del self._parts[conn]
+            self._whole.append((conn, bytes(buf)))
+
+    def _drop(self, conn: socket.socket) -> None:
+        self._selector.unregister(conn)
+        del self._parts[conn]
+        conn.close()
+
+    def close(self) -> None:
+        """Close every connection not answered."""
+        for conn in [*self._parts, *(c for c, _ in self._whole)]:
+            conn.close()
+        self._selector.close()
+
+
+def _handle(conn: socket.socket, request: bytes, encode: Encoder, state: dict[str, Any]) -> str | None:
+    """Answer one connection's request; return "stop" when asked to. `state` holds the load time and
+    how many embed requests were answered, which ping reports: answered, not necessarily received,
+    since a check that gave up has closed its end (review on #300)."""
+    conn.settimeout(REPLY_S)
     try:
-        req = json.loads(buf)
+        req = json.loads(request)
         op = req.get("op")
         if op == "ping":
             reply: dict[str, Any] = {"ok": True, "model": MODEL_ID, "pid": os.getpid(), **state}

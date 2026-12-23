@@ -8,10 +8,15 @@ before you've deployed the shared service and after.
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import http.client
 import json
 import os
+import queue
 import tempfile
+import threading
+import time
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -37,7 +42,7 @@ CONFIG_KEYS = frozenset({
     "standing", "on_edit",                                     # okl standing, okl on-edit
     "review_before_push", "review_cmd",                        # okl init --review-before-push; the pre-push hook reads them
     "review_pick",                                             # set by hand; okl check --change and ci/lesson-review.sh read it
-    "decision", "warm", "hybrid", "rerank", "review_log",      # set by hand
+    "decision", "warm", "hybrid", "rerank", "model_wait", "review_log",      # set by hand
     "review_status",                                           # set by hand; the pre-push hook reads it (#547)
 })
 
@@ -49,6 +54,14 @@ CONFIG_KEYS = frozenset({
 # hook now retries only a quick failure, and tests/test_remote_failures.py keeps its
 # worst case, two stalled addresses included, under that limit.
 _HTTP_TIMEOUT_S = 5
+# The most one briefing waits for the shared service, over all its requests (the check, the retry an
+# older service needs, one for each standing lesson): the two stalled addresses above. The timeout
+# starts again at every read, so a service that sent its answer a byte every 2 s was still being
+# waited for at 35 s, past the hook's limit, and the prompt went through unbriefed (#635). Only a
+# briefing has it: a push or a drift reading of a large store may take longer and still move.
+_CHECK_WAIT_S = 10.0
+# When the briefing being made stops waiting (time.monotonic()); None outside one.
+_UNTIL: contextvars.ContextVar[float | None] = contextvars.ContextVar("okl_check_until", default=None)
 # Rows per request of a push: each request must finish inside the timeout above, on a service
 # whose database is a network hop away, and stay under core.IMPORT_MAX_ROWS.
 _PUSH_ROWS = 100
@@ -302,6 +315,22 @@ def warm_setting(env: str | None, configured: Any) -> bool | None:
     raise ValueError(f"warm must be on or off, not {raw!r}")
 
 
+def model_wait_setting(env: str | None, configured: Any) -> float | None:
+    """How many seconds the local models may add to one briefing (core.check's `model_wait`):
+    OKL_MODEL_WAIT wins over the config's `model_wait`; None, for core.MODEL_WAIT_S, when neither is set.
+    Any other value than a number above zero is refused: turning a model off is its own setting's job."""
+    raw = env if env not in (None, "") else configured
+    if raw in (None, ""):
+        return None
+    try:
+        seconds = float("nan") if isinstance(raw, bool) else float(raw)
+    except (TypeError, ValueError):
+        seconds = float("nan")
+    if not 0 < seconds < float("inf"):
+        raise ValueError(f"model_wait must be a number of seconds above zero, not {raw!r}")
+    return seconds
+
+
 def review_setting(env: str | None, configured: Any, set_up: bool = True) -> bool:
     """Whether the Stop hook asks for the review after writing (`okl check --change`; REPORT
     §4at): OKL_REVIEW_AFTER_WRITING wins over the config's `review_after_writing`, read as warm
@@ -468,6 +497,12 @@ class Client:
         return pick_setting(os.environ.get("OKL_REVIEW_PICK"), self.config.get("review_pick"))
 
     @property
+    def model_wait(self) -> float | None:
+        """How long the local models may take over a briefing (`model_wait_setting`), read when a
+        briefing asks, as review_pick is: a mistyped one must not stop every command."""
+        return model_wait_setting(os.environ.get("OKL_MODEL_WAIT"), self.config.get("model_wait"))
+
+    @property
     def review_log(self) -> bool:
         """Whether the review log may write (`review_log_setting`). Read when asked, not when the
         client is built: a setting okl cannot read must stop the log, not every command."""
@@ -552,6 +587,9 @@ class Client:
 
     # -- HTTP helper (stdlib only; fails CLOSED — raises, never returns empty) --
     def _post(self, path: str, payload: dict) -> dict:
+        return _bounded(self._remote_url(path), lambda: self._post_now(path, payload))
+
+    def _post_now(self, path: str, payload: dict) -> dict:
         url = self._remote_url(path)
         data = json.dumps(payload).encode()
         # _remote_url has already rejected any scheme but http/https
@@ -612,8 +650,17 @@ class Client:
         Lessons whose governed code changed since their last check come back marked.
         Over a shared service, raises ValueError when the service rejects the request (any
         4xx, such as a 401 for a missing token) and OKLUnreachableError when it cannot be
-        reached or fails on its side (a network error or any 5xx).
+        reached, fails on its side (a network error or any 5xx) or has not answered in
+        _CHECK_WAIT_S, for the whole briefing.
         """
+        waiting = _UNTIL.set(time.monotonic() + _CHECK_WAIT_S)
+        try:
+            return self._check(task, repo, limit, paths, log=log)
+        finally:
+            _UNTIL.reset(waiting)
+
+    def _check(self, task: str, repo: str | None, limit: int | None, paths: list[str] | None, *, log: bool) -> dict:
+        """check(), inside the time it may wait for a shared service."""
         repo = repo or self.repo
         root = project_root()
         if paths is not None:
@@ -650,7 +697,7 @@ class Client:
         else:
             kw: dict[str, Any] = {"interests": self.interests, "hybrid": self.hybrid, "index": self.index,
                                   "near_misses": self.near_misses, "rerank": self.rerank,
-                                  "decision": self.decision, "warm": self.warm}
+                                  "decision": self.decision, "warm": self.warm, "model_wait": self.model_wait}
             if limit is not None:
                 kw["limit"] = limit
             store = self._local_store()
@@ -982,6 +1029,9 @@ class Client:
         return self._local_store().all_nodes()
 
     def _get(self, path: str) -> dict:
+        return _bounded(self._remote_url(path), lambda: self._get_now(path))
+
+    def _get_now(self, path: str) -> dict:
         # The token goes on GETs too. It used to go only on POSTs, which was survivable
         # only because the service left reads open; once reads are gated, an unauthenticated
         # GET makes drift detection (/nodes) and the recurrence metric fail against every
@@ -1032,6 +1082,34 @@ def _repo_relative(paths: list[str], root: Path) -> tuple[list[str], list[str]]:
 
 _TOO_OLD = ("the OKL service is older than this okl client and nothing was changed: it "
             "predates the version that {what}. Upgrade the service to match.")
+
+
+def _bounded(url: str, ask: Callable[[], Any]) -> Any:
+    """What `ask` returns or raises, waited for no longer than the briefing being made may take
+    (_UNTIL); outside a briefing, `ask` itself.
+
+    On a thread, since nothing else bounds all of a request: urllib's timeout is for each connect and
+    each read, and a name lookup has none. A request given up on is left to end by itself, and does
+    not keep the process from exiting."""
+    until = _UNTIL.get()
+    if until is None:
+        return ask()
+    answer: queue.SimpleQueue[tuple[Any, BaseException | None]] = queue.SimpleQueue()
+
+    def run() -> None:
+        try:
+            answer.put((ask(), None))
+        except BaseException as e:  # noqa: BLE001 - raised again by the caller, whatever it is
+            answer.put((None, e))
+    threading.Thread(target=run, daemon=True, name="okl-request").start()
+    try:
+        value, error = answer.get(timeout=max(0.0, until - time.monotonic()))
+    except queue.Empty:
+        raise OKLNoAnswerError(f"OKL service unreachable at {url}: no full reply came within the "
+                               f"{_CHECK_WAIT_S:g} s a briefing waits for it") from None
+    if error is not None:
+        raise error
+    return value
 
 
 def _no_answer(url: str, e: OSError | http.client.HTTPException) -> OKLNoAnswerError:
