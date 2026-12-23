@@ -1012,5 +1012,8 @@ def test_doctor_is_silent_for_an_index_never_built_and_says_when_the_store_canno
                 raise error
             (line,) = health._index_lines(SimpleNamespace(**{**vars(client), "_local_store": refused}))
             assert f"could not be read ({error})" in line
+            hiding = SimpleNamespace(configured=True, mode="local", interests=["security"], repo="r", all_nodes=refused)
+            (line,) = health._interest_lines(hiding)
+            assert f"could not be read ({error})" in line
     finally:
         s.close()

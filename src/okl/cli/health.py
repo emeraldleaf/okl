@@ -61,6 +61,15 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     return 1 if (found or twice or warm_fault) else 0
 
 
+def _unreadable() -> tuple[type[Exception], ...]:
+    """What a store that cannot be read raises, for a line that says so: refused, unreachable, or the
+    database itself (a corrupt file, a Postgres server down). A ValueError is a store address okl does
+    not support; it and a missing Postgres driver ended doctor with exit 2 (CodeRabbit on #636)."""
+    from ..client import OKLRejectedError
+    from ..store import MissingExtraError, backend_errors
+    return (OKLUnreachableError, OKLRejectedError, MissingExtraError, ValueError, OSError, *backend_errors())
+
+
 def _index_lines(client: Client) -> list[str]:
     """What each of this store's vector indexes lacks: the lessons recorded or changed since it was
     built, which that model cannot find by meaning until they are embedded. Informational: on a
@@ -71,14 +80,8 @@ def _index_lines(client: Client) -> list[str]:
     with no local store to read, since reading one would create it. A store that cannot be read
     gets one line saying so, unless the interests lines below say it already."""
     from .. import core, semantic, warm
-    from ..client import OKLRejectedError
-    from ..store import MissingExtraError, backend_errors
     if not client.configured or client.mode == "remote" or _no_store_yet(client):
         return []
-    # A ValueError is a store address okl does not support. It and a missing Postgres driver ended
-    # doctor with exit 2 in a repo that opened no store here before (CodeRabbit on #636).
-    unreadable: tuple[type[Exception], ...] = (OKLUnreachableError, OKLRejectedError, MissingExtraError, ValueError,
-                                               OSError, *backend_errors())
     try:
         store = client._local_store()
         # What core.check reads to refresh each index: _refresh_warm's own gate, and the hybrid search's.
@@ -99,7 +102,7 @@ def _index_lines(client: Client) -> list[str]:
             if todo:
                 lines.append(f"\n• {index} lacks {len(todo)} of {len(every)} {unit}, recorded or changed {since}: "
                              + (f"{as_it_goes}; " if adds else "") + f"{command} adds them all now")
-    except unreadable as e:
+    except _unreadable() as e:
         if client.interests:
             return []   # the interests lines below say the store could not be read
         why = (str(e).strip().splitlines() or [type(e).__name__])[0]
@@ -117,16 +120,12 @@ def _interest_lines(client: Client, *, say_unread: bool = True, shown: int = 5) 
     never stands for "nothing hidden"; never an error, since the command already did its job.
     """
     from .. import core
-    from ..client import OKLRejectedError
-    from ..store import backend_errors, split_tags
+    from ..store import split_tags
     if not client.configured or not client.interests or _no_store_yet(client):
         return []
-    # Refused, unreachable, or the database itself: a corrupt file, a Postgres server down.
-    unreadable: tuple[type[Exception], ...] = (OKLUnreachableError, OKLRejectedError, OSError,
-                                               *backend_errors())
     try:
         hidden = core.hidden_by_interests(client.all_nodes(), client.repo, client.interests)
-    except unreadable as e:
+    except _unreadable() as e:
         why = (str(e).strip().splitlines() or [type(e).__name__])[0]
         return [f"\n• what this repo's interests hide: not reported, the store could not be read ({why})"] \
             if say_unread else []
