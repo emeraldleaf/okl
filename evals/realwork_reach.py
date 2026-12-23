@@ -83,18 +83,18 @@ WARM_RETRIES: list[str] = []
 WARM_TRIES = 4
 
 
-def okl_check(db: Path, *args: str) -> dict:
-    """`okl check ... --format json` on store `db`, unlogged; {} on failure. A task check asked
-    of the default arm must run with warm, as this repository does: one that falls back (the model
-    did not answer in its budget, as under load) is asked up to three more times, then recorded in WARM_MISSED,
-    which makes the run unusable rather than quietly keyword-only."""
+def okl_check(db: Path, *args: str, cwd: Path = REPO) -> dict:
+    """`okl check ... --format json` on store `db`, unlogged, run from `cwd` (whose okl config it reads); {} on
+    failure. A task check asked of the default arm must run with warm, as this repository does: one that falls back
+    (the model did not answer in its budget, as under load) is asked up to three more times, then recorded in
+    WARM_MISSED, which makes the run unusable rather than quietly keyword-only."""
     env = {k: v for k, v in os.environ.items() if k != "OKL_DATABASE_URL"}
     env.update({"OKL_DATABASE_URL": f"sqlite:///{db}", "OKL_BRIEFING_LOG": "0", "PYTHONPATH": str(REPO / "src")})
     for attempt in range(WARM_TRIES):
         if attempt:
             WARM_RETRIES.append(db.name)
             time.sleep(2)   # a loaded machine misses warm's 0.5 s budget; give it a moment
-        r = subprocess.run([sys.executable, "-m", "okl", "check", *args, "--format", "json"], cwd=REPO, env=env,
+        r = subprocess.run([sys.executable, "-m", "okl", "check", *args, "--format", "json"], cwd=cwd, env=env,
                            capture_output=True, text=True, timeout=180)
         try:
             result = json.loads(r.stdout)

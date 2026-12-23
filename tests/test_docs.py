@@ -333,11 +333,12 @@ DOC_FIGURES = {
     "6 ms": [(_SCALE, r"300 vectors:.*?without numpy\s+([\d.]+) ms")],
     "214 ms": [(_SCALE, r"10,000 vectors:.*?without numpy\s+([\d.]+) ms")],
     # The warm model (§4z): its int8 and full-precision files, an encode, the hook's added
-    # latency (the larger of the two checked runs, as §4z quotes it), and its memory once settled.
+    # latency (the larger of the two checked runs of 2026-12-22, as §4z quoted the larger of its own), and its
+    # memory once settled.
     "309.5 MB": [(_WARM_FILES, r"int8\s+model_quantized.*?([\d.]+) MB")],
     "1,235 MB": [(_WARM_FILES, r"full precision\s+model\.onnx.*?([\d.]+) MB")],
     "170.7 ms": [("bench-20261027-sel-dense-embeddinggemma-int8-words.txt", r"encode per prompt median ([\d.]+) ms")],
-    "114 ms": [("warm-latency-20261029-0243.txt", r"added by the model, per prompt.*?median ([\d.]+) ms")],
+    "141 ms": [("warm-latency-20261222-1312.txt", r"added by the model, per prompt.*?median ([\d.]+) ms")],
     "1.6 GB": [("warm-memory-20261027-0530.txt", r"default(?:\s+\d+){6}\s+(\d+)", 0.001)],
     # The review log's read (#464): the size of the largest real transcript it was timed on, as a process.
     "569 MB": [("review-log-time-20261115-0848.json", r'"largest_real_megabytes": ([\d.]+)')],
@@ -370,7 +371,7 @@ NEAR = {
     "309.5 MB": r"int8",
     "1,235 MB": r"full precision|precision's",
     "170.7 ms": r"[Ee]ncod",
-    "114 ms": r"prompt",
+    "141 ms": r"prompt",
     "1.6 GB": r"memory|holds|warm",
     "569 MB": r"transcript",
     "17 ms": r"own store|quick",
@@ -1796,6 +1797,20 @@ def test_the_docs_state_how_long_the_warm_model_waits_and_lives():
     for doc in ("docs/COMMANDS.md", "docs/COSTS-AND-KNOBS.md"):
         stated = re.findall(r"exits after (\d+) hours with no request", _flat(doc))
         assert stated == [f"{IDLE_EXIT_S / 3600:g}"], (doc, stated)
+
+
+def test_the_docs_state_how_long_a_briefing_refreshes_the_warm_index():
+    """Every doc that says a briefing embeds the lessons recorded since the index says for how long:
+    up to warm.PRIME_TIMEOUT_S, the refresh's deadline (warm.refresh). Stated by hand, the constant
+    could change and leave them wrong with CI green, and two of them said the 141 ms a prompt pays
+    held that embedding, which the run behind it had none of (the lesson reviews on #636)."""
+    from okl.warm import PRIME_TIMEOUT_S
+    for doc, stated in (("docs/COMMANDS.md", r"changed since the index, for up to (\d+) s"),
+                        ("docs/overview/okl-anatomy.html", r"recorded since, for up to (\d+)(?:&nbsp;| )s"),
+                        ("README.md", r"recorded since, for up to (\d+) s"),
+                        ("docs/COSTS-AND-KNOBS.md", r"new lessons spends up to (\d+) s more embedding"),
+                        ("docs/RETRIEVAL.md", r"new lessons spends up to (\d+) s more embedding")):
+        assert re.findall(stated, _flat(doc)) == [f"{PRIME_TIMEOUT_S:g}"], doc
 
 
 def test_every_doc_that_counts_the_claude_code_hooks_counts_the_ones_init_installs():

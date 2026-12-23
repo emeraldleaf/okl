@@ -1,0 +1,6 @@
+warm latency · 2026-12-22T13:13Z · code fbedb09791ed · google/embeddinggemma-300m-quantized · 120 held-out task prompts · `okl check --format hook --decision tiered`, a new process each
+server: loaded in 1.81 s · resident memory 1203 MB
+  warm    median      p95      max   (ms, end to end)
+  off         98      128      154
+  on         226      305      382
+  added by the model, per prompt that asked it (120 of 120): median 123 ms, p95 177 ms

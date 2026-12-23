@@ -534,11 +534,11 @@ def test_the_warm_model_is_not_asked_for_a_store_with_no_vectors_and_keeps_nothi
     """With warm asked for explicitly, a long prompt's pieces were embedded for a store with no warm
     vectors; cosines() then refused before taking them, the call was wasted, and every piece's vector or
     error stayed for the life of the process (the sweep before 0.23.0, #594). A piece with no subject was
-    embedded and never taken either."""
+    embedded and never taken either. The lessons' own requests (warm.refresh) are not the pieces'."""
     calls = []
 
     def embed(texts, kind, *, timeout=warm.TIMEOUT_S):
-        calls.append(list(texts))
+        calls.extend([list(texts)] if kind == "query" else [])
         return [[1.0] * warm.DIM for _ in texts]
     monkeypatch.setattr(warm, "embed", embed)
     monkeypatch.setattr(warm, "_PRIMED", {})

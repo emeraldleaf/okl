@@ -1895,6 +1895,14 @@ def _backend_conformance(store, label):
     store.delete_embedding(b, "m")
     assert not store.has_embeddings("m") and store.has_embeddings("other"), \
         f"{label}: has_embeddings after the model's last vector is deleted"
+    # write_wait (#636): a write inside it lands, and the store writes as before once it is over,
+    # raised out of or not.
+    with store.write_wait(0.05):
+        store.put_embedding(a, "m", "h4", b"\x02")
+    with pytest.raises(ZeroDivisionError), store.write_wait(0.05):
+        raise ZeroDivisionError
+    store.put_embedding(b, "m", "h5", b"\x03")
+    assert set(store.embeddings("m")) == {(a, "h4", b"\x02"), (b, "h5", b"\x03")}, f"{label}: write_wait"
 
 
 def test_sqlite_backend_conformance(store):

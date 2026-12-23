@@ -24,8 +24,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     its hooks live, and, where `okl init --owner` set an owner, asks GitHub through gh whether
     the owner's approval is enforced (a few reads; informational, not a finding). Where a
     store exists it reads its lessons, to say which the interests keep out of briefings
-    (#374): informational too. It writes nothing, beyond the schema upgrade any command
-    makes when it opens an older store.
+    (#374) and what its vector indexes lack: informational too. It writes nothing, beyond the
+    schema upgrade any command makes when it opens an older store.
     """
     from .. import coexist
     cfg = _find_config()
@@ -55,9 +55,60 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     warm_line, warm_fault = warm_gap(recorded if isinstance(recorded, dict) else {}, os.environ.get("OKL_WARM"))
     if warm_line:
         print(f"\n{warm_line}" if warm_fault else warm_line)
-    for line in _interest_lines(Client()):
+    client = Client()
+    for line in (*_index_lines(client), *_interest_lines(client)):
         print(line)
     return 1 if (found or twice or warm_fault) else 0
+
+
+def _unreadable() -> tuple[type[Exception], ...]:
+    """What a store that cannot be read raises, for a line that says so: refused, unreachable, or the
+    database itself (a corrupt file, a Postgres server down). A ValueError is a store address okl does
+    not support; it and a missing Postgres driver ended doctor with exit 2 (CodeRabbit on #636)."""
+    from ..client import OKLRejectedError
+    from ..store import MissingExtraError, backend_errors
+    return (OKLUnreachableError, OKLRejectedError, MissingExtraError, ValueError, OSError, *backend_errors())
+
+
+def _index_lines(client: Client) -> list[str]:
+    """What each of this store's vector indexes lacks: the lessons recorded or changed since it was
+    built, which that model cannot find by meaning until they are embedded. Informational: on a
+    local store a briefing that uses the model embeds them as it goes (warm.refresh, semantic.search),
+    and said so to a repo whose briefings do not (`"warm": false`, OKL_WARM=0, `okl warm stop`, the
+    floor decision, no hybrid) until review on #636; a shared one waits for `okl warm index` or
+    `okl embed`. Silent for an index the store never built, and
+    with no local store to read, since reading one would create it. A store that cannot be read
+    gets one line saying so, whatever the interests lines say: they read the lessons and not the
+    indexes, so a broken index was hidden where they were trusted to say it (CodeRabbit on #636)."""
+    from .. import core, semantic, warm
+    if not client.configured or client.mode == "remote":
+        return []
+    try:
+        if _no_store_yet(client):   # in the try: a folder this user cannot search raises here
+            return []
+        store = client._local_store()
+        # What core.check reads to refresh each index: _refresh_warm's own gate, and the hybrid search's.
+        # Neither adds anything without its model here, which the line promised (CodeRabbit on #636).
+        warm_on = warm.installed() and core.warm_refreshes(store, **core._warm_gate(client.warm, client.decision))
+        indexes = ((warm, "the warm model's index", "live lessons", "since it was built",
+                    "each briefing adds what it can", "`okl warm index`", warm_on),
+                   (semantic, "the hybrid search's index", "records", "since `okl embed`",
+                    "each briefing adds them as it searches", "`okl embed`", store.local and bool(client.hybrid)))
+        lines = []
+        for model, index, unit, since, as_it_goes, command, adds in indexes:
+            todo, every, _ = model.stale(store) if store.has_embeddings(model.MODEL_ID) else ([], [], set())
+            if todo and adds and model is semantic:   # loaded only to say so, and never downloaded
+                try:
+                    semantic.load_model()
+                except semantic.SemanticUnavailableError:
+                    adds = False
+            if todo:
+                lines.append(f"\n• {index} lacks {len(todo)} of {len(every)} {unit}, recorded or changed {since}: "
+                             + (f"{as_it_goes}; " if adds else "") + f"{command} adds them all now")
+    except _unreadable() as e:
+        why = (str(e).strip().splitlines() or [type(e).__name__])[0]
+        return [f"\n• what the vector indexes lack: not reported, the store could not be read ({why})"]
+    return lines
 
 
 def _interest_lines(client: Client, *, say_unread: bool = True, shown: int = 5) -> list[str]:
@@ -70,16 +121,14 @@ def _interest_lines(client: Client, *, say_unread: bool = True, shown: int = 5) 
     never stands for "nothing hidden"; never an error, since the command already did its job.
     """
     from .. import core
-    from ..client import OKLRejectedError
-    from ..store import backend_errors, split_tags
-    if not client.configured or not client.interests or _no_store_yet(client):
+    from ..store import split_tags
+    if not client.configured or not client.interests:
         return []
-    # Refused, unreachable, or the database itself: a corrupt file, a Postgres server down.
-    unreadable: tuple[type[Exception], ...] = (OKLUnreachableError, OKLRejectedError, OSError,
-                                               *backend_errors())
     try:
+        if _no_store_yet(client):   # in the try, as in _index_lines
+            return []
         hidden = core.hidden_by_interests(client.all_nodes(), client.repo, client.interests)
-    except unreadable as e:
+    except _unreadable() as e:
         why = (str(e).strip().splitlines() or [type(e).__name__])[0]
         return [f"\n• what this repo's interests hide: not reported, the store could not be read ({why})"] \
             if say_unread else []

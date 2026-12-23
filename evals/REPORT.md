@@ -2732,8 +2732,18 @@ Receipts:
   all 120 do, counted with `core.briefing_terms` at ea04e35, so every difference is the model's.
   Later runs print that count on the receipt and time only the tiered decision (review on #300).
   The re-run at bd17a83 does both (`warm-latency-20261029-1156.txt`): 120 of 120 prompts asked
-  the model, which added a median of 101 ms (p95 259 ms). The figures quoted elsewhere stay the
-  larger 114 ms.
+  the model, which added a median of 101 ms (p95 259 ms). The figures quoted elsewhere stayed the
+  larger 114 ms until the re-run below.
+- `warm-latency-20261222-1312.txt` and `warm-latency-20261222-1313.txt`: the same command over the same
+  120 prompts, re-run at fbedb09, after each briefing on a local store began embedding the lessons
+  recorded since the index (the store had none left to embed, as a briefing finds it once it has run).
+  120 of 120 asked the model, which added a median of 141 ms (p95 205 ms) and 123 ms (p95 177 ms).
+  The docs now quote the larger, 141 ms, in place of 114 ms. This does not say how much of the rise
+  is the refresh: the code and the store have both changed since October. Both runs read okl's own
+  store, `.okl/okl.db`, with the branch's code, not a copy: `okl warm index` and `okl embed`, run just
+  before, had embedded every lesson, so the refresh found none to embed and wrote nothing, and the
+  branch changes no schema. So 141 ms is a prompt's cost with nothing to embed; a briefing after
+  new lessons spends up to the refresh's deadline (`warm.PRIME_TIMEOUT_S`) on them as well.
 - `warm-memory-20261027-0530.txt`: memory, prompt by prompt.
 - `warm-model-files-20261029.txt`: the model's files at the revision okl runs, from the model
   repository's listing: int8 309.5 MB, full precision 1,235.0 MB, 4-bit 197.2 MB.
@@ -9607,6 +9617,302 @@ refuses that order, so I ran both scores by hand a minute later, at the same com
 
 **Next, as the reading fixed:** I propose the second stage, the review's pick and check on each pair (Sonnet),
 planned and priced before any of its calls, after the user has seen the pairs.
+
+## 4cb. PRE-REGISTERED: #413's second stage, its first part: the review's pick and the search on §4ca's pairs (2026-12-22)
+
+A test of the review after writing, on repositories okl did not write. Written before any call of this stage and
+before the search ran. An agent (Claude) wrote the harness (`evals/public_repeats_review.py`) and this plan, and a
+second agent that wrote neither reads both, with the prompts as the dry run builds them, before the first paid call.
+My own review after writing changed the plan before any run, and what it and that read change is listed at the end.
+
+**The user's choice (2026-12-22, on #413).** Shown §4ca's pairs and a model-free price for this stage, the pick and the
+right lesson's check together, the check the larger part, the user chose to write and run the pick and the search
+first, read their reach, and decide the check then. Not run, as I recommended: a pick of ten, since okl's review no
+longer picks ten by default and the search is read at ten with no model; and checks of lessons a reviewer did not
+raise again, which are no clean negative.
+
+**What it asks.** When a reviewer made a point again on a later change, did okl's review after writing, shown every
+lesson its repository had by then, pick the lesson that change broke, and did it pick it more often than okl's search
+would have briefed it before the code was written? This is the test §4at's dated note names: the review comes out of
+okl if a test on tasks no arm has seen finds the lower bound of its paired gain over the search at K = 10 at or below
+zero. So the headline is read on the pairs whose later pull request no arm's model can have seen, as #413's method
+says: "The headline uses PRs created after the tested model's training cutoff."
+
+**The set.** §4ca's, over the ten repositories at three shown (receipt `public-repeats-stage-a-20261221-2146.json`):
+373 candidate pairs and 300 lessons, each pair the Opus judge's word only. The harness derives the pairs again from the
+filter's and the judge's rows, and refuses unless they are that receipt's counts.
+
+**The units.** Each reviewed commit a pair's later comment was left on, with the change as the reviewer saw it: from
+where the pull request's base and the commit meet, to the commit. Left out and counted: a commit GitHub no longer has,
+and a pull request whose base changed after the first comment on that commit.
+
+**What each change is shown.** Every comment of its repository that §4ca's filter passed, which is to say on the
+merged pull requests created from 2025-12-19 that §4ca mined, left before its pull request was created, on another
+pull request (#413's dating), each as the filter's one line, in okl's review format under its
+own heading (`- [id] line`, the id made from the comment's link). No lesson governs a file, since none was recorded with
+one. The order is drawn for each change from its commit, so a lesson's place says nothing of its age.
+
+**The pick.** Sonnet 5.5, asked as `claude-sonnet-5-5` (an alias can name a newer model between two sittings), effort
+medium, one call a change, no tools, outside the checkout, through `evals/paid_calls.py` as §4by's calls ran: two
+tries, and a usage limit stops the run and uses no try. §4bt's prompt (`uncapped_pick.PICK`), with the review's first
+step and today's default second step (`core.pick_step("relevant")`: every lesson the change could break, no set
+number), the change whole, code first, in what the list leaves of Sonnet's context (`whole_input`), then the list. Its
+set is the ids it names that are on the list; an id that fits none is counted and left out. One prompt holding the
+whole list stands in for okl's review, which a session reads in pages and with tools, as in §4bt.
+
+**The search.** No model. The pull request's title and description as they were when it was opened, since a
+description edited during review can echo what the reviewer said: its first title, from its renames, and its
+description's oldest version GitHub keeps, which is the one it was opened with when it is stamped within a minute of
+the pull request's creation (where it is not, the oldest kept stands in, and the dry run counts those). Its HTML
+comments are left out (a template's hidden text, not the author's words). Through okl's search on a store of the same
+lessons, each a lesson titled with its line: full text fused with the local embedding (linear), §4at's T; and full
+text alone. As okl's check reads a long task, the words are cut into pieces of at most 40 subject words
+(`core.task_pieces`), each piece is searched alone, and the pieces' orders are interleaved (`core._interleave`): one
+search reads only a task's first 40 subject words, and the embedding no more than its first 512 tokens. The fused
+search ranks every lesson on the change's list; full text alone ranks only those sharing a word with the words, so at
+a K it can hold fewer. This is §4at's ranked search, not the briefing okl gives today, which shows lessons in tiers
+with the warm model and has no K; the test §4at's note names is against T.
+
+**Reach.** A pair is reached by an arm when the arm's set holds a comment of the pair's point that is on the change's
+list: its lesson, or another comment the judge tied to it on either side of an accepted pair. The pick's set is its
+whole answer. The search's is its first K: 5 and 10 (#413), and the size of the pick's set on that change, so the two
+are compared at the same number of lessons. A row is one lesson on one change: two later comments on a change that
+make one lesson's point are one row, the same in every arm. A line on the list that makes the same point but that the
+judge did not tie to the lesson counts for neither arm (see what it cannot say).
+
+**What it reports.** Receipt `public-repeats-review-<stamp>.json`, counts only:
+- the units and pairs left out, and why; the pick's calls, answers and cost; the size of its sets, and the ids that fit
+  no lesson;
+- each arm's reach with Wilson intervals, overall and for each repository;
+- the pick's paired gain over the fused search at the pick's size and at 10, and over full text alone at the pick's
+  size, each with a 95% interval from 2,000 resamples of lessons, a lesson's pairs together (seed 413, #413);
+- the same figures on the pairs whose later pull request was created from 2026-10-01, the headline's. Sonnet 5.5's
+  training cutoff is not published on Anthropic's models page or its Transparency Hub (read 2026-12-22); it was
+  released in September 2026, so these pull requests cannot be in its training data. Beside them, how long the lists
+  of each split were;
+- the gain at 10, which sets the pick's whole set against the search's ten and so is not matched: reported, not
+  read;
+- where on its list the right lesson stood, for the pairs the pick reached and those it missed;
+- the pairs whose commented file the change's cut left out of the pick's prompt (a change too long for the room keeps
+  its code first, so the file a reviewer commented on can be the one left out); the dry run counts them before any
+  call, and they stay in the set;
+- the reading and how firm it is, below, printed beside it.
+
+It is usable once every pick call is settled, no more than 1% of them out of tries, every answer came from committed
+code and from `claude-sonnet-5-5` alone, and every change that runs was searched, fused, from committed code, from the
+words and list it has now (each search keeps a hash of both).
+
+**The reading, fixed now.** On the pairs whose later pull request was created from 2026-10-01, from the low end of the
+pick's gain over the fused search at the pick's own size, lessons resampled. The margin is 4 pairs: the low end must clear zero by 4 divided by the pairs read, a little
+about three points on the headline's rows, since a low end one pair above zero flips with the seed (§4bp, lesson
+reading-rule-not-on-the-smallest-step). The score computes the reading; I do not.
+- **Low end above the margin: the review finds more.** The pick reaches the lesson a change broke more often than the
+  search would at the same number of lessons.
+- **Low end at or below zero: §4at's condition.** Today's review picks no set number, so its own size is the K the
+  condition names, and the gain at 10, not matched, is reported beside it and not read. Every pair is a candidate,
+  so I tell the user the
+  condition is met on candidate pairs and propose what §4at's note says; the user decides.
+- **Between the two: neither.** The gain is too small for this set to tell, and I propose nothing from it.
+- **How firm.** The score reruns the interval on 20 seeds, reads it with each repository left out, and reads it with
+  changes resampled instead of lessons. The reading is firm only when every one of those reads the same; a reading
+  that is not firm I tell the user as not firm, with what moved it.
+- All pairs are read the same way, at their own margin, and reported beside. Where they read otherwise, the headline
+  governs and I say both: the model may have seen the earlier pull requests, and only the pick could gain from that.
+
+**What it can detect.** The paired gain's standard error is about the square root of the share of pairs one arm
+reaches and the other misses, over the pairs. Assuming that share is a fifth to two fifths (no run has measured it
+on these pairs), the smallest gain whose low end clears the margin four times in five is about 13 to 18 points on the
+headline's 141 rows (126 lessons), and about 8 to 11 on all 358, before resampling lessons widens it. A smaller real
+gain reads neither, or §4at's condition: so a
+reading of §4at's condition here says the review did not find more by that much on candidate pairs, not that it adds
+nothing, and I say that when I tell the user.
+
+Either way I show the user the reach and propose the check below, which runs only on the user's word.
+
+**The check, registered now.** Sonnet 5.5 asked whether the change breaks the lesson, with the path question
+(`lesson_finding.CHECK` with `PATHS`, as the review asks it), shown the pair's lesson as the reviewer said it (the
+earlier comment and the lines it was left on), the change, and the files it touched as they are after it, in one room;
+one call a pair. The review's catch is a pair the pick reached and the check called broken. Its harness, its price
+check and its reading come in a dated amendment written before its first call. In the model-free price shown to the
+user it was the larger part of this stage, the largest checks filling Sonnet's whole context.
+
+**What it cannot say.** §4by's limits hold: every pair is the judge's word only, so every figure is a candidate, and a
+repeat the judge missed, or a point made once, is not here. A lesson not raised again is no clean negative, so this
+measures reach, not false alarms. The lessons are every comment the filter passed, not a store a team kept: near
+repeats and requests about one change, and far more of them than okl's review lists in its own repository (a median of
+307 in §4bt, receipt `uncapped-pick-20261210-0937.json`), so both arms read a longer and noisier list than a team that
+records its lessons would give them. The search reads only the pull request's words, which a template can fill or a
+one-line description leave nearly empty, while the pick reads the change as well: this is the review against what
+okl's search could brief before the code. The pairs were found by word likeness between two reviewers' comments. The
+ten repositories were chosen by an agent and a screen, not drawn from GitHub. The model may have seen pull requests
+created before 2026-10-01, which is why they are not the headline; and the pull requests from 2026-10-01 were shown
+longer lists (the dry run counts both), so the split is not of the model's training alone. Reach counts only the comments the judge tied to the lesson, while the list can hold other
+lines making the same point (kafka #22652's holds five more asking for one parameter a line): an arm that names one of
+those misses. The search ranks near-identical lines together, so this likely costs the pick more than the search, but
+the direction is not sure, and no rule without a model is known to find those lines. The pick runs at effort medium, as §4bt's did; a review runs at its session's effort.
+
+**Cost, and before the run.** The price shown to the user came from model-free sizing done before this harness existed
+and has no receipt, so it is not quoted here; it priced input at twice Sonnet 5.5's $2 a million tokens (a one-shot
+`claude -p` call writes its whole prompt to the one-hour cache) and output at $10, as the harness does. The dry run's
+receipt replaces it. Before any paid call:
+1. `fetch`, read-only on GitHub, and the dry run, whose receipt gives every prompt's size and the estimate at two rates;
+2. the read of this plan, the harness and the prompts by an agent that wrote none of them;
+3. the price check: three pick calls, the largest prompt (past 200,000 tokens at any rate; the largest Sonnet 5.5 call
+   measured had 189,427, and it is the call most likely to fail or run out of time) and two drawn with seed 413 from
+   the rest, into a file no run reads. Its estimate is taken two ways: their cost a character times every planned
+   prompt's characters, and the dry run's high estimate scaled by what the three cost against their own model-free
+   estimate, since the largest prompt is mostly code and dearer a character than most. If either is more than 25%
+   above the dry run's high estimate, I stop and ask the user. A check whose calls did not all finish writes no
+   receipt. The script holds that stop: `pick` refuses unless a price check of the same prompts (by their hash),
+   answered by `claude-sonnet-5-5` alone from committed code, is committed, and refuses one that said stop unless it is
+   run with `--past-price-stop`, which I pass only on the user's word and which each row records.
+
+Then the user says when the pick runs: it runs on Max usage, may stop at a usage limit, and a second run resumes it.
+The search runs after this plan is committed and is read only in the score, with the pick.
+
+**The dry run (2026-12-22, receipt `public-repeats-review-dryrun-20261222-0317.json`, at ec36abc).** No model was
+called. Of the 321 changes, 1 is left out, its base changed after the first comment on it, and with it 1 pair: 320 pick
+calls carry 372 pairs, 145 of them from 2026-10-01. A change is shown a median of 1,956 lessons (the most 4,484, in
+apache/kafka). Its prompt is a median of 382,862 characters and at most 920,813, so every change fits whole with its
+list: none is cut, and no pair's commented file is left out. 140 prompts pass 200,000 tokens at whole_input's 2.11
+characters a token, a code rate, which counts too many: most of a prompt is the list, which is prose (corrected by
+the independent read, below). Of the
+287 later pull requests, 79 titles were renamed and 225 descriptions edited after they were opened; for every one,
+the oldest version GitHub keeps is stamped at its creation, so the search reads what was opened with, and 3 have no
+description beyond the title. The estimate is $154.09 to $235.75 API-priced, $157.26 of the high end apache/kafka's.
+
+**Changed before any run, by my review after writing (2026-12-22).** Checked against the store's lessons in one
+context, not each in a fresh one, so a weaker review. Each change is in the harness and its tests and in the text
+above:
+1. The search read each pull request's words as they are now; it reads them as they were when it was opened
+   (lesson seed:rag-defects:case_text_from_the_time).
+2. The search kept its first 1,000 lessons, a number no one measured; it ranks every lesson on the list
+   (no-arbitrary-cap-on-decision-data).
+3. The 25% stop was a sentence of this plan; the script holds it (prereg-rule-held-by-the-script).
+4. The reading had no margin and no check of how firm it is; it has both (reading-rule-not-on-the-smallest-step).
+5. The plan said nothing of what the set can detect; it does (eval-only-what-you-claim).
+6. It did not say the search is §4at's T rather than today's briefing; it does (eval-core-check-skips-config).
+7. It quoted dollar figures from sizing with no receipt; they are gone (n_6b65aa35593c).
+8. It did not count the pairs whose commented file a cut change leaves out; it does
+   (cut-diff-keeps-the-file-under-test).
+
+**Changed before any run, by the independent read (2026-12-22).** A fresh agent that wrote none of it read this plan,
+the harness, its tests and four prompts as the dry run builds them, the smallest, the median, the largest and one from
+2026-10-01, each against the pair it is graded on, and made no model call. It found no leak: across all 320 changes no
+listed comment is from on or after its pull request's creation or from the same pull request, every pair's lesson is
+on its list, no later comment is on any list, and every commented file is in its change. What it found, and what
+changed:
+1. The price check's long call, drawn from prompts past 200,000 tokens at one code rate, was a list-heavy kafka prompt
+   likely under the largest call measured: it is now the largest prompt. The estimate is taken two ways and either can
+   stop the run, a check whose calls did not finish writes no receipt, and the gate takes a check only if
+   `claude-sonnet-5-5` alone answered it from committed code.
+2. The search read only the first 40 subject words of each pull request's text, which 229 of the 320 have more of:
+   it reads every piece, as okl's check does. This weakened the search arm, towards "the review finds more".
+3. The headline was all pairs, against #413's method: it is the pairs from 2026-10-01, all pairs beside it, and the
+   headline governs where they differ.
+4. Reach does not count lines on the list that make the lesson's point but that the judge did not tie to it: stated
+   above as a limit, since no rule without a model is known to find them.
+5. 14 of the 372 pairs were a second later comment of one lesson on one change, counted twice: a row is now a lesson
+   on a change, 358 rows.
+6. The score reports the pairs left out and refuses a search made from other words or another list; this text says
+   which comments the lessons are, that full text alone can hold fewer than K, that the gain at 10 is not matched, and
+   that the pick's effort is not a session's.
+
+**The dry run again, after the read (2026-12-22, receipt `public-repeats-review-dryrun-20261222-0341.json`, at
+560db51).** The prompts are the first dry run's, byte for byte (the same hash), so its sizes and its estimate, $154.09
+to $235.75, stand. The 372 pairs are 358 rows, 141 of them from 2026-10-01. At the list's and the code's own rates, 41
+to 123 prompts pass 200,000 tokens. The search reads 229 of the 320 texts in more than one piece, a median of 3 and at
+most 33. The rows from 2026-10-01 were shown a median of 3,175 lessons, the earlier ones 1,307. The price check's three
+are valkey #4075 (the largest, 920,813 characters), apache/kafka #24241 and ktorio/ktor #5822.
+
+**The price check (2026-12-22, receipt `public-repeats-review-price-20261222-0343.json`, at 71b8828).** All three
+answered on the first try, by `claude-sonnet-5-5` alone, for $2.82 API-priced. valkey #4075 read 410,044 input
+tokens, past the largest Sonnet 5.5 call measured before it; kafka #24241 read 239,072 and ktor #5822 34,128. They
+named 29, 6 and 16 lessons, every id on its list. The stage's estimate is $205.08 at their cost a character and
+$204.08 scaled by their own model-free estimate, under the stop at $294.69, so the pick may run when the user says.
+
+**The result, candidates (2026-12-22, receipt `public-repeats-review-20261222-0554.json`, rescored as
+`public-repeats-review-20261222-0556.json`).** At the user's word ("run the search and the pick now"), from 6d9711f:
+the search at 04:43Z, the pick from 04:44Z to 05:54Z. A usage limit stopped the pick at its 261st call for 30
+minutes, with no try used, and the rest then ran: all 320 calls answered, none out of tries, by `claude-sonnet-5-5`
+alone, for $184.99 API-priced. The receipt is usable. Its median place of the right lesson on its list was rounded to
+a whole number and read 0 for every split; `spread` now keeps a fraction (e94e7f4), and the rescore from that commit
+changed those two medians and nothing else.
+- **The headline, the 141 rows from 2026-10-01 (126 lessons): the review finds more, and the reading is firm.** The
+  pick reached 51 (36.2%, Wilson 28.7% to 44.4%); the fused search at the pick's own size reached 10 (7.1%), and full
+  text alone 10. The pick's gain over the fused search is 0.291, its 95% interval 0.204 to 0.384, the low end far past
+  the margin of 0.0284. All 20 seeds, each repository left out, and changes resampled read the same.
+- **All 358 rows (299 lessons), beside it, read the same and firm:** the pick reached 144 (40.2%), the fused search at
+  its size 26 (7.3%), a gain of 0.330 (0.273 to 0.386).
+- The pick named a median of 15 lessons a change (at most 68); 5 ids fit no lesson. At ten, the fused search reached 7
+  of the headline's rows (5.0%), a figure not matched to the pick and not read.
+- By repository, the pick reached at least a third of each one's rows except apache/kafka's, 46 of 169, whose lists
+  are the longest; the fused search at the pick's size reached none of swift-package-manager's 13 or ktor's 15.
+- The best-placed comment of the pair's point (any comment the judge tied to it, as reach counts them) stood a median
+  0.325 of the way down its list when the pick reached it and 0.468 when it missed. By the lesson's own place, which
+  the pre-registration's words named, it is 0.375 and 0.486 (the independent recount below).
+
+**Independent recount (2026-12-22, receipt `public-repeats-review-recount-20261222.txt`).** A fresh agent counted every
+figure above again from the raw files with its own script, building Stage A's pairs from the filter's and the judge's
+rows and calling none of the harness's functions that produce a figure. Every figure matches, the intervals and all
+three firmness checks included, and a bootstrap with numpy's generator reads the same on 20 of 20 seeds. One wording
+differs from the code: "where on its list the right lesson stood" is the best place of any comment the judge tied to
+the pair's point, the same comments reach counts.
+
+So §4at's condition is not met, and the review stays in okl. Every figure is a candidate: each pair is the Opus
+judge's word alone, and this counts reach, whether the pick named the lesson, not a catch, whether the review would
+say the change breaks it. The search reads the pull request's words, written before the code; the pick reads the
+change: this is the review after writing against what okl's search could brief before it, not two searches. The check
+registered above is what turns reach into a catch, and it runs only on the user's word.
+
+**Amendment (2026-12-22, written before it ran): today's briefing, a descriptive extra.** At the user's word ("run
+today's warm briefing on the 320 changes as a descriptive extra to §4cb"), each change is also briefed as okl briefs a
+prompt today. The briefing is `okl check --task <the words the search read> --repo <its repository> --warm on`, run
+from f01b00f's code with today's defaults otherwise: the tiered decision, and a long text searched in pieces. It runs
+from a directory with no okl config, so okl's own repository name, interests and standing lessons stay out. Its store
+is the change's, cut as the search's, with every lesson embedded first by the warm model running here (`okl warm
+index`'s model). The index fix in f01b00f therefore has nothing to embed. No paid model runs.
+- It reports, on the same rows as the reading, the share whose point the briefing showed in full and the share it
+  named at all (in full or as one line), with Wilson intervals. Beside them: the pick's reach on those rows, the rows
+  either one reached, and how many lessons the briefing showed and named per change.
+- It is descriptive: no reading, no margin, no claim that one finds more. The briefing reads only the words written
+  before the code, the pick reads the change, and their sets differ in size.
+- It is not usable when any of these holds: the warm model did not answer a short text after four tries
+  (`realwork_reach.okl_check`); a change was not briefed; a briefing read other words or another list than the change
+  has now; or it ran on uncommitted code. A long text the model could not embed in its time falls back to the
+  model-free briefing, as it does for a person; those are counted.
+- Its figures are the next score receipt's `briefing` section. The reading above is unchanged by it.
+
+**Today's briefing, descriptive (2026-12-22, receipt `public-repeats-review-20261222-0903.json`).** Run from 0f12bfc
+and finished at 09:03Z: all 320 changes were briefed with the warm model, which missed none, missed no piece of a long
+text, fell back on no long text and needed no retry. Each change names the commit its `okl check` ran at, and the run
+names it at its end: 0f12bfc for every one. The section is usable, and every figure of the receipt outside it is the
+0556 rescore's. It replaces the 0829 receipt, from c167777, which read the commit only at its start (the review after
+writing found it: lesson harness-reads-a-moving-working-tree); every figure below is the same in both.
+- On the headline's 141 rows, the briefing showed a comment of the pair's point in full on 8 (5.7%, Wilson 2.9% to
+  10.8%) and named one at all on 14 (9.9%, 6.0% to 16.0%). The pick reached 51 (36.2%), and either one reached 53.
+- On all 358 rows, it showed one in full on 23 (6.4%) and named one on 44 (12.3%). The pick reached 144 (40.2%), and
+  either one reached 155.
+- It showed a median of 10 lessons a change in full (at most 38) and named a median of 34 (at most 212); the pick
+  named a median of 15.
+
+So the briefing, reading the words written before the code, put the lesson the reviewer made again in front of the
+agent on 6% of all rows and named it on 12%, where the pick, reading the change, reached 40%. On the rows the pick
+missed, it added 2 of the headline's and 11 of all. This is descriptive and a candidate, as every figure here is: the two read different things
+at different times and name sets of different sizes, so it says nothing of which is better.
+
+**Rerun after the review on #636 (receipt `public-repeats-review-20261223-0114.json`).** The fingerprint the score uses
+to refuse a search or a briefing made from other inputs hashed each change's words and the links on its list, but not
+the lesson texts the store it searched held; it now hashes those too (cfc6953, `search_inputs`). Every stored
+fingerprint changed with it, so the search and the briefing ran again from cfc6953, model-free but for the warm model
+running here: 320 changes searched, 320 briefed, the warm model missing none and falling back on no long text. The
+receipt is usable, and the briefing section names cfc6953 for every change. Set beside the 0903 receipt figure by
+figure, every one is the same; only when each was made and the commits it ran from differ. So the independent recount
+above holds for it. The same review asked two other things of the harness, and neither changes a unit. No two of the
+321 changes are one commit's (the diffs are kept by commit; such a run is now refused). And every one of the 287
+descriptions the run read is the one its pull request was opened with (`first_version_not_kept` 0 in the dry run's
+receipt, `public-repeats-review-dryrun-20261222-0341.json`), so the stand-in the design allows for an edited one was
+never needed.
 
 ## 5. Findings
 

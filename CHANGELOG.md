@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- **A briefing keeps the warm model's index current, and a hybrid search keeps its own.** Nothing re-embedded a
+  lesson after `okl warm index` or `okl embed` ran, so a lesson recorded later could not be found by meaning, and
+  nothing said so: on 2026-12-22 okl's own store held every lesson recorded since 2026-11-08 outside both indexes.
+  Now each briefing on a local store that uses the warm model embeds the lessons recorded or
+  changed since, as many as its wait for the model allows, and says how many it left. Each request is sized to end
+  inside that wait, so the prompt's own vector never waits behind one, and a model that does not answer it is not
+  asked again in the same briefing. A hybrid search on a store `okl embed` has indexed embeds its changed records
+  with the model it loads anyway, and `okl doctor` counts what either index lacks. A shared store is never written
+  this way, and a store another process holds locked keeps the vectors it has: the embedding waits for its lock only
+  within its own wait, where SQLite's was 5 s a write. Re-measured with each briefing refreshing its index and none to
+  embed, the warm model adds a median of 141 ms to a prompt; the docs had quoted 114 ms, from October.
+- **A write a locked SQLite store refused could leave `okl mcp` or the service blind until it was restarted.** The
+  refused write left its transaction open; after one more read and a write by another process, that process saw no
+  later lesson, and every lesson recorded through it failed with `database is locked`. A briefing's log was the likely
+  way in, since its refusal is not said. Every SQLite write now rolls back when it fails.
+- **A damaged model file no longer blocks a prompt.** With the hybrid search on, a weights or tokenizer file cut short
+  in the cache ended `okl check` with a traceback. The briefing now goes by the words, and says which model to delete.
+- **#413's second stage ran its pick and its search: on candidate pairs, the review after writing reaches the lesson a
+  reviewer made again far more often than okl's search would have briefed it (REPORT §4cb).** On the 141 rows from
+  pull requests opened after Sonnet 5.5's release, the pick reached 36% and the search at the same number of lessons
+  7%, a firm reading, so §4at's condition for taking the review out is not met. Written and pre-registered first:
+  `evals/public_repeats_review.py` shows Sonnet 5.5 each reviewed change a candidate pair of §4ca's was left on, with
+  every lesson its repository had by then, and asks for the review after writing's default pick. Beside it, okl's
+  search reads the pull request's title and description, as they were when it was opened, over the same lessons,
+  with no model. The score reads how often each reaches the lesson the reviewer made again, and applies §4at's rule
+  for keeping the review with a margin of four pairs and a check of how firm the reading is (REPORT §4cb). No paid
+  call runs before a dry run, an independent read and a three-call price check, the script refuses the pick until a
+  committed price check clears it, and the check of the right lesson waits for the user's word. As a descriptive
+  extra, today's briefing with the warm model, reading the same words, showed the lesson in full on 6% of all rows
+  and named it on 12% (REPORT §4cb's amendment).
 - **#413's next ten repositories are picked by a rule written down before any was sized.**
   `evals/public_repeats_screen.py` screens a fixed pool, three repositories for each of twelve languages the pilot has
   none of. It applies #413's sources rule (a permissive licence, at least 1,500 pull requests, no fork), 500 to 3,000

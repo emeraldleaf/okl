@@ -1,0 +1,876 @@
+{
+ "issue": 413,
+ "section": "4cb",
+ "step": "pick and search",
+ "made": "2026-12-22T05:54:18.081631+00:00",
+ "usable": true,
+ "stage_a": "public-repeats-stage-a-20261221-2146.json",
+ "asked": "claude-sonnet-5-5",
+ "effort": "medium",
+ "models": [
+  "claude-sonnet-5-5"
+ ],
+ "run_commits": [
+  "6d9711f3"
+ ],
+ "units_left_out": {
+  "the base changed after the first comment": 1
+ },
+ "pairs_left_out": 1,
+ "rows": 358,
+ "rows_unseen": 141,
+ "calls": {
+  "planned": 320,
+  "answered": 320,
+  "out_of_tries": 0,
+  "try_left": 0
+ },
+ "api_priced_usd": 184.99,
+ "set_size": {
+  "n": 320,
+  "median": 15,
+  "p90": 28,
+  "max": 68,
+  "total": 5500
+ },
+ "ids_fitting_no_lesson": 5,
+ "all": {
+  "pairs": 358,
+  "lessons": 299,
+  "reach": {
+   "pick": {
+    "reached": 144,
+    "rate": 0.402,
+    "wilson95": [
+     0.353,
+     0.454
+    ]
+   },
+   "fused@5": {
+    "reached": 14,
+    "rate": 0.039,
+    "wilson95": [
+     0.023,
+     0.065
+    ]
+   },
+   "fused@10": {
+    "reached": 17,
+    "rate": 0.047,
+    "wilson95": [
+     0.03,
+     0.075
+    ]
+   },
+   "fused@matched": {
+    "reached": 26,
+    "rate": 0.073,
+    "wilson95": [
+     0.05,
+     0.104
+    ]
+   },
+   "full_text@5": {
+    "reached": 16,
+    "rate": 0.045,
+    "wilson95": [
+     0.028,
+     0.071
+    ]
+   },
+   "full_text@10": {
+    "reached": 20,
+    "rate": 0.056,
+    "wilson95": [
+     0.036,
+     0.085
+    ]
+   },
+   "full_text@matched": {
+    "reached": 25,
+    "rate": 0.07,
+    "wilson95": [
+     0.048,
+     0.101
+    ]
+   }
+  },
+  "gain": {
+   "pick - fused@matched": {
+    "n": 358,
+    "lessons": 299,
+    "mean": 0.33,
+    "ci95": [
+     0.273,
+     0.386
+    ]
+   },
+   "pick - fused@10": {
+    "n": 358,
+    "lessons": 299,
+    "mean": 0.355,
+    "ci95": [
+     0.299,
+     0.411
+    ]
+   },
+   "pick - full_text@matched": {
+    "n": 358,
+    "lessons": 299,
+    "mean": 0.332,
+    "ci95": [
+     0.273,
+     0.389
+    ]
+   }
+  }
+ },
+ "unseen": {
+  "pairs": 141,
+  "lessons": 126,
+  "reach": {
+   "pick": {
+    "reached": 51,
+    "rate": 0.362,
+    "wilson95": [
+     0.287,
+     0.444
+    ]
+   },
+   "fused@5": {
+    "reached": 4,
+    "rate": 0.028,
+    "wilson95": [
+     0.011,
+     0.071
+    ]
+   },
+   "fused@10": {
+    "reached": 7,
+    "rate": 0.05,
+    "wilson95": [
+     0.024,
+     0.099
+    ]
+   },
+   "fused@matched": {
+    "reached": 10,
+    "rate": 0.071,
+    "wilson95": [
+     0.039,
+     0.126
+    ]
+   },
+   "full_text@5": {
+    "reached": 7,
+    "rate": 0.05,
+    "wilson95": [
+     0.024,
+     0.099
+    ]
+   },
+   "full_text@10": {
+    "reached": 7,
+    "rate": 0.05,
+    "wilson95": [
+     0.024,
+     0.099
+    ]
+   },
+   "full_text@matched": {
+    "reached": 10,
+    "rate": 0.071,
+    "wilson95": [
+     0.039,
+     0.126
+    ]
+   }
+  },
+  "gain": {
+   "pick - fused@matched": {
+    "n": 141,
+    "lessons": 126,
+    "mean": 0.291,
+    "ci95": [
+     0.204,
+     0.384
+    ]
+   },
+   "pick - fused@10": {
+    "n": 141,
+    "lessons": 126,
+    "mean": 0.312,
+    "ci95": [
+     0.228,
+     0.401
+    ]
+   },
+   "pick - full_text@matched": {
+    "n": 141,
+    "lessons": 126,
+    "mean": 0.291,
+    "ci95": [
+     0.208,
+     0.372
+    ]
+   }
+  }
+ },
+ "per_repo": {
+  "tokio-rs/tokio": {
+   "pick": {
+    "reached": 5,
+    "rate": 0.385,
+    "wilson95": [
+     0.177,
+     0.645
+    ]
+   },
+   "fused@5": {
+    "reached": 0,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.228
+    ]
+   },
+   "fused@10": {
+    "reached": 0,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.228
+    ]
+   },
+   "fused@matched": {
+    "reached": 1,
+    "rate": 0.077,
+    "wilson95": [
+     0.014,
+     0.333
+    ]
+   },
+   "full_text@5": {
+    "reached": 1,
+    "rate": 0.077,
+    "wilson95": [
+     0.014,
+     0.333
+    ]
+   },
+   "full_text@10": {
+    "reached": 1,
+    "rate": 0.077,
+    "wilson95": [
+     0.014,
+     0.333
+    ]
+   },
+   "full_text@matched": {
+    "reached": 1,
+    "rate": 0.077,
+    "wilson95": [
+     0.014,
+     0.333
+    ]
+   }
+  },
+  "prometheus/prometheus": {
+   "pick": {
+    "reached": 12,
+    "rate": 0.444,
+    "wilson95": [
+     0.276,
+     0.627
+    ]
+   },
+   "fused@5": {
+    "reached": 1,
+    "rate": 0.037,
+    "wilson95": [
+     0.007,
+     0.183
+    ]
+   },
+   "fused@10": {
+    "reached": 1,
+    "rate": 0.037,
+    "wilson95": [
+     0.007,
+     0.183
+    ]
+   },
+   "fused@matched": {
+    "reached": 2,
+    "rate": 0.074,
+    "wilson95": [
+     0.021,
+     0.234
+    ]
+   },
+   "full_text@5": {
+    "reached": 1,
+    "rate": 0.037,
+    "wilson95": [
+     0.007,
+     0.183
+    ]
+   },
+   "full_text@10": {
+    "reached": 2,
+    "rate": 0.074,
+    "wilson95": [
+     0.021,
+     0.234
+    ]
+   },
+   "full_text@matched": {
+    "reached": 2,
+    "rate": 0.074,
+    "wilson95": [
+     0.021,
+     0.234
+    ]
+   }
+  },
+  "django/django": {
+   "pick": {
+    "reached": 15,
+    "rate": 0.536,
+    "wilson95": [
+     0.358,
+     0.705
+    ]
+   },
+   "fused@5": {
+    "reached": 2,
+    "rate": 0.071,
+    "wilson95": [
+     0.02,
+     0.226
+    ]
+   },
+   "fused@10": {
+    "reached": 2,
+    "rate": 0.071,
+    "wilson95": [
+     0.02,
+     0.226
+    ]
+   },
+   "fused@matched": {
+    "reached": 5,
+    "rate": 0.179,
+    "wilson95": [
+     0.079,
+     0.356
+    ]
+   },
+   "full_text@5": {
+    "reached": 1,
+    "rate": 0.036,
+    "wilson95": [
+     0.006,
+     0.177
+    ]
+   },
+   "full_text@10": {
+    "reached": 1,
+    "rate": 0.036,
+    "wilson95": [
+     0.006,
+     0.177
+    ]
+   },
+   "full_text@matched": {
+    "reached": 4,
+    "rate": 0.143,
+    "wilson95": [
+     0.057,
+     0.315
+    ]
+   }
+  },
+  "scala/scala3": {
+   "pick": {
+    "reached": 3,
+    "rate": 0.75,
+    "wilson95": [
+     0.301,
+     0.954
+    ]
+   },
+   "fused@5": {
+    "reached": 1,
+    "rate": 0.25,
+    "wilson95": [
+     0.046,
+     0.699
+    ]
+   },
+   "fused@10": {
+    "reached": 1,
+    "rate": 0.25,
+    "wilson95": [
+     0.046,
+     0.699
+    ]
+   },
+   "fused@matched": {
+    "reached": 1,
+    "rate": 0.25,
+    "wilson95": [
+     0.046,
+     0.699
+    ]
+   },
+   "full_text@5": {
+    "reached": 1,
+    "rate": 0.25,
+    "wilson95": [
+     0.046,
+     0.699
+    ]
+   },
+   "full_text@10": {
+    "reached": 1,
+    "rate": 0.25,
+    "wilson95": [
+     0.046,
+     0.699
+    ]
+   },
+   "full_text@matched": {
+    "reached": 1,
+    "rate": 0.25,
+    "wilson95": [
+     0.046,
+     0.699
+    ]
+   }
+  },
+  "valkey-io/valkey": {
+   "pick": {
+    "reached": 29,
+    "rate": 0.468,
+    "wilson95": [
+     0.349,
+     0.59
+    ]
+   },
+   "fused@5": {
+    "reached": 3,
+    "rate": 0.048,
+    "wilson95": [
+     0.017,
+     0.133
+    ]
+   },
+   "fused@10": {
+    "reached": 4,
+    "rate": 0.065,
+    "wilson95": [
+     0.025,
+     0.154
+    ]
+   },
+   "fused@matched": {
+    "reached": 3,
+    "rate": 0.048,
+    "wilson95": [
+     0.017,
+     0.133
+    ]
+   },
+   "full_text@5": {
+    "reached": 4,
+    "rate": 0.065,
+    "wilson95": [
+     0.025,
+     0.154
+    ]
+   },
+   "full_text@10": {
+    "reached": 4,
+    "rate": 0.065,
+    "wilson95": [
+     0.025,
+     0.154
+    ]
+   },
+   "full_text@matched": {
+    "reached": 4,
+    "rate": 0.065,
+    "wilson95": [
+     0.025,
+     0.154
+    ]
+   }
+  },
+  "swiftlang/swift-package-manager": {
+   "pick": {
+    "reached": 10,
+    "rate": 0.769,
+    "wilson95": [
+     0.497,
+     0.918
+    ]
+   },
+   "fused@5": {
+    "reached": 0,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.228
+    ]
+   },
+   "fused@10": {
+    "reached": 0,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.228
+    ]
+   },
+   "fused@matched": {
+    "reached": 0,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.228
+    ]
+   },
+   "full_text@5": {
+    "reached": 1,
+    "rate": 0.077,
+    "wilson95": [
+     0.014,
+     0.333
+    ]
+   },
+   "full_text@10": {
+    "reached": 1,
+    "rate": 0.077,
+    "wilson95": [
+     0.014,
+     0.333
+    ]
+   },
+   "full_text@matched": {
+    "reached": 1,
+    "rate": 0.077,
+    "wilson95": [
+     0.014,
+     0.333
+    ]
+   }
+  },
+  "ktorio/ktor": {
+   "pick": {
+    "reached": 10,
+    "rate": 0.667,
+    "wilson95": [
+     0.417,
+     0.848
+    ]
+   },
+   "fused@5": {
+    "reached": 0,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.204
+    ]
+   },
+   "fused@10": {
+    "reached": 0,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.204
+    ]
+   },
+   "fused@matched": {
+    "reached": 0,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.204
+    ]
+   },
+   "full_text@5": {
+    "reached": 0,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.204
+    ]
+   },
+   "full_text@10": {
+    "reached": 0,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.204
+    ]
+   },
+   "full_text@matched": {
+    "reached": 0,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.204
+    ]
+   }
+  },
+  "apache/kafka": {
+   "pick": {
+    "reached": 46,
+    "rate": 0.272,
+    "wilson95": [
+     0.211,
+     0.344
+    ]
+   },
+   "fused@5": {
+    "reached": 6,
+    "rate": 0.036,
+    "wilson95": [
+     0.016,
+     0.075
+    ]
+   },
+   "fused@10": {
+    "reached": 7,
+    "rate": 0.041,
+    "wilson95": [
+     0.02,
+     0.083
+    ]
+   },
+   "fused@matched": {
+    "reached": 8,
+    "rate": 0.047,
+    "wilson95": [
+     0.024,
+     0.091
+    ]
+   },
+   "full_text@5": {
+    "reached": 6,
+    "rate": 0.036,
+    "wilson95": [
+     0.016,
+     0.075
+    ]
+   },
+   "full_text@10": {
+    "reached": 8,
+    "rate": 0.047,
+    "wilson95": [
+     0.024,
+     0.091
+    ]
+   },
+   "full_text@matched": {
+    "reached": 9,
+    "rate": 0.053,
+    "wilson95": [
+     0.028,
+     0.098
+    ]
+   }
+  },
+  "dotnet/aspnetcore": {
+   "pick": {
+    "reached": 10,
+    "rate": 0.476,
+    "wilson95": [
+     0.283,
+     0.676
+    ]
+   },
+   "fused@5": {
+    "reached": 0,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.155
+    ]
+   },
+   "fused@10": {
+    "reached": 1,
+    "rate": 0.048,
+    "wilson95": [
+     0.008,
+     0.227
+    ]
+   },
+   "fused@matched": {
+    "reached": 5,
+    "rate": 0.238,
+    "wilson95": [
+     0.106,
+     0.451
+    ]
+   },
+   "full_text@5": {
+    "reached": 0,
+    "rate": 0.0,
+    "wilson95": [
+     0.0,
+     0.155
+    ]
+   },
+   "full_text@10": {
+    "reached": 1,
+    "rate": 0.048,
+    "wilson95": [
+     0.008,
+     0.227
+    ]
+   },
+   "full_text@matched": {
+    "reached": 2,
+    "rate": 0.095,
+    "wilson95": [
+     0.027,
+     0.289
+    ]
+   }
+  },
+  "eslint/eslint": {
+   "pick": {
+    "reached": 4,
+    "rate": 0.667,
+    "wilson95": [
+     0.3,
+     0.903
+    ]
+   },
+   "fused@5": {
+    "reached": 1,
+    "rate": 0.167,
+    "wilson95": [
+     0.03,
+     0.564
+    ]
+   },
+   "fused@10": {
+    "reached": 1,
+    "rate": 0.167,
+    "wilson95": [
+     0.03,
+     0.564
+    ]
+   },
+   "fused@matched": {
+    "reached": 1,
+    "rate": 0.167,
+    "wilson95": [
+     0.03,
+     0.564
+    ]
+   },
+   "full_text@5": {
+    "reached": 1,
+    "rate": 0.167,
+    "wilson95": [
+     0.03,
+     0.564
+    ]
+   },
+   "full_text@10": {
+    "reached": 1,
+    "rate": 0.167,
+    "wilson95": [
+     0.03,
+     0.564
+    ]
+   },
+   "full_text@matched": {
+    "reached": 1,
+    "rate": 0.167,
+    "wilson95": [
+     0.03,
+     0.564
+    ]
+   }
+  }
+ },
+ "place_on_list": {
+  "reached": {
+   "n": 144,
+   "median": 0,
+   "p90": 0.825,
+   "max": 0.992,
+   "total": 56.275
+  },
+  "missed": {
+   "n": 214,
+   "median": 0,
+   "p90": 0.876,
+   "max": 0.993,
+   "total": 103.932
+  }
+ },
+ "reading": {
+  "reading": "the review finds more",
+  "margin": 0.0284,
+  "seeds_reading_the_same": 20,
+  "seeds": 20,
+  "without_each_repo": {
+   "tokio-rs/tokio": "the review finds more",
+   "prometheus/prometheus": "the review finds more",
+   "django/django": "the review finds more",
+   "scala/scala3": "the review finds more",
+   "valkey-io/valkey": "the review finds more",
+   "swiftlang/swift-package-manager": "the review finds more",
+   "ktorio/ktor": "the review finds more",
+   "apache/kafka": "the review finds more",
+   "dotnet/aspnetcore": "the review finds more",
+   "eslint/eslint": "the review finds more"
+  },
+  "by_change": "the review finds more",
+  "firm": true
+ },
+ "reading_all": {
+  "reading": "the review finds more",
+  "margin": 0.0112,
+  "seeds_reading_the_same": 20,
+  "seeds": 20,
+  "without_each_repo": {
+   "tokio-rs/tokio": "the review finds more",
+   "prometheus/prometheus": "the review finds more",
+   "django/django": "the review finds more",
+   "scala/scala3": "the review finds more",
+   "valkey-io/valkey": "the review finds more",
+   "swiftlang/swift-package-manager": "the review finds more",
+   "ktorio/ktor": "the review finds more",
+   "apache/kafka": "the review finds more",
+   "dotnet/aspnetcore": "the review finds more",
+   "eslint/eslint": "the review finds more"
+  },
+  "by_change": "the review finds more",
+  "firm": true
+ },
+ "lessons_listed_by_split": {
+  "unseen": {
+   "n": 141,
+   "median": 3175,
+   "p90": 4162,
+   "max": 4484,
+   "total": 358150
+  },
+  "earlier": {
+   "n": 217,
+   "median": 1307,
+   "p90": 2952,
+   "max": 3143,
+   "total": 343695
+  }
+ },
+ "ran_past_price_stop": 0,
+ "okl_commit_at_start": "6d9711f3",
+ "okl_commit": "6d9711f3"
+}

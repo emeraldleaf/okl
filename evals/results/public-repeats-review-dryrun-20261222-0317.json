@@ -1,0 +1,88 @@
+{
+ "issue": 413,
+ "section": "4cb",
+ "step": "dry run",
+ "made": "2026-12-22T03:17:50.969612+00:00",
+ "usable": true,
+ "stage_a": "public-repeats-stage-a-20261221-2146.json",
+ "units": 321,
+ "left_out": {
+  "the base changed after the first comment": 1
+ },
+ "pairs": 372,
+ "pairs_left_out": 1,
+ "pairs_unseen": 145,
+ "search_words_chars": {
+  "n": 320,
+  "median": 1215,
+  "p90": 3379,
+  "max": 18003,
+  "total": 512982
+ },
+ "search_words_title_only": 3,
+ "later_prs": 287,
+ "later_prs_words": {
+  "renamed": 79,
+  "edited": 225,
+  "first_version_not_kept": 0
+ },
+ "pick_calls": 320,
+ "prompt_chars": {
+  "n": 320,
+  "median": 382862,
+  "p90": 702830,
+  "max": 920813,
+  "total": 121888716
+ },
+ "lessons_listed": {
+  "n": 320,
+  "median": 1956,
+  "p90": 3880,
+  "max": 4484,
+  "total": 629840
+ },
+ "list_chars": {
+  "n": 320,
+  "median": 328177,
+  "p90": 665449,
+  "max": 773097,
+  "total": 108009575
+ },
+ "changes_cut": 0,
+ "pairs_commented_file_left_out": 0,
+ "past_long_tokens": 140,
+ "estimate_usd": {
+  "low": 154.09,
+  "high": 235.75
+ },
+ "estimate_usd_high_by_repo": {
+  "apache/kafka": 157.26,
+  "django/django": 9.21,
+  "dotnet/aspnetcore": 8.34,
+  "eslint/eslint": 1.2,
+  "ktorio/ktor": 3.12,
+  "prometheus/prometheus": 9.4,
+  "scala/scala3": 1.14,
+  "swiftlang/swift-package-manager": 3.84,
+  "tokio-rs/tokio": 3.21,
+  "valkey-io/valkey": 39.03
+ },
+ "prompts_sha256": "0739c4026e930ec4",
+ "rates": {
+  "low": {
+   "list": 3.5,
+   "code": 2.7,
+   "out": 2000
+  },
+  "high": {
+   "list": 2.4,
+   "code": 2.1,
+   "out": 8000
+  }
+ },
+ "room_chars": 1833832,
+ "model": "claude-sonnet-5-5",
+ "effort": "medium",
+ "okl_commit_at_start": "ec36abc3",
+ "okl_commit": "ec36abc3"
+}

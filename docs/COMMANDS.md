@@ -136,7 +136,9 @@ okl doctor           # names other agent-memory tools installed beside okl (clau
                      #   `init --owner`, asks GitHub (through gh) whether the owner's
                      #   approval is enforced; and which org lessons this
                      #   repo's interests keep out of every briefing, with the default
-                     #   subjects the list lacks; and, where the repo turned the warm model
+                     #   subjects the list lacks; how many lessons the warm model's index
+                     #   and the hybrid search's lack, recorded or changed since each was
+                     #   built, and the command that adds them; and, where the repo turned the warm model
                      #   on, whether the okl its hooks run can load it (exit 1 when it
                      #   cannot and no warm server answers: every briefing there uses word
                      #   search alone; a repo a shared service briefs is not asked). Writes nothing.
@@ -332,7 +334,8 @@ okl recap --reviews  # the review log, from those rows, a row per review and the
                      #   apply; in JSON it is the key "at_a_push", null where that review never ran here.
 okl embed            # build or refresh one local vector per record for --hybrid briefings
                      #   (needs the `hybrid` extra; downloads a 131 MB static model once;
-                     #   re-embeds only records whose text changed). Off by default: a check
+                     #   re-embeds only records whose text changed, and a hybrid search embeds
+                     #   those recorded since on a local store). Off by default: a check
                      #   never reaches the network for it, and without the extra, the model or
                      #   the vectors the briefing is the full-text one and the JSON says why.
 okl check --hybrid   # fuse the nearest records by that embedding with the full-text
@@ -363,7 +366,9 @@ okl check --warm on  # add what a lesson means to the words it shares, from the 
                      #   a local store's lessons (a shared database needs `"warm": true`); --warm off,
                      #   `"warm": false` or OKL_WARM=0 turns it off. When the model does not answer,
                      #   the briefing is the usual one and the JSON says why (`warm_unavailable`,
-                     #   `warm_reason`). A shared service does not run it, and `--decision floor`
+                     #   `warm_reason`). On a local store it first embeds the lessons recorded or
+                     #   changed since the index, for up to 5 s, and `warm_unindexed` counts any it
+                     #   left. A shared service does not run it, and `--decision floor`
                      #   does not use it.
 okl warm start       # start the local process that keeps EmbeddingGemma (int8) loaded; needs the
                      #   warm extra; --wait N waits up to N seconds for it to load (default 0: no wait),
@@ -378,8 +383,11 @@ okl warm start       # start the local process that keeps EmbeddingGemma (int8) 
                      #   user, at the socket ~/.cache/okl/warm.sock (under XDG_CACHE_HOME when that
                      #   is set; OKL_WARM_SOCKET names another path). Its log is the socket's path
                      #   with .log for .sock: ~/.cache/okl/warm.log by default.
-okl warm index       # embed this store's lessons for it, one vector per phrasing; again after
-                     #   lessons change (only changed ones are embedded)
+okl warm index       # embed this store's lessons for it, one vector per phrasing. On a local
+                     #   store whose briefings use the model, once is enough: each then embeds
+                     #   the lessons recorded or changed since, says any it could not, and
+                     #   `okl doctor` counts what is missing. A shared database's briefings write no vectors, so it
+                     #   needs `okl warm index` again after its lessons change
 okl check --index    # append every other lesson in scope as `- [id] title`, so an agent can
                      #   fetch one with `okl show <id>` when the briefing did not select it.
                      #   A treatment under measurement (REPORT §4r); about 120 characters a lesson.

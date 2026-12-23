@@ -181,3 +181,162 @@ def test_embed_command_exits_2_with_the_remedy_when_the_arm_cannot_run(tmp_path,
     monkeypatch.setattr(rerank, "load_model", no_reranker)
     assert main(["embed"]) == 2
     assert "NOT EMBEDDED" in capsys.readouterr().err
+
+
+def test_a_search_embeds_a_record_recorded_since_okl_embed(store, fake_model):
+    """Nothing else kept the vectors current after `okl embed`: a local store's search embeds what
+    was recorded since with the model it loaded for the query, and finds it."""
+    _seed(store)
+    semantic.build_index(store)
+    c = core.record(store, type="Rule", title="rate limits", scope="org", symptom="the API answers 429",
+                    fix="back off and retry")
+    assert [n.id for n in semantic.stale(store)[0]] == [c]
+    assert semantic.search(store, "the API answers 429 too often", limit=5)[0][0] == c
+    assert semantic.stale(store)[0] == []
+
+
+def test_a_search_does_not_write_a_shared_stores_vectors(store, fake_model, monkeypatch):
+    """One reader embedding a shared store's records would write them for everyone who reads it."""
+    _seed(store)
+    semantic.build_index(store)
+    c = core.record(store, type="Rule", title="rate limits", scope="org", symptom="the API answers 429")
+    monkeypatch.setattr(Store, "local", property(lambda self: False))
+    semantic.search(store, "the API answers 429 too often", limit=5)
+    assert [n.id for n in semantic.stale(store)[0]] == [c]
+
+
+def test_a_search_on_a_store_another_process_holds_locked_uses_the_vectors_it_has(fake_model, tmp_path, monkeypatch):
+    """The search writes the store: a write error ended the briefing with exit 2, which blocks the
+    prompt, where the search before it only read. Now it searches the vectors the store has, after a
+    wait of its own rather than SQLite's 5 s a write, leaves no transaction open that would hold its
+    next searches to the store as it is now, and writes that store again only after REFUSED_FOR_S: a long prompt searches
+    once a piece, and each wait came again (review on #636)."""
+    import sqlite3
+    import time
+    from types import SimpleNamespace
+    path = tmp_path / "okl.db"
+    s = Store(f"sqlite:///{path}")
+    other = sqlite3.connect(path)
+    clock = [1000.0]
+    monkeypatch.setattr(semantic, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    monkeypatch.setattr(semantic, "SEARCH_WRITE_WAIT_S", 0.05)
+    monkeypatch.setattr(semantic, "_REFUSED", {})
+    writes = []
+    real = semantic._embed_records
+    monkeypatch.setattr(semantic, "_embed_records", lambda *a, **k: writes.append(a[3]) or real(*a, **k))
+    try:
+        a, _ = _seed(s)
+        semantic.build_index(s)
+        core.record(s, type="Rule", title="rate limits", scope="org", symptom="the API answers 429")
+        writes.clear()   # build_index's own
+        other.execute("BEGIN IMMEDIATE")
+        started = time.monotonic()
+        assert semantic.search(s, "where should the JWT be saved", limit=5)[0][0] == a
+        assert time.monotonic() - started < 2.0, "the search waited SQLite's 5 s for the lock"
+        assert len(semantic.stale(s)[0]) == 1 and not s._impl.conn.in_transaction
+        assert s._impl.conn.execute("PRAGMA busy_timeout").fetchone()[0] == 5000   # the connection's own wait is back
+        other.rollback()
+        semantic.search(s, "where should the JWT be saved", limit=5)
+        assert len(writes) == 1 and len(semantic.stale(s)[0]) == 1   # refused a moment ago: not tried again
+        clock[0] += semantic.REFUSED_FOR_S
+        semantic.search(s, "where should the JWT be saved", limit=5)
+        assert len(writes) == 2 and semantic.stale(s)[0] == []
+    finally:
+        other.close()
+        s.close()
+
+
+def test_a_searchs_writes_share_one_wait(fake_model, monkeypatch):
+    """The wait was a write's, not the search's: a store held on and off by another process could
+    cost it once for every record (the lesson review on #636)."""
+    import contextlib
+    from types import SimpleNamespace
+    s = Store("sqlite:///:memory:")
+    clock, waits = [1000.0], []
+    monkeypatch.setattr(semantic, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+    try:
+        _seed(s)
+        semantic.build_index(s)
+        for i in range(3):
+            core.record(s, type="Rule", title=f"rate limits {i}", scope="org", symptom="the API answers 429")
+        put = s.put_embedding
+
+        def slow(*a):
+            clock[0] += 0.3
+            put(*a)
+        monkeypatch.setattr(s, "put_embedding", slow)
+        monkeypatch.setattr(s, "write_wait", lambda seconds: waits.append(seconds) or contextlib.nullcontext())
+        semantic.search(s, "where should the JWT be saved", limit=5)
+        assert waits == pytest.approx([0.5, 0.2, 0.0]) and semantic.stale(s)[0] == []
+    finally:
+        s.close()
+
+
+def test_doctor_says_a_briefing_adds_to_the_hybrid_index_only_where_one_searches_it(fake_model, monkeypatch):
+    """Said to a repo with no hybrid search, whose briefings add nothing, until review on #636; and
+    the gate had no test (the lesson review there)."""
+    from types import SimpleNamespace
+
+    from okl.cli import health
+    s = Store("sqlite:///:memory:")
+    try:
+        _seed(s)
+        semantic.build_index(s)
+        core.record(s, type="Rule", title="rate limits", scope="org", symptom="the API answers 429")
+        monkeypatch.setattr(health, "_no_store_yet", lambda client: False)
+        for hybrid, adds in (("linear", True), (None, False)):
+            (line,) = health._index_lines(SimpleNamespace(
+                configured=True, mode="local", interests=[], _local_store=lambda: s, warm=None,
+                decision="floor", hybrid=hybrid))
+            assert "the hybrid search's index lacks 1 of" in line and "`okl embed` adds them all now" in line
+            assert ("each briefing adds them as it searches" in line) is adds, hybrid
+
+        def missing(*a, **k):
+            raise semantic.SemanticUnavailableError("the model is not cached locally")
+        monkeypatch.setattr(semantic, "load_model", missing)   # a search falls back to the words, and adds nothing
+        (line,) = health._index_lines(SimpleNamespace(
+            configured=True, mode="local", interests=[], _local_store=lambda: s, warm=None,
+            decision="floor", hybrid="linear"))
+        assert "each briefing" not in line and "`okl embed` adds them all now" in line
+    finally:
+        s.close()
+
+
+def test_a_damaged_model_file_leaves_the_briefing_to_the_words_and_doctor_finishing(fake_model, monkeypatch):
+    """A tokenizer or weights file cut short raises neither an OSError, a ValueError nor a
+    RuntimeError: `okl check` ended with a traceback, which blocks the prompt (CodeRabbit on #636)."""
+    from types import SimpleNamespace
+
+    from okl.cli import health
+    s = Store("sqlite:///:memory:")
+    try:
+        _seed(s)
+        semantic.build_index(s)
+        core.record(s, type="Rule", title="rate limits", scope="org", symptom="the API answers 429")
+
+        def cut(model_id):
+            raise Exception("EOF while parsing an object")
+        monkeypatch.undo()   # the real load_model, meeting a damaged file
+        monkeypatch.setattr(semantic, "_LOADED", {})
+        monkeypatch.setattr(semantic, "_pretrained", cut)
+        monkeypatch.setattr(health, "_no_store_yet", lambda client: False)
+        out = core.check(s, repo="r", task="rate limits on the API", hybrid="linear", decision="floor", warm=False)
+        assert core.briefed_ids(out) and "cannot be read (Exception: EOF" in out["hybrid_unavailable"]
+        (line,) = health._index_lines(SimpleNamespace(
+            configured=True, mode="local", interests=[], _local_store=lambda: s, warm=None,
+            decision="floor", hybrid="linear"))
+        assert "each briefing" not in line and "`okl embed` adds them all now" in line
+    finally:
+        s.close()
+
+
+def test_the_real_library_reading_a_damaged_folder_is_an_unavailable_model(tmp_path):
+    """The library's own errors, not a guess at them: weights cut to nothing, where it is installed."""
+    (tmp_path / "config.json").write_text("{}")
+    (tmp_path / "tokenizer.json").write_text("{}")
+    (tmp_path / "model.safetensors").write_bytes(b"")
+    with pytest.raises(semantic.SemanticUnavailableError) as e:
+        semantic.load_model(str(tmp_path))
+    if "not installed" in str(e.value):
+        pytest.skip("the hybrid extra is not installed here")
+    assert "cannot be read" in str(e.value)

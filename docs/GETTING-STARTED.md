@@ -111,7 +111,7 @@ Claude Code you will also see one line per prompt, like *okl · briefed 9 lesson
 ownership scope check…; …* — that is okl telling you what it put in front of the agent
 (`OKL_QUIET=1` turns it off). If the store is empty or nothing matched, see the step above. `okl doctor` reports other agent-memory tools that would collide with okl's hooks, and
 flags okl wired twice (plugin and project hooks) and a warm model that is turned on where the
-okl your hooks run cannot load it.
+okl your hooks run cannot load it, and counts the lessons a vector index lacks.
 
 ### Commit the wiring
 
