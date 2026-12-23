@@ -5,6 +5,7 @@ can learn the contract being checked without opening the code under test. Where 
 guards a security boundary, an ordering rule, or a "silence is not safety" invariant,
 the assertions are numbered and each says which failure it prevents.
 """
+import contextlib
 import dataclasses
 import importlib.util
 import json
@@ -3744,7 +3745,10 @@ def test_briefing_log_reports_what_was_shown_and_what_never_was(monkeypatch):
     # (6) a store that cannot write the log costs a log row, never the briefing: the
     # prompt hook fails closed, so a raise here would block the user's prompt.
     class FullDisk:
-        def log_briefing(self, repo, node_ids):
+        def write_wait(self, seconds):
+            return contextlib.nullcontext()
+
+        def log_briefing(self, repo, node_ids, drifted_ids):
             raise OSError("disk full")
     monkeypatch.delenv("OKL_BRIEFING_LOG")
     assert core.record_briefing(FullDisk(), "app", result) is False

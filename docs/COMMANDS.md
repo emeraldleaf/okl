@@ -364,9 +364,10 @@ okl check --decision floor
 okl check --warm on  # add what a lesson means to the words it shares, from the model `okl warm`
                      #   keeps loaded (REPORT §4z). On by default once `okl warm index` has embedded
                      #   a local store's lessons (a shared database needs `"warm": true`); --warm off,
-                     #   `"warm": false` or OKL_WARM=0 turns it off. When the model does not answer,
-                     #   the briefing is the usual one and the JSON says why (`warm_unavailable`,
-                     #   `warm_reason`). On a local store it first embeds the lessons recorded or
+                     #   `"warm": false` or OKL_WARM=0 turns it off. When the model does not answer
+                     #   in time, or answers with something okl cannot read, the briefing is the usual
+                     #   one and the JSON says why (`warm_unavailable`, `warm_reason`). On a local
+                     #   store it first embeds the lessons recorded or
                      #   changed since the index, for up to 5 s, and `warm_unindexed` counts any it
                      #   left. A shared service does not run it, and `--decision floor`
                      #   does not use it.

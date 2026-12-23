@@ -3324,6 +3324,11 @@ def briefed_ids(result: dict[str, Any]) -> list[str]:
     return list(ids)
 
 
+# How long the briefing log waits for a store another process holds locked. SQLite's own wait is 5 s,
+# and a prompt spent all of it on a counter it then lost (#635).
+LOG_WRITE_WAIT_S = 0.5
+
+
 def record_briefing(store: Store, repo: str, result: dict[str, Any]) -> bool:
     """Log which lessons `result` showed, and return whether the log was written.
 
@@ -3335,7 +3340,8 @@ def record_briefing(store: Store, repo: str, result: dict[str, Any]) -> bool:
     if os.environ.get("OKL_BRIEFING_LOG") == "0":
         return False
     try:
-        store.log_briefing(repo, briefed_ids(result), drifted_ids(result))
+        with store.write_wait(LOG_WRITE_WAIT_S):
+            store.log_briefing(repo, briefed_ids(result), drifted_ids(result))
     except Exception:  # noqa: BLE001 - losing one log row beats losing the briefing; see above
         return False
     return True

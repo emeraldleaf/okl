@@ -9,7 +9,8 @@ from ..client import Client
 
 
 def cmd_embed(args: argparse.Namespace) -> int:
-    """Embed every record whose text changed; exit 2 when the extra or the model is missing."""
+    """Embed every record whose text changed; exit 2 when the extra or the model is missing,
+    or the reranker's cached copy is damaged."""
     client = Client()
     if not client.configured:
         print("OKL NOT CONFIGURED — run `okl init` here first.", file=sys.stderr)
@@ -35,6 +36,9 @@ def cmd_embed(args: argparse.Namespace) -> int:
     try:
         rerank.load_model(offline=False)
         print(f"✓ reranker {rerank.MODEL_ID} cached for `okl check --rerank`")
+    except rerank.RerankDamagedError as e:
+        print(f"RERANKER NOT CACHED — {e}", file=sys.stderr)
+        return 2
     except rerank.RerankUnavailableError as e:
         print(f"  reranker not set up ({e})")
     return 0 if embedded else 2

@@ -81,6 +81,8 @@ STARTING_S = 30
 INDEX_BATCH = 32   # lessons a request when indexing
 EXTRA = "observed-knowledge-ledger[warm]"
 
+UNREADABLE = "the warm model sent an unreadable answer"
+
 Encoder = Callable[[list[str], str], list[list[float]]]
 _encoder: Encoder | None = None   # tests and evals encode in-process; production asks the server
 
@@ -151,17 +153,28 @@ def _unpack(blob: bytes) -> list[list[float]]:
 # -- the client side --------------------------------------------------------------------------
 
 def _ask(request: dict[str, Any], timeout: float) -> dict[str, Any]:
-    """One request to the server, one JSON line each way."""
+    """One request to the server, one JSON line each way, in `timeout` seconds for the whole of it: the
+    socket's own timeout starts again at each read, so a reply sent a byte at a time held a prompt far
+    past it (#635). A reply that is not a JSON object raises WarmUnavailableError, as no reply does."""
+    end = time.monotonic() + timeout
+
+    def left() -> float:
+        seconds = end - time.monotonic()
+        if seconds <= 0:   # settimeout(0) means "do not wait", whose error reads as no server running
+            raise TimeoutError
+        return seconds
     path = socket_path()
     if not hasattr(socket, "AF_UNIX"):   # Windows without it: say so, never an AttributeError (review on #300)
         raise WarmUnavailableError("this platform has no Unix sockets, which the warm model needs")
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-            s.settimeout(timeout)
+            s.settimeout(left())
             s.connect(str(path))
+            s.settimeout(left())
             s.sendall(json.dumps(request).encode() + b"\n")
             buf = b""
             while not buf.endswith(b"\n"):
+                s.settimeout(left())
                 chunk = s.recv(1 << 16)
                 if not chunk:
                     break
@@ -174,19 +187,29 @@ def _ask(request: dict[str, Any], timeout: float) -> dict[str, Any]:
         raise WarmNotRunningError(f"the warm model is not running ({e.strerror or e}): `okl warm start`") from None
     try:
         reply = json.loads(buf)
-    except json.JSONDecodeError:
-        raise WarmUnavailableError("the warm model sent an unreadable answer") from None
+    except (ValueError, RecursionError):   # not JSON, not UTF-8, or nested past what json reads
+        reply = None
+    if not isinstance(reply, dict):
+        raise WarmUnavailableError(UNREADABLE)
     if not reply.get("ok"):
         raise WarmUnavailableError(str(reply.get("error") or "the warm model refused the request"))
     return reply
 
 
 def embed(texts: list[str], kind: str, *, timeout: float = TIMEOUT_S) -> list[list[float]]:
-    """Unit vectors for `texts`, read as queries or as documents (the model card's prompts)."""
+    """Unit vectors for `texts`, one each, read as queries or as documents (the model card's prompts).
+    An answer that is not that many whole vectors raises WarmUnavailableError: its KeyError, struct.error
+    or StopIteration ended `okl check` with a traceback, which blocks the prompt (#635)."""
     if _encoder is not None:
         return _encoder(texts, kind)
     reply = _ask({"op": "embed", "kind": kind, "texts": texts}, timeout)
-    return _unpack(base64.b64decode(reply["vectors"]))
+    try:
+        blob = base64.b64decode(reply["vectors"])
+    except (KeyError, TypeError, ValueError):
+        raise WarmUnavailableError(UNREADABLE) from None
+    if len(blob) != 4 * DIM * len(texts):
+        raise WarmUnavailableError(UNREADABLE)
+    return _unpack(blob)
 
 
 # Vectors embedded ahead for cosines(), or why they could not be: the pieces of one long prompt.
@@ -223,11 +246,12 @@ def unprime(texts: list[str]) -> None:
 
 
 def ping(timeout: float = TIMEOUT_S) -> dict[str, Any] | None:
-    """The server's model and process id, or None when nothing answers."""
+    """The server's model, process id and load time, or None when nothing answers with them."""
     try:
-        return _ask({"op": "ping"}, timeout)
+        reply = _ask({"op": "ping"}, timeout)
     except WarmUnavailableError:
         return None
+    return reply if {"model", "pid", "loaded_s"} <= reply.keys() else None
 
 
 def cosines(store: Store, text: str) -> dict[str, float]:

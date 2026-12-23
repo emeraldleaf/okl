@@ -64,8 +64,8 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   keeps it off until `okl warm start`, `index` or `serve`. It runs apart from any editor or session
   and exits after 4 hours with no request; the next prompt starts it again.
   It applies to a local store's calibrated and tiered checks,
-  not to a shared service or `--decision floor`. When the model does not answer, the briefing is
-  the usual one; `--format json` says why in `warm_unavailable`, and counts in `warm_unindexed` the
+  not to a shared service or `--decision floor`. When the model does not answer in time, or answers
+  with something okl cannot read, the briefing is the usual one; `--format json` says why in `warm_unavailable`, and counts in `warm_unindexed` the
   lessons recorded since the index that the briefing could not embed in its time
   ([REPORT §4z](../evals/REPORT.md)). In Claude Code the status line under the prompt says so too. Where
   `"warm": true` turns it on, the okl your hooks run lacks the extra and no warm server is
@@ -435,7 +435,9 @@ Measured in REPORT §4t and not made the default. It costs a 92 MB ONNX cross-en
 under `FASTEMBED_CACHE_PATH` when you set it; the temp directory fastembed would use by default
 is pruned by the OS), about 0.5 s per check with the model loaded and 0.9 s for a process's first call (the hook runs
 `okl check` as a new process each time, so each check pays the load), and nothing in the
-store. It reorders the first 24 candidates by how well each record answers the task. On the
+store. When a cached file is missing or damaged the first stage's order stands and `okl check` says how to
+repair it (`rerank_unavailable` in the JSON): `okl embed` fetches a missing file, and exits 2 on a
+damaged one until you delete the folder it names. It reorders the first 24 candidates by how well each record answers the task. On the
 held-out set that moved one paraphrase into the briefing and one bug report out, left the
 precision prompts' counts unchanged, and the pre-registered falsifier fired. The relevance
 floor still decides what is briefed, on words and cosine, because the cross-encoder's scores

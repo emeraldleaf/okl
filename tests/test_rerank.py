@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -49,6 +51,81 @@ def test_rerank_says_why_when_the_model_is_missing(store, monkeypatch):
     n = store.get_node(core.record(store, type="Rule", title="t", scope="org"))
     with pytest.raises(rerank.RerankUnavailableError, match="extra"):
         rerank.rerank("task", [n])
+
+
+FOLDER = "models--Xenova--ms-marco-MiniLM-L-6-v2"
+
+
+def _cache(root):
+    """A cache laid out as the hub lays it out, holding files that are not a model."""
+    snap = root / FOLDER / "snapshots" / "abc"
+    (snap / "onnx").mkdir(parents=True)
+    for name in ("config.json", "special_tokens_map.json", "tokenizer.json", "tokenizer_config.json"):
+        (snap / name).write_text("{}")
+    (snap / "onnx" / "model.onnx").write_text("not a model")
+    (root / FOLDER / "refs").mkdir()
+    (root / FOLDER / "refs" / "main").write_text("abc")
+
+
+def _loading_raises(monkeypatch, error):
+    import types
+
+    class Damaged:
+        def __init__(self, model_name, cache_dir=None):
+            raise error
+    fake = types.ModuleType("fastembed.rerank.cross_encoder"); fake.TextCrossEncoder = Damaged
+    monkeypatch.setitem(sys.modules, "fastembed", types.ModuleType("fastembed"))
+    monkeypatch.setitem(sys.modules, "fastembed.rerank", types.ModuleType("fastembed.rerank"))
+    monkeypatch.setitem(sys.modules, "fastembed.rerank.cross_encoder", fake)
+    monkeypatch.setattr(rerank, "_LOADED", {})
+
+
+@pytest.mark.parametrize("error", [Exception("EOF while parsing a string"), ValueError("Expecting value")])
+def test_a_damaged_model_leaves_the_first_order_and_says_how_to_repair_it(store, tmp_path, monkeypatch, error):
+    """A bare Exception (a cut tokenizer; onnxruntime's errors are no closer to the three types caught) ended
+    `okl check` with a traceback, which blocks the prompt; a cut config.json's ValueError read as a model
+    never fetched, whose advice, `okl embed`, keeps the damaged file (#635, both reproduced on damaged
+    copies of the real files). The person is told, and `okl embed` does not exit 0 on it."""
+    from okl import semantic
+    from okl.cli.embed import cmd_embed
+    from okl.cli.lessons import _person_notes
+    _loading_raises(monkeypatch, error)
+    monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path))
+    nid = core.record(store, type="Rule", title="refresh tokens rotate", scope="org")
+
+    def check():
+        return core.check(store, decision="floor", repo="r", task="rotate the refresh tokens", rerank=True)
+    never_fetched = check()
+    assert "is not cached locally" in never_fetched["rerank_unavailable"]
+    _cache(tmp_path)
+    res = check()
+    assert core.briefed_ids(res) == [nid] and res["rerank"] is False and rerank._LOADED == {}
+    why = res["rerank_unavailable"]
+    assert f"cannot be read ({type(error).__name__}: {error}); run `okl embed` once online" in why
+    assert f"if it says this again, delete {tmp_path / FOLDER} and run it once more" in why
+    assert f"okl · briefed without the reranker: {why}" in _person_notes(res)
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".okl").mkdir()
+    (tmp_path / ".okl" / "config.json").write_text('{"repo": "r", "database_url": "sqlite:///:memory:"}')
+    monkeypatch.setattr(semantic, "build_index", lambda s: {"embedded": 0, "unchanged": 0, "removed": 0,
+                                                            "model": "m", "dim": 0})
+    code = cmd_embed(argparse.Namespace())
+    doc = " ".join((Path(__file__).resolve().parents[1] / "docs" / "COSTS-AND-KNOBS.md").read_text().split())
+    said = re.findall(r"`okl embed` fetches a missing file, and exits (\d) on a damaged one until you delete the folder", doc)
+    assert said == [str(code)] == ["2"]
+
+
+def test_the_real_library_reading_damaged_weights_is_an_unavailable_reranker(tmp_path, monkeypatch):
+    """onnxruntime's own error, not a guess at it, where the extra is installed."""
+    _cache(tmp_path)
+    monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path))
+    monkeypatch.setattr(rerank, "_LOADED", {})
+    with pytest.raises(rerank.RerankUnavailableError) as e:
+        rerank.load_model()
+    if "not installed" in str(e.value):
+        pytest.skip("the rerank extra is not installed here")
+    assert "cannot be read (InvalidProtobuf" in str(e.value) and str(tmp_path / FOLDER) in str(e.value)
 
 
 def test_pair_text_is_the_subject_not_the_cause(store):

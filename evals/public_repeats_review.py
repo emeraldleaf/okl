@@ -92,7 +92,7 @@ SEED = 413
 BOOT = 2000                         # resamples of lessons for each interval (#413: clustered on lessons)
 # The reading's low end must clear zero by this much, about four pairs of 373, not one step of the data (lesson
 # reading-rule-not-on-the-smallest-step); SEEDS reruns of the interval say how often the reading holds.
-MARGIN_PAIRS, SEEDS = 4, 20   # the low end must clear zero by four pairs' worth (a few calls), on 20 reruns
+MARGIN_PAIRS, SEEDS = 4, 20
 MOST_UNANSWERED = pp.MOST_UNANSWERED
 # Sonnet 5.5's training cutoff is not published (Anthropic's models page and Transparency Hub, read 2026-12-22); it
 # was released in September 2026, so a pull request created from this day on cannot be in its training data.

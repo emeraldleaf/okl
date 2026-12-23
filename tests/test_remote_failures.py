@@ -19,6 +19,7 @@ And these errors arrive only after the request was sent, so `okl record` reporti
 """
 import contextlib
 import http.client
+import json
 import os
 import re
 import socket
@@ -34,11 +35,10 @@ from urllib.error import URLError
 import pytest
 from hook_output import blocked
 
+from okl.cli.install import HOOKS, OKL_WROTE_TIMEOUTS, PROMPT_HOOK_TIMEOUT
+
 ROOT = Path(__file__).resolve().parents[1]
 PROMPT_HOOK = ROOT / "src" / "okl" / "scaffold" / "hooks" / "userpromptsubmit-okl-check.sh"
-# Claude Code's default for a command hook on UserPromptSubmit; after it, the hook is
-# cancelled and the prompt goes ahead without the hook's output.
-CLAUDE_CODE_PROMPT_HOOK_TIMEOUT_S = 30
 
 
 @contextlib.contextmanager
@@ -291,7 +291,6 @@ def test_the_prompt_hook_does_not_retry_a_try_that_failed_slowly(tmp_path):
     stalls, each try took the whole timeout once for every address the host resolves to,
     and the hook made three: a dual-stack host whose firewall drops the connection held it
     31.5 s, past Claude Code's 30 s limit, and the prompt went through unbriefed."""
-    import json
 
     # ARRANGE — an okl that fails after three seconds, as one stalled on the service would,
     # and logs each call so the count is the number of tries. Three whole seconds always
@@ -364,11 +363,51 @@ def test_the_prompt_hook_finishes_before_claude_code_cancels_it():
                     + (attempts - 1) * (quick_try_s + float(pause.group(1))) + slow_try_s)
 
     # ASSERT — the hook ends, and blocks, before Claude Code gives up on it
-    assert worst_case_s < CLAUDE_CODE_PROMPT_HOOK_TIMEOUT_S, (
+    assert worst_case_s < PROMPT_HOOK_TIMEOUT, (
         f"{attempts - 1} quick tries (< {quick_try_s} s each, then a {pause.group(1)} s pause) "
         f"+ one try stalled on {stalled_addresses} addresses at {_HTTP_TIMEOUT_S} s each = "
-        f"{worst_case_s} s, which Claude Code cuts off at {CLAUDE_CODE_PROMPT_HOOK_TIMEOUT_S} s "
+        f"{worst_case_s} s, which Claude Code cuts off at {PROMPT_HOOK_TIMEOUT} s "
         f"and lets the prompt through unbriefed")
+
+
+def test_a_local_briefings_waits_together_fit_the_prompt_hooks_timeout():
+    """A local store's waits that have a limit, each at its limit in one briefing: the warm model's refresh and the long
+    prompt's pieces, git dating the briefed lessons' files, and the two writes a locked store holds up.
+    Each limit is set where it is used, so one raised alone could pass the hook's timeout and let the
+    prompt through unbriefed (#635). At 5 s for the log it did."""
+    from okl import core, drift, semantic, warm
+    starting_s = 2.0   # the hook's own python3 calls, and okl's
+    waits = (2 * warm.PRIME_TIMEOUT_S, drift.GIT_TIMEOUT, core.LOG_WRITE_WAIT_S, semantic.SEARCH_WRITE_WAIT_S)
+    assert starting_s + sum(waits) < PROMPT_HOOK_TIMEOUT, waits
+
+
+def test_every_registration_of_the_prompt_hook_carries_okls_timeout():
+    """It ran under Claude Code's default, which okl's waits were budgeted against without saying so
+    (#180, #635): init's table, both hooks.json copies and this repo's own settings now name it."""
+    name = "userpromptsubmit-okl-check.sh"
+    assert [t for _e, _m, c, t in HOOKS if c.endswith(name)] == [PROMPT_HOOK_TIMEOUT]
+    for copy in ("hooks/hooks.json", "src/okl/scaffold/hooks/hooks.json", ".claude/settings.json"):
+        hooks = [h for e in json.loads((ROOT / copy).read_text())["hooks"]["UserPromptSubmit"] for h in e["hooks"]
+                 if h["command"].endswith(name)]
+        assert [h.get("timeout") for h in hooks] == [PROMPT_HOOK_TIMEOUT], copy
+    doc = " ".join((ROOT / "docs" / "WHAT-INIT-WRITES.md").read_text().split())
+    assert re.findall(r"registered with a (\d+)-second timeout, which okl's own waits", doc) == [f"{PROMPT_HOOK_TIMEOUT}"]
+    # Init upgrades only a value okl wrote for that hook, so today's must be among them for the next change.
+    for _e, _m, command, timeout in HOOKS:
+        assert timeout is None or timeout in OKL_WROTE_TIMEOUTS[Path(command).name], command
+
+
+@pytest.mark.parametrize(("before", "after"), [(None, PROMPT_HOOK_TIMEOUT), (60, 60), (10, 10)])
+def test_init_gives_a_registered_prompt_hook_the_timeout_and_keeps_a_chosen_one(tmp_path, before, after):
+    """60 is what okl writes for the edit hook: on the prompt hook a person chose it, and it stays."""
+    from okl.cli.install import _merge_hook_settings
+    command = next(c for e, _m, c, _t in HOOKS if e == "UserPromptSubmit")
+    hook = {"type": "command", "command": command, **({"timeout": before} if before else {})}
+    settings = tmp_path / "settings.json"
+    settings.write_text(json.dumps({"hooks": {"UserPromptSubmit": [{"hooks": [hook]}]}}))
+    _merge_hook_settings(tmp_path)
+    entries = json.loads(settings.read_text())["hooks"]["UserPromptSubmit"]
+    assert [h.get("timeout") for e in entries for h in e["hooks"]] == [after]
 
 
 def _mcp_text(result) -> str:
