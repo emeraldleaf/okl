@@ -29,6 +29,7 @@ from ..client import (
     OKLUnreachableError,
     _find_config,
     contracts_dir,
+    left_store,
     mark_review_read,
     unread_review,
     unread_review_path,
@@ -641,6 +642,10 @@ def _person_notes(result: dict[str, Any]) -> list[str]:
     if behind:
         notes.append(f"okl · {len(behind)} bundled pack(s) here predate their triggers, so their lessons "
                      "are briefed less often: run `okl seed --refresh`")
+    left = left_store()
+    if left is not None:
+        notes.append(f"okl · this worktree holds {len(left[1])} lesson(s) in a store of its own, from before okl used the "
+                     "main checkout's here, and no briefing reads them: `okl doctor` names them")
     if result.get("decision_unavailable"):
         notes.append(f"okl · {result['decision_unavailable']}")
     if result.get("standing_unavailable"):

@@ -138,7 +138,9 @@ okl doctor           # names other agent-memory tools installed beside okl (clau
                      #   repo's interests keep out of every briefing, with the default
                      #   subjects the list lacks; how many lessons the warm model's index
                      #   and the hybrid search's lack, recorded or changed since each was
-                     #   built, and the command that adds them; and, where the repo turned the warm model
+                     #   built, and the command that adds them; the lessons a git worktree
+                     #   still holds in a store of its own, which okl no longer reads there,
+                     #   and the command that shows one; and, where the repo turned the warm model
                      #   on, whether the okl its hooks run can load it (exit 1 when it
                      #   cannot and no warm server answers: every briefing there uses word
                      #   search alone; a repo a shared service briefs is not asked); and whether

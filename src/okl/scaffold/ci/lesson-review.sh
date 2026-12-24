@@ -396,8 +396,16 @@ def inbox():
     where okl is not set up, and then the report is kept in the state folder alone."""
     top = run(["git", "rev-parse", "--show-toplevel"]).stdout.strip()
     common = git_common_dir()
-    for folder in (top, common[:-len("/.git")] if common.endswith("/.git") else ""):
-        if folder and os.path.isfile(os.path.join(folder, ".okl", "config.json")):
+    folders = [top, common[:-len("/.git")] if common.endswith("/.git") else ""]
+    # A config git tracks is the main checkout's in a worktree too, and okl reads that one (#649): a report
+    # left beside the worktree's copy was never read.
+    if top and run(["git", "-C", top, "ls-files", "--", ".okl/config.json"]).stdout.strip():
+        folders.reverse()
+    for folder in folders:
+        own = os.path.join(folder, ".okl")
+        if folder and os.path.isdir(own) and not os.access(own, os.X_OK):
+            return None     # the one okl means, and closed: okl refuses there, and reads no other (#645)
+        if folder and os.path.isfile(os.path.join(own, "config.json")):
             box = os.path.join(folder, ".okl", "review-unread.md")
             # A repo can commit a link there, or make .okl one: written through, a push from a clone
             # would add this report to a file outside the repo (lesson n_d8166465591e).

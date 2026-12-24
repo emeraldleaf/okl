@@ -18,8 +18,11 @@ from pathlib import Path
 from .. import core
 from ..client import (
     Client,
+    OKLNotConfiguredError,
+    _config_in,
     _find_config,
     _linked_worktree,
+    _tracked,
     load_config,
     review_setting,
     save_config,
@@ -1143,23 +1146,22 @@ def _init_copilot(cfg: dict, args: argparse.Namespace) -> None:
 
 
 def _worktree_of_a_set_up_checkout() -> Path | None:
-    """The main checkout whose config and store okl already uses here, when this is a linked git
-    worktree with no config of its own between here and its top, and that checkout was set up;
-    else None."""
+    """The checkout whose config and store okl already uses here, when this is a linked git worktree
+    with no config of its own between here and its top (a copy git keeps of the checkout's is not one:
+    #649), and that checkout was set up; else None."""
     here = Path.cwd().resolve()
     linked = _linked_worktree(here)
     if linked is None:
         return None
     top, main = linked
     own = _find_config(here)
-    if own is not None and (own.parent.parent == top or top in own.parent.parent.parents):
+    if own is not None and own.is_relative_to(top):
         return None
-    # is_file() raises for a path in a folder it cannot open, on Python 3.11 to 3.13 (lesson
-    # is-file-raises-in-unreadable-dir): a checkout okl cannot read is not one it uses.
-    try:
-        return main if (main / ".okl" / "config.json").is_file() else None
-    except OSError:
-        return None
+    if own is not None and own.is_relative_to(main):
+        return own.parent.parent
+    # Where only a folder above both holds a config. Asked through okl's own probe: a checkout whose .okl is
+    # closed is refused by name, where is_file() raises (lesson is-file-raises-in-unreadable-dir).
+    return main if _config_in(main) is not None else None
 
 
 def _init_writes_nothing(args: argparse.Namespace) -> int | None:
@@ -1670,6 +1672,19 @@ def _say_review_before_push(cfg: dict) -> None:
     elif status and "LESSON_REVIEW_STATUS" not in script:
         print(f"! commit status: on, and {REVIEW_SCRIPT} here is from before it, so no status is set. "
               "`okl scaffold --force` replaces it.")
+    if "folders.reverse()" not in script and _config_committed():
+        print(f"! review before a push: this repo commits its .okl/config.json, and {REVIEW_SCRIPT} here is an older "
+              "copy: after a push from a git worktree it leaves its report where okl does not look, so your agent "
+              "is not given it. `okl scaffold --force` replaces it.")
+
+
+def _config_committed() -> bool:
+    """Whether git tracks this repo's own config. False where git cannot say: only a note depends on it."""
+    root = Path.cwd().resolve()
+    try:
+        return _tracked(root, root / ".okl" / "config.json")
+    except OKLNotConfiguredError:
+        return False
 
 
 def _workflow_reads_pin() -> bool:

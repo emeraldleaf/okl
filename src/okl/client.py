@@ -9,11 +9,15 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import errno
+import functools
 import http.client
 import json
 import os
 import queue
 import re
+import sqlite3
+import subprocess
 import tempfile
 import threading
 import time
@@ -159,27 +163,138 @@ def _find_config(start: Path | None = None) -> Path | None:
     way git does. Returning None is meaningful: it is what `configured` reports on,
     and an unconfigured directory must refuse to answer rather than create an empty
     store and call it clean.
+
+    The hooks make the same search in shell (`okl_config`), and tests/test_which_config.py holds the
+    two to one answer.
     """
     p = (start or Path.cwd()).resolve()
-    for d in [p, *p.parents]:
-        cfg = d / CONFIG_DIR / CONFIG_FILE
-        if cfg.exists():
-            return cfg
+    linked = _linked_worktree(p)
+    own = _nearest_config(p)
+    if linked is None:
+        return own
     # A linked git worktree beside the checkout has no .okl/ of its own (git ignores it), so
     # nothing above it names a store: okl refused there, and `okl check --change` in the worktree,
     # the command the Stop hook names for work done in one, could never run. Its main checkout's
     # config, and so its store, is the one this repo set up.
-    linked = _linked_worktree(p)
-    if linked is None:
-        return None
-    # exists() raises for a path in a folder it cannot open, on Python 3.11 to 3.13 (lesson
-    # is-file-raises-in-unreadable-dir): a main checkout okl cannot read names no store, and every
-    # command in its worktrees died on a traceback instead of saying so.
+    if own is None:
+        return _config_in(linked[1])
+    # Where the repo commits its config, git writes the worktree a copy of it, and okl opened a new,
+    # empty store beside the copy: the agent was briefed nothing, and what it recorded was lost with
+    # the worktree (#649). A config git does not track was put there on purpose, and stays.
+    top, checkout = linked
+    if not own.is_relative_to(top):
+        return own
     try:
-        found = (linked[1] / CONFIG_DIR / CONFIG_FILE).exists()
-    except OSError:
+        theirs = _config_in(checkout / own.parent.parent.relative_to(top))
+    except OKLConfigClosedError:
+        if _tracked(top, own):
+            raise
+        return own      # set up here on purpose, so the checkout's closed folder is not needed
+    return theirs if theirs is not None and _tracked(top, own) else own
+
+
+def _nearest_config(p: Path) -> Path | None:
+    """The first .okl/config.json at or above `p`. A `.okl` that cannot be opened is refused up to the
+    top of the repository `p` is in, and passed over above it, where it is another project's. Outside
+    any repository nothing says whose it is, so it is refused there too."""
+    above_the_repo = False
+    for d in [p, *p.parents]:
+        try:
+            cfg = _config_in(d)
+        except OKLConfigClosedError:
+            if not above_the_repo:
+                raise
+            cfg = None
+        if cfg is not None:
+            return cfg
+        above_the_repo = above_the_repo or os.path.lexists(d / ".git")
+    return None
+
+
+def _config_in(folder: Path) -> Path | None:
+    """`folder`'s own config, or None where it has none; OKLConfigClosedError where okl may not look.
+
+    Asked with stat rather than exists(): on Python 3.11 to 3.13 that raises for a file in a folder it
+    cannot open (lesson is-file-raises-in-unreadable-dir), which ended every command in a traceback, and
+    on 3.14 it answers False, which sent okl on to an outer repo's store (#645)."""
+    cfg = folder / CONFIG_DIR / CONFIG_FILE
+    try:
+        cfg.stat()
+    except OSError as e:
+        if e.errno in (errno.ENOENT, errno.ENOTDIR, errno.ELOOP):
+            return None
+        raise OKLConfigClosedError(
+            f"okl cannot open {cfg.parent} ({e.strerror}), so it cannot tell which store and settings are "
+            "this repo's, and uses no other in their place. Give yourself access to that folder, or run okl "
+            "as the user who owns it.") from e
+    return cfg
+
+
+_TRACKED_WAIT_S = 2     # a prompt waits for this once at most: with no answer, okl stops there
+# What that wait took, until a briefing takes it from the time git gets to date its lessons (_waited_for_git).
+_TRACKED_TOOK: list[float] = []
+
+
+def _waited_for_git() -> float:
+    """The seconds spent asking git whose config this is, once: a wait beside the prompt hook's others, all
+    of which must fit its timeout together (lesson waits-budgeted-together-not-apart)."""
+    took = sum(_TRACKED_TOOK)
+    _TRACKED_TOOK.clear()
+    return took
+
+
+@functools.lru_cache(maxsize=64)      # one command asks where its config is several times
+def _tracked(top: Path, path: Path) -> bool:
+    """Whether git tracks `path`, a file under the worktree `top`. Git is run only here, where the
+    worktree and its main checkout both have a config, so an ordinary prompt never waits for it. Where
+    git gives no answer okl refuses: a guess would be an empty store, or another's."""
+    # As git finds the repository from the folder: a git hook's GIT_DIR may name another one.
+    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")}
+    began = time.monotonic()
+    try:
+        done = subprocess.run(["git", "-C", str(top), "--literal-pathspecs", "ls-files", "--error-unmatch", "--",
+                               path.relative_to(top).as_posix()],
+                              capture_output=True, text=True, errors="replace", timeout=_TRACKED_WAIT_S, env=env)
+        _TRACKED_TOOK.append(time.monotonic() - began)
+        if done.returncode in (0, 1):
+            return done.returncode == 0
+        why = (done.stderr.strip().splitlines() or [f"exit {done.returncode}"])[0]
+    except (OSError, subprocess.SubprocessError) as e:
+        why = f"no answer in {_TRACKED_WAIT_S} s" if isinstance(e, subprocess.TimeoutExpired) else str(e)
+    raise OKLNotConfiguredError(f"git could not say whether it tracks {path} ({why}), so okl cannot tell whether this "
+                                "worktree uses a store of its own or its main checkout's, and uses neither.")
+
+
+def left_store() -> tuple[Path, list[tuple[str, str]]] | None:
+    """A linked worktree's own store, with the lessons in it, when okl uses its main checkout's instead;
+    None when there is none, or it holds no lesson. Up to 0.25.0 okl kept one beside a committed config
+    (#649), and lessons recorded there would now be out of sight with nothing to say so."""
+    here = Path.cwd().resolve()
+    linked = _linked_worktree(here)
+    cfg = _find_config(here) if linked else None
+    if linked is None or cfg is None or cfg.is_relative_to(linked[0]):
         return None
-    return linked[1] / CONFIG_DIR / CONFIG_FILE if found else None
+    if store_url(here) != f"sqlite:///{cfg.parent / 'okl.db'}":     # the environment names one, perhaps this
+        return None
+    path = project_root(here) / CONFIG_DIR / "okl.db"
+    lessons = _own_lessons(path)
+    return (path, lessons) if lessons else None
+
+
+def _own_lessons(path: Path) -> list[tuple[str, str]]:
+    """The id and title of each lesson in the SQLite file `path` that no seed pack brought and a briefing
+    could show: a retracted one too, marked, since a briefing shows it as one to avoid. Read only, since
+    opening it as a store would migrate it; [] where it cannot be read as one, or where another process
+    holds it just now: a prompt asks this, and has no time of its own to wait for it."""
+    try:
+        if not path.is_file():
+            return []
+        with contextlib.closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=0)) as db:
+            return [(str(i), f"{t} ({status})" if status else str(t)) for i, t, status in db.execute(
+                "SELECT id, title, status FROM node WHERE id NOT LIKE 'seed:%' ORDER BY id")
+                if status not in core._UNBRIEFED]
+    except (OSError, sqlite3.Error):
+        return []
 
 
 def project_root(start: Path | None = None) -> Path:
@@ -188,16 +303,19 @@ def project_root(start: Path | None = None) -> Path:
     except in a linked git worktree whose config is its main checkout's, found beside it or above
     it: there it is the worktree's own top folder, since the code is the worktree's. Taking the
     config's folder there ran `okl reverify` in the main checkout, stamped the main checkout's
-    commit, and rewrote its okl-drift.json. With no config at all, the current directory."""
+    commit, and rewrote its okl-drift.json. Where the config is one part of the repo's, a package's,
+    it is that part of the worktree. With no config at all, the current directory."""
     p = (start or Path.cwd()).resolve()
     cfg = _find_config(p)
     if cfg is None:
         return Path.cwd()
     root = cfg.parent.parent
     linked = _linked_worktree(p)
-    if linked is not None and root != linked[0] and linked[0] not in root.parents:
-        return linked[0]
-    return root
+    if linked is None or root.is_relative_to(linked[0]):
+        return root
+    top, checkout = linked
+    part = top / root.relative_to(checkout) if root.is_relative_to(checkout) else top
+    return part if p.is_relative_to(part) else top
 
 
 def _linked_worktree(p: Path) -> tuple[Path, Path] | None:
@@ -231,9 +349,20 @@ def _linked_worktree(p: Path) -> tuple[Path, Path] | None:
 def load_config() -> dict[str, Any]:
     """Read the nearest config, or an empty dict when there is none."""
     cfg = _find_config()
-    if cfg:
-        return json.loads(cfg.read_text())
-    return {}
+    return read_config(cfg) if cfg else {}
+
+
+def read_config(path: Path) -> dict[str, Any]:
+    """The settings in the config at `path`; OKLConfigClosedError where okl may not read it. Unguarded, a
+    config.json another user wrote ended every command in a traceback and exit 1, which says "findings"
+    (found on #645)."""
+    try:
+        text = path.read_text()
+    except OSError as e:
+        raise OKLConfigClosedError(
+            f"okl cannot read {path} ({e.strerror}), so it cannot tell this repo's settings, and goes on with "
+            "no others in their place. Give yourself access to that file, or run okl as the user who owns it.") from e
+    return json.loads(text)
 
 
 def save_config(data: dict[str, Any], root: Path | None = None) -> Path:
@@ -710,8 +839,8 @@ class Client:
         # Mark briefed lessons whose code changed since their last check (#93). Done here,
         # not in core, because only the client has this repo's checkout: a shared service
         # answering /check has no git history to compare against.
-        drift.annotate_briefing(result, repo, str(root),
-                                spent_s=float(spent) if re.fullmatch("[0-9]{1,6}", spent) else 0.0)
+        drift.annotate_briefing(result, repo, str(root), spent_s=_waited_for_git()
+                                + (float(spent) if re.fullmatch("[0-9]{1,6}", spent) else 0.0))
         if self.mode != "remote" and log:
             # Over a shared service the service logs the briefing it answers; locally, the
             # client is the only one who sees it (#129). Logged after the drift marks, so
@@ -746,7 +875,7 @@ class Client:
         if not paths:
             raise ValueError("no paths given: nothing was checked")
         result = self._check_paths(repo, paths, root, log=log)
-        drift.annotate_briefing(result, repo, str(root))
+        drift.annotate_briefing(result, repo, str(root), spent_s=_waited_for_git())
         if self.mode != "remote" and log:
             core.record_briefing(self._local_store(), repo, result)
         return result
@@ -1328,6 +1457,11 @@ class OKLNotConfiguredError(ValueError):
     """Raised when a command needs a store and nothing names one: no .okl/config.json, no
     OKL_SERVICE_URL, no OKL_DATABASE_URL. A ValueError, so the CLI's backstop turns it
     into exit 2 ("could not run") with this message, never a write to a stray file."""
+
+
+class OKLConfigClosedError(OKLNotConfiguredError):
+    """Raised when this repo's .okl folder, or the config in it, is there and okl may not open it (#645).
+    Exit 2, naming it: going on without it would use another repo's store and settings, or none."""
 
 
 class OKLUnreachableError(RuntimeError):
