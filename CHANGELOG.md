@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.25.0
 
 - **A lesson about a file okl cannot look at no longer blocks a prompt (#643).** On Python 3.11 to 3.13, `okl check`
   ended with a traceback when a never-verified lesson governed an uncommitted file in a folder this user cannot open, or
