@@ -6,6 +6,7 @@ the worktree (#649). A `.okl` folder okl cannot open ended every command in a tr
 to 3.13, and on 3.14 was passed over for an outer repo's (#645). The hooks look for the same file in
 shell, so each case is asked of them too: the two must give one answer.
 """
+import contextlib
 import json
 import os
 import re
@@ -505,6 +506,28 @@ def test_the_wait_for_git_comes_out_of_the_briefings_time_for_git(tmp_path, monk
     for argv in (["--path", "a.py"], ["--task", "x"]):
         assert main(["check", *argv]) == 0
     assert 0 < spent[3] < client._TRACKED_WAIT_S + 1 and spent[4] == 3, "a check by path uses its own wait up"
+
+
+def test_a_left_store_in_use_is_not_waited_for(tmp_path, monkeypatch):
+    """Every prompt in such a worktree asks, beside waits that already fill most of the hook's time."""
+    path = tmp_path / "okl.db"
+    waits: list[float] = []
+    real = sqlite3.connect
+    monkeypatch.setattr(client.sqlite3, "connect", lambda *a, **k: (waits.append(k["timeout"]), real(*a, **k))[1])
+    with contextlib.closing(real(path, isolation_level=None)) as db:
+        db.execute("CREATE TABLE node (id TEXT, title TEXT, status TEXT)")
+        db.execute("BEGIN EXCLUSIVE")
+        assert client._own_lessons(path) == []
+    assert waits == [0]
+
+
+def test_doctor_escapes_the_folder_and_the_ids_it_prints(tmp_path, monkeypatch):
+    """A folder's name, or an id in a store a repo brought, can hide the command the person is to run."""
+    from okl.cli import health
+    monkeypatch.setattr(health, "left_store", lambda: (Path("/w\x1b[2K/okl.db"), [("a\x1b[1A", "T")]))
+    _, command, lesson = health._left_store_lines(client.Client({"repo": "r"}))
+    assert command == r'''  "OKL_DATABASE_URL='sqlite:////w\x1b[2K/okl.db' okl show <id>"'''
+    assert lesson == r"  ['a\x1b[1A'] T"
 
 
 def test_the_left_store_is_read_without_writing_to_it(tmp_path):

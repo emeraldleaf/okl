@@ -284,11 +284,12 @@ def left_store() -> tuple[Path, list[tuple[str, str]]] | None:
 def _own_lessons(path: Path) -> list[tuple[str, str]]:
     """The id and title of each lesson in the SQLite file `path` that no seed pack brought and a briefing
     could show: a retracted one too, marked, since a briefing shows it as one to avoid. Read only, since
-    opening it as a store would migrate it; [] where it cannot be read as one."""
+    opening it as a store would migrate it; [] where it cannot be read as one, or where another process
+    holds it just now: a prompt asks this, and has no time of its own to wait for it."""
     try:
         if not path.is_file():
             return []
-        with contextlib.closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=0.5)) as db:
+        with contextlib.closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=0)) as db:
             return [(str(i), f"{t} ({status})" if status else str(t)) for i, t, status in db.execute(
                 "SELECT id, title, status FROM node WHERE id NOT LIKE 'seed:%' ORDER BY id")
                 if status not in core._UNBRIEFED]
