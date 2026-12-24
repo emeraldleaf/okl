@@ -420,11 +420,14 @@ def test_a_push_says_that_a_closed_folder_left_it_unreviewed(tmp_path, close, li
 
     def push(**env: str) -> str:
         done = subprocess.run(["bash", str(HOOKS.parent / "git-hooks" / "pre-push"), "origin", "x"], cwd=where.resolve(), input="",
-                              capture_output=True, text=True, env={**os.environ, "OKL_BIN": str(fake), **env})
+                              capture_output=True, text=True, env={**os.environ, "OKL_BIN": str(fake),
+                                                              "OKL_REVIEW_BEFORE_PUSH": "", "REVIEW_CMD": "", **env})
         assert done.returncode == 0, "it never holds a push for this"
         return done.stderr
     assert f"LESSONS NOT REVIEWED -- okl cannot open {folder.resolve()}, which says whether" in push()
     assert "LESSONS NOT REVIEWED" not in push(OKL_REVIEW_BEFORE_PUSH="0")
+    asked = push(OKL_REVIEW_BEFORE_PUSH="1")
+    assert "which says whether" not in asked and "ci/lesson-review.sh" in asked, "asked for by name, it goes on to the review"
 
 
 @needs_a_closed_folder
@@ -497,6 +500,11 @@ def test_the_wait_for_git_comes_out_of_the_briefings_time_for_git(tmp_path, monk
         assert main(["check", "--task", "x"]) == 0
     assert 3 < spent[0] < 3 + client._TRACKED_WAIT_S + 1, "the hook's own seconds, and git's"
     assert spent[1:] == [3, 3], "asked once a command, and never in an ordinary checkout"
+    client._tracked.cache_clear()
+    monkeypatch.chdir(wt)
+    for argv in (["--path", "a.py"], ["--task", "x"]):
+        assert main(["check", *argv]) == 0
+    assert 0 < spent[3] < client._TRACKED_WAIT_S + 1 and spent[4] == 3, "a check by path uses its own wait up"
 
 
 def test_the_left_store_is_read_without_writing_to_it(tmp_path):

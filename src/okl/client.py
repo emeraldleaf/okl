@@ -863,7 +863,7 @@ class Client:
         if not paths:
             raise ValueError("no paths given: nothing was checked")
         result = self._check_paths(repo, paths, root, log=log)
-        drift.annotate_briefing(result, repo, str(root))
+        drift.annotate_briefing(result, repo, str(root), spent_s=_waited_for_git())
         if self.mode != "remote" and log:
             core.record_briefing(self._local_store(), repo, result)
         return result

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:47e51fc8475f27fbc7524a3c315c2df95615ce08892c102247ea622eb1175333
+# okl-fingerprint: sha256:06abe1d215c9be07221fb548bf947446671afc5fc28311c24d2fb1838ab521b3
 # git pre-push hook, installed by `okl init --git-hook` (#90): run the drift gate before a push,
 # and then, where the repo asks for it, the review after writing.
 #
@@ -130,11 +130,11 @@ reviewer="${REVIEW_CMD:-}"
 # pull request then shows the review of the whole store, which CI cannot run (#547).
 status="${OKL_REVIEW_STATUS:-}"
 if config=$(config_path) && closed "$(dirname "$config")"; then
-  if [[ "$want" != "0" ]]; then
+  if [[ "$want" != "0" && "$want" != "1" && "$want" != "hold" ]]; then
     echo "okl pre-push: LESSONS NOT REVIEWED -- okl cannot open $(dirname "$config"), which says whether this" >&2
     echo "  repo's pushes are reviewed. Pushing anyway." >&2
+    want=0
   fi
-  want=0
 elif [[ -n "$config" ]]; then
   # A report of the last review that nobody has read: shown now, once. okl's next briefing shows
   # it to the agent instead, when that comes first.
