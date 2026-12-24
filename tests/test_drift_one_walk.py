@@ -263,6 +263,11 @@ def test_the_gate_waits_for_git_and_the_briefing_says_what_it_could_not_wait_for
     result = {"rules": [{"id": "slow-rule", "files": "a.py", "scope": "org", "verified_at": 1}]}
     drift.annotate_briefing(result, "r", str(history))
     assert result["rules"][0]["drift"]["reason"] == drift.NOT_CHECKED, result
+    # A prompt hook whose tries had used all of git's time still briefs, and says the same (#635).
+    monkeypatch.setattr(drift, "GIT_TIMEOUT", 60)
+    late = {"rules": [{"id": "slow-rule", "files": "a.py", "scope": "org", "verified_at": 1}]}
+    drift.annotate_briefing(late, "r", str(history), spent_s=60)
+    assert late["rules"][0]["drift"]["reason"] == drift.NOT_CHECKED and late["drift_not_checked"] == 1
     tag = core._drift_tag({"id": "slow-rule", "drift": result["rules"][0]["drift"]})
     assert "NOT CHECKED" in tag and "okl drift waits for git" in tag
     # Not knowing is not drift: counted apart, and kept out of the exposure log's drifted ids (#591).

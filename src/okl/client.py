@@ -13,6 +13,7 @@ import http.client
 import json
 import os
 import queue
+import re
 import tempfile
 import threading
 import time
@@ -705,10 +706,12 @@ class Client:
             if result.get("warm_reason") == "not_running":
                 result["warm_unavailable"] = _revive_warm(result["warm_unavailable"])
         self._add_standing(result, repo)
+        spent = os.environ.get("OKL_HOOK_SPENT_S", "")   # set by the prompt hook, in whole seconds
         # Mark briefed lessons whose code changed since their last check (#93). Done here,
         # not in core, because only the client has this repo's checkout: a shared service
         # answering /check has no git history to compare against.
-        drift.annotate_briefing(result, repo, str(root))
+        drift.annotate_briefing(result, repo, str(root),
+                                spent_s=float(spent) if re.fullmatch("[0-9]{1,6}", spent) else 0.0)
         if self.mode != "remote" and log:
             # Over a shared service the service logs the briefing it answers; locally, the
             # client is the only one who sees it (#129). Logged after the drift marks, so

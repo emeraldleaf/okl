@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:f23ffdfab1ffa1af22c077a6e40925845b3b40ff27af3c646370b20d3977b372
+# okl-fingerprint: sha256:ad773cd8940725cde7e13b12cb5dd4c880c4536343ae1360d7d7a89a4290dcb1
 # UserPromptSubmit hook — inject the org's relevant lessons into the model's context
 # BEFORE it starts the task. This event is the only correct one for delivery: its stdout
 # (exit 0) is added to Claude's context, and its stdin carries the actual prompt text, so
@@ -18,6 +18,7 @@
 # in both agents' shapes, a block is JSON rather than exit 2, and the end-of-session question
 # Copilot sends back as a prompt is not briefed.
 set -uo pipefail
+hook_t0=$SECONDS
 
 json_str() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
 # okl's reason goes into a JSON string and a one-line message: drop control characters
@@ -318,7 +319,9 @@ esac
 check_once() {
   [[ -n "$errf" ]] && : > "$errf"   # keep only the last attempt's reason
   # $size_args unquoted on purpose: empty, or validated digits and fixed flags only.
-  out=$(OKL_PROMPT_CHARS="$prompt_chars" "${OKL[@]}" check "${task_args[@]}" --format "$fmt" $size_args 2>"${errf:-/dev/null}")
+  # OKL_HOOK_SPENT_S: what failed tries have used of this hook's time, which okl takes from git's share.
+  # Two quick failures, a slow shared service and a slow git together ran past Claude Code's limit (#635).
+  out=$(OKL_PROMPT_CHARS="$prompt_chars" OKL_HOOK_SPENT_S=$((SECONDS - hook_t0)) "${OKL[@]}" check "${task_args[@]}" --format "$fmt" $size_args 2>"${errf:-/dev/null}")
   rc=$?   # read here: after an if-block, $? is the if's own status, not okl's
 }
 # Retried briefly before blocking. A repo that rebuilds its gitignored store from committed

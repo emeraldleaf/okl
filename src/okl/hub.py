@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import sys
+import textwrap
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -39,6 +40,39 @@ def model_cache_dir() -> Path:
     base = os.environ.get("XDG_CACHE_HOME")
     root = Path(base).expanduser() if base else Path.home() / ".cache"
     return root / "okl" / "models"
+
+
+def hf_cache_dir() -> Path:
+    """Where huggingface_hub keeps what it fetches, as it reads its own settings (HF_HUB_CACHE, HF_HOME)."""
+    try:
+        from huggingface_hub import constants
+    except ImportError:   # nothing here can have fetched a model
+        return Path.home() / ".cache" / "huggingface" / "hub"
+    return Path(constants.HF_HUB_CACHE)
+
+
+def repo_folder(cache: Path, repo: str) -> Path:
+    """The folder of a cache that holds one Hugging Face repository's files."""
+    return cache / f"models--{repo.replace('/', '--')}"
+
+
+def said(error: Exception) -> str:
+    """A library's error on one short line: the hub's own, for a file that is missing, runs to a paragraph."""
+    return f"{type(error).__name__}: {textwrap.shorten(str(error), 200, placeholder=' …')}"
+
+
+def damaged_copy(what: str, folder: Path, error: Exception, command: str) -> str | None:
+    """What to say of a model that did not load though `folder` holds files of it, or None when it holds
+    none: the model was never fetched. `command` fetches it.
+
+    The files on disk say which it is, not the error: a cut config.json raises the ValueError a model
+    never fetched does, a cut tokenizer a bare Exception, and cut weights the runtime's own errors
+    (#635). `command` fetches a missing file but can keep a damaged one until the folder is gone, so
+    the folder is named."""
+    if not any(folder.glob("snapshots/*/*")):
+        return None
+    return (f"the cached copy of {what} cannot be read ({said(error)}); run `{command}` once online, and if it "
+            f"says this again, delete {folder} and run it once more")
 
 
 def _set_hub_offline(value: bool) -> None:

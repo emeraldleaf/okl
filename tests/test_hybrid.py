@@ -5,10 +5,12 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import sys
+from pathlib import Path
 
 import pytest
 
-from okl import core, rerank, semantic
+from okl import core, hub, rerank, semantic
 from okl.client import hybrid_setting
 from okl.store import Store
 
@@ -340,7 +342,55 @@ def test_doctor_says_a_briefing_adds_to_the_hybrid_index_only_where_one_searches
         s.close()
 
 
-def test_a_damaged_model_file_leaves_the_briefing_to_the_words_and_doctor_finishing(fake_model, monkeypatch):
+FOLDER = "models--minishlab--potion-retrieval-32M"
+
+
+def _cached(root, monkeypatch):
+    """A Hugging Face cache under `root`, laid out as the hub lays it out, whose files are not a model."""
+    snap = root / FOLDER / "snapshots" / "abc"
+    snap.mkdir(parents=True)
+    for name, text in (("config.json", "{}"), ("tokenizer.json", "{}"), ("model.safetensors", "")):
+        (snap / name).write_text(text)
+    (root / FOLDER / "refs").mkdir()
+    (root / FOLDER / "refs" / "main").write_text("abc")
+    monkeypatch.setattr(hub, "hf_cache_dir", lambda: root)
+    return snap
+
+
+@pytest.mark.parametrize("error", [ValueError("Unterminated string"), Exception("EOF while parsing\n an object")])
+def test_a_damaged_model_names_the_folder_to_delete_and_one_never_fetched_does_not(tmp_path, monkeypatch, error):
+    """A cut config.json raises the ValueError a model never fetched does, and was reported as "not cached":
+    its advice, `okl embed`, keeps the damaged file. The other files' damage was reported with no folder to
+    delete (#635, reproduced on cut copies of the real files)."""
+    def cut(model_id):
+        raise error
+    monkeypatch.setattr(semantic, "_LOADED", {})
+    monkeypatch.setattr(semantic, "_pretrained", cut)
+    monkeypatch.setattr(hub, "hf_cache_dir", lambda: tmp_path)
+    with pytest.raises(semantic.SemanticUnavailableError, match="is not cached locally"):
+        semantic.load_model()
+    _cached(tmp_path, monkeypatch)
+    with pytest.raises(semantic.SemanticUnavailableError) as e:
+        semantic.load_model()
+    assert f"cannot be read ({type(error).__name__}: {' '.join(str(error).split())}); run `okl embed` once" in str(e.value)
+    assert f"delete {tmp_path / FOLDER} and run it once more" in str(e.value)
+
+
+def test_a_person_is_told_the_hybrid_search_did_not_run_and_why(store):
+    """Only the JSON said it, so a person who had turned it on was briefed without it on every prompt
+    (#635). A prompt that names no subject missed nothing, and is not told."""
+    from okl.cli.lessons import _person_notes
+    _seed(store)
+    out = core.check(store, repo="r", task=TASK, hybrid="linear")
+    assert f"okl · briefed without the hybrid search: {out['hybrid_unavailable']}" in _person_notes(out)
+    # one note, the one that matters, when the index lacks records too
+    assert not any("since `okl embed`" in n for n in _person_notes({**out, "hybrid_unindexed": 1}))
+    none = core.check(store, repo="r", task="ok", hybrid="linear")
+    assert none["hybrid_unavailable"] == core.NO_SUBJECT and not any("hybrid" in n for n in _person_notes(none))
+    assert not any("hybrid" in n for n in _person_notes(core.check(store, repo="r", task=TASK)))
+
+
+def test_a_damaged_model_file_leaves_the_briefing_to_the_words_and_doctor_finishing(fake_model, monkeypatch, tmp_path):
     """A tokenizer or weights file cut short raises neither an OSError, a ValueError nor a
     RuntimeError: `okl check` ended with a traceback, which blocks the prompt (CodeRabbit on #636)."""
     from types import SimpleNamespace
@@ -358,6 +408,7 @@ def test_a_damaged_model_file_leaves_the_briefing_to_the_words_and_doctor_finish
         monkeypatch.setattr(semantic, "_LOADED", {})
         monkeypatch.setattr(semantic, "_pretrained", cut)
         monkeypatch.setattr(health, "_no_store_yet", lambda client: False)
+        _cached(tmp_path, monkeypatch)
         out = core.check(s, repo="r", task="rate limits on the API", hybrid="linear", decision="floor", warm=False)
         assert core.briefed_ids(out) and "cannot be read (Exception: EOF" in out["hybrid_unavailable"]
         (line,) = health._index_lines(SimpleNamespace(
@@ -368,16 +419,24 @@ def test_a_damaged_model_file_leaves_the_briefing_to_the_words_and_doctor_finish
         s.close()
 
 
-def test_the_real_library_reading_a_damaged_folder_is_an_unavailable_model(tmp_path):
-    """The library's own errors, not a guess at them: weights cut to nothing, where it is installed."""
-    (tmp_path / "config.json").write_text("{}")
-    (tmp_path / "tokenizer.json").write_text("{}")
-    (tmp_path / "model.safetensors").write_bytes(b"")
-    with pytest.raises(semantic.SemanticUnavailableError) as e:
-        semantic.load_model(str(tmp_path))
-    if "not installed" in str(e.value):
-        pytest.skip("the hybrid extra is not installed here")
-    assert "cannot be read" in str(e.value)
+def test_the_real_library_reading_a_damaged_folder_is_an_unavailable_model(tmp_path, monkeypatch):
+    """The library's own errors, not a guess at them, where it is installed: weights cut to nothing, then a
+    cut config.json. And okl names the cache the library itself reads."""
+    real = hub.hf_cache_dir
+    monkeypatch.setattr(semantic, "_LOADED", {})
+    snap = _cached(tmp_path, monkeypatch)
+    monkeypatch.setattr(hub, "hf_cache_dir", real)
+    constants = sys.modules.get("huggingface_hub.constants")
+    if constants is not None:   # it reads HF_HUB_CACHE once, when it is first imported
+        monkeypatch.setattr(constants, "HF_HUB_CACHE", str(tmp_path))
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
+    for _ in range(2):
+        with pytest.raises(semantic.SemanticUnavailableError) as e:
+            semantic.load_model()
+        if "not installed" in str(e.value):
+            pytest.skip("the hybrid extra is not installed here")
+        assert "cannot be read" in str(e.value) and str(tmp_path / FOLDER) in str(e.value)
+        (snap / "config.json").write_text('{"model_type": ')
 
 
 def test_an_eval_that_ranks_with_the_hybrid_index_brings_it_up_to_date_first():
@@ -385,7 +444,6 @@ def test_an_eval_that_ranks_with_the_hybrid_index_brings_it_up_to_date_first():
     that ranks through core.ranked_candidates alone reports ranks a briefing would not give when a record
     has no vector: five scripts and a probe did (the lesson review of #640)."""
     import re
-    from pathlib import Path
     evals = Path(__file__).parents[1] / "evals"
     ranking = {str(f.relative_to(evals)): f.read_text() for f in evals.rglob("*.py")
                if re.search(r"core\.ranked_candidates\((?!\.)", f.read_text())}

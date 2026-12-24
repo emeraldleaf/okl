@@ -44,6 +44,7 @@ import collections
 import fnmatch
 import functools
 import hashlib
+import itertools
 import json
 import os
 import random
@@ -686,6 +687,35 @@ def search() -> int:
     return 0
 
 
+def begun_briefing(commit: str, inputs: dict[str, str]) -> dict[str, Any]:
+    """The briefing run to go on with: the one on disk when it ran at `commit`, holding its answers to the words and
+    list each change has now (`inputs`), else a new one. A run at another commit is moved beside, never written over,
+    and the new one names it with what its warm model missed.
+
+    Each start asked every change again and wrote over the file, so a run whose warm model missed, started again until
+    it did not, left no record of the miss, and okl_check's four tries held for a start, not for the run (#559)."""
+    from okl import warm
+    old = json.loads(BRIEFING_OUT.read_text()) if BRIEFING_OUT.exists() else None
+    new: dict[str, Any] = {"okl_commit": commit, "model": warm.MODEL_ID, "units": {}, "warm_missed": [],
+                           "warm_fallback": [], "warm_retries": 0, "earlier": []}
+    if old is None:
+        return new
+    if old.get("okl_commit") == commit and old.get("model") == warm.MODEL_ID:
+        # A change that got no answer, or was briefed at another commit, is asked again; one the model missed is not:
+        # it had its four tries, and the run stays not usable.
+        old["units"] = {k: u for k, u in old["units"].items() if u["answered"] and u.get("okl_commit") == commit
+                        and u.get("inputs_sha256") == inputs.get(k)}
+        return {**new, **old}
+    named = re.sub(r"[^0-9A-Za-z]+", "-", str(old.get("okl_commit")))
+    beside = next(b for i in itertools.count(1)
+                  if not (b := BRIEFING_OUT.with_name(f"{BRIEFING_OUT.stem}.{named}.{i}.json")).exists())
+    BRIEFING_OUT.rename(beside)
+    print(f"the earlier run, at {old.get('okl_commit')}, is kept as {beside.name}")
+    return {**new, "earlier": [*old.get("earlier", []), {"file": beside.name, "okl_commit": old.get("okl_commit"),
+                                                         "changes": len(old["units"]),
+                                                         "warm_missed": len(old.get("warm_missed", []))}]}
+
+
 def briefing() -> int:
     """Each change briefed as okl briefs a prompt today (§4cb's amendment of 2026-12-22): `okl check` on the words the
     search read, with the warm model, on a store holding only the lessons the change is shown, each embedded first by
@@ -694,7 +724,8 @@ def briefing() -> int:
 
     Each `okl check` is a new process that loads okl's code as the checkout holds it then, so each change names the
     commit it ran at, and the run names it again at its end (lesson harness-reads-a-moving-working-tree): one read at
-    the start could not see a commit or a branch switch mid-run. A setting in the environment that changes the arms
+    the start could not see a commit or a branch switch mid-run. Each answer is written as it comes, and a start at the
+    same commit goes on with the run (begun_briefing). A setting in the environment that changes the arms
     (BRIEFING_SETTINGS) refuses the run, since the children read it and "as okl briefs a prompt today" would not hold."""
     import realwork_reach as rr
 
@@ -709,37 +740,47 @@ def briefing() -> int:
     lines, _, capped = stage_a()
     fetched = fetched_words()
     us = [u for u in units({repo: pp.kept(repo) for repo in REPOS}, lines, capped) if not left_out(u, fetched)]
-    for kept in (rr.WARM_MISSED, rr.WARM_FALLBACK, rr.WARM_RETRIES):
-        kept.clear()
-    out: dict[str, Any] = {"okl_commit": commit, "model": warm.MODEL_ID, "units": {}}
+    said = {"|".join(map(str, key_of(u))): search_words(words_of(fetched, u)) for u in us}
+    inputs = {k: search_inputs(u, said[k], lines) for u in us if (k := "|".join(map(str, key_of(u))))}
+    out = begun_briefing(commit, inputs)
+    todo = [u for u in us if "|".join(map(str, key_of(u))) not in out["units"]]
+    if len(todo) < len(us):
+        print(f"{len(us) - len(todo)} of {len(us)} changes already briefed at {commit}: {len(todo)} to go")
     with tempfile.TemporaryDirectory(prefix="okl-413b-briefing-") as tmp:
         room = Path(tmp)
         bare = room / "no-config"
         bare.mkdir()
         if (cfg := _find_config(bare)) is not None:
             return refuse(f"{bare} reads the okl config at {cfg}: run with TMPDIR outside any okl repository")
-        stores = {repo: repo_store(repo, lines[repo], room, warm_vectors=True) for repo in REPOS}
-        for n, u in enumerate(us, 1):
+        stores = {repo: repo_store(repo, lines[repo], room, warm_vectors=True)
+                  for repo in REPOS if any(u["repo"] == repo for u in todo)}
+        for n, u in enumerate(todo, 1):
+            key = "|".join(map(str, key_of(u)))
+            for kept in (rr.WARM_MISSED, rr.WARM_FALLBACK, rr.WARM_RETRIES):
+                kept.clear()
             db = rr.store_as_of({"pr": f"{u['pr']}-{u['commit']}", "lessons": [lesson_id(x) for x in u["listed"]]},
                                 room, snapshot=stores[u["repo"]])
-            words = search_words(words_of(fetched, u))
             at = run_guard.commit()
-            result = rr.okl_check(db, "--task", words, "--repo", u["repo"], "--warm", "on", cwd=bare)
+            result = rr.okl_check(db, "--task", said[key], "--repo", u["repo"], "--warm", "on", cwd=bare)
             full, named = rr.reached(result)
             # A long text is briefed in pieces, and `warm` is true when any piece had the model: the pieces it
             # missed are only in `warm_unavailable`, kept so the score can count a change the model partly missed.
-            out["units"]["|".join(map(str, key_of(u)))] = {"inputs_sha256": search_inputs(u, words, lines), "okl_commit": at,
-                                                           "answered": bool(result), "warm": bool(result.get("warm")),
-                                                           "warm_unavailable": result.get("warm_unavailable"),
-                                                           "full": sorted(full), "named": sorted(named)}
+            out["units"][key] = {"inputs_sha256": inputs[key], "okl_commit": at,
+                                 "answered": bool(result), "warm": bool(result.get("warm")),
+                                 "warm_unavailable": result.get("warm_unavailable"),
+                                 "full": sorted(full), "named": sorted(named)}
+            out["warm_missed"] += rr.WARM_MISSED
+            out["warm_fallback"] += rr.WARM_FALLBACK
+            out["warm_retries"] += len(rr.WARM_RETRIES)
+            pr.write_whole(BRIEFING_OUT, json.dumps(out))   # each answer as it comes: a stopped run goes on from here
             db.unlink()
             if n % 50 == 0:
-                print(f"{n} of {len(us)}", flush=True)
-    out.update(warm_missed=list(rr.WARM_MISSED), warm_fallback=list(rr.WARM_FALLBACK),
-               warm_retries=len(rr.WARM_RETRIES), okl_commit_at_end=run_guard.commit())
-    pr.write_whole(BRIEFING_OUT, json.dumps(out))
-    print(f"briefed {len(us)} changes: {BRIEFING_OUT.relative_to(REPO)}; the warm model missed {len(rr.WARM_MISSED)}, "
-          f"fell back on {len(rr.WARM_FALLBACK)} long texts")
+                print(f"{n} of {len(todo)}", flush=True)
+    if todo or "okl_commit_at_end" not in out:   # a finished run keeps the commit it ended at
+        out["okl_commit_at_end"] = run_guard.commit()
+        pr.write_whole(BRIEFING_OUT, json.dumps(out))
+    print(f"briefed {len(us)} changes: {BRIEFING_OUT.relative_to(REPO)}; the warm model missed {len(out['warm_missed'])}, "
+          f"fell back on {len(out['warm_fallback'])} long texts")
     return 0
 
 
@@ -851,7 +892,8 @@ def briefing_of(rows: list[Row], briefed: dict[str, Any], runs: set[str], stale:
             "named_at_all": spread([len(got[k]["named"]) for k in ran]),
             "warm_used": sum(1 for k in ran if got[k]["warm"]), "changes": len(ran),
             "warm_missed_some_pieces": sum(1 for k in ran if got[k]["warm"] and got[k].get("warm_unavailable")),
-            "warm_fell_back_on_long_texts": len(briefed["warm_fallback"]), "warm_retries": briefed["warm_retries"]}
+            "warm_fell_back_on_long_texts": len(briefed["warm_fallback"]), "warm_retries": briefed["warm_retries"],
+            "earlier_runs": briefed.get("earlier", [])}
 
 
 def gain(r: Row) -> float:

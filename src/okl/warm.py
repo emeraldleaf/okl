@@ -397,7 +397,9 @@ def refresh(store: Store, deadline_s: float | None = None) -> tuple[int, WarmUna
 # -- the server side --------------------------------------------------------------------------
 
 def load_model() -> Callable[[list[str], str], list[list[float]]]:
-    """Load the int8 model from okl's cache (downloading it once) and return an encoder."""
+    """Load the int8 model from okl's cache (downloading it once) and return an encoder. Raises
+    WarmUnavailableError when it cannot: a file cut short raised the library's own error, which ended
+    `okl warm serve` with a traceback, or with a line that named neither the model nor its folder (#635)."""
     try:
         from fastembed import TextEmbedding
         from fastembed.common.model_description import DenseModelDescription
@@ -405,13 +407,21 @@ def load_model() -> Callable[[list[str], str], list[list[float]]]:
     except ImportError:
         raise WarmUnavailableError(f"the warm model needs its extra: pip install '{EXTRA}'") from None
     known = builtin.supported_builtin_sentence_embedding_models
+    base = next(m for m in known if m.model == BASE_MODEL)
     if not any(m.model == MODEL_ID for m in known):
-        base = next(m for m in known if m.model == BASE_MODEL)
         known.append(DenseModelDescription(
             model=MODEL_ID, dim=base.dim, description=f"{base.description} int8.", license=base.license,
             size_in_GB=0.31, sources=base.sources, model_file="onnx/model_quantized.onnx",
             additional_files=["onnx/model_quantized.onnx_data"]))
-    model = TextEmbedding(model_name=MODEL_ID, cache_dir=str(hub.model_cache_dir()))
+    try:
+        model = TextEmbedding(model_name=MODEL_ID, cache_dir=str(hub.model_cache_dir()))
+    except Exception as e:
+        folder = hub.repo_folder(hub.model_cache_dir(), str(base.sources.hf))
+        raise WarmUnavailableError(
+            hub.damaged_copy(f"the warm model {MODEL_ID}", folder, e, "okl warm serve")
+            or f"the warm model {MODEL_ID} is not cached and could not be fetched ({hub.said(e)}); run "
+               "`okl warm serve` once online"
+        ) from e
 
     def encode(texts: list[str], kind: str) -> list[list[float]]:
         template = QUERY if kind == "query" else DOC

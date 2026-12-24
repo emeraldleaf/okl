@@ -5,6 +5,7 @@ import base64
 import contextlib
 import json
 import socket
+import sys
 import tempfile
 import threading
 import time
@@ -906,6 +907,84 @@ def test_a_briefing_that_cannot_embed_a_lesson_says_so_and_does_not_wait_twice(s
             assert warm._PRIMED == {}   # what the briefing held is let go
     finally:
         s.close()
+
+
+def test_a_shared_stores_lessons_outside_the_index_are_counted_and_not_embedded(stub, monkeypatch):
+    """No briefing embeds a shared store's lessons, and only `okl doctor` said some were not in the index:
+    the search passed for one of the whole store (#635)."""
+    from okl.cli.lessons import _person_notes
+    monkeypatch.setattr(Store, "local", property(lambda self: False))
+    s = _store()
+    try:
+        _with_a_lesson_since(s)
+        on = core.check(s, repo="r", task=DOUBLE, warm=True)
+        assert on["warm"] is True and on["warm_unindexed"] == 1 and [n.id for n in warm.stale(s)[0]] == ["charges"]
+        (note,) = [n for n in _person_notes(on) if "since the warm model's index" in n]
+        assert "a local store's briefings each add what they can" in note   # and this one does not
+        for setting in (None, False):   # a shared store has not opted in, or is turned off: nothing to say
+            assert "warm_unindexed" not in core.check(s, repo="r", task=DOUBLE, warm=setting)
+        warm.index(s)
+        assert "warm_unindexed" not in core.check(s, repo="r", task=DOUBLE, warm=True)
+    finally:
+        s.close()
+
+
+WARM_FOLDER = "models--onnx-community--embeddinggemma-300m-ONNX"
+
+
+def _fastembed(monkeypatch, error):
+    """A fastembed whose model does not load, raising `error`."""
+    import types
+
+    class Damaged:
+        def __init__(self, model_name, cache_dir):
+            raise error
+    base = types.SimpleNamespace(model=warm.BASE_MODEL, dim=warm.DIM, description="d", license="l",
+                                 sources=types.SimpleNamespace(hf="onnx-community/embeddinggemma-300m-ONNX"))
+    top = types.ModuleType("fastembed"); top.TextEmbedding = Damaged
+    described = types.ModuleType("fastembed.common.model_description")
+    described.DenseModelDescription = lambda **kw: types.SimpleNamespace(**kw)
+    text = types.ModuleType("fastembed.text")
+    text.builtin_sentence_embedding = types.SimpleNamespace(supported_builtin_sentence_embedding_models=[base])
+    for name, module in (("fastembed", top), ("fastembed.common", types.ModuleType("fastembed.common")),
+                         ("fastembed.common.model_description", described), ("fastembed.text", text)):
+        monkeypatch.setitem(sys.modules, name, module)
+
+
+@pytest.mark.parametrize("error", [Exception("EOF while parsing a value"), ValueError("Unterminated string")])
+def test_a_warm_model_that_does_not_load_ends_serve_with_what_to_do(tmp_path, monkeypatch, capsys, error):
+    """A cut tokenizer ended `okl warm serve` with a traceback and exit 1, and any other cut file with the
+    library's words alone, naming neither the model nor what to do (#635, reproduced on cut copies of the
+    real files)."""
+    from okl.cli import main
+    _fastembed(monkeypatch, error)
+    monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path / "models"))
+    assert main(["warm", "serve"]) == 2
+    never = capsys.readouterr().err
+    assert f"NOT SERVING — the warm model {warm.MODEL_ID} is not cached and could not be fetched ({type(error).__name__}" in never
+    snap = tmp_path / "models" / WARM_FOLDER / "snapshots" / "abc"
+    snap.mkdir(parents=True)
+    (snap / "tokenizer.json").write_text("{")
+    assert main(["warm", "serve"]) == 2
+    err = capsys.readouterr().err
+    assert f"cannot be read ({type(error).__name__}: {error}); run `okl warm serve` once online" in err
+    assert f"delete {tmp_path / 'models' / WARM_FOLDER} and run it once more" in err
+
+
+def test_the_real_library_reading_a_damaged_warm_model_names_its_folder(tmp_path, monkeypatch):
+    """fastembed's own errors and its own cache folder, not a guess at either, where it is installed."""
+    monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path))
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")   # what is missing here is not fetched
+    snap = tmp_path / WARM_FOLDER / "snapshots" / "abc"
+    snap.mkdir(parents=True)
+    (snap / "config.json").write_text("{")
+    (tmp_path / WARM_FOLDER / "refs").mkdir()
+    (tmp_path / WARM_FOLDER / "refs" / "main").write_text("abc")
+    with pytest.raises(warm.WarmUnavailableError) as e:
+        warm.load_model()
+    if "needs its extra" in str(e.value):
+        pytest.skip("the warm extra is not installed here")
+    assert "cannot be read" in str(e.value) and str(tmp_path / WARM_FOLDER) in str(e.value)
 
 
 def test_a_held_or_primed_error_answers_a_repeated_piece_until_unprime(stub, monkeypatch):

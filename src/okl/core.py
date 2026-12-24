@@ -378,6 +378,8 @@ def _merge_ran(out: dict[str, Any], results: list[dict[str, Any]], model: str) -
 # waits and okl's start it stays under the prompt hook's 30 s (tests/test_remote_failures.py).
 MODEL_WAIT_S = 2 * warm.PRIME_TIMEOUT_S
 
+# Why an optional arm did not run on a prompt that names nothing to search: nothing was missed.
+NO_SUBJECT = "the task has no subject words to search"
 RERANK_LATE = "the time the local models may take had passed (`model_wait`, or OKL_MODEL_WAIT for a service)"
 
 
@@ -896,7 +898,7 @@ def _live_hits(store: Store, task: str, limit: int, repo_scope: str,
     if not briefing_terms(task):
         # Nothing to search on, so neither arm ran; when the semantic arm was asked for, the
         # result must not report it as on (review on #267).
-        note = "the task has no subject words to search"
+        note = NO_SUBJECT
         return [], [], True, Candidates([], {}, frozenset(), note if hybrid else None, True,
                                         rerank_note=note if rerank else None)
     fetch = limit * FETCH_MULTIPLIER
@@ -1191,10 +1193,14 @@ def _refresh_warm(store: Store, deadline_s: float, *, on: bool,
                   auto: bool) -> tuple[int, warm.WarmUnavailableError | None]:
     """Before a briefing asks the warm model: embed the lessons recorded or changed since this
     store's vectors were made (warm.refresh). Returns how many are still not, for the briefing to
-    say, and why a model that runs did not answer. Only on a local store: one reader writing a
-    shared store's vectors would start the model for everyone who reads it (_warm_candidates)."""
-    if not warm_refreshes(store, on=on, auto=auto):
+    say, and why a model that runs did not answer. Embeds only on a local store: one reader writing a
+    shared store's vectors would start the model for everyone who reads it (_warm_candidates). On any
+    other the lessons are counted, as semantic.refresh counts them: the search passed for one of the
+    whole store, and only `okl doctor` said it was not (#635)."""
+    if not _warm_ready(store, on=on, auto=auto):
         return 0, None
+    if not store.briefings_embed:
+        return len(warm.stale(store)[0]), None
     return warm.refresh(store, deadline_s)
 
 

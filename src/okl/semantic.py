@@ -88,16 +88,14 @@ def load_model(model_id: str = MODEL_ID, *, offline: bool = True) -> Any:
             _LOADED[model_id] = _pretrained(model_id)
         except ImportError as e:
             raise SemanticUnavailableError(f"the hybrid extra is not installed: pip install '{EXTRA}'") from e
-        except (OSError, ValueError, RuntimeError) as e:
-            raise SemanticUnavailableError(
-                f"the model {model_id} is not cached locally ({type(e).__name__}); run `okl embed` once online"
-            ) from e
         except Exception as e:
-            # Exception from the tokenizer, safetensors' own from the weights. Each ended `okl check`
-            # with a traceback, which blocks the prompt (CodeRabbit on #636, reproduced on cut files).
+            # Any type: a damaged file's error ended `okl check` with a traceback, which blocks the prompt
+            # (CodeRabbit on #636, reproduced on cut files), and a cut config.json read as a model never
+            # fetched, whose advice, `okl embed`, keeps the damaged file (#635; hub.damaged_copy).
+            folder = hub.repo_folder(hub.hf_cache_dir(), model_id)
             raise SemanticUnavailableError(
-                f"the cached copy of the model {model_id} cannot be read ({type(e).__name__}: {e}); delete it from "
-                "the Hugging Face cache, then run `okl embed` once online"
+                hub.damaged_copy(f"the model {model_id}", folder, e, "okl embed")
+                or f"the model {model_id} is not cached locally ({type(e).__name__}); run `okl embed` once online"
             ) from e
         return _LOADED[model_id]
 
