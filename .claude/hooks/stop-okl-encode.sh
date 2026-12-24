@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:3b36541b392e1dac02a608992c1947eb5929bce32819156e92d0d961647b4c37
+# okl-fingerprint: sha256:7939257fde4f41d634a017488195b1dbaa082feaeffec24a471e15b7b1c41625
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
@@ -47,6 +47,9 @@ case ",${OKL_DISABLED_HOOKS:-}," in *,encode,*) exit 0 ;; esac
 # through unbriefed, or was briefed from an outer repo's store (#645).
 okl_config() {
   local d="$PWD" own="" top="" common main rel
+  # Git as it finds the repository from the folder: started from another repository's git hook, these
+  # name that one, and the answer was its config.
+  local here=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR git)
   while [[ "$d" != "/" ]]; do
     if [[ -z "$own" ]]; then
       if [[ -f "$d/.okl/config.json" ]]; then own="$d/.okl/config.json"
@@ -63,15 +66,15 @@ okl_config() {
   # Asked for plainly and made absolute here. --path-format is git 2.31's, and an older git prints
   # an option it does not know back as a line of its answer: in a worktree under git 2.30 this
   # read two lines, found no config, and the hook stepped aside as if okl had never been set up.
-  common=$(git rev-parse --git-common-dir 2>/dev/null) || common=""
+  common=$("${here[@]}" rev-parse --git-common-dir 2>/dev/null) || common=""
   [[ "$common" == /* ]] || common="$PWD/$common"
   if [[ "${common##*/}" == ".git" ]]; then
     main="${common%/.git}"
     rel=".okl/config.json"
     [[ -n "$own" ]] && rel="${own#"$top/"}"
     if [[ -f "$main/$rel" ]] || [[ -d "$main/${rel%/config.json}" && ! -x "$main/${rel%/config.json}" ]]; then
-      if [[ -z "$own" ]] || env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR \
-           git -C "$top" --literal-pathspecs ls-files --error-unmatch -- "$rel" >/dev/null 2>&1; then
+      if [[ -z "$own" ]] || "${here[@]}" -C "$top" --literal-pathspecs ls-files --error-unmatch -- "$rel" \
+           >/dev/null 2>&1; then
         printf '%s\n' "$main/$rel"; return 0
       fi
     fi

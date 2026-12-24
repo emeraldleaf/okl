@@ -12,6 +12,8 @@
   command ended in a traceback, and on 3.14 okl went on to an outer repo's store, if there was one. The prompt hook let a
   prompt through with no briefing where there was none. Each command now exits 2 and the hook blocks the prompt. A
   closed `.okl` above the repo is another project's, and is passed over. `okl init` updates the hooks.
+- **The hooks read this repo's config when a git hook of another repo started them.** They inherited that hook's
+  `GIT_DIR`, and in a worktree, or a repo okl was never set up in, could take the other repo's config for this one's.
 
 ## 0.25.0
 

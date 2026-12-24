@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:27775ea4ce1ead9490776b6f6f17f7aab2c3e8c863936f46cb366a6c3932fdd3
+# okl-fingerprint: sha256:eb501b3faf0ccdbf6014aae5ccbdd25222f1be5aae2c27fd2b1d39e5dd6aab6d
 # SessionStart hook, after a compaction or /clear: forget which lessons the read hook briefed (#577).
 #
 # The read hook briefs each lesson once a session (#94) and remembers the ones it showed in full,
@@ -29,6 +29,9 @@ case ",${OKL_DISABLED_HOOKS:-}," in *,read,*) exit 0 ;; esac
 # through unbriefed, or was briefed from an outer repo's store (#645).
 okl_config() {
   local d="$PWD" own="" top="" common main rel
+  # Git as it finds the repository from the folder: started from another repository's git hook, these
+  # name that one, and the answer was its config.
+  local here=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR git)
   while [[ "$d" != "/" ]]; do
     if [[ -z "$own" ]]; then
       if [[ -f "$d/.okl/config.json" ]]; then own="$d/.okl/config.json"
@@ -45,15 +48,15 @@ okl_config() {
   # Asked for plainly and made absolute here. --path-format is git 2.31's, and an older git prints
   # an option it does not know back as a line of its answer: in a worktree under git 2.30 this
   # read two lines, found no config, and the hook stepped aside as if okl had never been set up.
-  common=$(git rev-parse --git-common-dir 2>/dev/null) || common=""
+  common=$("${here[@]}" rev-parse --git-common-dir 2>/dev/null) || common=""
   [[ "$common" == /* ]] || common="$PWD/$common"
   if [[ "${common##*/}" == ".git" ]]; then
     main="${common%/.git}"
     rel=".okl/config.json"
     [[ -n "$own" ]] && rel="${own#"$top/"}"
     if [[ -f "$main/$rel" ]] || [[ -d "$main/${rel%/config.json}" && ! -x "$main/${rel%/config.json}" ]]; then
-      if [[ -z "$own" ]] || env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR \
-           git -C "$top" --literal-pathspecs ls-files --error-unmatch -- "$rel" >/dev/null 2>&1; then
+      if [[ -z "$own" ]] || "${here[@]}" -C "$top" --literal-pathspecs ls-files --error-unmatch -- "$rel" \
+           >/dev/null 2>&1; then
         printf '%s\n' "$main/$rel"; return 0
       fi
     fi

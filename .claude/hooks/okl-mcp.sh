@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:e9abd7c9f321deef8c3a634865be4fc92d7a0753784c5ef3c12a2d57cd3e3ffe
+# okl-fingerprint: sha256:4ac9a91b71d10cbc17ff5b4698c08f2d27f68f065e6cc395d8263fdf8e62ed33
 # The okl MCP server, started the way the hooks start okl (#206). `.mcp.json` named a bare
 # `okl`, so a Claude Code session launched from an IDE, with PATH=/usr/bin:/bin and none of
 # the directories uv tool or pipx install into, failed with "Executable not found in $PATH:
@@ -31,6 +31,9 @@ fi
 # through unbriefed, or was briefed from an outer repo's store (#645).
 okl_config() {
   local d="$PWD" own="" top="" common main rel
+  # Git as it finds the repository from the folder: started from another repository's git hook, these
+  # name that one, and the answer was its config.
+  local here=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR git)
   while [[ "$d" != "/" ]]; do
     if [[ -z "$own" ]]; then
       if [[ -f "$d/.okl/config.json" ]]; then own="$d/.okl/config.json"
@@ -47,15 +50,15 @@ okl_config() {
   # Asked for plainly and made absolute here. --path-format is git 2.31's, and an older git prints
   # an option it does not know back as a line of its answer: in a worktree under git 2.30 this
   # read two lines, found no config, and the hook stepped aside as if okl had never been set up.
-  common=$(git rev-parse --git-common-dir 2>/dev/null) || common=""
+  common=$("${here[@]}" rev-parse --git-common-dir 2>/dev/null) || common=""
   [[ "$common" == /* ]] || common="$PWD/$common"
   if [[ "${common##*/}" == ".git" ]]; then
     main="${common%/.git}"
     rel=".okl/config.json"
     [[ -n "$own" ]] && rel="${own#"$top/"}"
     if [[ -f "$main/$rel" ]] || [[ -d "$main/${rel%/config.json}" && ! -x "$main/${rel%/config.json}" ]]; then
-      if [[ -z "$own" ]] || env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR \
-           git -C "$top" --literal-pathspecs ls-files --error-unmatch -- "$rel" >/dev/null 2>&1; then
+      if [[ -z "$own" ]] || "${here[@]}" -C "$top" --literal-pathspecs ls-files --error-unmatch -- "$rel" \
+           >/dev/null 2>&1; then
         printf '%s\n' "$main/$rel"; return 0
       fi
     fi

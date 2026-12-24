@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:201d2d6fe4829d9b09f1d56e8a2c6ee1014a8864ad37e3b121265e7df05fa122
+# okl-fingerprint: sha256:f782fb9a946390e339764425d3fe4c81a4be5b8abdd2b377ee80c2fde0d9151f
 # PostToolUse hook on Edit|Write|MultiEdit|NotebookEdit — after the agent edits a file in the
 # repository, run every lesson check the person approved, those of the lessons governing the file
 # first, and hand any failure back beside the edit (#435, #450).
@@ -32,6 +32,9 @@ case ",${OKL_DISABLED_HOOKS:-}," in *,edit,*) exit 0 ;; esac
 # through unbriefed, or was briefed from an outer repo's store (#645).
 okl_config() {
   local d="$PWD" own="" top="" common main rel
+  # Git as it finds the repository from the folder: started from another repository's git hook, these
+  # name that one, and the answer was its config.
+  local here=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR git)
   while [[ "$d" != "/" ]]; do
     if [[ -z "$own" ]]; then
       if [[ -f "$d/.okl/config.json" ]]; then own="$d/.okl/config.json"
@@ -48,15 +51,15 @@ okl_config() {
   # Asked for plainly and made absolute here. --path-format is git 2.31's, and an older git prints
   # an option it does not know back as a line of its answer: in a worktree under git 2.30 this
   # read two lines, found no config, and the hook stepped aside as if okl had never been set up.
-  common=$(git rev-parse --git-common-dir 2>/dev/null) || common=""
+  common=$("${here[@]}" rev-parse --git-common-dir 2>/dev/null) || common=""
   [[ "$common" == /* ]] || common="$PWD/$common"
   if [[ "${common##*/}" == ".git" ]]; then
     main="${common%/.git}"
     rel=".okl/config.json"
     [[ -n "$own" ]] && rel="${own#"$top/"}"
     if [[ -f "$main/$rel" ]] || [[ -d "$main/${rel%/config.json}" && ! -x "$main/${rel%/config.json}" ]]; then
-      if [[ -z "$own" ]] || env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR \
-           git -C "$top" --literal-pathspecs ls-files --error-unmatch -- "$rel" >/dev/null 2>&1; then
+      if [[ -z "$own" ]] || "${here[@]}" -C "$top" --literal-pathspecs ls-files --error-unmatch -- "$rel" \
+           >/dev/null 2>&1; then
         printf '%s\n' "$main/$rel"; return 0
       fi
     fi

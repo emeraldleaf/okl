@@ -184,7 +184,12 @@ def _find_config(start: Path | None = None) -> Path | None:
     top, checkout = linked
     if not own.is_relative_to(top):
         return own
-    theirs = _config_in(checkout / own.parent.parent.relative_to(top))
+    try:
+        theirs = _config_in(checkout / own.parent.parent.relative_to(top))
+    except OKLConfigClosedError:
+        if _tracked(top, own):
+            raise
+        return own      # set up here on purpose, so the checkout's closed folder is not needed
     return theirs if theirs is not None and _tracked(top, own) else own
 
 

@@ -313,6 +313,18 @@ def test_a_worktree_of_a_checkout_whose_folder_is_closed_is_refused(tmp_path, cl
 
 
 @needs_a_closed_folder
+def test_a_worktrees_own_config_is_used_when_the_checkouts_folder_is_closed(tmp_path, close):
+    """The worktree was set up as a place of its own, so the checkout's folder is not needed."""
+    checkout = tmp_path / "main"
+    set_up(checkout, "r")
+    repo(checkout, ignore=".okl/\n")
+    wt = worktree(checkout, tmp_path / "wt")
+    own = set_up(wt, "own")
+    close(checkout / ".okl")
+    assert both_say(wt) == own
+
+
+@needs_a_closed_folder
 def test_the_prompt_hook_blocks_on_a_closed_folder(tmp_path, monkeypatch, close):
     """With no other config above, the hook took the repo for one never set up and stepped aside: the
     prompt went through with no briefing and nothing said."""
@@ -403,13 +415,19 @@ def test_with_no_answer_from_git_okl_refuses_rather_than_guess(tmp_path, monkeyp
     assert client._find_config(wt) == (wt / ".okl" / "config.json").resolve()
 
 
-def test_a_git_hooks_own_variables_do_not_change_the_answer(tmp_path, monkeypatch):
-    """okl run from another repository's git hook inherits its GIT_DIR and index."""
-    checkout = tmp_path / "main"
+@pytest.mark.parametrize("committed", [False, True], ids=["config-ignored", "config-committed"])
+def test_a_git_hooks_own_variables_do_not_change_the_answer(tmp_path, monkeypatch, committed):
+    """okl, or an agent whose hooks call it, started from another repository's git hook inherits that
+    repository's GIT_DIR and index. That repository has a config here, so taking its answer shows."""
+    checkout, elsewhere = tmp_path / "main", tmp_path / "other"
     cfg = set_up(checkout, "r")
-    repo(checkout, commit=(".okl/config.json",))
+    repo(checkout, commit=(".okl/config.json",) if committed else (), ignore=".okl/\n")
     wt = worktree(checkout, tmp_path / "wt")
-    other = repo(tmp_path / "other")
+    set_up(elsewhere, "other")
+    other = repo(elsewhere, ignore=".okl/\n")
+    never = repo(tmp_path / "never-set-up")
     monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_COMMON_DIR", str(other / ".git"))
     monkeypatch.setenv("GIT_INDEX_FILE", str(other / ".git" / "index"))
-    assert client._find_config(wt) == cfg
+    assert both_say(wt) == cfg
+    assert both_say(never) is None
