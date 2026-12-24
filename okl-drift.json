@@ -98,9 +98,9 @@
       "title": "A gate that reads commit times needs merge commits — squash and rebase restamp history at merge time",
       "scope": "org",
       "files": "CONTRIBUTING.md,src/okl/drift.py",
-      "verified_at": 1798083040389,
-      "verified_by": "`gh api repos/emeraldleaf/okl --jq 'if .allow_squash_merge or .allow_rebase_merge then error(\"squash or rebase enabled\") else \"MERGE COMMITS ONLY\" end'` exit 0, matched 'MERGE COMMITS ONLY' on commit 6a054cf5a14b @ 2026-12-24T03:30Z",
-      "verified_commit": "6a054cf5a14b6d414b1d88a3bb65ee7dd5f2d757"
+      "verified_at": 1798109433721,
+      "verified_by": "`gh api repos/emeraldleaf/okl --jq 'if .allow_squash_merge or .allow_rebase_merge then error(\"squash or rebase enabled\") else \"MERGE COMMITS ONLY\" end'` exit 0, matched 'MERGE COMMITS ONLY' on commit 5f963b08eef5 @ 2026-12-24T10:50Z",
+      "verified_commit": "5f963b08eef5f18d08dc62b180b744388b320444"
     },
     {
       "id": "temp-marker-keyed-by-scope",

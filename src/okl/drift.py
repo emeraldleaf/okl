@@ -613,7 +613,10 @@ def _snapshot_note(node_id: str, commit: str, in_snapshot: Mapping[str, str | No
 
 
 def _governed_paths_exist(globs: list[str], repo_dir: str) -> bool:
-    """Whether any governed path exists in this checkout, committed or not."""
+    """Whether any governed path exists in this checkout, committed or not. A path that cannot be looked at, in
+    a folder this user cannot open or with a name too long, counts as not here, as Python 3.14 answers it: on
+    3.11 to 3.13 exists() raises, which ended `okl check` with a traceback and blocked the prompt (#643). The
+    lesson is still briefed, marked UNCHECKED."""
     root = Path(repo_dir)
     for g in (g.strip().rstrip("/") for g in globs):
         if not g:
@@ -624,7 +627,7 @@ def _governed_paths_exist(globs: list[str], repo_dir: str) -> bool:
                     return True
             elif (root / g).exists():
                 return True
-        except (ValueError, NotImplementedError):   # an absolute or malformed pattern
+        except (OSError, ValueError, NotImplementedError):   # not readable, or an absolute or malformed pattern
             continue
     return False
 
