@@ -18,8 +18,11 @@ from pathlib import Path
 from .. import core
 from ..client import (
     Client,
+    OKLNotConfiguredError,
+    _config_in,
     _find_config,
     _linked_worktree,
+    _tracked,
     load_config,
     review_setting,
     save_config,
@@ -1156,7 +1159,9 @@ def _worktree_of_a_set_up_checkout() -> Path | None:
         return None
     if own is not None and own.is_relative_to(main):
         return own.parent.parent
-    return main if (main / ".okl" / "config.json").is_file() else None
+    # Where only a folder above both holds a config. Asked through okl's own probe: a checkout whose .okl is
+    # closed is refused by name, where is_file() raises (lesson is-file-raises-in-unreadable-dir).
+    return main if _config_in(main) is not None else None
 
 
 def _init_writes_nothing(args: argparse.Namespace) -> int | None:
@@ -1667,6 +1672,19 @@ def _say_review_before_push(cfg: dict) -> None:
     elif status and "LESSON_REVIEW_STATUS" not in script:
         print(f"! commit status: on, and {REVIEW_SCRIPT} here is from before it, so no status is set. "
               "`okl scaffold --force` replaces it.")
+    if "folders.reverse()" not in script and _config_committed():
+        print(f"! review before a push: this repo commits its .okl/config.json, and {REVIEW_SCRIPT} here is an older "
+              "copy: after a push from a git worktree it leaves its report where okl does not look, so your agent "
+              "is not given it. `okl scaffold --force` replaces it.")
+
+
+def _config_committed() -> bool:
+    """Whether git tracks this repo's own config. False where git cannot say: only a note depends on it."""
+    root = Path.cwd().resolve()
+    try:
+        return _tracked(root, root / ".okl" / "config.json")
+    except OKLNotConfiguredError:
+        return False
 
 
 def _workflow_reads_pin() -> bool:

@@ -8,6 +8,8 @@
   as in a worktree with no config: the config and store are the main checkout's, and the code the worktree's. `okl init`
   there refuses and names the checkout. A config git does not track stays the worktree's own. Lessons already in such a
   store are left where they are; okl says so, and `okl doctor` names them and how to read them.
+  Where a repo has its own copy of `ci/lesson-review.sh`, `okl init` says when it is too old to leave its report where okl
+  now looks: `okl scaffold --force` replaces it.
 - **okl refuses, and names the folder, when it cannot open this repo's `.okl` (#645).** On Python 3.11 to 3.13 every
   command ended in a traceback, and on 3.14 okl went on to an outer repo's store, if there was one. The prompt hook let a
   prompt through with no briefing where there was none. Each command now exits 2 and the hook blocks the prompt. A

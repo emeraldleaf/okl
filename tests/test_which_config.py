@@ -9,7 +9,6 @@ shell, so each case is asked of them too: the two must give one answer.
 import json
 import os
 import re
-import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -25,6 +24,7 @@ pytestmark = [pytest.mark.skipif(shutil.which("git") is None, reason="git not av
               pytest.mark.skipif(shutil.which("bash") is None, reason="the hooks are bash scripts")]
 needs_a_closed_folder = pytest.mark.skipif(os.geteuid() == 0, reason="root opens any folder")
 HOOKS = Path(client.__file__).parent / "scaffold" / "hooks"
+GUIDE = (Path(__file__).resolve().parents[1] / "docs" / "GETTING-STARTED.md").read_text()
 GIT = ["git", "-c", "user.email=t@example.invalid", "-c", "user.name=t", "-c", "commit.gpgsign=false"]
 
 
@@ -211,7 +211,7 @@ def test_lessons_left_in_a_worktrees_own_store_are_named(tmp_path, monkeypatch, 
     checkout = tmp_path / "main"
     set_up(checkout, "r")
     repo(checkout, commit=(".okl/config.json",))
-    wt = worktree(checkout, tmp_path / "wt")
+    wt = worktree(checkout, tmp_path / "it's here" / "wt")      # a quote and a space: the command must survive both
     left = wt / ".okl" / "okl.db"
     monkeypatch.setenv("OKL_DATABASE_URL", f"sqlite:///{left}")
     monkeypatch.chdir(wt)
@@ -221,17 +221,34 @@ def test_lessons_left_in_a_worktrees_own_store_are_named(tmp_path, monkeypatch, 
     assert main(["check", "--task", "anything at all"]) == 0
     assert "store of its own" not in capsys.readouterr().err
     monkeypatch.setenv("OKL_DATABASE_URL", f"sqlite:///{left}")
-    assert main(["record", "--type", "Rule", "--scope", "repo", "--title", "Left behind", "--id", "left-one"]) == 0
+    for name, title in (("left-one", "Left behind"), ("left-two", "Tried and wrong"), ("left-three", "Hides\x1b[1A\x1b[2K this")):
+        assert main(["record", "--type", "Rule", "--scope", "repo", "--title", title, "--id", name]) == 0
+    assert main(["retire", "left-two", "--reason", "it was wrong"]) == 0
     monkeypatch.delenv("OKL_DATABASE_URL")
     before = left.read_bytes()
     capsys.readouterr()
     assert main(["check", "--task", "anything at all"]) == 0
     out, err = capsys.readouterr()
-    assert "1 lesson(s) in a store of its own" in err and "okl doctor" in err
+    assert "okl · this worktree holds 3 lesson(s) in a store of its own" in err and "okl doctor" in err
+    assert "| `okl · this worktree holds N lesson(s) in a store of its own…` |" in GUIDE
     assert "store of its own" not in out, "the agent's briefing is not the place"
     main(["doctor"])
     said = capsys.readouterr().out
-    assert "[left-one] Left behind" in said and f"OKL_DATABASE_URL={shlex.quote(f'sqlite:///{left.resolve()}')} okl show" in said
+    assert "[left-one] Left behind\n" in said
+    assert "[left-two] Tried and wrong (retracted)\n" in said, "a briefing shows one too, as a lesson to avoid"
+    assert "\x1b" not in said and r"[left-three] 'Hides\x1b[1A\x1b[2K this'" in said
+    command = next(x for x in said.splitlines() if "okl show <id>" in x).strip()
+    where = str(left.resolve()).replace("'", "'\"'\"'")
+    assert command == f"OKL_DATABASE_URL='sqlite:///{where}' okl show <id>"
+    shows = subprocess.run(["bash", "-c", f'okl() {{ printf "%s" "$OKL_DATABASE_URL"; }}; {command.replace("<id>", "left-one")}'],
+                           capture_output=True, text=True, check=True).stdout
+    monkeypatch.setenv("OKL_DATABASE_URL", shows)
+    assert main(["show", "left-one"]) == 0 and "Left behind" in capsys.readouterr().out
+    monkeypatch.delenv("OKL_DATABASE_URL")
+    monkeypatch.setenv("OKL_SERVICE_URL", "http://127.0.0.1:9")        # asked first, whatever the variable says
+    main(["doctor"])
+    assert f"(cd / && env -u OKL_SERVICE_URL {command})" in capsys.readouterr().out
+    monkeypatch.delenv("OKL_SERVICE_URL")
     assert left.read_bytes() == before
     left.write_bytes(b"not a database")          # a damaged one is not a reason to fail
     assert main(["check", "--task", "anything at all"]) == 0
@@ -268,7 +285,8 @@ def test_a_closed_folder_in_the_repo_is_named_and_refused(tmp_path, monkeypatch,
     monkeypatch.chdir(inner)
     assert main(argv) == 2
     out, err = capsys.readouterr()
-    assert out == "" and f"okl cannot open {folder.resolve()}" in err and "Traceback" not in err
+    assert out == "" and err.startswith(f"OKL: okl cannot open {folder.resolve()}") and "Traceback" not in err
+    assert "| `OKL: okl cannot open <folder>…` (exit 2)" in GUIDE
     assert not (outer / ".okl" / "okl.db").exists()
 
 
@@ -356,14 +374,18 @@ def test_the_push_review_leaves_its_report_where_okl_reads_it(tmp_path):
     cfg = set_up(checkout, "r")
     repo(checkout, commit=(".okl/config.json",))
     wt = worktree(checkout, tmp_path / "wt")
-    text = (Path(client.__file__).parent / "scaffold" / "ci" / "lesson-review.sh").read_text()
+    for where in (wt, checkout):
+        assert _inbox(where) == str(cfg.parent / client.REVIEW_UNREAD), where
+
+
+def _inbox(where: Path) -> str:
+    """Where the push's review, run in `where`, would leave a report nobody has read."""
+    text = (HOOKS.parent / "ci" / "lesson-review.sh").read_text()
     cut = text[text.index("def git_common_dir():"):text.index("def keep_branch(")]
     script = ("import os, subprocess, sys\nSTATE = None\nwarn = print\n"
               "def run(a): return subprocess.run(a, capture_output=True, text=True)\n" + cut + "\nprint(inbox())")
-    for where in (wt, checkout):
-        said = subprocess.run([shutil.which("python3") or "python3", "-c", script], cwd=where, capture_output=True,
-                              text=True, check=True).stdout.strip()
-        assert said == str(cfg.parent / client.REVIEW_UNREAD), where
+    return subprocess.run([shutil.which("python3") or "python3", "-c", script], cwd=where, capture_output=True,
+                          text=True, check=True).stdout.strip()
 
 
 def test_the_pre_push_hook_reads_the_checkouts_config_in_such_a_worktree(tmp_path):
@@ -373,7 +395,7 @@ def test_the_pre_push_hook_reads_the_checkouts_config_in_such_a_worktree(tmp_pat
     repo(checkout, commit=(".okl/config.json",))
     wt = worktree(checkout, tmp_path / "wt")
     text = (HOOKS.parent / "git-hooks" / "pre-push").read_text()
-    cut = re.search(r"^config_path\(\) \{.*?^\}\n", text, re.S | re.M)
+    cut = re.search(r"^config_path\(\) \{.*?^closed\(\) [^\n]*\n", text, re.S | re.M)
     assert cut
 
     def says(where: Path) -> str:
@@ -383,15 +405,110 @@ def test_the_pre_push_hook_reads_the_checkouts_config_in_such_a_worktree(tmp_pat
     assert Path(says(wt)) == cfg and says(checkout) == ".okl/config.json"
 
 
+@needs_a_closed_folder
+@pytest.mark.parametrize("linked", [False, True], ids=["checkout", "worktree"])
+def test_a_push_says_that_a_closed_folder_left_it_unreviewed(tmp_path, close, linked):
+    """Read as no config at all, the review was off for that push and nothing said so."""
+    checkout = tmp_path / "main"
+    set_up(checkout, "r", review_before_push=True, review_cmd="cat")
+    repo(checkout, commit=(".okl/config.json",))
+    where = worktree(checkout, tmp_path / "wt") if linked else checkout
+    folder = close(checkout / ".okl")
+    fake = tmp_path / "okl"
+    fake.write_text("#!/bin/sh\nexit 2\n")
+    fake.chmod(0o755)
+
+    def push(**env: str) -> str:
+        done = subprocess.run(["bash", str(HOOKS.parent / "git-hooks" / "pre-push"), "origin", "x"], cwd=where.resolve(), input="",
+                              capture_output=True, text=True, env={**os.environ, "OKL_BIN": str(fake), **env})
+        assert done.returncode == 0, "it never holds a push for this"
+        return done.stderr
+    assert f"LESSONS NOT REVIEWED -- okl cannot open {folder.resolve()}, which says whether" in push()
+    assert "LESSONS NOT REVIEWED" not in push(OKL_REVIEW_BEFORE_PUSH="0")
+
+
+@needs_a_closed_folder
+def test_the_push_review_leaves_no_report_beside_a_copy_when_the_checkouts_folder_is_closed(tmp_path, close):
+    """okl refuses there, so a report beside the worktree's copy is one nobody reads."""
+    checkout = tmp_path / "main"
+    set_up(checkout, "r")
+    repo(checkout, commit=(".okl/config.json",))
+    wt = worktree(checkout, tmp_path / "wt")
+    close(checkout / ".okl")
+    assert _inbox(wt) == "None"
+
+
+def test_init_says_when_a_kept_review_script_leaves_its_report_elsewhere(tmp_path, monkeypatch, capsys):
+    """init never replaces ci/lesson-review.sh, so a repo that has it goes on writing the report beside a
+    worktree's copy of the config, where okl no longer looks."""
+    from okl.cli import install
+    where = tmp_path / "main"
+    set_up(where, "r")
+    repo(where, commit=(".okl/config.json",))
+    monkeypatch.chdir(where)
+    script = where / "ci" / "lesson-review.sh"
+    script.parent.mkdir()
+    now = (HOOKS.parent / "ci" / "lesson-review.sh").read_text()
+    cfg = {"review_before_push": True}
+    said = "leaves its report where okl does not look"
+    script.write_text(now)
+    install._say_review_before_push(cfg)
+    assert said not in capsys.readouterr().out, "the control: today's script"
+    script.write_text(now.replace("folders.reverse()", "pass"))
+    install._say_review_before_push(cfg)
+    assert said in capsys.readouterr().out
+    git(where, "rm", "-q", "--cached", ".okl/config.json")
+    client._tracked.cache_clear()
+    install._say_review_before_push(cfg)
+    assert said not in capsys.readouterr().out, "a config git ignores has no copy in a worktree"
+
+
+@needs_a_closed_folder
+def test_init_refuses_by_name_when_only_a_folder_above_can_be_read(tmp_path, monkeypatch, capsys, close):
+    """An outer folder's config answers the first question, and the main checkout's closed folder is
+    then asked about directly: that ended in a traceback on Python 3.11 to 3.13, exit 1."""
+    set_up(tmp_path / "dev", "outer")
+    checkout = tmp_path / "dev" / "main"
+    set_up(checkout, "r")
+    repo(checkout, ignore=".okl/\n")
+    wt = worktree(checkout, tmp_path / "dev" / "wt")
+    folder = close(checkout / ".okl")
+    monkeypatch.chdir(wt)
+    assert main(["init", "--no-seed"]) == 2
+    assert f"okl cannot open {folder.resolve()}" in capsys.readouterr().err
+    assert not (wt / ".okl").exists()
+
+
+def test_the_wait_for_git_comes_out_of_the_briefings_time_for_git(tmp_path, monkeypatch, capsys):
+    """The prompt hook's waits together must fit its timeout, and this one was added beside them."""
+    checkout = tmp_path / "main"
+    set_up(checkout, "r")
+    repo(checkout, commit=(".okl/config.json",))
+    wt = worktree(checkout, tmp_path / "wt")
+    spent: list[float] = []
+    real = client.drift.annotate_briefing
+    monkeypatch.setattr(client.drift, "annotate_briefing",
+                        lambda *a, spent_s, **k: (spent.append(spent_s), real(*a, spent_s=spent_s, **k))[1])
+    monkeypatch.setenv("OKL_HOOK_SPENT_S", "3")
+    client._tracked.cache_clear()
+    client._waited_for_git()
+    for where in (wt, wt, checkout):
+        monkeypatch.chdir(where)
+        assert main(["check", "--task", "x"]) == 0
+    assert 3 < spent[0] < 3 + client._TRACKED_WAIT_S + 1, "the hook's own seconds, and git's"
+    assert spent[1:] == [3, 3], "asked once a command, and never in an ordinary checkout"
+
+
 def test_the_left_store_is_read_without_writing_to_it(tmp_path):
     """Read through SQLite's read-only mode: opening it as a store would migrate it."""
     path = tmp_path / "okl.db"
     with sqlite3.connect(path) as db:
         db.execute("CREATE TABLE node (id TEXT, title TEXT, status TEXT)")
-        db.executemany("INSERT INTO node VALUES (?, ?, ?)", [("a", "A", None), ("seed:x:b", "B", None), ("c", "C", "retired")])
+        db.executemany("INSERT INTO node VALUES (?, ?, ?)", [("a", "A", None), ("seed:x:b", "B", None),
+                                                             ("c", "C", "superseded"), ("d", "D", "obsolete"), ("e", "E", "retracted")])
     db.close()
     before = path.read_bytes()
-    assert client._own_lessons(path) == [("a", "A")]
+    assert client._own_lessons(path) == [("a", "A"), ("e", "E (retracted)")]
     assert path.read_bytes() == before and sorted(p.name for p in tmp_path.iterdir()) == ["okl.db"]
 
 
@@ -411,6 +528,8 @@ def test_with_no_answer_from_git_okl_refuses_rather_than_guess(tmp_path, monkeyp
     assert main(["check", "--task", "x"]) == 2
     out, err = capsys.readouterr()
     assert out == "" and "dubious ownership" in err and "main checkout's" in err
+    assert err.startswith(f"OKL: git could not say whether it tracks {wt.resolve()}")
+    assert "| `OKL: git could not say whether it tracks <file>…` (exit 2) |" in GUIDE
     (checkout / ".okl" / "config.json").unlink()
     assert client._find_config(wt) == (wt / ".okl" / "config.json").resolve()
 

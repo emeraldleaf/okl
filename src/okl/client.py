@@ -231,6 +231,16 @@ def _config_in(folder: Path) -> Path | None:
 
 
 _TRACKED_WAIT_S = 2     # a prompt waits for this once at most: with no answer, okl stops there
+# What that wait took, until a briefing takes it from the time git gets to date its lessons (_waited_for_git).
+_TRACKED_TOOK: list[float] = []
+
+
+def _waited_for_git() -> float:
+    """The seconds spent asking git whose config this is, once: a wait beside the prompt hook's others, all
+    of which must fit its timeout together (lesson waits-budgeted-together-not-apart)."""
+    took = sum(_TRACKED_TOOK)
+    _TRACKED_TOOK.clear()
+    return took
 
 
 @functools.lru_cache(maxsize=64)      # one command asks where its config is several times
@@ -240,10 +250,12 @@ def _tracked(top: Path, path: Path) -> bool:
     git gives no answer okl refuses: a guess would be an empty store, or another's."""
     # As git finds the repository from the folder: a git hook's GIT_DIR may name another one.
     env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")}
+    began = time.monotonic()
     try:
         done = subprocess.run(["git", "-C", str(top), "--literal-pathspecs", "ls-files", "--error-unmatch", "--",
                                path.relative_to(top).as_posix()],
                               capture_output=True, text=True, errors="replace", timeout=_TRACKED_WAIT_S, env=env)
+        _TRACKED_TOOK.append(time.monotonic() - began)
         if done.returncode in (0, 1):
             return done.returncode == 0
         why = (done.stderr.strip().splitlines() or [f"exit {done.returncode}"])[0]
@@ -270,14 +282,16 @@ def left_store() -> tuple[Path, list[tuple[str, str]]] | None:
 
 
 def _own_lessons(path: Path) -> list[tuple[str, str]]:
-    """The id and title of each live lesson in the SQLite file `path` that no seed pack brought. Read
-    only, since opening it as a store would migrate it; [] where it cannot be read as one."""
+    """The id and title of each lesson in the SQLite file `path` that no seed pack brought and a briefing
+    could show: a retracted one too, marked, since a briefing shows it as one to avoid. Read only, since
+    opening it as a store would migrate it; [] where it cannot be read as one."""
     try:
         if not path.is_file():
             return []
         with contextlib.closing(sqlite3.connect(f"{path.as_uri()}?mode=ro", uri=True, timeout=0.5)) as db:
-            return [(str(i), str(t)) for i, t in db.execute(
-                "SELECT id, title FROM node WHERE status IS NULL AND id NOT LIKE 'seed:%' ORDER BY id")]
+            return [(str(i), f"{t} ({status})" if status else str(t)) for i, t, status in db.execute(
+                "SELECT id, title, status FROM node WHERE id NOT LIKE 'seed:%' ORDER BY id")
+                if status not in core._UNBRIEFED]
     except (OSError, sqlite3.Error):
         return []
 
@@ -813,8 +827,8 @@ class Client:
         # Mark briefed lessons whose code changed since their last check (#93). Done here,
         # not in core, because only the client has this repo's checkout: a shared service
         # answering /check has no git history to compare against.
-        drift.annotate_briefing(result, repo, str(root),
-                                spent_s=float(spent) if re.fullmatch("[0-9]{1,6}", spent) else 0.0)
+        drift.annotate_briefing(result, repo, str(root), spent_s=_waited_for_git()
+                                + (float(spent) if re.fullmatch("[0-9]{1,6}", spent) else 0.0))
         if self.mode != "remote" and log:
             # Over a shared service the service logs the briefing it answers; locally, the
             # client is the only one who sees it (#129). Logged after the drift marks, so

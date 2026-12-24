@@ -21,6 +21,7 @@ from ..client import (
     warm_gap,
 )
 from .common import _print_json
+from .verification import shown
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
@@ -72,7 +73,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         hook_timeout = PROMPT_HOOK_TIMEOUT   # the plugin's own hooks.json, which no settings file shows
     waits = _model_wait_lines(client, hook_timeout)
     print(*waits, sep="\n", end="")
-    for line in (*_left_store_lines(), *_index_lines(client), *_interest_lines(client)):
+    for line in (*_left_store_lines(client), *_index_lines(client), *_interest_lines(client)):
         print(line)
     return 1 if (found or twice or warm_fault or waits) else 0
 
@@ -118,18 +119,22 @@ def _unreadable() -> tuple[type[Exception], ...]:
     return (OKLUnreachableError, OKLRejectedError, MissingExtraError, ValueError, OSError, *backend_errors())
 
 
-def _left_store_lines() -> list[str]:
+def _left_store_lines(client: Client) -> list[str]:
     """The lessons in a worktree's own store that okl no longer reads (client.left_store), and how to read
     one, so the person can record it again where okl looks. Informational: only they can say which matter."""
     left = left_store()
     if left is None:
         return []
     path, lessons = left
+    read = f"OKL_DATABASE_URL={shlex.quote(f'sqlite:///{path}')} okl show <id>"
+    if client.mode == "remote":     # a service this repo names is asked first, so it is read from outside the repo
+        read = f"(cd / && env -u OKL_SERVICE_URL {read})"
     return [f"\n• {len(lessons)} lesson(s) are in this worktree's own store, which okl no longer reads: it uses the main "
             f"checkout's here. Read each with the command below, and `okl record` it again if it matters; the store "
             "goes when the worktree does",
-            f"  OKL_DATABASE_URL={shlex.quote(f'sqlite:///{path}')} okl show <id>",
-            *(f"  [{i}] {title}" for i, title in lessons)]
+            f"  {shown(read)}",
+            # Escaped: a title can hide or replace the command above it (approval-display-escapes-control-chars).
+            *(f"  [{shown(i)}] {shown(title)}" for i, title in lessons)]
 
 
 def _index_lines(client: Client) -> list[str]:
