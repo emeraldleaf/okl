@@ -10,13 +10,13 @@
 - **The local models share one limit a briefing, and it is a setting: `model_wait` in `.okl/config.json`, or
   `OKL_MODEL_WAIT`, 10 seconds by default.** Two of them had none, and their time grew with the store or the prompt:
   the hybrid index's embedding of new records, and `--rerank`, which runs for each piece of a long prompt. Past it
-  no new work starts and the briefing says how many records or pieces it left. `okl doctor` exits 1 when a briefing's
+  no new work starts, and okl tells you how many records or pieces were left (the text your agent reads does not). `okl doctor` exits 1 when a briefing's
   waits no longer fit the timeout set on the prompt hook. A shared service allows 3 seconds, under the 5 its client waits.
 - **A client that never finishes its request no longer keeps other prompts from the warm model.** The server read one
   connection at a time, so one that stopped part way held it for 30 seconds.
 - **A hybrid briefing looks for new records once, not once for each piece of a long prompt,** and `/check` on a
   SQLite copy that `okl push` keeps no longer writes vectors into it. Where a briefing may not embed them, a copy or a
-  shared database, it says how many its index lacks.
+  shared database, okl tells you how many its index lacks.
 - **A prompt no longer waits on, or is blocked by, a warm model that answers badly (part of #635).** Its timeout
   was applied to each read, so a reply sent a byte at a time held a prompt well past it; it now covers the whole
   exchange. A reply okl cannot read ended `okl check` with an error, which blocks the prompt; the briefing now goes

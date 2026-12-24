@@ -393,6 +393,16 @@ def test_a_model_wait_okl_cannot_use_is_refused(bad):
         model_wait_setting(None, bad)
 
 
+def test_the_warm_refresh_gets_half_of_model_wait(store, monkeypatch):
+    """The docs say up to 5 s, half of `model_wait`. Their checks halve the constant themselves, so the split
+    changed in core.check would have left them wrong and green (the lesson review of #640)."""
+    given = []
+    monkeypatch.setattr(core, "_refresh_warm", lambda _s, deadline_s, **_k: given.append(deadline_s) or (0, None))
+    core.check(store, repo="r", task="a task")
+    core.check(store, repo="r", task="a task", model_wait=4.0)
+    assert given == [core.MODEL_WAIT_S / 2, 2.0]
+
+
 def test_model_wait_reaches_the_briefing_and_doctor_says_when_it_can_lose_one(store, monkeypatch):
     """In a local check, through the client; and a wait past the prompt hook's timeout loses the whole
     briefing with nothing said, so doctor says it."""

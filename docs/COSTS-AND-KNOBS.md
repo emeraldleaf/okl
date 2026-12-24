@@ -78,7 +78,7 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   its local models may still start work: 10 unless you set it. The warm model's embedding of new
   lessons and its reading of a long prompt get half each; the hybrid index's embedding of new
   records and `--rerank` get what is left. What has started is finished (loading a model, one rerank); then
-  the briefing goes on without the rest and says what it left out. Lower it for a faster prompt. Claude Code cancels the prompt hook at its timeout
+  the briefing goes on without the rest, and okl tells you what was left out (`--format json` has it too; the text your agent reads does not). Lower it for a faster prompt. Claude Code cancels the prompt hook at its timeout
   (30 seconds unless you set another), a briefing's other waits included; `okl doctor` exits 1 when they no longer fit. A shared
   service reads only `OKL_MODEL_WAIT`, and allows 3 seconds without it, since its client waits 5 for an answer.
 - **The Claude Code prompt hook takes two of these from the environment**: `OKL_BRIEFING_LIMIT=N`
@@ -426,7 +426,7 @@ numpy the search takes about 4 ms at 10,000 records and 24 ms at 50,000, after r
 vectors out of the store in 15 ms and 80 ms; on a local store it also reads every record's text, to
 find those recorded or changed since, a cost that grows with the store as that read does), and one vector
 per record in the store, built by `okl embed` and kept current by each hybrid briefing on a local store,
-which embeds the records recorded or changed since for as long as `model_wait` allows and says how many it
+which embeds the records recorded or changed since for as long as `model_wait` allows and tells you how many it
 left (all of them on a shared database, or a copy that `okl push` keeps: a briefing never writes those). It buys one more
 paraphrased task in eight finding its lesson on the held-out set, nothing on tickets or bug
 reports, and one record more on two of six short prompts. Before it, the two free arms did
@@ -444,8 +444,8 @@ under `FASTEMBED_CACHE_PATH` when you set it; the temp directory fastembed would
 is pruned by the OS), about 0.5 s per check with the model loaded and 0.9 s for a process's first call (the hook runs
 `okl check` as a new process each time, so each check pays the load), and nothing in the
 store. A long prompt is searched in pieces of up to 40 subject words and each is reranked, so the time
-grows with the prompt, up to `model_wait`; the pieces after that keep the first stage's order, and the
-briefing says for how many. When a cached file is missing or damaged the first stage's order stands and `okl check` says how to
+grows with the prompt, up to `model_wait`; the pieces after that keep the first stage's order, and
+okl tells you for how many. When a cached file is missing or damaged the first stage's order stands and `okl check` says how to
 repair it (`rerank_unavailable` in the JSON): `okl embed` fetches a missing file, and exits 2 on a
 damaged one until you delete the folder it names. It reorders the first 24 candidates by how well each record answers the task. On the
 held-out set that moved one paraphrase into the briefing and one bug report out, left the
