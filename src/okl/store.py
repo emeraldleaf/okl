@@ -802,9 +802,9 @@ class Store:
 
     def write_wait(self, seconds: float) -> contextlib.AbstractContextManager[None]:
         """Within it, a write on this thread waits at most `seconds` for a lock another process holds,
-        then raises, rather than SQLite's 5 s: a briefing's refresh and a search write vectors only
-        when they can, inside a wait of their own. The connection's wait is back after it. Changes
-        nothing on Postgres, which neither writes this way (Store.local)."""
+        then raises, rather than SQLite's 5 s: a briefing's two refreshes and its log write only when
+        they can, inside waits of their own. The connection's wait is back after it. Changes
+        nothing on Postgres, where a briefing never refreshes the vectors (Store.briefings_embed)."""
         return self._impl.write_wait(seconds)
 
     def close(self) -> None:
