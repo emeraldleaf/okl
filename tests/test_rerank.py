@@ -349,3 +349,143 @@ def test_the_reranker_is_cached_under_the_cache_home_not_the_temp_dir(monkeypatc
     monkeypatch.setattr(rerank, "_LOADED", {})
     rerank.load_model("m")
     assert seen["cache_dir"] == str(tmp_path / "theirs")
+
+
+def test_a_long_prompts_later_pieces_keep_the_first_order_once_the_time_is_up(store, monkeypatch):
+    """The reranker read every piece's candidates anew, so a prompt waited longer the longer it was (#635)."""
+    from okl.cli.lessons import _person_notes
+    core.record(store, type="Rule", title="filler1 filler2 filler90 filler91", scope="org")
+    runs = []
+
+    class Slow(FakeEncoder):
+        def rerank(self, query, documents):
+            runs.append(query)
+            clock[0] += 3
+            return super().rerank(query, documents)
+    clock = [100.0]
+    monkeypatch.setattr(core, "time", type("Clock", (), {"monotonic": staticmethod(lambda: clock[0])}))
+    monkeypatch.setattr(rerank, "load_model", lambda *a, **k: Slow())
+    long = " ".join(f"filler{i}" for i in range(120))
+    whole = core.check(store, repo="r", task=long, rerank=True)
+    assert whole["rerank"] is True and "rerank_unavailable" not in whole
+    once = core.check(store, repo="r", task=long, rerank=True, model_wait=1.0)
+    assert once["pieces"] == 3 and once["rerank"] is True and core.briefed_ids(once) == core.briefed_ids(whole)
+    assert once["rerank_unavailable"].startswith("for 2 of the 3 pieces: ") and "model_wait" in once["rerank_unavailable"]
+    assert any("without the reranker: for 2 of the 3 pieces" in n for n in _person_notes(once))
+    runs.clear()
+    none = core.check(store, repo="r", task=long, rerank=True, model_wait=0.0)
+    assert runs == [] and none["rerank"] is False and none["rerank_unavailable"] == core.RERANK_LATE
+
+
+@pytest.mark.parametrize(("env", "configured", "want"), [
+    (None, None, None), ("", 4, 4.0), ("2.5", 4, 2.5), (None, "3", 3.0)])
+def test_model_wait_reads_the_environment_over_the_config(env, configured, want):
+    """As the settings beside it do; None is the default, core.MODEL_WAIT_S."""
+    from okl.client import model_wait_setting
+    assert model_wait_setting(env, configured) == want
+
+
+@pytest.mark.parametrize("bad", ["0", "-1", "ten", "nan", "inf", True, [3], 10**400])
+def test_a_model_wait_okl_cannot_use_is_refused(bad):
+    """Read as the default it would hide the setting it was meant to make."""
+    from okl.client import model_wait_setting
+    with pytest.raises(ValueError, match="model_wait must be a number of seconds above zero"):
+        model_wait_setting(None, bad)
+
+
+def test_the_warm_refresh_gets_half_of_model_wait(store, monkeypatch):
+    """The docs say up to 5 s, half of `model_wait`. Their checks halve the constant themselves, so the split
+    changed in core.check would have left them wrong and green (the lesson review of #640)."""
+    given = []
+    monkeypatch.setattr(core, "_refresh_warm", lambda _s, deadline_s, **_k: given.append(deadline_s) or (0, None))
+    core.check(store, repo="r", task="a task")
+    core.check(store, repo="r", task="a task", model_wait=4.0)
+    assert given == [core.MODEL_WAIT_S / 2, 2.0]
+
+
+def test_model_wait_reaches_the_briefing_and_doctor_says_when_it_can_lose_one(store, monkeypatch):
+    """In a local check, through the client; and a wait past the prompt hook's timeout loses the whole
+    briefing with nothing said, so doctor says it."""
+    from okl.cli.health import _model_wait_lines
+    from okl.client import Client
+    got = {}
+    monkeypatch.setattr(core, "check", lambda *a, **k: got.update(k) or {"next_actions": []})
+    c = Client({"repo": "r", "model_wait": 4})
+    monkeypatch.setattr(c, "_local_store", lambda: store)
+    c.check("a task", log=False)
+    assert got["model_wait"] == 4.0 and _model_wait_lines(c, 30.0) == []
+    assert _model_wait_lines(Client({"repo": "r"}), 30.0) == []
+    (long,) = _model_wait_lines(Client({"repo": "r", "model_wait": 25}), 30.0)
+    assert "can take 43.5 s here (`model_wait` is 25 of them)" in long and "lower model_wait to 11.5" in long
+    assert _model_wait_lines(Client({"repo": "r", "model_wait": 25})) == []         # no prompt hook to cancel it
+    assert _model_wait_lines(Client({"repo": "r", "model_wait": 25}), 60.0) == []   # a longer timeout set here
+    (short,) = _model_wait_lines(Client({"repo": "r"}), 10.0)                       # and a shorter one
+    assert "cancelled at 10 s" in short and "lower model_wait" not in short
+    (bad,) = _model_wait_lines(Client({"repo": "r", "model_wait": "soon"}))
+    assert "model_wait must be a number of seconds above zero, not 'soon'" in bad
+
+
+def test_doctor_reads_the_timeout_set_on_the_prompt_hook(tmp_path, monkeypatch):
+    """`okl init` keeps a timeout a person chose, so okl's own is not always the one that cancels it."""
+    import json
+
+    from okl.coexist import prompt_hook_timeout
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    (tmp_path / ".claude").mkdir()
+    settings = tmp_path / ".claude" / "settings.json"
+
+    def with_hooks(*hooks):
+        settings.write_text(json.dumps({"hooks": {"UserPromptSubmit": [{"hooks": list(hooks)}, "not a group"]}}))
+        return prompt_hook_timeout(tmp_path, tmp_path / "home")
+    okl = {"type": "command", "command": '"$CLAUDE_PROJECT_DIR/.claude/hooks/userpromptsubmit-okl-check.sh"'}
+    assert with_hooks({**okl, "timeout": 60}, {"command": "other.sh", "timeout": 5}) == 60
+    assert with_hooks(okl) == 30 and with_hooks({**okl, "timeout": 60}, okl) == 30   # Claude Code's default
+    assert with_hooks({"command": "other.sh", "timeout": 5}) is None
+
+
+@pytest.mark.parametrize("decision", ["floor", "tiered"])
+def test_a_wider_search_after_the_time_is_up_is_not_reranked(store, monkeypatch, decision):
+    """One piece searches again, wider, while the floor leaves too few: the time was looked at only when
+    the piece began, so each of those searches was reranked past it (CodeRabbit on this change)."""
+    for i in range(60):
+        core.record(store, type="Rule", title=f"rule {i}", body="alpha", scope="org")
+    clock, runs = [100.0], []
+
+    class Slow(FakeEncoder):
+        def rerank(self, query, documents):
+            runs.append(query)
+            clock[0] += 3
+            return super().rerank(query, documents)
+    monkeypatch.setattr(core, "time", type("Clock", (), {"monotonic": staticmethod(lambda: clock[0])}))
+    monkeypatch.setattr(rerank, "load_model", lambda *a, **k: Slow())
+    core.check(store, repo="r", task="alpha beta", limit=3, rerank=True, decision=decision)
+    assert len(runs) > 1, "the search never widened, so this tests nothing"
+    runs.clear()
+    out = core.check(store, repo="r", task="alpha beta", limit=3, rerank=True, decision=decision, model_wait=1.0)
+    assert len(runs) == 1 and out["rerank_unavailable"] == core.RERANK_LATE
+    # the floor briefs from its last, widest search, which was not reranked; the tiered decision's
+    # lessons in full come from the first, which was
+    assert out["rerank"] is (decision == "tiered")
+
+
+def test_doctor_exits_1_on_a_model_wait_that_refuses_every_check(tmp_path, monkeypatch, capsys):
+    """It said every check is refused, and exited 0: a hook or a CI job read the setup as clean."""
+    import json
+
+    from okl.cli import main
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    (tmp_path / ".okl").mkdir()
+    (tmp_path / ".claude").mkdir()
+    config, settings = tmp_path / ".okl" / "config.json", tmp_path / ".claude" / "settings.json"
+    hook = {"hooks": {"UserPromptSubmit": [{"hooks": [{"type": "command", "command": "userpromptsubmit-okl-check.sh"}]}]}}
+    plugin = {"enabledPlugins": {"okl@okl": True}}
+    for wired, extra, code in (
+            (hook, {}, 0), (hook, {"model_wait": "soon"}, 1), (hook, {"model_wait": 25}, 1), (plugin, {"model_wait": 25}, 1),
+            ({}, {"model_wait": 25}, 0), ({}, {"model_wait": "soon"}, 1),   # no prompt hook here to cancel a briefing
+            (hook, {"model_wait": "soon", "service_url": "http://127.0.0.1:9"}, 0)):   # not read there
+        settings.write_text(json.dumps(wired))
+        config.write_text(json.dumps({"repo": "r", **extra}))
+        assert main(["doctor"]) == code, (wired, extra)
+        assert ("model_wait" in capsys.readouterr().out) is bool(code)

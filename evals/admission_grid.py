@@ -28,6 +28,7 @@ def main() -> int:
                                                         gs.variants)
     COSINES = (0.0, 0.25, 0.30, 0.35)
     RANKS = (1, 2, 3, 5)
+    semantic.refresh(store)   # a search only reads the vectors there are
 
 
     def pool_view(text: str, interests: list[str] | None) -> tuple[list[dict], set[str]]:

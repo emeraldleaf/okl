@@ -325,11 +325,11 @@ def test_the_prompt_hook_finishes_before_claude_code_cancels_it():
     quietly reopening the fail-open. The model: quick failures are retried, then one slow
     try ends the loop. urllib's timeout is not a limit on the whole call: it applies to each
     connect and each read, and a connect is tried once per address the host resolves to,
-    so a slow try is budgeted as two stalled addresses (an A and an AAAA record behind a
-    firewall that drops rather than refuses). What no per-socket timeout bounds, a DNS
-    lookup that hangs or a service that sends a byte every few seconds, is not covered.
+    so the limit on a whole briefing (_CHECK_WAIT_S) leaves room for two stalled addresses (an A and
+    an AAAA record behind a firewall that drops rather than refuses). That limit also ends what no
+    per-socket timeout does: a DNS lookup that hangs, a service that sends a byte every few seconds.
     """
-    from okl.client import _HTTP_TIMEOUT_S
+    from okl.client import _CHECK_WAIT_S, _HTTP_TIMEOUT_S
 
     # ARRANGE — the retry loop as the hook ships it (the repo's own copies are held
     # byte-identical to this one by test_mirror_files_identical)
@@ -358,27 +358,136 @@ def test_the_prompt_hook_finishes_before_claude_code_cancels_it():
     hook_prelude_s = 1.0
 
     # ACT — the longest the hook can take: quick failures until the last try, which stalls
-    slow_try_s = stalled_addresses * _HTTP_TIMEOUT_S + start_allowance_s
+    assert stalled_addresses * _HTTP_TIMEOUT_S <= _CHECK_WAIT_S   # else the second address is never tried
+    slow_try_s = _CHECK_WAIT_S + start_allowance_s
     worst_case_s = (hook_prelude_s + layers_passed_over * quick_fail_s
                     + (attempts - 1) * (quick_try_s + float(pause.group(1))) + slow_try_s)
 
     # ASSERT — the hook ends, and blocks, before Claude Code gives up on it
     assert worst_case_s < PROMPT_HOOK_TIMEOUT, (
         f"{attempts - 1} quick tries (< {quick_try_s} s each, then a {pause.group(1)} s pause) "
-        f"+ one try stalled on {stalled_addresses} addresses at {_HTTP_TIMEOUT_S} s each = "
+        f"+ one try given up on at {_CHECK_WAIT_S} s = "
         f"{worst_case_s} s, which Claude Code cuts off at {PROMPT_HOOK_TIMEOUT} s "
         f"and lets the prompt through unbriefed")
 
 
 def test_a_local_briefings_waits_together_fit_the_prompt_hooks_timeout():
     """A local store's waits that have a limit, each at its limit in one briefing: the warm model's refresh and the long
-    prompt's pieces, git dating the briefed lessons' files, and the two writes a locked store holds up.
+    prompt's pieces, the vector of a prompt in one piece, git dating the briefed lessons' files, and the two writes a locked store holds up.
     Each limit is set where it is used, so one raised alone could pass the hook's timeout and let the
     prompt through unbriefed (#635). At 5 s for the log it did."""
-    from okl import core, drift, semantic, warm
-    starting_s = 2.0   # the hook's own python3 calls, and okl's
-    waits = (2 * warm.PRIME_TIMEOUT_S, drift.GIT_TIMEOUT, core.LOG_WRITE_WAIT_S, semantic.SEARCH_WRITE_WAIT_S)
-    assert starting_s + sum(waits) < PROMPT_HOOK_TIMEOUT, waits
+    from okl import client, core, drift, semantic, warm
+    from okl.cli.health import _briefing_waits_s
+    waits = (core.MODEL_WAIT_S, warm.TIMEOUT_S, drift.GIT_TIMEOUT, core.LOG_WRITE_WAIT_S, semantic.REFRESH_WRITE_WAIT_S)
+    assert sum(waits) + 2.0 == _briefing_waits_s(core.MODEL_WAIT_S) < PROMPT_HOOK_TIMEOUT, waits
+    # and over a shared service: its answer, then git
+    assert 2.0 + client._CHECK_WAIT_S + drift.GIT_TIMEOUT < PROMPT_HOOK_TIMEOUT
+
+
+def _dripping(head: bytes, body: bytes, every: float) -> type[BaseHTTPRequestHandler]:
+    """A service that sends `head` at once and `body` a byte at a time."""
+    class _Drips(_replying(head)):  # type: ignore[misc]
+        def _reply(self):
+            super()._reply()
+            with contextlib.suppress(OSError):   # the client gave up
+                for byte in body:
+                    time.sleep(every)
+                    self.wfile.write(bytes([byte]))
+                    self.wfile.flush()
+    return _Drips
+
+
+@contextlib.contextmanager
+def _service_that_drips(head: bytes, body: bytes, every: float = 0.1):
+    server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), _dripping(head, body, every))
+    server.daemon_threads = True
+    worker = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05})
+    worker.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}"
+    finally:
+        server.shutdown()
+        worker.join()
+        server.server_close()
+
+
+_HEAD = b"HTTP/1.1 %s\r\nContent-Type: application/json\r\nContent-Length: 40\r\n\r\n"
+_SLOW_BODY = b'{"repo": "t"}' + b" " * 27
+
+
+@pytest.mark.parametrize(("head", "body"), [
+    pytest.param(_HEAD % b"200 OK", _SLOW_BODY, id="its answer"),
+    pytest.param(_HEAD % b"500 Internal Server Error", _SLOW_BODY, id="its error's text"),
+    pytest.param(b"", _HEAD % b"200 OK", id="its headers"),
+])
+def test_a_service_that_sends_a_little_at_a_time_is_given_up_on(monkeypatch, tmp_path, head, body):
+    """The timeout starts again at each read: a service sending a byte every 2 s was still waited for
+    past the hook's 30, so the prompt hook was cancelled and the prompt went through unbriefed (#635)."""
+    from okl import client
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(client, "_CHECK_WAIT_S", 0.4)
+    with _service_that_drips(head, body) as url:
+        started = time.monotonic()
+        with pytest.raises(client.OKLUnreachableError, match="no full reply came within the 0.4 s a briefing waits"):
+            client.Client({"repo": "t", "service_url": url}).check("add a refund endpoint")
+        assert time.monotonic() - started < 3.5   # the whole reply takes 4 s
+
+
+def test_a_request_given_up_on_ends(monkeypatch, tmp_path):
+    """Its thread and socket stayed for as long as the service kept sending, one more for each briefing
+    of a process that runs for hours (CodeRabbit on this change)."""
+    import threading
+
+    from okl import client
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(client, "_CHECK_WAIT_S", 0.3)
+    before = set(threading.enumerate())
+    with _service_that_drips(_HEAD % b"200 OK", b" " * 40) as url, pytest.raises(client.OKLUnreachableError):
+        client.Client({"repo": "t", "service_url": url}).check("add a refund endpoint")
+    left = [t for t in threading.enumerate() if t.name == "okl-request" and t not in before]
+    for t in left:
+        t.join(1.0)   # the reply itself takes 4 s
+    assert not any(t.is_alive() for t in left)
+
+
+def test_a_briefings_requests_share_one_wait_and_what_came_is_briefed(monkeypatch):
+    """The check answers and the standing lessons' requests crawl: each had its own wait, so ten of
+    them could outlast the hook together. What was answered is briefed, and the rest is said."""
+    from okl import client
+    clock, asked = [100.0], []
+    monkeypatch.setattr(client, "time", type("Clock", (), {"monotonic": staticmethod(lambda: clock[0])}))
+
+    def ask(self, path, payload=None):
+        asked.append(path)
+        if path != "/check":
+            clock[0] += 0.6 * client._CHECK_WAIT_S
+        return {"decision": self.decision} if path == "/check" else {"node": None}
+    monkeypatch.setattr(client.Client, "_post_now", ask)
+    monkeypatch.setattr(client.Client, "_get_now", ask)
+    c = client.Client({"repo": "t", "service_url": "http://127.0.0.1:9", "standing": [f"n{i}" for i in range(10)]})
+    out = c.check("add a refund endpoint")
+    assert len(asked) == 3, asked   # the check, and the two that fit
+    assert "no full reply came" in out["standing_unavailable"]
+
+
+def test_only_a_briefing_has_the_limit(monkeypatch):
+    """A drift reading of a large store over a slow line may take longer and still move."""
+    from okl import client
+    monkeypatch.setattr(client, "_CHECK_WAIT_S", 0.1)
+    with _service_that_drips(_HEAD % b"200 OK", b'{"nodes": []}' + b" " * 27, every=0.01) as url:
+        assert client.Client({"repo": "t", "service_url": url}).all_nodes() == []
+
+
+def test_the_services_models_fit_the_wait_its_client_gives_an_answer():
+    """Reranking a long prompt piece by piece took longer, and the client gave up. The guide states each."""
+    from okl import client, core, service
+    assert service.MODEL_WAIT_S + 1 < client._HTTP_TIMEOUT_S
+    doc = " ".join((ROOT / "docs" / "COSTS-AND-KNOBS.md").read_text().split())
+    assert re.findall(r"may still start work: (\d+) unless you set it", doc) == [f"{core.MODEL_WAIT_S:g}"]
+    assert re.findall(r"allows (\d+) seconds without it, since its client waits (\d+) for an answer", doc) == [
+        (f"{service.MODEL_WAIT_S:g}", f"{client._HTTP_TIMEOUT_S:g}")]
+    log = " ".join((ROOT / "docs" / "COMMANDS.md").read_text().replace("#", " ").split())
+    assert re.findall(r"for up to (\d+) s \(half of `model_wait`\)", log) == [f"{core.MODEL_WAIT_S / 2:g}"]
 
 
 def test_every_registration_of_the_prompt_hook_carries_okls_timeout():

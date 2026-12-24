@@ -102,6 +102,7 @@ def main() -> int:
     if HYBRID:
         # A probe that claimed the semantic arm while silently falling back would be a lie.
         try:
+            semantic.refresh(store)   # a search only reads the vectors there are
             semantic.search(store, "probe", limit=1)
         except semantic.SemanticUnavailableError as e:
             sys.exit(f"probe: --hybrid asked for but {e}")

@@ -601,6 +601,8 @@ class Store:
             self._impl.close()   # a store that fails to open leaves no connection behind
             raise
         self._declared: set[str] | None = None
+        # Set by the service that serves a copy `okl push` keeps (create_app): see briefings_embed.
+        self.is_copy = False
 
     # -- writes -------------------------------------------------------------
     def add_node(self, node: Node) -> str:
@@ -786,15 +788,23 @@ class Store:
         """Whether this store is a file on this machine (SQLite), not a database others share."""
         return self.url.startswith("sqlite")
 
+    @property
+    def briefings_embed(self) -> bool:
+        """Whether a briefing may write the vectors of lessons recorded since an index was built: only
+        in a store on this machine that is its own source of truth. One reader of a shared store would
+        write them for everyone, and a SQLite copy that `okl push` keeps, served with `okl serve
+        --copy`, was written by each hybrid `/check` (#635)."""
+        return self.local and not self.is_copy
+
     def delete_embedding(self, node_id: str, model: str) -> None:
         """Drop one record's vector under `model`; nothing happens when there is none."""
         self._impl.delete_embedding(node_id, model)
 
     def write_wait(self, seconds: float) -> contextlib.AbstractContextManager[None]:
         """Within it, a write on this thread waits at most `seconds` for a lock another process holds,
-        then raises, rather than SQLite's 5 s: a briefing's refresh and a search write vectors only
-        when they can, inside a wait of their own. The connection's wait is back after it. Changes
-        nothing on Postgres, which neither writes this way (Store.local)."""
+        then raises, rather than SQLite's 5 s: a briefing's two refreshes and its log write only when
+        they can, inside waits of their own. The connection's wait is back after it. Changes
+        nothing on Postgres, where a briefing never refreshes the vectors (Store.briefings_embed)."""
         return self._impl.write_wait(seconds)
 
     def close(self) -> None:

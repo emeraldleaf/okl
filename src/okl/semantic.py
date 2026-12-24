@@ -25,7 +25,6 @@ not something to build before a store exists that needs it.
 """
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import struct
 import time
@@ -43,13 +42,11 @@ EXTRA = "observed-knowledge-ledger[hybrid]"
 # short real prompts gain at most one record each; 0.25, the first pass, admitted 31 records
 # to one of them. Lower lines buy paraphrase recall at the cost of precision; see §4q.
 SUBJECT_SIMILARITY = 0.40
-# How long a search's writes wait, all of them together, for a store another process holds locked,
-# and how long after one was refused this process leaves that store unwritten (search). Longer is
-# lost to the prompt, and the next search a minute on, or `okl embed`, adds what this one could not.
-SEARCH_WRITE_WAIT_S = 0.5
-REFUSED_FOR_S = 60.0
-# Stores whose vectors a search could not write, by url, with when (time.monotonic()).
-_REFUSED: dict[str, float] = {}
+# How long a refresh's writes wait, all of them together, for a store another process holds locked.
+# Longer is lost to the prompt, and the next briefing, or `okl embed`, adds what this one could not.
+REFRESH_WRITE_WAIT_S = 0.5
+# Records embedded between two looks at the clock: well under a second of work.
+REFRESH_BATCH = 128
 
 
 class SemanticUnavailableError(RuntimeError):
@@ -120,25 +117,54 @@ def unpack(blob: bytes) -> list[float]:
     return list(struct.unpack(f"<{len(blob) // 4}f", blob))
 
 
-def stale(store: Store, model_id: str = MODEL_ID,
-          rows: list[tuple[str, str, bytes]] | None = None) -> tuple[list[Node], list[Node], set[str]]:
+def stale(store: Store, model_id: str = MODEL_ID) -> tuple[list[Node], list[Node], set[str]]:
     """The records whose vectors are missing or older than their text, every record, and the ids
-    that have vectors; `rows` are the store's vectors when the caller has read them already."""
-    have = {node_id: digest for node_id, digest, _ in (store.embeddings(model_id) if rows is None else rows)}
+    that have vectors."""
+    have = {node_id: digest for node_id, digest, _ in store.embeddings(model_id)}
     nodes = store.all_nodes()
     return [n for n in nodes if have.get(n.id) != text_hash(record_text(n))], nodes, set(have)
 
 
-def _embed_records(store: Store, model: Any, model_id: str, todo: list[Node],
-                   wait: float | None = None) -> list[list[float]]:
-    """Vectors for `todo`, kept in the store and returned. With `wait`, the writes together wait that
-    long for a store another process holds locked (Store.write_wait), not SQLite's 5 s each."""
+def _embed_records(store: Store, model: Any, model_id: str, todo: list[Node]) -> list[list[float]]:
+    """Vectors for `todo`, kept in the store and returned."""
     vectors = encode(model, [record_text(n) for n in todo]) if todo else []
-    end = None if wait is None else time.monotonic() + wait
     for n, v in zip(todo, vectors, strict=True):
-        with contextlib.nullcontext() if end is None else store.write_wait(max(0.0, end - time.monotonic())):
-            store.put_embedding(n.id, model_id, text_hash(record_text(n)), pack(v))
+        store.put_embedding(n.id, model_id, text_hash(record_text(n)), pack(v))
     return vectors
+
+
+def refresh(store: Store, until: float | None = None, model_id: str = MODEL_ID) -> int:
+    """Embed the records recorded or changed since this store's vectors were made, until none is left
+    or `until` (a time.monotonic() reading) has passed; returns how many are left. A hybrid briefing
+    calls it once, before it searches: nothing else kept the vectors current, and on 2026-12-22 okl's
+    own store had records added since `okl embed` with none.
+
+    Each search did this itself, so a long prompt read every record's text again for each piece, and
+    embedded a backlog of any size while the prompt waited (#635). Only in a store `okl embed` indexed;
+    where a briefing may not write the vectors (Store.briefings_embed) every stale record is left, and
+    counted, or the search would pass for one of the whole store.
+    One that refuses a write, being locked or read-only, keeps the vectors it has. Raises
+    SemanticUnavailableError when there is a record to embed and no model to do it."""
+    from .store import backend_errors
+    if not store.has_embeddings(model_id):
+        return 0
+    todo = stale(store, model_id)[0]
+    if not (todo and store.briefings_embed):
+        return len(todo)
+    model = load_model(model_id, offline=True)
+    done, writes_end = 0, None
+    while done < len(todo) and (until is None or time.monotonic() < until):
+        batch = todo[done:done + REFRESH_BATCH]
+        vectors = encode(model, [record_text(n) for n in batch])
+        writes_end = writes_end or time.monotonic() + REFRESH_WRITE_WAIT_S
+        try:
+            for n, v in zip(batch, vectors, strict=True):
+                with store.write_wait(max(0.0, writes_end - time.monotonic())):
+                    store.put_embedding(n.id, model_id, text_hash(record_text(n)), pack(v))
+                done += 1
+        except backend_errors():
+            break
+    return len(todo) - done
 
 
 def build_index(store: Store, model_id: str = MODEL_ID, *, offline: bool = False) -> dict[str, Any]:
@@ -158,30 +184,13 @@ def search(store: Store, text: str, limit: int, model_id: str = MODEL_ID) -> lis
     """The `limit` records nearest to `text` by cosine, best first, as (id, score).
 
     Raises SemanticUnavailableError when the model is not cached or no record has a vector, so
-    the caller falls back to the full-text search and says so. On a local store, records recorded
-    or changed since their vectors were made are embedded first.
+    the caller falls back to the full-text search and says so. It reads the vectors the store has:
+    refresh() adds those of records recorded since.
     """
     rows = store.embeddings(model_id)
     if not rows:
         raise SemanticUnavailableError("no record has a vector yet; run `okl embed`")
     model = load_model(model_id, offline=True)
-    # A local store's records recorded or changed since `okl embed`, embedded with the model this
-    # search loaded anyway: nothing else kept the vectors current, and on 2026-12-22 okl's own
-    # store had records added since with none. Not a shared store: one reader would write it for
-    # all. Finding them reads every record's text, a cost that grows with the store as the vectors'
-    # read does. A store that refuses a write keeps the vectors it has: one another process holds
-    # locked, after a wait of SEARCH_WRITE_WAIT_S, not SQLite's 5 s a write, or one that cannot be
-    # written. It is not written again for REFUSED_FOR_S: a briefing searches each piece of a long
-    # prompt, and again each time it widens the window, so each search's wait came again on top of
-    # the hook's own (review on #636).
-    if store.local and time.monotonic() - _REFUSED.get(store.url, float("-inf")) >= REFUSED_FOR_S:
-        from .store import backend_errors
-        try:
-            if _embed_records(store, model, model_id, stale(store, model_id, rows)[0], SEARCH_WRITE_WAIT_S):
-                rows = store.embeddings(model_id)
-        except backend_errors():
-            _REFUSED[store.url] = time.monotonic()
-            rows = store.embeddings(model_id)
     q = encode(model, [text])[0]
     try:
         import numpy as np

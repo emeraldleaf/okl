@@ -19,8 +19,9 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     Exit 1 when any is found, when okl itself is wired twice (its plugin enabled AND
     its hooks registered in the project or user settings, so every prompt is briefed
-    twice), or when the repo turned the warm model on and the okl its hooks run cannot
-    load it (#522) -- findings, per the CLI contract -- and 0 when none is. It reads settings files, asks git where
+    twice), when the repo turned the warm model on and the okl its hooks run cannot
+    load it (#522), or when `model_wait` is refused or a briefing's waits can outlast the prompt hook
+    (_model_wait_lines) -- findings, per the CLI contract -- and 0 when none is. It reads settings files, asks git where
     its hooks live, and, where `okl init --owner` set an owner, asks GitHub through gh whether
     the owner's approval is enforced (a few reads; informational, not a finding). Where a
     store exists it reads its lessons, to say which the interests keep out of briefings
@@ -28,6 +29,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     schema upgrade any command makes when it opens an older store.
     """
     from .. import coexist
+    from .install import PROMPT_HOOK_TIMEOUT
     cfg = _find_config()
     root = project_root()
     found = coexist.detect(root, Path.home())
@@ -56,9 +58,46 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     if warm_line:
         print(f"\n{warm_line}" if warm_fault else warm_line)
     client = Client()
+    hook_timeout = coexist.prompt_hook_timeout(root, Path.home())
+    if hook_timeout is None and coexist.okl_plugin_enabled(root, Path.home()):
+        hook_timeout = PROMPT_HOOK_TIMEOUT   # the plugin's own hooks.json, which no settings file shows
+    waits = _model_wait_lines(client, hook_timeout)
+    print(*waits, sep="\n", end="")
     for line in (*_index_lines(client), *_interest_lines(client)):
         print(line)
-    return 1 if (found or twice or warm_fault) else 0
+    return 1 if (found or twice or warm_fault or waits) else 0
+
+
+def _briefing_waits_s(model_wait: float) -> float:
+    """The longest a local briefing's waits that have a limit can take together, with two seconds for
+    the hook and okl to start: the local models, the vector of a prompt in one piece (asked for after the
+    hybrid refresh, which may have used all of `model_wait`), git dating the briefed lessons' files, and
+    the two writes a locked store holds up. Each limit is set where it is used, and the prompt hook is
+    cancelled at a timeout of its own, so what must fit it is added up here."""
+    from .. import core, drift, semantic, warm
+    return 2.0 + model_wait + warm.TIMEOUT_S + drift.GIT_TIMEOUT + core.LOG_WRITE_WAIT_S + semantic.REFRESH_WRITE_WAIT_S
+
+
+def _model_wait_lines(client: Client, hook_timeout: float | None = None) -> list[str]:
+    """A `model_wait` okl refuses, or waits that together can outlast the prompt hook's timeout
+    (`hook_timeout`): Claude Code then cancels the hook, and the prompt goes through with no briefing and
+    nothing said. With no prompt hook here (None: `okl init --no-claude`) nothing cancels a briefing, so
+    only a refused setting is said. Nothing over a shared service, whose check does not read the setting."""
+    from .. import core
+    if client.mode == "remote":
+        return []
+    try:
+        wait = client.model_wait or core.MODEL_WAIT_S
+    except ValueError as e:
+        return [f"\n! {e}; every `okl check` is refused until it is mended\n"]
+    if hook_timeout is None:
+        return []
+    total, room = _briefing_waits_s(wait), hook_timeout - _briefing_waits_s(0.0)
+    if total <= hook_timeout:
+        return []
+    return [f"\n! a slow briefing can take {total:g} s here (`model_wait` is {wait:g} of them), and the prompt hook is "
+            f"cancelled at {hook_timeout:g} s: the prompt then goes through unbriefed. Raise the hook's timeout"
+            + (f", or lower model_wait to {room:g}\n" if room > 0 else "\n")]
 
 
 def _unreadable() -> tuple[type[Exception], ...]:
@@ -73,7 +112,7 @@ def _unreadable() -> tuple[type[Exception], ...]:
 def _index_lines(client: Client) -> list[str]:
     """What each of this store's vector indexes lacks: the lessons recorded or changed since it was
     built, which that model cannot find by meaning until they are embedded. Informational: on a
-    local store a briefing that uses the model embeds them as it goes (warm.refresh, semantic.search),
+    local store a briefing that uses the model embeds them as it goes (warm.refresh, semantic.refresh),
     and said so to a repo whose briefings do not (`"warm": false`, OKL_WARM=0, `okl warm stop`, the
     floor decision, no hybrid) until review on #636; a shared one waits for `okl warm index` or
     `okl embed`. Silent for an index the store never built, and
@@ -91,11 +130,11 @@ def _index_lines(client: Client) -> list[str]:
         # Neither adds anything without its model here, which the line promised (CodeRabbit on #636).
         warm_on = warm.installed() and core.warm_refreshes(store, **core._warm_gate(client.warm, client.decision))
         indexes = ((warm, "the warm model's index", "live lessons", "since it was built",
-                    "each briefing adds what it can", "`okl warm index`", warm_on),
+                    "`okl warm index`", warm_on),
                    (semantic, "the hybrid search's index", "records", "since `okl embed`",
-                    "each briefing adds them as it searches", "`okl embed`", store.local and bool(client.hybrid)))
+                    "`okl embed`", store.briefings_embed and bool(client.hybrid)))
         lines = []
-        for model, index, unit, since, as_it_goes, command, adds in indexes:
+        for model, index, unit, since, command, adds in indexes:
             todo, every, _ = model.stale(store) if store.has_embeddings(model.MODEL_ID) else ([], [], set())
             if todo and adds and model is semantic:   # loaded only to say so, and never downloaded
                 try:
@@ -104,7 +143,7 @@ def _index_lines(client: Client) -> list[str]:
                     adds = False
             if todo:
                 lines.append(f"\n• {index} lacks {len(todo)} of {len(every)} {unit}, recorded or changed {since}: "
-                             + (f"{as_it_goes}; " if adds else "") + f"{command} adds them all now")
+                             + ("each briefing adds what it can; " if adds else "") + f"{command} adds them all now")
     except _unreadable() as e:
         why = (str(e).strip().splitlines() or [type(e).__name__])[0]
         return [f"\n• what the vector indexes lack: not reported, the store could not be read ({why})"]

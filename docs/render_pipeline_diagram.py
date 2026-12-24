@@ -195,9 +195,9 @@ def trace(store: Store | None = None, hybrid: str | None = None) -> dict:
     left_out, trimmed = weak, max(0, len(kept) - cap)
     if decision == "tiered":
         shown = {n.id for n in kept[:cap]}
-        also, cut = _also_matched(store, TRACE_TASK, LIMIT, f"repo:{TRACE_REPO}", interests, hybrid=hybrid,
-                                  rerank=False, first=(w["live"], [], w["exhausted"], cand),
-                                  overflow=kept[cap:], shown=shown)
+        also, cut, _ = _also_matched(store, TRACE_TASK, LIMIT, f"repo:{TRACE_REPO}", interests, hybrid=hybrid,
+                                     rerank=False, first=(w["live"], [], w["exhausted"], cand),
+                                     overflow=kept[cap:], shown=shown)
         trimmed = len(cut)
         left_out = sum(1 for n in w["live"] if n.id not in shown | {m.id for m in also})
     # Ask check() itself, and stop if the briefing it delivers differs from the counts traced.
@@ -342,7 +342,7 @@ def _adjust_stages(d: dict, stages: list, f: int) -> None:
         stages.insert(rank + 1, (
             "2b", "EMBED", f"The task as one {d['dim']}-dimension vector; the nearest records by cosine",
             "A local static model (potion-retrieval-32M) read from the cache, never the network; "
-            "the vectors come from `okl embed`, and a search on a local store embeds records added since. One matrix "
+            "the vectors come from `okl embed`, and a briefing on a local store first embeds records added since. One matrix "
             "product over every record.",
             f'{d["nearest"]} nearest', f'{d["semantic_only"]} not in the full-text list',
             d["nearest"] / f, 0.0, ""))

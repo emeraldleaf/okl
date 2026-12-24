@@ -10,6 +10,7 @@ import json
 import shutil
 import subprocess
 import tempfile
+from email.message import Message
 from pathlib import Path
 
 import pytest
@@ -21,7 +22,7 @@ STORE_VARS = ("OKL_DATABASE_URL", "OKL_SERVICE_URL", "OKL_TOKEN", "OKL_ALLOW_NO_
 # that asserts an agent's briefing is logged.
 BRIEFING_VARS = ("OKL_DECISION", "OKL_HYBRID", "OKL_RERANK", "OKL_WARM", "OKL_QUIET",
                  "OKL_BRIEFING_LIMIT", "OKL_BRIEFING_COMPACT", "OKL_BRIEFING_LOG", "OKL_STANDING",
-                 "OKL_REVIEW_AFTER_WRITING")
+                 "OKL_REVIEW_AFTER_WRITING", "OKL_MODEL_WAIT", "OKL_REVIEW_PICK")
 # The variables that locate a git repository, as git names them. Run from inside a git hook
 # they are set, and a test that makes a repository under tmp_path would commit to and read the
 # caller's instead (review on #305).
@@ -50,10 +51,6 @@ def _no_real_store():
         # length limit.
         warm_dir = tempfile.mkdtemp(prefix="okl", dir="/tmp")
         mp.setenv("OKL_WARM_SOCKET", str(Path(warm_dir) / "warm.sock"))
-        # The stores a hybrid search found locked, kept for REFUSED_FOR_S per process: one test's
-        # refused `sqlite:///:memory:` would silence the vector writes of the next on its worker
-        # (the lesson review on #636).
-        mp.setattr("okl.semantic._REFUSED", {})
         yield
     shutil.rmtree(warm_dir, ignore_errors=True)
 
@@ -74,6 +71,8 @@ def serve_in_process(monkeypatch):
     from fastapi.testclient import TestClient
 
     class Reply(io.BytesIO):
+        headers: dict = {}   # as urllib's reply has, read for its length
+
         def __enter__(self):
             return self
 
@@ -98,7 +97,7 @@ def serve_in_process(monkeypatch):
             r = api.request(req.get_method(), u.path + (f"?{u.query}" if u.query else ""),
                             content=req.data, headers=dict(req.header_items()))
             if r.status_code >= 400:
-                raise HTTPError(req.full_url, r.status_code, r.reason_phrase, None,
+                raise HTTPError(req.full_url, r.status_code, r.reason_phrase, Message(),
                                 io.BytesIO(r.content))
             return Reply(r.content)
 

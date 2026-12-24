@@ -67,7 +67,7 @@ commit's `okl/lessons` status on GitHub. The review then leaves a report nobody 
 last one read as `.okl/review-last.md`
 ([COSTS-AND-KNOBS.md](COSTS-AND-KNOBS.md#lesson-review-before-a-push-off-by-default)); `okl init --uninstall`
 leaves that script, which is the kit's and yours to keep. The settings you add by hand (`"decision"`,
-`"warm"`, `"hybrid"`, `"rerank"` and `"review_log"`) are in [COSTS-AND-KNOBS.md](COSTS-AND-KNOBS.md).
+`"warm"`, `"hybrid"`, `"rerank"`, `"model_wait"` and `"review_log"`) are in [COSTS-AND-KNOBS.md](COSTS-AND-KNOBS.md).
 
 Re-running `init` is safe: it keeps the repo name already configured here (`--repo` renames,
 which stops the old `repo:<name>` lessons from briefing), upgrades okl's own files, keeps any you edited (say so
@@ -92,8 +92,8 @@ briefing into the model's context (the
 enforced read — it must be this event: `PreToolUse` stdout never reaches the model,
 which an end-to-end test caught the hard way; it is registered with a 30-second timeout, which okl's
 own waits are budgeted against, since Claude Code lets a prompt through unbriefed when the hook runs
-past it; a shared service that sends its answer a little at a time, or `--rerank` on a prompt of
-thousands of words, can still run past it; a timeout you set yourself is kept), and a session-end hook that blocks the first stop
+past it; what has no limit of its own, such as loading a model or searching a very large store piece by
+piece for a prompt of thousands of words, can still run past it; a timeout you set yourself is kept), and a session-end hook that blocks the first stop
 of a session that changed files. It first asks for the review after writing (`okl check --change`:
 check the code just written against the lessons, each in a sub-agent of its own; on by default,
 `okl init --no-review-after-writing` turns it off), then one question — *did this session learn
