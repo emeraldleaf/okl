@@ -285,10 +285,29 @@ def test_a_change_is_asked_at_most_its_tries_over_every_start_of_a_run(tmp_path,
             r.briefing()
     assert r.briefing() == 0 and r.briefing() == 0
     assert (asked.count("1-c1"), asked.count("2-c2"), asked.count("3-c3")) == (r.TRIES, r.TRIES, 1)
-    assert f"no answer after {r.TRIES} asks" in capsys.readouterr().out
+    said = capsys.readouterr().out
+    assert f"no answer after {r.TRIES} asks" in said and "briefed 2 of 4 changes" in said
     done = json.loads((tmp_path / "b.json").read_text())
     got = r.briefing_of([], done, {f"o/n|{i}|c{i}" for i in range(4)}, [])
     assert not got["usable"] and got["asked_again"] == 2
+
+
+@pytest.mark.parametrize("first, second, missed", [(3, 1, True), (2, 1, False)])
+def test_the_warm_models_tries_are_added_up_over_a_changes_asks(tmp_path, monkeypatch, first, second, missed):
+    """okl_check gives the warm model four tries and records a miss only when it returns, so a run stopped after three
+    misses and started again gave it four more, and named no miss (the lesson review of #642)."""
+    def answer(n, rr):
+        rr.WARM_RETRIES.extend(["0-c0.db"] * {1: first, 2: second}.get(n, 0))
+        if n == 1:
+            raise StoppedError
+        return {"warm": True}
+    _briefing_of_four(tmp_path, monkeypatch, answer)
+    with pytest.raises(StoppedError):
+        r.briefing()
+    assert r.briefing() == 0
+    done = json.loads((tmp_path / "b.json").read_text())
+    assert bool(done["warm_missed"]) is missed
+    assert r.briefing_of([], done, {f"o/n|{i}|c{i}" for i in range(4)}, [])["usable"] is not missed
 
 
 def test_an_answer_from_other_code_is_not_made_usable_by_starting_again(tmp_path, monkeypatch):

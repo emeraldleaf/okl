@@ -1,6 +1,8 @@
-"""The local model cache's two rules, shared by every loader (the embedder, the reranker, the warm model).
+"""The local model cache's two rules, for the two models a briefing loads itself (the embedder, the reranker), and
+what all three loaders say of a copy they cannot read (`damaged_copy`). The warm model loads in a server of its own,
+which may fetch, so `loading` is not for it.
 
-The models come from the Hugging Face cache through libraries that read one process-wide
+Both models come from the Hugging Face cache through libraries that read one process-wide
 switch, HF_HUB_OFFLINE, while they load. A briefing must never wait on the network, so a
 check-time load sets the switch and restores it after; `okl embed` loads with it off, once,
 to fetch. Two loaders doing that at the same time on a service's thread pool would race:
@@ -68,8 +70,18 @@ def damaged_copy(what: str, folder: Path, error: Exception, command: str) -> str
     The files on disk say which it is, not the error: a cut config.json raises the ValueError a model
     never fetched does, a cut tokenizer a bare Exception, and cut weights the runtime's own errors
     (#635). `command` fetches a missing file but can keep a damaged one until the folder is gone, so
-    the folder is named."""
-    if not any(folder.glob("snapshots/*/*")):
+    the folder is named. A folder this user cannot open is said to be that: looking into it raised
+    PermissionError on Python 3.11, which ended `okl check` with a traceback, and other versions read it as
+    a model never fetched (lesson is-file-raises-in-unreadable-dir)."""
+    try:
+        list(folder.iterdir())
+        held = any(folder.glob("snapshots/*/*"))
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as closed:
+        return (f"okl cannot open {folder}, where {what} is kept ({type(closed).__name__}); let this user read it, "
+                f"then run `{command}` once online")
+    if not held:
         return None
     return (f"the cached copy of {what} cannot be read ({said(error)}); run `{command}` once online, and if it "
             f"says this again, delete {folder} and run it once more")

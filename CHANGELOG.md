@@ -10,7 +10,7 @@
 - **A damaged model file says which folder to delete, for all three local models.** `okl warm serve` ended with a
   traceback on a cut tokenizer, and on any other cut file with a line naming neither the model nor what to do; it now
   exits 2 with both. The hybrid model's message named no folder, and reported a cut `config.json` as "not cached", whose
-  advice, `okl embed`, keeps the damaged file.
+  advice, `okl embed`, keeps the damaged file. A model folder this user cannot open is named too.
 - **okl tells you when the hybrid search was asked for and did not run, and why.** Only the JSON said it.
 - **A briefing on a shared database says how many lessons the warm model's index lacks.** No briefing embeds them there,
   and only `okl doctor` said so.

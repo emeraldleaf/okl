@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import re
 import sys
 from pathlib import Path
@@ -374,6 +375,28 @@ def test_a_damaged_model_names_the_folder_to_delete_and_one_never_fetched_does_n
         semantic.load_model()
     assert f"cannot be read ({type(error).__name__}: {' '.join(str(error).split())}); run `okl embed` once" in str(e.value)
     assert f"delete {tmp_path / FOLDER} and run it once more" in str(e.value)
+
+
+@pytest.mark.parametrize("shut", ["the cache", "the model's folder"])
+def test_a_model_folder_this_user_cannot_open_is_said_and_does_not_end_the_check(tmp_path, monkeypatch, store, shut):
+    """Looking for the model's files raised PermissionError on Python 3.11, out of the loader's own error
+    handler, so `okl check` ended with a traceback and the prompt was blocked (the lesson review of #642)."""
+    root = tmp_path / "cache"
+    _cached(root, monkeypatch)
+    closed = root if shut == "the cache" else root / FOLDER
+    closed.chmod(0)
+    try:
+        if os.access(closed, os.R_OK):
+            pytest.skip("this user reads every folder")
+
+        def cut(model_id):
+            raise ValueError("no such model")
+        monkeypatch.setattr(semantic, "_LOADED", {})
+        monkeypatch.setattr(semantic, "_pretrained", cut)
+        with pytest.raises(semantic.SemanticUnavailableError, match=r"okl cannot open .* \(PermissionError\)"):
+            semantic.load_model()
+    finally:
+        closed.chmod(0o755)
 
 
 def test_a_person_is_told_the_hybrid_search_did_not_run_and_why(store):

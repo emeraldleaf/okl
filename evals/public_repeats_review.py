@@ -699,7 +699,8 @@ def begun_briefing(commit: str, inputs: dict[str, str]) -> dict[str, Any]:
     from okl import warm
     old = json.loads(BRIEFING_OUT.read_text()) if BRIEFING_OUT.exists() else None
     new: dict[str, Any] = {"okl_commit": commit, "model": warm.MODEL_ID, "units": {}, "warm_missed": [],
-                           "warm_fallback": [], "warm_retries": 0, "asks": {}, "earlier": []}
+                           "warm_fallback": [], "warm_retries": 0, "asks": {}, "misses": {},
+                           "earlier": []}
     if old is None:
         return new
     if old.get("okl_commit") == commit and old.get("model") == warm.MODEL_ID:
@@ -731,7 +732,9 @@ def briefing() -> int:
     harness-reads-a-moving-working-tree): one read at the start could not see a commit or a branch switch mid-run.
     Each answer is written as it comes, and a start at the same commit goes on with the run (begun_briefing). Each ask
     is written before it is made, and a change is asked at most TRIES times a run, however often the run is started
-    (lesson prereg-rule-held-by-the-script): one with no answer by then leaves the run not usable. A setting in the environment that changes the arms
+    (lesson prereg-rule-held-by-the-script): one with no answer by then leaves the run not usable. The warm model's
+    misses on a change are added up over its asks too, so one that answers only past okl_check's WARM_TRIES counts as
+    missed, as it would in one ask. A setting in the environment that changes the arms
     (BRIEFING_SETTINGS) refuses the run, since the children read it and "as okl briefs a prompt today" would not hold."""
     import realwork_reach as rr
 
@@ -776,7 +779,16 @@ def briefing() -> int:
             out["asks"][asks[key]] = out["asks"].get(asks[key], 0) + 1
             pr.write_whole(BRIEFING_OUT, json.dumps(out))   # before the ask: one that is stopped was still made
             at = run_guard.commit()
-            result = rr.okl_check(db, "--task", said[key], "--repo", u["repo"], "--warm", "on", cwd=bare)
+            try:
+                result = rr.okl_check(db, "--task", said[key], "--repo", u["repo"], "--warm", "on", cwd=bare)
+            except BaseException:       # stopped: the misses so far were still tries
+                out["misses"][asks[key]] = out["misses"].get(asks[key], 0) + len(rr.WARM_RETRIES)
+                pr.write_whole(BRIEFING_OUT, json.dumps(out))
+                raise
+            missed = out["misses"][asks[key]] = out["misses"].get(asks[key], 0) + len(rr.WARM_RETRIES)
+            if result.get("warm") and missed >= rr.WARM_TRIES:
+                (rr.WARM_FALLBACK if len(said[key]) >= rr.LONG_TEXT else rr.WARM_MISSED).append(
+                    f"{db.name}: {len(said[key])} characters, answered after {missed} misses")
             if (after := run_guard.commit()) != at:         # it loaded the code of one or the other, or of both
                 at = f"{at} to {after}"
             full, named = rr.reached(result)
@@ -796,7 +808,8 @@ def briefing() -> int:
     if todo or "okl_commit_at_end" not in out:   # a finished run keeps the commit it ended at
         out["okl_commit_at_end"] = run_guard.commit()
         pr.write_whole(BRIEFING_OUT, json.dumps(out))
-    print(f"briefed {len(us)} changes: {BRIEFING_OUT.relative_to(REPO)}; the warm model missed {len(out['warm_missed'])}, "
+    answered = sum(1 for u in out["units"].values() if u["answered"])
+    print(f"briefed {answered} of {len(us)} changes: {BRIEFING_OUT.relative_to(REPO)}; the warm model missed {len(out['warm_missed'])}, "
           f"fell back on {len(out['warm_fallback'])} long texts")
     return 0
 

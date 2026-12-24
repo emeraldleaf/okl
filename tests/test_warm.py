@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from okl import core, warm
+from okl import core, hub, warm
 from okl.client import warm_setting
 from okl.store import MissingExtraError, Store
 
@@ -959,6 +959,8 @@ def test_a_warm_model_that_does_not_load_ends_serve_with_what_to_do(tmp_path, mo
     from okl.cli import main
     _fastembed(monkeypatch, error)
     monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path / "models"))
+    # Loud if the stub is ever missed: a real server would start here and hold the socket.
+    monkeypatch.setattr(warm.socket.socket, "bind", lambda *a: pytest.fail("a server started"), raising=False)
     assert main(["warm", "serve"]) == 2
     never = capsys.readouterr().err
     assert f"NOT SERVING — the warm model {warm.MODEL_ID} is not cached and could not be fetched ({type(error).__name__}" in never
@@ -974,7 +976,14 @@ def test_a_warm_model_that_does_not_load_ends_serve_with_what_to_do(tmp_path, mo
 def test_the_real_library_reading_a_damaged_warm_model_names_its_folder(tmp_path, monkeypatch):
     """fastembed's own errors and its own cache folder, not a guess at either, where it is installed."""
     monkeypatch.setenv("FASTEMBED_CACHE_PATH", str(tmp_path))
-    monkeypatch.setenv("HF_HUB_OFFLINE", "1")   # what is missing here is not fetched
+    # What is missing here is not fetched. The library reads the setting once, when it is first imported: imported
+    # here first, or it stays offline for the process, and its constant set too, or it is not offline at all.
+    hub.hf_cache_dir()
+    constants = sys.modules.get("huggingface_hub.constants")
+    before = getattr(constants, "HF_HUB_OFFLINE", None)
+    if constants is not None:
+        monkeypatch.setattr(constants, "HF_HUB_OFFLINE", True)
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     snap = tmp_path / WARM_FOLDER / "snapshots" / "abc"
     snap.mkdir(parents=True)
     (snap / "config.json").write_text("{")
@@ -985,6 +994,8 @@ def test_the_real_library_reading_a_damaged_warm_model_names_its_folder(tmp_path
     if "needs its extra" in str(e.value):
         pytest.skip("the warm extra is not installed here")
     assert "cannot be read" in str(e.value) and str(tmp_path / WARM_FOLDER) in str(e.value)
+    monkeypatch.undo()
+    assert getattr(sys.modules.get("huggingface_hub.constants"), "HF_HUB_OFFLINE", None) == before
 
 
 def test_a_held_or_primed_error_answers_a_repeated_piece_until_unprime(stub, monkeypatch):
