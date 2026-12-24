@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **A lesson about a file okl cannot look at no longer blocks a prompt (#643).** On Python 3.11 to 3.13, `okl check`
+  ended with a traceback when a never-verified lesson governed an uncommitted file in a folder this user cannot open, or
+  a path too long for the system. The lesson is now briefed, marked UNCHECKED.
 - **Failed tries, a slow service and a slow git no longer add up past the prompt hook's 30 seconds (part of #635).**
   Each had a limit of its own, and together they could take 40 seconds, after which Claude Code lets the prompt through
   unbriefed. The hook now tells okl how long its failed tries took, and git gets that much less time to date the briefed

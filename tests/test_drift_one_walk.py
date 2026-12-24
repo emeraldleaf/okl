@@ -533,3 +533,35 @@ def test_icase_folds_ascii_only_as_git_does():
     hist._specs |= {*key, "*.py"}
     hist._prefix = ""
     assert not hist._covers(key, kelvin) and hist._covers(key, "kay.py")
+
+
+@pytest.mark.parametrize("governed", ["closed/new.py", "x" * 300], ids=["closed folder", "long name"])
+def test_a_lesson_about_a_path_that_cannot_be_looked_at_is_briefed_unchecked(tmp_path, monkeypatch, capsys, governed):
+    """A never-verified lesson on an uncommitted file in a folder this user cannot open: exists() raised on Python
+    3.11 to 3.13, so `okl check` ended with a traceback, exit 1, and the prompt was blocked (#643). A name too long
+    raised the same way."""
+    from okl.cli import main
+    from okl.store import Store
+    repo = tmp_path / "r"; repo.mkdir()
+    _git(repo, "init", "-q")
+    _commit(repo, 1, a="a")
+    closed = repo / "closed"; closed.mkdir()
+    (closed / "new.py").write_text("x")
+    db = f"sqlite:///{tmp_path / 's.db'}"
+    s = Store(db)
+    s.add_node(Node(id="shut", type="Rule", title="close the file handle in the parser", scope="org", files=governed))
+    s.close()
+    monkeypatch.chdir(repo)
+    monkeypatch.setenv("OKL_DATABASE_URL", db)
+    closed.chmod(0)
+    try:
+        if os.access(closed, os.R_OK):
+            pytest.skip("this user reads every folder")
+        assert main(["check", "--task", "close the file handle in the parser", "--decision", "floor"]) == 0
+        # The paths after it are still looked at.
+        assert drift._governed_paths_exist([governed, "a"], str(repo))
+        assert not drift._governed_paths_exist([governed], str(repo))
+    finally:
+        closed.chmod(0o755)
+    line = next(x for x in capsys.readouterr().out.splitlines() if "[shut]" in x)
+    assert "UNCHECKED" in line
