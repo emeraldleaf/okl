@@ -310,3 +310,20 @@ def test_init_says_which_kept_hooks_do_not_answer_copilot(tmp_path, monkeypatch,
         shutil.copy(HOOKS / name, hooks / name)
     install._say_hooks_answer_copilot()
     assert capsys.readouterr().out == ""
+
+
+def test_init_says_when_a_kept_prompt_hook_does_not_tell_okl_its_time(tmp_path, monkeypatch, capsys):
+    """init keeps an edited prompt hook, and one from before #635 gives git its whole time after the hook's failed
+    tries, so the prompt can go through unbriefed (owned-file-features-check-the-kept-copy)."""
+    from okl.cli import install
+    monkeypatch.chdir(tmp_path)
+    install._say_prompt_hook_tells_its_time()
+    assert capsys.readouterr().out == ""                      # no project hook
+    hook = tmp_path / ".claude" / "hooks" / "userpromptsubmit-okl-check.sh"; hook.parent.mkdir(parents=True)
+    hook.write_text("# OKL_HOOK_SPENT_S in a comment only\nexit 2\n")
+    install._say_prompt_hook_tells_its_time()
+    out = capsys.readouterr().out
+    assert hook.name in out and "okl init --force" in out and len(out.splitlines()) == 1
+    shutil.copy(HOOKS / hook.name, hook)
+    install._say_prompt_hook_tells_its_time()
+    assert capsys.readouterr().out == ""

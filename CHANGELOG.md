@@ -5,7 +5,8 @@
 - **Failed tries, a slow service and a slow git no longer add up past the prompt hook's 30 seconds (part of #635).**
   Each had a limit of its own, and together they could take 40 seconds, after which Claude Code lets the prompt through
   unbriefed. The hook now tells okl how long its failed tries took, and git gets that much less time to date the briefed
-  lessons' files; a lesson it could not date is marked NOT CHECKED, as before. `okl init` updates the hook.
+  lessons' files; a lesson it could not date is marked NOT CHECKED, as before. `okl init` updates the hook; where you
+  have edited it, `okl init` keeps your copy and says that `okl init --force` replaces it.
 - **A damaged model file says which folder to delete, for all three local models.** `okl warm serve` ended with a
   traceback on a cut tokenizer, and on any other cut file with a line naming neither the model nor what to do; it now
   exits 2 with both. The hybrid model's message named no folder, and reported a cut `config.json` as "not cached", whose

@@ -423,11 +423,14 @@ def test_the_real_library_reading_a_damaged_folder_is_an_unavailable_model(tmp_p
     """The library's own errors, not a guess at them, where it is installed: weights cut to nothing, then a
     cut config.json. And okl names the cache the library itself reads."""
     real = hub.hf_cache_dir
+    # The library reads HF_HUB_CACHE once, when it is first imported. Imported here, before the setting below, or
+    # it keeps this folder for the process, and every later test that needs the real model skips.
+    before = real()
     monkeypatch.setattr(semantic, "_LOADED", {})
     snap = _cached(tmp_path, monkeypatch)
     monkeypatch.setattr(hub, "hf_cache_dir", real)
     constants = sys.modules.get("huggingface_hub.constants")
-    if constants is not None:   # it reads HF_HUB_CACHE once, when it is first imported
+    if constants is not None:
         monkeypatch.setattr(constants, "HF_HUB_CACHE", str(tmp_path))
     monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path))
     for _ in range(2):
@@ -437,6 +440,8 @@ def test_the_real_library_reading_a_damaged_folder_is_an_unavailable_model(tmp_p
             pytest.skip("the hybrid extra is not installed here")
         assert "cannot be read" in str(e.value) and str(tmp_path / FOLDER) in str(e.value)
         (snap / "config.json").write_text('{"model_type": ')
+    monkeypatch.undo()
+    assert hub.hf_cache_dir() == before
 
 
 def test_an_eval_that_ranks_with_the_hybrid_index_brings_it_up_to_date_first():

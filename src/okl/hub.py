@@ -1,6 +1,6 @@
-"""The local model cache's two rules, shared by every loader (the embedder, the reranker).
+"""The local model cache's two rules, shared by every loader (the embedder, the reranker, the warm model).
 
-Both models come from the Hugging Face cache through libraries that read one process-wide
+The models come from the Hugging Face cache through libraries that read one process-wide
 switch, HF_HUB_OFFLINE, while they load. A briefing must never wait on the network, so a
 check-time load sets the switch and restores it after; `okl embed` loads with it off, once,
 to fetch. Two loaders doing that at the same time on a service's thread pool would race:

@@ -451,7 +451,8 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     client passes when nothing sets it: on for a store `okl warm index` has embedded, where the
     model can load, and silent otherwise (§4z's decision). On a local store it first embeds
     the lessons recorded or changed since the vectors were made, for as long as
-    `model_wait` allows, and `warm_unindexed` counts those still left (warm.refresh);
+    `model_wait` allows, and `warm_unindexed` counts those still left (warm.refresh); on
+    a shared database, whose vectors no briefing writes, it counts all of them (warm.stale);
     `hybrid_unindexed` counts them for the hybrid index (semantic.refresh).
 
     `index` adds every other live lesson this repo may see, as id and title, so an agent

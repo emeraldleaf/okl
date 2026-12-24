@@ -225,8 +225,8 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
                          "(linear, the measured configuration and the default when the flag is bare, "
                          "or rrf); 'off' for full-text "
                          "only. Omit it to follow the config's `hybrid` or OKL_HYBRID. Needs `okl "
-                         "embed` to have run once; otherwise the briefing is the full-text one and "
-                         "the JSON says so (#258). A record found by meaning alone shares no word with "
+                         "embed` to have run once; otherwise the briefing is the full-text one, "
+                         "and okl says so to you and in the JSON (#258). A record found by meaning alone shares no word with "
                          "the task, so only `--decision floor` can brief it; under the calibrated "
                          "default the arm can only reorder what clears the line (REPORT §4w).")
     pk.add_argument("--rerank", nargs="?", const="on", choices=["on", "off"], default=None,
