@@ -555,7 +555,7 @@ def test_a_lesson_about_a_path_that_cannot_be_looked_at_is_briefed_unchecked(tmp
     monkeypatch.setenv("OKL_DATABASE_URL", db)
     closed.chmod(0)
     try:
-        if os.access(closed, os.R_OK):
+        if governed.startswith("closed/") and os.access(closed, os.R_OK):
             pytest.skip("this user reads every folder")
         assert main(["check", "--task", "close the file handle in the parser", "--decision", "floor"]) == 0
         # The paths after it are still looked at.
