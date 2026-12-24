@@ -148,12 +148,20 @@ def test_a_tracked_config_in_a_part_of_the_repo_is_the_main_checkouts_for_that_p
     A folder named as a git pattern is still looked up by its name."""
     checkout = tmp_path / "main"
     set_up(checkout, "whole")
+    set_up(checkout / "pkg1", "the one the pattern matches")
     cfg = set_up(checkout / "pkg[1]", "part")
     repo(checkout, commit=(".okl/config.json", ":(literal)pkg[1]/.okl/config.json"))
     wt = worktree(checkout, tmp_path / "wt")
     (wt / "pkg[1]" / "src").mkdir()
     assert both_say(wt / "pkg[1]" / "src") == cfg
     assert client.project_root(wt / "pkg[1]" / "src") == (wt / "pkg[1]").resolve()
+    # Read as a pattern, pkg[1] also names pkg1, whose config git does track: this one's was taken for tracked.
+    git(checkout, "add", "-f", "pkg1/.okl/config.json")
+    git(checkout, "rm", "-q", "--cached", ":(literal)pkg[1]/.okl/config.json")
+    git(checkout, "commit", "-qm", "b")
+    other = worktree(checkout, tmp_path / "wt2")
+    own = set_up(other / "pkg[1]", "its own")
+    assert both_say(other / "pkg[1]") == own
 
 
 def test_check_and_record_in_such_a_worktree_use_the_checkouts_store(tmp_path, monkeypatch, capsys):
@@ -292,6 +300,25 @@ def test_a_closed_folder_in_the_repo_is_named_and_refused(tmp_path, monkeypatch,
 
 
 @needs_a_closed_folder
+@pytest.mark.parametrize("argv", [["check", "--task", "x"], ["check", "--change"], ["record", "--type", "Rule", "--scope",
+                                  "repo", "--title", "t"], ["drift", "--gate"], ["show", "x"], ["doctor"], ["standing"],
+                                  ["on-edit"], ["connect", "https://example.invalid"], ["init", "--no-seed"],
+                                  ["init", "--dry-run"]], ids=lambda a: " ".join(a[:2]))
+def test_a_config_that_cannot_be_read_is_named_and_refused(tmp_path, monkeypatch, capsys, close, argv):
+    """The folder opens and the file in it does not (written by root, say): every command that reads the
+    settings ended in a traceback, exit 1, which this CLI keeps for findings."""
+    where = repo(tmp_path / "r")
+    cfg = close(set_up(where, "r"))
+    monkeypatch.chdir(where)
+    assert main(argv) == 2
+    err = capsys.readouterr().err
+    assert f"okl cannot read {cfg} (Permission denied)" in err and "Traceback" not in err
+    assert "`OKL: okl cannot read <file>…`" in GUIDE
+    assert sorted(p.name for p in where.iterdir()) == [".git", ".gitignore", ".okl", "a.py"]
+    assert not (where / ".okl" / "okl.db").exists()
+
+
+@needs_a_closed_folder
 def test_a_closed_folder_between_here_and_the_repos_root_is_refused_too(tmp_path, close):
     """It may be the config this folder was set up with, so the root's is not used in its place."""
     top = repo(tmp_path / "r")
@@ -408,13 +435,14 @@ def test_the_pre_push_hook_reads_the_checkouts_config_in_such_a_worktree(tmp_pat
 
 @needs_a_closed_folder
 @pytest.mark.parametrize("linked", [False, True], ids=["checkout", "worktree"])
-def test_a_push_says_that_a_closed_folder_left_it_unreviewed(tmp_path, close, linked):
+@pytest.mark.parametrize("shut", [".okl", ".okl/config.json"])
+def test_a_push_says_that_a_closed_folder_left_it_unreviewed(tmp_path, close, linked, shut):
     """Read as no config at all, the review was off for that push and nothing said so."""
     checkout = tmp_path / "main"
     set_up(checkout, "r", review_before_push=True, review_cmd="cat")
     repo(checkout, commit=(".okl/config.json",))
     where = worktree(checkout, tmp_path / "wt") if linked else checkout
-    folder = close(checkout / ".okl")
+    close(checkout / shut)
     fake = tmp_path / "okl"
     fake.write_text("#!/bin/sh\nexit 2\n")
     fake.chmod(0o755)
@@ -425,7 +453,8 @@ def test_a_push_says_that_a_closed_folder_left_it_unreviewed(tmp_path, close, li
                                                               "OKL_REVIEW_BEFORE_PUSH": "", "REVIEW_CMD": "", **env})
         assert done.returncode == 0, "it never holds a push for this"
         return done.stderr
-    assert f"LESSONS NOT REVIEWED -- okl cannot open {folder.resolve()}, which says whether" in push()
+    assert "LESSONS NOT REVIEWED -- okl cannot read" in (said := push())
+    assert f"{(checkout / '.okl').resolve() if linked or shut == '.okl' else '.okl'}/config.json, which says whether" in said
     assert "LESSONS NOT REVIEWED" not in push(OKL_REVIEW_BEFORE_PUSH="0")
     asked = push(OKL_REVIEW_BEFORE_PUSH="1")
     assert "which says whether" not in asked and "ci/lesson-review.sh" in asked, "asked for by name, it goes on to the review"

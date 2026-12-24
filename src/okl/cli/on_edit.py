@@ -67,6 +67,7 @@ from ..client import (
     _find_config,
     _repo_relative,
     project_root,
+    read_config,
     save_config,
 )
 from ..store import RETIRED_STATUSES
@@ -116,7 +117,7 @@ def _on_edit(args: argparse.Namespace, started: float) -> int:
     if path is None:
         print("okl on-edit: no .okl/config.json here or above: run okl init first", file=sys.stderr)
         return 2
-    config = json.loads(path.read_text())
+    config = read_config(path)
     raw = config.get(KEY) or {}
     if not isinstance(raw, dict):
         print(f"okl on-edit: `{KEY}` in {path} must map lesson ids to approvals; fix or remove it",
@@ -912,7 +913,7 @@ def _recheck(root: Path, entry: dict[str, Any], base: dict[str, Any]) -> tuple[t
         return None, why
     # Read after the store, which can be slow (a service): an approval withdrawn meanwhile is seen.
     cfg = _find_config(root)
-    pins = (json.loads(cfg.read_text()).get(KEY) or {}) if cfg else {}
+    pins = (read_config(cfg).get(KEY) or {}) if cfg else {}
     if not isinstance(pins, dict) or pins.get(base["id"]) != entry.get("approval"):
         return None, "its approval was withdrawn or changed after it was queued"
     chk = _stored_check(node.verified_by) if node else None

@@ -349,9 +349,20 @@ def _linked_worktree(p: Path) -> tuple[Path, Path] | None:
 def load_config() -> dict[str, Any]:
     """Read the nearest config, or an empty dict when there is none."""
     cfg = _find_config()
-    if cfg:
-        return json.loads(cfg.read_text())
-    return {}
+    return read_config(cfg) if cfg else {}
+
+
+def read_config(path: Path) -> dict[str, Any]:
+    """The settings in the config at `path`; OKLConfigClosedError where okl may not read it. Unguarded, a
+    config.json another user wrote ended every command in a traceback and exit 1, which says "findings"
+    (found on #645)."""
+    try:
+        text = path.read_text()
+    except OSError as e:
+        raise OKLConfigClosedError(
+            f"okl cannot read {path} ({e.strerror}), so it cannot tell this repo's settings, and goes on with "
+            "no others in their place. Give yourself access to that file, or run okl as the user who owns it.") from e
+    return json.loads(text)
 
 
 def save_config(data: dict[str, Any], root: Path | None = None) -> Path:
@@ -1449,8 +1460,8 @@ class OKLNotConfiguredError(ValueError):
 
 
 class OKLConfigClosedError(OKLNotConfiguredError):
-    """Raised when this repo's .okl folder is there and okl may not open it (#645). Exit 2, naming the
-    folder: going on without it would use another repo's store, or none."""
+    """Raised when this repo's .okl folder, or the config in it, is there and okl may not open it (#645).
+    Exit 2, naming it: going on without it would use another repo's store and settings, or none."""
 
 
 class OKLUnreachableError(RuntimeError):

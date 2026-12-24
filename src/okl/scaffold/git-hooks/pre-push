@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:06abe1d215c9be07221fb548bf947446671afc5fc28311c24d2fb1838ab521b3
+# okl-fingerprint: sha256:bcf655078e72a1c9b5cd2332f93d7392bddc8a6dbbbe5c42516bdce6fba1537b
 # git pre-push hook, installed by `okl init --git-hook` (#90): run the drift gate before a push,
 # and then, where the repo asks for it, the review after writing.
 #
@@ -63,9 +63,9 @@ config_path() {
   fi
   { [[ -f "$cfg" ]] || closed "${cfg%/config.json}"; } && printf '%s\n' "$cfg"
 }
-# A .okl this user cannot open: answered by config_path too, so that what depends on it can say so. Taken
-# for no config, the push's review was off with nothing said (#645).
-closed() { [[ -d "$1" && ! -x "$1" ]]; }
+# A .okl this user cannot open, or whose config they cannot read: answered by config_path too, so that what
+# depends on it can say so. Taken for no config, the push's review was off with nothing said (#645).
+closed() { [[ -d "$1" && ! -x "$1" ]] || [[ -f "$1/config.json" && ! -r "$1/config.json" ]]; }
 resolve_okl() {
   if [[ -n "${OKL_BIN:-}" ]] && try_pinned "$OKL_BIN"; then return 0; fi
   local cfg
@@ -131,7 +131,7 @@ reviewer="${REVIEW_CMD:-}"
 status="${OKL_REVIEW_STATUS:-}"
 if config=$(config_path) && closed "$(dirname "$config")"; then
   if [[ "$want" != "0" && "$want" != "1" && "$want" != "hold" ]]; then
-    echo "okl pre-push: LESSONS NOT REVIEWED -- okl cannot open $(dirname "$config"), which says whether this" >&2
+    echo "okl pre-push: LESSONS NOT REVIEWED -- okl cannot read $config, which says whether this" >&2
     echo "  repo's pushes are reviewed. Pushing anyway." >&2
     want=0
   fi

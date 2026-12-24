@@ -6,7 +6,7 @@ import json
 import sys
 
 from .. import core
-from ..client import Client, OKLUnreachableError, _find_config
+from ..client import Client, OKLUnreachableError, _find_config, read_config
 from ..store import RETIRED_STATUSES
 
 
@@ -21,7 +21,7 @@ def cmd_standing(args: argparse.Namespace) -> int:
     if path is None:
         print("okl standing: no .okl/config.json here or above: run okl init first", file=sys.stderr)
         return 2
-    config = json.loads(path.read_text())
+    config = read_config(path)
     ids = [str(i) for i in config.get("standing") or []]
     client = Client()
     if args.action == "add":
