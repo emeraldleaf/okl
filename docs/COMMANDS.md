@@ -340,7 +340,8 @@ okl embed            # build or refresh one local vector per record for --hybrid
                      #   those recorded since on a local store, as many as `model_wait` allows;
                      #   `hybrid_unindexed` in the JSON counts the rest). Off by default: a check
                      #   never reaches the network for it, and without the extra, the model or
-                     #   the vectors the briefing is the full-text one and the JSON says why.
+                     #   the vectors the briefing is the full-text one, and okl tells you why
+                     #   (`hybrid_unavailable` in the JSON).
 okl check --hybrid   # fuse the nearest records by that embedding with the full-text
                      #   candidates (linear, the measured configuration, or --hybrid rrf);
                      #   `"hybrid": "linear"` in .okl/config.json or OKL_HYBRID turns it on for
@@ -372,8 +373,8 @@ okl check --warm on  # add what a lesson means to the words it shares, from the 
                      #   one and the JSON says why (`warm_unavailable`, `warm_reason`). On a local
                      #   store it first embeds the lessons recorded or
                      #   changed since the index, for up to 5 s (half of `model_wait`), and `warm_unindexed` counts any it
-                     #   left. A shared service does not run it, and `--decision floor`
-                     #   does not use it.
+                     #   left (all of them on a shared database, which no briefing writes). A shared
+                     #   service does not run it, and `--decision floor` does not use it.
 okl warm start       # start the local process that keeps EmbeddingGemma (int8) loaded; needs the
                      #   warm extra; --wait N waits up to N seconds for it to load (default 0: no wait),
                      #   and a server still loading or exiting gets up to 5 s (or N, if longer) to

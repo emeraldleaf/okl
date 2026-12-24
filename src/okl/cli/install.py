@@ -1235,6 +1235,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     _say_agent_review(cfg, args)
     _say_stop_hook_sees_worktrees()
     _say_hooks_answer_copilot()
+    _say_prompt_hook_tells_its_time()
     _wire_drift_gates(cfg, force=getattr(args, "force", False))
     _wire_review_before_push(cfg)       # after the hook is in place: it reads the hook that is there
     _wire_owner_paths(cfg, args)
@@ -1576,6 +1577,21 @@ def _say_hooks_answer_copilot() -> None:
         if not any(needs in line for line in text.splitlines() if not line.lstrip().startswith("#")):
             print(f"! {hook} is an edited copy from before it answered GitHub Copilot CLI, which runs it too: "
                   f"{lost}. `okl init --force` replaces it with okl's.")
+
+
+def _say_prompt_hook_tells_its_time() -> None:
+    """Say when this project's prompt hook is an edited copy from before it told okl how long its failed tries
+    took (#635): init keeps it, and then git still gets its whole time after them, so Claude Code can stop the
+    hook and let the prompt through unbriefed (lesson owned-file-features-check-the-kept-copy). Read as
+    _say_stop_hook_sees_worktrees reads the Stop hook."""
+    try:
+        text = PROMPT_HOOK.read_text(errors="replace")
+    except OSError:
+        return   # no project hook: okl's plugin provides it, or Claude Code is not wired here
+    if not any("OKL_HOOK_SPENT_S" in line for line in text.splitlines() if not line.lstrip().startswith("#")):
+        print(f"! {PROMPT_HOOK} is an edited copy from before it told okl how long its failed tries took: after "
+              "them, a slow git can take the hook past Claude Code's 30 seconds, and the prompt goes through "
+              "unbriefed. `okl init --force` replaces it with okl's.")
 
 
 STOP_HOOK = Path(".claude/hooks/stop-okl-encode.sh")

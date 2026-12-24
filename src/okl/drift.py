@@ -77,8 +77,8 @@ class GitTimeoutError(Exception):
 # The briefing's time for git, for every briefed lesson together: the prompt hook cannot wait
 # on a long history, and the drift gate, which waits as long as git takes, is the full answer.
 GIT_TIMEOUT = 15
-NOT_CHECKED = (f"not checked: git took over {GIT_TIMEOUT}s to say when the briefed lessons' files "
-               "last changed")
+NOT_CHECKED = ("not checked: git did not say when the briefed lessons' files last changed in the time a "
+               f"briefing gives it (at most {GIT_TIMEOUT} s)")
 
 # git's own settings that would change what a walk prints: a root commit's files hidden, a
 # signature inside the header, paths printed from the current folder.
@@ -722,7 +722,7 @@ def _mark(rec: dict[str, Any], verdict: dict[str, Any] | None, proof: str | None
         rec["proof"] = proof
 
 
-def annotate_briefing(result: dict[str, Any], repo: str, repo_dir: str = ".") -> int:
+def annotate_briefing(result: dict[str, Any], repo: str, repo_dir: str = ".", *, spent_s: float = 0.0) -> int:
     """Mark the briefed lessons whose governed code changed after their last check (#93).
 
     Until now only `okl drift` and the CI gate said so; the briefing that puts a lesson in
@@ -733,7 +733,11 @@ def annotate_briefing(result: dict[str, Any], repo: str, repo_dir: str = ".") ->
     it runs on the client because a shared service has no checkout of this repo. Returns
     how many were marked as drifted.
 
-    A lesson git did not date within GIT_TIMEOUT is marked NOT CHECKED (its verdict carries
+    `spent_s` is how long the prompt hook had already spent on tries that failed, and git gets that much
+    less: a slow git costs the briefing marks it can say are missing, while a hook that outlasts its own
+    timeout costs the whole briefing, with nothing said (#635).
+
+    A lesson git did not date in that time is marked NOT CHECKED (its verdict carries
     `checked: False`) and counted apart, under `drift_not_checked`: not knowing is not drift.
 
     Every other briefed lesson that no observed check backs is marked unchecked (#222), and
@@ -742,7 +746,7 @@ def annotate_briefing(result: dict[str, Any], repo: str, repo_dir: str = ".") ->
     repo_scope = f"repo:{repo}"
     verdicts: dict[str, dict[str, Any] | None] = {}
     proofs: dict[str, str | None] = {}
-    hist = _History(repo_dir, deadline=time.monotonic() + GIT_TIMEOUT)
+    hist = _History(repo_dir, deadline=time.monotonic() + max(0.0, GIT_TIMEOUT - spent_s))
     hist.walk(_key(rec["files"].split(",")) for value in result.values() if isinstance(value, list)
               for rec in value if isinstance(rec, dict) and _drift_eligible(rec, repo_scope))
     for key, value in result.items():

@@ -182,6 +182,180 @@ def test_todays_briefing_is_counted_beside_the_pick_on_the_same_rows_and_says_wh
     assert not r.briefing_of([row], briefed, {key}, [key])["usable"]     # it read other words or another list
 
 
+class StoppedError(Exception):
+    """A run stopped partway. Not KeyboardInterrupt: one a test does not catch would end the whole suite."""
+
+
+def _briefing_of_four(tmp_path, monkeypatch, answer):
+    """briefing() over four changes of one repository, everything but its own loop stubbed: `answer(n, rr)` is the nth
+    `okl check` of the test, over every start. Returns the changes asked, in order."""
+    import realwork_reach as rr
+
+    from okl import warm
+    us = [{"repo": "o/n", "pr": i, "commit": f"c{i}", "listed": ["u/a"], "pairs": []} for i in range(4)]
+    for name, value in {"REPO": tmp_path, "BRIEFING_OUT": tmp_path / "b.json", "REPOS": ("o/n",),
+                        "stage_a": lambda: ({"o/n": {"u/a": "a line"}}, (), ()), "fetched_words": dict,
+                        "units": lambda *a: us, "left_out": lambda *a: None,
+                        "words_of": lambda f, u: {"title": "t", "body": "b"},
+                        "repo_store": lambda *a, **k: tmp_path / "s.db"}.items():
+        monkeypatch.setattr(r, name, value)
+    for k in r.BRIEFING_SETTINGS:
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(r.pp, "kept", lambda repo: [])
+    monkeypatch.setattr(warm, "ping", lambda timeout: {"pid": 1})
+    monkeypatch.setattr(r.run_guard, "commit", lambda: "abc")
+
+    def cut(task, room, snapshot):
+        db = Path(room) / f"{task['pr']}.db"
+        db.write_text("")
+        return db
+    monkeypatch.setattr(rr, "store_as_of", cut)
+    asked = []
+
+    def check(db, *args, cwd):
+        asked.append(db.stem)
+        return answer(len(asked), rr)
+    monkeypatch.setattr(rr, "okl_check", check)
+    return asked
+
+
+def test_a_briefing_run_goes_on_where_it_stopped_and_keeps_what_its_model_missed(tmp_path, monkeypatch, capsys):
+    """Each start asked every change again and wrote over the file, so a run whose warm model missed, started again
+    until it did not, left no record of the miss, and the four tries held for a start, not the run (#559)."""
+    def answer(n, rr):
+        if n == 1:
+            rr.WARM_MISSED.append("0-c0.db: 3 characters")
+            return {"warm": False}
+        if n == 2:
+            return {}                    # no answer: asked again
+        if n == 4:
+            raise StoppedError      # the run is stopped here
+        return {"warm": True}
+    asked = _briefing_of_four(tmp_path, monkeypatch, answer)
+    with pytest.raises(StoppedError):
+        r.briefing()
+    assert r.briefing() == 0
+    assert asked == ["0-c0", "1-c1", "2-c2", "3-c3", "1-c1", "3-c3"]   # not the one the model missed, nor the answered
+    done = json.loads((tmp_path / "b.json").read_text())
+    assert done["warm_missed"] == ["0-c0.db: 3 characters"] and len(done["units"]) == 4
+    assert "2 of 4 changes already briefed at abc" in capsys.readouterr().out
+    before = (tmp_path / "b.json").read_text()
+    assert r.briefing() == 0 and len(asked) == 6 and (tmp_path / "b.json").read_text() == before
+
+    # A run at another commit is another run: the earlier one is kept beside it, and named with what it missed.
+    monkeypatch.setattr(r.run_guard, "commit", lambda: "def")
+    assert r.briefing() == 0 and len(asked) == 10
+    new = json.loads((tmp_path / "b.json").read_text())
+    assert new["okl_commit"] == "def" and new["warm_missed"] == []
+    assert new["earlier"] == [{"file": "b.abc.1.json", "okl_commit": "abc", "changes": 4, "warm_missed": 1}]
+    assert (tmp_path / "b.abc.1.json").read_text() == before
+    assert r.briefing_of([], new, set(), [])["earlier_runs"] == new["earlier"]
+
+
+def test_a_run_stopped_before_its_first_answer_still_names_the_earlier_one(tmp_path, monkeypatch):
+    """The earlier run was moved aside and the new one written only at its first answer: stopped between the two,
+    the next start found no file and named no earlier run."""
+    asked = _briefing_of_four(tmp_path, monkeypatch, lambda n, rr: {"warm": True})
+    assert r.briefing() == 0
+    monkeypatch.setattr(r.run_guard, "commit", lambda: "def")
+
+    def stopped(*a, **k):
+        raise StoppedError
+    with monkeypatch.context() as m:
+        m.setattr(r, "repo_store", stopped)
+        with pytest.raises(StoppedError):
+            r.briefing()
+    assert len(asked) == 4 and r.briefing() == 0
+    new = json.loads((tmp_path / "b.json").read_text())
+    assert [e["file"] for e in new["earlier"]] == ["b.abc.1.json"] and len(new["units"]) == 4
+
+
+def test_a_change_is_asked_at_most_its_tries_over_every_start_of_a_run(tmp_path, monkeypatch, capsys):
+    """An ask counts when it is made: one that got no answer, or that a stop cut short, was asked again at every
+    start, so starting again bought tries the plan does not give (prereg-rule-held-by-the-script)."""
+    def answer(n, rr):
+        if len(asked) and asked[-1] == "1-c1":
+            return {}
+        if asked[-1] == "2-c2":
+            raise StoppedError
+        return {"warm": True}
+    asked = _briefing_of_four(tmp_path, monkeypatch, answer)
+    for _ in range(2):
+        with pytest.raises(StoppedError):
+            r.briefing()
+    assert r.briefing() == 0 and r.briefing() == 0
+    assert (asked.count("1-c1"), asked.count("2-c2"), asked.count("3-c3")) == (r.TRIES, r.TRIES, 1)
+    said = capsys.readouterr().out
+    assert f"no answer after {r.TRIES} asks" in said and "briefed 2 of 4 changes" in said
+    done = json.loads((tmp_path / "b.json").read_text())
+    got = r.briefing_of([], done, {f"o/n|{i}|c{i}" for i in range(4)}, [])
+    assert not got["usable"] and got["asked_again"] == 2
+
+
+@pytest.mark.parametrize("first, second, missed", [(3, 1, True), (2, 1, False)])
+def test_the_warm_models_tries_are_added_up_over_a_changes_asks(tmp_path, monkeypatch, first, second, missed):
+    """okl_check gives the warm model four tries and records a miss only when it returns, so a run stopped after three
+    misses and started again gave it four more, and named no miss (the lesson review of #642)."""
+    def answer(n, rr):
+        rr.WARM_RETRIES.extend(["0-c0.db"] * {1: first, 2: second}.get(n, 0))
+        if n == 1:
+            raise StoppedError
+        return {"warm": True}
+    _briefing_of_four(tmp_path, monkeypatch, answer)
+    with pytest.raises(StoppedError):
+        r.briefing()
+    assert r.briefing() == 0
+    done = json.loads((tmp_path / "b.json").read_text())
+    assert bool(done["warm_missed"]) is missed
+    assert r.briefing_of([], done, {f"o/n|{i}|c{i}" for i in range(4)}, [])["usable"] is not missed
+
+
+def test_an_answer_from_other_code_is_not_made_usable_by_starting_again(tmp_path, monkeypatch):
+    """The commit was read before each `okl check` only: a switch during one left its answer named as the run's, and
+    a start after switching back called the run usable (harness-reads-a-moving-working-tree)."""
+    head = ["abc"]
+
+    def answer(n, rr):
+        if n == 2:
+            head[0] = "def"
+        return {"warm": True}
+    asked = _briefing_of_four(tmp_path, monkeypatch, answer)
+    monkeypatch.setattr(r.run_guard, "commit", lambda: head[0])
+    assert r.briefing() == 0
+    runs = {f"o/n|{i}|c{i}" for i in range(4)}
+    first = json.loads((tmp_path / "b.json").read_text())
+    assert first["units"]["o/n|1|c1"]["okl_commit"] == "abc to def"
+    assert not r.briefing_of([], first, runs, [])["usable"]
+    head[0] = "abc"
+    assert r.briefing() == 0 and asked[4:] == ["1-c1", "2-c2", "3-c3"]     # every one not wholly at the run's commit
+    done = json.loads((tmp_path / "b.json").read_text())
+    assert {u["okl_commit"] for u in done["units"].values()} == {"abc"}
+    assert r.briefing_of([], done, runs, [])["usable"]
+
+
+def test_a_run_that_goes_on_has_not_ended(tmp_path, monkeypatch):
+    """Stopped after going on, it kept the commit an earlier start ended at, as though it had finished."""
+    def answer(n, rr):
+        if n == 1:
+            return {}
+        if n == 5:
+            raise StoppedError
+        return {"warm": True}
+    _briefing_of_four(tmp_path, monkeypatch, answer)
+    assert r.briefing() == 0 and "okl_commit_at_end" in json.loads((tmp_path / "b.json").read_text())
+    with pytest.raises(StoppedError):
+        r.briefing()
+    assert "okl_commit_at_end" not in json.loads((tmp_path / "b.json").read_text())
+
+
+def test_a_change_whose_words_moved_since_is_briefed_again(tmp_path, monkeypatch):
+    """The score reads no briefing made from other words, so a resumed run asks for that change again."""
+    asked = _briefing_of_four(tmp_path, monkeypatch, lambda n, rr: {"warm": True})
+    assert r.briefing() == 0
+    monkeypatch.setattr(r, "words_of", lambda f, u: {"title": "t", "body": "edited" if u["pr"] == 2 else "b"})
+    assert r.briefing() == 0 and asked[4:] == ["2-c2"]
+
+
 def test_the_briefing_refuses_a_setting_that_would_brief_otherwise_than_today(monkeypatch, capsys):
     """Each `okl check` reads the environment: a hybrid or rerank arm, another decision, no standing lessons or a
     service would not be how okl briefs a prompt today."""

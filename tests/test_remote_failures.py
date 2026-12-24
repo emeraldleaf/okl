@@ -20,6 +20,7 @@ And these errors arrive only after the request was sent, so `okl record` reporti
 import contextlib
 import http.client
 import json
+import math
 import os
 import re
 import socket
@@ -35,6 +36,7 @@ from urllib.error import URLError
 import pytest
 from hook_output import blocked
 
+from okl import drift
 from okl.cli.install import HOOKS, OKL_WROTE_TIMEOUTS, PROMPT_HOOK_TIMEOUT
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -329,6 +331,7 @@ def test_the_prompt_hook_finishes_before_claude_code_cancels_it():
     an AAAA record behind a firewall that drops rather than refuses). That limit also ends what no
     per-socket timeout does: a DNS lookup that hangs, a service that sends a byte every few seconds.
     """
+    from okl import core
     from okl.client import _CHECK_WAIT_S, _HTTP_TIMEOUT_S
 
     # ARRANGE — the retry loop as the hook ships it (the repo's own copies are held
@@ -357,18 +360,75 @@ def test_the_prompt_hook_finishes_before_claude_code_cancels_it():
     start_allowance_s = 1.0
     hook_prelude_s = 1.0
 
-    # ACT — the longest the hook can take: quick failures until the last try, which stalls
+    # ACT — the longest the hook can take: quick failures until the last try, which stalls or answers late
     assert stalled_addresses * _HTTP_TIMEOUT_S <= _CHECK_WAIT_S   # else the second address is never tried
+    failed_s = hook_prelude_s + layers_passed_over * quick_fail_s + (attempts - 1) * (quick_try_s + float(pause.group(1)))
     slow_try_s = _CHECK_WAIT_S + start_allowance_s
-    worst_case_s = (hook_prelude_s + layers_passed_over * quick_fail_s
-                    + (attempts - 1) * (quick_try_s + float(pause.group(1))) + slow_try_s)
+    # A service that answers at the end of its time is followed by git, which gets what the failed tries
+    # left of its own (OKL_HOOK_SPENT_S, whole seconds, so up to one less than was spent). Held apart, the
+    # tries, the service and git each fitted, and together they took 40 s (#635).
+    assert "OKL_HOOK_SPENT_S=$((SECONDS - hook_t0))" in hook, "the hook no longer says what it has spent"
+    git_s = max(0.0, drift.GIT_TIMEOUT - math.floor(failed_s - 1))
+    worst_case_s = failed_s + slow_try_s + git_s
 
     # ASSERT — the hook ends, and blocks, before Claude Code gives up on it
     assert worst_case_s < PROMPT_HOOK_TIMEOUT, (
         f"{attempts - 1} quick tries (< {quick_try_s} s each, then a {pause.group(1)} s pause) "
-        f"+ one try given up on at {_CHECK_WAIT_S} s = "
+        f"+ one try whose service takes {_CHECK_WAIT_S} s + git's {git_s} s = "
         f"{worst_case_s} s, which Claude Code cuts off at {PROMPT_HOOK_TIMEOUT} s "
         f"and lets the prompt through unbriefed")
+    # and the same tries before a local briefing whose every wait runs to its limit (its 2 s are the two starts)
+    from okl.cli.health import _briefing_waits_s
+    local_s = failed_s - hook_prelude_s + _briefing_waits_s(core.MODEL_WAIT_S) - drift.GIT_TIMEOUT + git_s
+    assert local_s < PROMPT_HOOK_TIMEOUT, local_s
+
+
+class _NoHistory:
+    """A git history nobody reads, for a test of the time it is given."""
+
+    def walk(self, keys):
+        list(keys)
+
+
+def test_git_gets_what_the_hooks_failed_tries_left_of_its_time(tmp_path, monkeypatch):
+    """Two failed tries, a slow shared service and a slow git together took up to 40 s, past the 30 s after
+    which Claude Code lets the prompt through unbriefed (#635). The hook says what it has spent, and git's
+    share, which a briefing can go without and say so, is what gives way."""
+    from okl.client import Client
+
+    # ARRANGE — an okl that fails its first try after more than a second, and logs what it is told; and a
+    # SECONDS left in the environment, which bash starts counting from
+    (tmp_path / ".okl").mkdir(); (tmp_path / ".okl" / "config.json").write_text('{"repo": "t"}')
+    stub, spent = tmp_path / "okl", tmp_path / "spent"
+    spent.write_text("")
+    stub.write_text(f"#!/bin/sh\necho \"$OKL_HOOK_SPENT_S\" >> '{spent}'\n"
+                    f"[ $(wc -l < '{spent}') -gt 1 ] && {{ echo '{{}}'; exit 0; }}\nsleep 1.2; exit 2\n")
+    stub.chmod(0o755)
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "TMPDIR": str(tmp_path),
+           "OKL_BIN": str(stub), "CLAUDE_PROJECT_DIR": str(tmp_path), "SECONDS": "500"}
+
+    # ACT
+    r = subprocess.run(["bash", str(PROMPT_HOOK)], cwd=tmp_path, text=True, env=env,
+                       input=json.dumps({"prompt": "x"}), capture_output=True, timeout=60)
+
+    # ASSERT (1) — the second try is told of the first one's time, and neither of anything before this hook
+    first, second = (int(x) for x in spent.read_text().split())
+    assert r.returncode == 0 and second - first >= 1 and second < 60, (first, second, r.stderr)
+
+    # (2) and okl takes it from git's time; anything but whole seconds is no claim at all
+    monkeypatch.chdir(tmp_path)
+    given = []
+
+    def history(repo_dir, deadline):
+        given.append(deadline - time.monotonic())
+        return _NoHistory()
+    monkeypatch.setattr(drift, "_History", history)
+    c = Client(config={"repo": "t", "database_url": "sqlite:///:memory:"})
+    for value, left in (("4", drift.GIT_TIMEOUT - 4), ("99", 0), ("", drift.GIT_TIMEOUT), ("²", drift.GIT_TIMEOUT),
+                        ("-5", drift.GIT_TIMEOUT)):
+        monkeypatch.setenv("OKL_HOOK_SPENT_S", value)
+        c.check("add a refund endpoint", log=False)
+        assert given.pop() == pytest.approx(left, abs=0.5), value
 
 
 def test_a_local_briefings_waits_together_fit_the_prompt_hooks_timeout():

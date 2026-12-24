@@ -55,7 +55,7 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   keeps loaded in a local process (EmbeddingGemma-300m, int8; the `warm` extra; `okl warm index`
   once per local store, whose briefings then embed the lessons recorded or changed since, as many
   as their wait for the model allows, saying any they left; a shared database needs it again after
-  its lessons change). On real held-out prompts it showed 46 applying
+  its lessons change, and a briefing the model answers says how many it lacks). On real held-out prompts it showed 46 applying
   lessons in full against 38; it adds a median of 141 ms to a prompt (2026-12-22, with no new lesson
   to embed; a briefing after new lessons spends up to 5 s more embedding them, half of `model_wait`). It holds
   about 1.6 GB of memory from startup (it runs one inference before it serves), so by default it
@@ -66,7 +66,8 @@ okl init --interests "python,security"    # drop records tagged for stacks you d
   It applies to a local store's calibrated and tiered checks,
   not to a shared service or `--decision floor`. When the model does not answer in time, or answers
   with something okl cannot read, the briefing is the usual one; `--format json` says why in `warm_unavailable`, and counts in `warm_unindexed` the
-  lessons recorded since the index that the briefing could not embed in its time
+  lessons recorded or changed since the index that the briefing could not embed in its time, or, on a
+  shared database, where no briefing embeds them, all of them
   ([REPORT §4z](../evals/REPORT.md)). In Claude Code the status line under the prompt says so too. Where
   `"warm": true` turns it on, the okl your hooks run lacks the extra and no warm server is
   answering, `okl doctor` exits 1 and names that okl (found as the hooks find it: `OKL_BIN`, the
@@ -434,6 +435,10 @@ more: a `symptom` on every lesson and `aliases` in your team's words (`docs/LOAD
 items 7 and 8). It briefs a record found by meaning alone only under `--decision floor`; under
 the default it can only reorder what clears the line. Past roughly 100,000 vectors the search needs an approximate index; the
 retrieval ADR names that tier and its trigger.
+
+When the hybrid search cannot run, the briefing is the full-text one and okl tells you why on each prompt
+(`hybrid_unavailable` in the JSON). For a model file that is damaged it names the folder to delete, after which
+`okl embed` fetches the model again.
 
 ## The second stage (`--rerank`), off by default
 
