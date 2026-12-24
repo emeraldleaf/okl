@@ -1143,23 +1143,20 @@ def _init_copilot(cfg: dict, args: argparse.Namespace) -> None:
 
 
 def _worktree_of_a_set_up_checkout() -> Path | None:
-    """The main checkout whose config and store okl already uses here, when this is a linked git
-    worktree with no config of its own between here and its top, and that checkout was set up;
-    else None."""
+    """The checkout whose config and store okl already uses here, when this is a linked git worktree
+    with no config of its own between here and its top (a copy git keeps of the checkout's is not one:
+    #649), and that checkout was set up; else None."""
     here = Path.cwd().resolve()
     linked = _linked_worktree(here)
     if linked is None:
         return None
     top, main = linked
     own = _find_config(here)
-    if own is not None and (own.parent.parent == top or top in own.parent.parent.parents):
+    if own is not None and own.is_relative_to(top):
         return None
-    # is_file() raises for a path in a folder it cannot open, on Python 3.11 to 3.13 (lesson
-    # is-file-raises-in-unreadable-dir): a checkout okl cannot read is not one it uses.
-    try:
-        return main if (main / ".okl" / "config.json").is_file() else None
-    except OSError:
-        return None
+    if own is not None and own.is_relative_to(main):
+        return own.parent.parent
+    return main if (main / ".okl" / "config.json").is_file() else None
 
 
 def _init_writes_nothing(args: argparse.Namespace) -> int | None:

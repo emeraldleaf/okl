@@ -5,12 +5,21 @@ import argparse
 import contextlib
 import json
 import os
+import shlex
 import sys
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
-from ..client import Client, OKLUnreachableError, _find_config, project_root, store_url, warm_gap
+from ..client import (
+    Client,
+    OKLUnreachableError,
+    _find_config,
+    left_store,
+    project_root,
+    store_url,
+    warm_gap,
+)
 from .common import _print_json
 
 
@@ -63,7 +72,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         hook_timeout = PROMPT_HOOK_TIMEOUT   # the plugin's own hooks.json, which no settings file shows
     waits = _model_wait_lines(client, hook_timeout)
     print(*waits, sep="\n", end="")
-    for line in (*_index_lines(client), *_interest_lines(client)):
+    for line in (*_left_store_lines(), *_index_lines(client), *_interest_lines(client)):
         print(line)
     return 1 if (found or twice or warm_fault or waits) else 0
 
@@ -107,6 +116,20 @@ def _unreadable() -> tuple[type[Exception], ...]:
     from ..client import OKLRejectedError
     from ..store import MissingExtraError, backend_errors
     return (OKLUnreachableError, OKLRejectedError, MissingExtraError, ValueError, OSError, *backend_errors())
+
+
+def _left_store_lines() -> list[str]:
+    """The lessons in a worktree's own store that okl no longer reads (client.left_store), and how to read
+    one, so the person can record it again where okl looks. Informational: only they can say which matter."""
+    left = left_store()
+    if left is None:
+        return []
+    path, lessons = left
+    return [f"\n• {len(lessons)} lesson(s) are in this worktree's own store, which okl no longer reads: it uses the main "
+            f"checkout's here. Read each with the command below, and `okl record` it again if it matters; the store "
+            "goes when the worktree does",
+            f"  OKL_DATABASE_URL={shlex.quote(f'sqlite:///{path}')} okl show <id>",
+            *(f"  [{i}] {title}" for i, title in lessons)]
 
 
 def _index_lines(client: Client) -> list[str]:

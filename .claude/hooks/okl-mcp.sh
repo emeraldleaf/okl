@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:00d8ba2e8400b409cda0ae4933f58b554bf2719956c5c0ed06d64d826a976c07
+# okl-fingerprint: sha256:e9abd7c9f321deef8c3a634865be4fc92d7a0753784c5ef3c12a2d57cd3e3ffe
 # The okl MCP server, started the way the hooks start okl (#206). `.mcp.json` named a bare
 # `okl`, so a Claude Code session launched from an IDE, with PATH=/usr/bin:/bin and none of
 # the directories uv tool or pipx install into, failed with "Executable not found in $PATH:
@@ -22,23 +22,46 @@ else
   cd "$(pwd -P)" 2>/dev/null || true
 fi
 
-# The .okl/config.json okl reads here: the nearest at or above this folder, or else, in a git worktree
-# with none (git ignores .okl/, so a worktree beside the checkout never has one), its main checkout's,
-# as okl itself resolves it since #492. Walking up alone, a session started in such a worktree found
-# no config, and every hook stepped aside as if the repo had never been set up.
+# The .okl/config.json okl reads here, as okl itself finds it (client._find_config; a test holds the two
+# to one answer): the nearest at or above this folder. In a git worktree it is the main checkout's, both
+# where the worktree has none (git ignores .okl/) and where its own is the copy git keeps of a committed
+# one: walking up alone, the first took the repo for one never set up, so every hook stepped aside, and
+# the second briefed from a new, empty store (#649). A .okl this user cannot open, up to the top of the
+# repo, is answered too, so the hook goes on and okl says why it refuses: passed over, a prompt went
+# through unbriefed, or was briefed from an outer repo's store (#645).
 okl_config() {
-  local d="$PWD" common
+  local d="$PWD" own="" top="" common main rel
   while [[ "$d" != "/" ]]; do
-    if [[ -f "$d/.okl/config.json" ]]; then printf '%s\n' "$d/.okl/config.json"; return 0; fi
+    if [[ -z "$own" ]]; then
+      if [[ -f "$d/.okl/config.json" ]]; then own="$d/.okl/config.json"
+      elif [[ -z "$top" && -d "$d/.okl" && ! -x "$d/.okl" ]]; then printf '%s\n' "$d/.okl/config.json"; return 0; fi
+    fi
+    if [[ -z "$top" && -e "$d/.git" ]]; then top="$d"; fi
+    [[ -n "$own" && -n "$top" ]] && break
     d=$(dirname "$d")
   done
+  # Only a linked worktree's .git is a file (a submodule's is too: its git directory is not a .git).
+  if [[ -n "$own" ]] && [[ -z "$top" || ! -f "$top/.git" || "$own" != "$top/"* ]]; then
+    printf '%s\n' "$own"; return 0
+  fi
   # Asked for plainly and made absolute here. --path-format is git 2.31's, and an older git prints
   # an option it does not know back as a line of its answer: in a worktree under git 2.30 this
   # read two lines, found no config, and the hook stepped aside as if okl had never been set up.
-  common=$(git rev-parse --git-common-dir 2>/dev/null) || return 1
+  common=$(git rev-parse --git-common-dir 2>/dev/null) || common=""
   [[ "$common" == /* ]] || common="$PWD/$common"
-  [[ "${common##*/}" == ".git" && -f "${common%/.git}/.okl/config.json" ]] || return 1
-  printf '%s\n' "${common%/.git}/.okl/config.json"
+  if [[ "${common##*/}" == ".git" ]]; then
+    main="${common%/.git}"
+    rel=".okl/config.json"
+    [[ -n "$own" ]] && rel="${own#"$top/"}"
+    if [[ -f "$main/$rel" ]] || [[ -d "$main/${rel%/config.json}" && ! -x "$main/${rel%/config.json}" ]]; then
+      if [[ -z "$own" ]] || env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR \
+           git -C "$top" --literal-pathspecs ls-files --error-unmatch -- "$rel" >/dev/null 2>&1; then
+        printf '%s\n' "$main/$rel"; return 0
+      fi
+    fi
+  fi
+  [[ -n "$own" ]] || return 1
+  printf '%s\n' "$own"
 }
 
 # The layers, in the hooks' order: 1 OKL_BIN, 2 the okl_bin `okl init` pinned in

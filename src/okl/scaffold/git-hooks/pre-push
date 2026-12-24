@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:a61aa327ea27ed7510857848d8bf8b312d4fd72b4208e852e20a5452e8b1cc73
+# okl-fingerprint: sha256:9b986e44f47150a351718ea3abf671cc55ef8640add4d18a2afee5dbf470b05d
 # git pre-push hook, installed by `okl init --git-hook` (#90): run the drift gate before a push,
 # and then, where the repo asks for it, the review after writing.
 #
@@ -41,10 +41,18 @@ try_pinned() {
   esac
 }
 # The .okl/config.json this clone reads, or nothing. A git worktree has no .okl/ of its own
-# (git ignores it): there it is its main checkout's, as okl reads that checkout's config and
-# store since #492.
+# (git ignores it), or, where the repo commits its config, git's copy of it: either way it is its
+# main checkout's, as okl reads that checkout's config and store (#492, #649).
 config_path() {
   local cfg=.okl/config.json common
+  if [[ -f "$cfg" && -f .git ]] && git ls-files --error-unmatch -- "$cfg" >/dev/null 2>&1 \
+     && common=$(git rev-parse --git-common-dir 2>/dev/null) && [[ "${common##*/}" == ".git" ]]; then
+    [[ "$common" == /* ]] || common="$PWD/$common"
+    if [[ -f "${common%/.git}/.okl/config.json" ]]; then
+      printf '%s\n' "${common%/.git}/.okl/config.json"
+      return 0
+    fi
+  fi
   # Asked for plainly and made absolute here: --path-format is git 2.31's, and an older git prints
   # the option back as a line of its answer, so a worktree's config was never found under it.
   if [[ ! -f "$cfg" ]] && common=$(git rev-parse --git-common-dir 2>/dev/null) && [[ -n "$common" ]]; then

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- **In a repo that commits its `.okl/config.json`, okl in a git worktree uses the main checkout's store (#649).** Git
+  writes a copy of that file into every worktree, and okl opened a new, empty store beside it: the agent was briefed
+  nothing there, `okl reverify` had no lesson to check, and what was recorded was lost with the worktree. It now works
+  as in a worktree with no config: the config and store are the main checkout's, and the code the worktree's. `okl init`
+  there refuses and names the checkout. A config git does not track stays the worktree's own. Lessons already in such a
+  store are left where they are; okl says so, and `okl doctor` names them and how to read them.
+- **okl refuses, and names the folder, when it cannot open this repo's `.okl` (#645).** On Python 3.11 to 3.13 every
+  command ended in a traceback, and on 3.14 okl went on to an outer repo's store, if there was one. The prompt hook let a
+  prompt through with no briefing where there was none. Each command now exits 2 and the hook blocks the prompt. A
+  closed `.okl` above the repo is another project's, and is passed over. `okl init` updates the hooks.
+
 ## 0.25.0
 
 - **A lesson about a file okl cannot look at no longer blocks a prompt (#643).** On Python 3.11 to 3.13, `okl check`
