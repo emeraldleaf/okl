@@ -1633,12 +1633,15 @@ def _supersede(store: Store, old: Node, new_id: str) -> None:
     still step aside rather than brief the same AVOID twice."""
     reason = f"{_RENAMED}{old.id} is now {new_id} (#379)"
     store.log_retirement(old.id, "superseded", reason, new_id)
-    # It is the same lesson, so each link it had holds under its new id: the pack writes only its own again,
+    # It is the same lesson, so each link it had moves to its new id: the pack writes only its own again,
     # and a team's gate stayed on the retired id, leaving the defect it catches without one. With the date
-    # it was made. Read as edges: a RECURS_IN names a repo, which is no lesson and so no neighbor.
+    # it was made, and off the old id, or removing it later would leave a second one behind. Read as edges:
+    # a RECURS_IN names a repo, which is no lesson and so no neighbor. A link no store would take today
+    # (an old one with an empty end) stays where it is, rather than stop the rename half way.
     for e in store.edges(sorted(EDGE_RELS)):
-        if old.id in (e.src, e.dst) and new_id not in (e.src, e.dst) and e.src != e.dst:
+        if old.id in (e.src, e.dst) and new_id not in (e.src, e.dst) and e.src != e.dst and all((e.src, e.dst)):
             store.add_edge(replace(e, src=new_id if e.src == old.id else e.src, dst=new_id if e.dst == old.id else e.dst))
+            store.remove_edge(e.src, e.rel, e.dst)
     store.add_edge(Edge(src=new_id, rel="SUPERSEDES", dst=old.id))
     old.status = "superseded"
     store.add_node(old)

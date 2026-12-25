@@ -249,9 +249,9 @@ def test_a_lesson_cannot_supersede_itself():
     assert store.retirements("seed:p:k") == []
 
 
-def _renamed_with_links(copied: bool):
+def _renamed_with_links(moved: bool):
     """A store where `old`, a defect with this team's own links, became `new` through a pack rename;
-    `copied` False leaves the links as an okl before this fix left them, on the old id alone."""
+    `moved` False leaves the links as an okl before this fix left them, on the old id alone."""
     from okl.store import Edge, Store
     store = Store("sqlite:///:memory:")
     for i, kind in (("old", "Defect"), ("gate", "Gate"), ("why", "Decision")):
@@ -260,27 +260,26 @@ def _renamed_with_links(copied: bool):
         store.add_edge(Edge(src=src, rel=rel, dst=dst, created_at=1000))
     core.record(store, id="new", type="Defect", title="the old lesson", scope="org", keep_verification=True,
                 supersedes="old")
-    if not copied:
+    if not moved:
         for e in store.edges(["CATCHES", "RECURS_IN", "ENCODES"]):
-            if "new" in (e.src, e.dst):
-                store.remove_edge(e.src, e.rel, e.dst)
+            store.remove_edge(e.src, e.rel, e.dst)
+            store.add_edge(Edge(src=e.src.replace("new", "old"), rel=e.rel, dst=e.dst.replace("new", "old")))
     return store
 
 
 def test_a_rename_carries_the_links_a_team_made():
     """The pack writes its own links again under the new id; a team's gate stayed on the retired one."""
-    store = _renamed_with_links(copied=True)
-    got = {(e.src, e.rel, e.dst, e.created_at) for e in store.edges(["CATCHES", "RECURS_IN", "ENCODES"])
-           if "new" in (e.src, e.dst)}
+    store = _renamed_with_links(moved=True)
+    got = {(e.src, e.rel, e.dst, e.created_at) for e in store.edges(["CATCHES", "RECURS_IN", "ENCODES"])}
     assert got == {("gate", "CATCHES", "new", 1000), ("new", "RECURS_IN", "svc", 1000), ("new", "ENCODES", "why", 1000)}
     assert [(e.src, e.dst) for e in store.edges(["SUPERSEDES"])] == [("new", "old")]
 
 
-@pytest.mark.parametrize("copied", [True, False])
-def test_a_renamed_defect_is_counted_once_with_its_gate(copied):
+@pytest.mark.parametrize("moved", [True, False])
+def test_a_renamed_defect_is_counted_once_with_its_gate(moved):
     """Counted under both ids, "1 of 1 defects have a gate" became "1 of 2"; also where an older okl
     did the rename and left the links on the old id."""
-    report = core.recurrence_report(_renamed_with_links(copied))
+    report = core.recurrence_report(_renamed_with_links(moved))
     assert (report["defects_with_gate"], report["defects"]) == (1, 1)
     assert report["unarmed"] == []
     assert report["armed"] == [{"defect_class": "the old lesson", "defect_id": "new", "recurred_in": "svc",
@@ -289,9 +288,28 @@ def test_a_renamed_defect_is_counted_once_with_its_gate(copied):
 
 def test_a_defect_renamed_twice_is_still_counted_once():
     """Its first id leads to the last one through the one between."""
-    store = _renamed_with_links(copied=False)
+    store = _renamed_with_links(moved=False)
     core.record(store, id="newest", type="Defect", title="the old lesson", scope="org", keep_verification=True,
                 supersedes="new")
     report = core.recurrence_report(store)
     assert (report["defects_with_gate"], report["defects"]) == (1, 1)
     assert [r["defect_id"] for r in report["armed"]] == ["newest"]
+
+
+def test_a_link_removed_after_a_rename_is_gone():
+    """Copied rather than moved, the one left on the old id went on counting (CodeRabbit on #653)."""
+    store = _renamed_with_links(moved=True)
+    core.unlink(store, "gate", "CATCHES", "new")
+    report = core.recurrence_report(store)
+    assert (report["defects_with_gate"], report["defects"]) == (0, 1)
+
+
+def test_a_damaged_old_link_does_not_stop_a_rename_half_way():
+    """A link with an empty end, which an older okl could store, is one no store takes now: moving it
+    raised after the retirement was logged and before the lesson was retired (CodeRabbit on #653)."""
+    from okl.store import Edge, Store
+    store = Store("sqlite:///:memory:")
+    core.record(store, id="old", type="Rule", title="t", scope="org")
+    store._impl.upsert_edge(Edge(src="old", rel="RECURS_IN", dst=""))
+    core.record(store, id="new", type="Rule", title="t", scope="org", keep_verification=True, supersedes="old")
+    assert store.get_node("old").status == "superseded" and len(store.retirements("old")) == 1
