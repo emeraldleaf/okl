@@ -229,3 +229,23 @@ def test_show_says_a_never_verified_lesson_is_past_its_ttl(repo, capsys):
     put(repo, lesson("vendor-none", at=None, ttl_days=7))
     assert main(["show", "vendor-none"]) == 0
     assert "STALE — past its ttl" in capsys.readouterr().out
+
+
+def test_mcp_says_the_snapshot_needs_refreshing_for_a_lesson_with_a_ttl(repo):
+    """The MCP tools cannot rewrite okl-drift.json, so CI would go on judging a retired lesson, or
+    one whose limit changed, by the old one unless they say so."""
+    pytest.importorskip("mcp")
+    import asyncio
+
+    from okl.mcp_server import _build
+    client = Client()
+    client.record(type="Rule", title="vendor api", scope="repo:r", id="api", ttl_days=30)
+    client.record(type="Rule", title="plain", scope="repo:r", id="plain")
+
+    def call(tool, **args):
+        return str(asyncio.run(_build().call_tool(tool, args)))
+
+    assert "okl export --drift" in call("okl_update", id="api", ttl_days=60)
+    assert "okl export --drift" not in call("okl_update", id="api", title="vendor api v2")
+    assert "has a time limit: run `okl export --drift`" in call("okl_retire", id="api", reason="gone")
+    assert "okl export" not in call("okl_retire", id="plain", reason="gone")
