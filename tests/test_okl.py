@@ -1738,6 +1738,14 @@ def _backend_conformance(store, label):
     store.add_edge(Edge(src=a, rel="CATCHES", dst=b, created_at=2_000))
     assert [e.created_at for e in store.edges(["CATCHES"]) if (e.src, e.dst) == (a, b)] == [2_000], \
         f"{label}: writing an edge again must replace it, once, with the later time"
+    # Removing one edge says whether there was one, and leaves every other: the same ends the other
+    # way round, and the same ends under another relation (#230).
+    store.add_edge(Edge(src=a, rel="ENCODES", dst=b))
+    assert store.remove_edge(a, "CATCHES", b) is True, f"{label}: a removed edge must be reported"
+    assert store.remove_edge(a, "CATCHES", b) is False, f"{label}: no edge there, so nothing was removed"
+    left = {(e.src, e.rel, e.dst) for e in store.edges(["CATCHES", "ENCODES"])}
+    assert (a, "CATCHES", b) not in left and {(b, "CATCHES", a), (a, "ENCODES", b)} <= left, \
+        f"{label}: removing one edge must remove that one and no other"
 
     # ASSERT (9) — the exposure log appends and reads back in order (#129). Two identical
     # briefings are two rows: exposure is a count, and a backend that upserted them would
