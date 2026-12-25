@@ -174,7 +174,7 @@ them. What to know:
   still logs the briefings it answers, as any service does: those are a record of what was asked,
   not a lesson, and a push never touches them.
 - **Each lesson arrives whole**, with its id, times, status and proof, and only rows that differ
-  are sent. Nothing is deleted, since okl has no delete: a retired lesson's status is copied, with
+  are sent. Nothing is deleted, so a link you remove with `okl link --remove` stays on the copy: a retired lesson's status is copied, with
   the record of why it was retired. A status changes on the copy only as it does locally: into
   obsolete or superseded only with a retirement that says so (a superseded one naming a lesson the
   copy holds, which the push sends first), never from retired back to live, and a lesson new to

@@ -19,9 +19,11 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 from . import core, hygiene
-from .client import Client
+from .client import Client, OKLRejectedError
+from .store import RETIRED_STATUSES
 
 
 def hygiene_warnings_for_file(path: str, repo_names: list[str] | None = None) -> list[str]:
@@ -78,6 +80,7 @@ def seed_from_file(client: Client, path: str, *, only: set[str] | None = None) -
     # written to the pack's id with its proof carried over, and the old id is superseded.
     renamed = _held_under_old_names(client, p.stem)
     keymap: dict[str, str] = {}
+    removed = _links_removed_here(client, ns, data.get("edges", []))
     for node in data.get("nodes", []):
         key = node.pop("key", None)
         old_id = renamed.get(key) if key else None
@@ -101,8 +104,39 @@ def seed_from_file(client: Client, path: str, *, only: set[str] | None = None) -
             continue
         src = keymap.get(edge["src"], edge["src"])
         dst = keymap.get(edge["dst"], edge["dst"])
-        client.link(src, edge["rel"], dst)
+        if (src, edge["rel"], dst) not in removed:
+            client.link(src, edge["rel"], dst)
     return len(keymap) if only is not None else len(data.get("nodes", []))
+
+
+def _links_removed_here(client: Client, ns: str, edges: list[dict[str, Any]]) -> set[tuple[str, str, str]]:
+    """The pack's ENCODES links an import leaves as it finds them: those between two lessons this store
+    already holds, the one built on having been retired here (`okl retire` logs a reason; a pack that
+    retracts its own lesson does not). `okl link --remove` is how such a lesson is settled, so putting
+    the link back would undo that and mark the lesson again (#230). Asked before the pack is written."""
+    keep: set[tuple[str, str, str]] = set()
+    held: dict[str, dict[str, Any] | None] = {}
+    for edge in edges:
+        if edge["rel"] != "ENCODES":
+            continue
+        ends = [f"{ns}:{edge['src']}", f"{ns}:{edge['dst']}"]
+        for i in ends:
+            if i not in held:
+                held[i] = _held(client, i)
+        src, dst = (held[i] for i in ends)
+        if src and dst and dst.get("status") in RETIRED_STATUSES and dst.get("retirements"):
+            keep.add((ends[0], "ENCODES", ends[1]))
+    return keep
+
+
+def _held(client: Client, node_id: str) -> dict[str, Any] | None:
+    """The lesson the store holds under `node_id`; None too where the service is too old to be asked."""
+    try:
+        return client.get(node_id)
+    except OKLRejectedError as e:
+        if e.status == 404:
+            return None
+        raise
 
 
 def _held_under_old_names(client: Client, pack: str) -> dict[str, str]:
@@ -144,6 +178,8 @@ def seed_starter(client: Client, seed_dir: Path) -> int:
     for pack, keys in by_pack.items():
         data = json.loads((seed_dir / f"{pack}.json").read_text())
         wanted = set(keys)
+        inside = [e for e in data.get("edges", []) if e["src"] in wanted and e["dst"] in wanted]
+        removed = _links_removed_here(client, f"seed:{pack}", inside)
         for node in data.get("nodes", []):
             if node.get("key") not in wanted:
                 continue
@@ -152,9 +188,10 @@ def seed_starter(client: Client, seed_dir: Path) -> int:
             node.setdefault("repo", None)   # provenance is another repo's: unknown, not this one
             client.record(id=f"seed:{pack}:{key}", keep_verification=True, **node)
             n += 1
-        for edge in data.get("edges", []):
-            if edge["src"] in wanted and edge["dst"] in wanted:
-                client.link(f"seed:{pack}:{edge['src']}", edge["rel"], f"seed:{pack}:{edge['dst']}")
+        for edge in inside:
+            src, dst = f"seed:{pack}:{edge['src']}", f"seed:{pack}:{edge['dst']}"
+            if (src, edge["rel"], dst) not in removed:
+                client.link(src, edge["rel"], dst)
     return n
 
 

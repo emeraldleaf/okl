@@ -12,6 +12,7 @@ import pytest
 from okl import core
 from okl.cli import main
 from okl.client import Client
+from okl.seed import seed_from_file
 from okl.store import Store
 
 TASK = "write the csv exporter for monthly invoices"
@@ -242,3 +243,121 @@ def test_a_renamed_lesson_keeps_what_it_was_built_on(repo):
     core.record(store(), type="Rule", title="The csv exporter divides invoices by 100", scope="repo:r", id="divide-2",
                 fix="Divide by 100 in the exporter.", supersedes="divide", keep_verification=True)
     assert "BUILT ON A RETIRED LESSON" in line(briefing(), "divide-2")
+
+
+# --- over a service, through the client a repo really uses ----------------------------------------
+
+
+@pytest.mark.parametrize("over", ["local", "service"])
+def test_a_standing_lesson_reads_the_same_over_a_service(request, tmp_path, over):
+    """An org lesson built on one of this repo's own: the service read it as the org would, which may
+    not see this repo's lesson, so its title and replacement were missing there and shown locally."""
+    # ARRANGE: the same two lessons behind either kind of client
+    if over == "service":
+        pytest.importorskip("fastapi")
+        s = request.getfixturevalue("remote").store
+    else:
+        request.getfixturevalue("repo")
+        s = store()
+    core.record(s, type="Decision", title="Our amounts are cents", scope="repo:r", id="ours")
+    core.record(s, type="Decision", title="Our amounts are decimals", scope="repo:r", id="ours-2")
+    core.record(s, type="Rule", title="Every exporter divides by 100", scope="org", id="wide")
+    core.link(s, "wide", "ENCODES", "ours")
+    config = tmp_path / ".okl" / "config.json"
+    config.write_text(json.dumps({**json.loads(config.read_text()), "standing": ["wide"]}))
+    # ACT
+    Client().retire("ours", "changed", by="ours-2")
+    entry, = Client().check("unrelated kubernetes probe")["standing"]
+    # ASSERT
+    assert entry["built_on_retired"] == [
+        {"id": "ours", "title": "Our amounts are cents", "status": "superseded", "by": "ours-2"}]
+
+
+def test_retiring_and_unlinking_through_the_client_over_a_service(remote):
+    """The notice, the mark and its removal, by the client's own requests."""
+    core.record(remote.store, type="Decision", title="Amounts are stored as cents", scope="org", id="cents")
+    core.record(remote.store, type="Rule", title="The csv exporter divides invoices by 100", scope="repo:r",
+                id="divide", fix="Divide by 100 in the exporter.")
+    Client().link("divide", "ENCODES", "cents")
+    assert [e["id"] for e in Client().retire("cents", "decimals now")["encoded_by"]] == ["divide"]
+    assert "BUILT ON A RETIRED LESSON" in line(briefing())
+    Client().unlink("divide", "ENCODES", "cents")
+    assert "BUILT ON" not in briefing()
+
+
+def test_a_link_request_with_an_unknown_field_is_refused(repo):
+    """A misspelled field was dropped, and the rest of the request applied."""
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+
+    from okl.service import create_app
+    body = {"src": "divide", "rel": "ENCODES", "dst": "cents", "dry_run": True}
+    with TestClient(create_app(store())) as http:
+        assert http.post("/unlink", json=body).status_code == 422
+    assert store().edges(["ENCODES"])
+
+
+# --- what a removal may not undo, and what may not undo a removal ----------------------------------
+
+
+def test_the_link_that_names_a_replacement_is_not_removed(repo, capsys):
+    """`okl retire --by` wrote it with a reason; without it nothing points to the new lesson."""
+    Client().record(type="Decision", title="Amounts are stored as decimals", scope="org", id="decimals")
+    Client().record(type="Decision", title="Amounts are stored as strings", scope="org", id="strings")
+    Client().retire("cents", "changed", by="decimals")
+    assert main(["link", "decimals", "SUPERSEDES", "cents", "--remove"]) == 2
+    assert "okl retire" in capsys.readouterr().err
+    assert [e.src for e in store().edges(["SUPERSEDES"])] == ["decimals"]
+    # replaced by another since: the first link says nothing true any more, so it may go
+    Client().retire("cents", "changed again", by="strings")
+    assert main(["link", "decimals", "SUPERSEDES", "cents", "--remove"]) == 0
+    # and a link between two live lessons is only a link
+    Client().link("strings", "SUPERSEDES", "decimals")
+    assert main(["link", "strings", "SUPERSEDES", "decimals", "--remove"]) == 0
+
+
+def seed_pack(folder) -> None:
+    """Import a pack whose rule is built on its decision."""
+    pack = folder / "money.json"
+    pack.write_text(json.dumps({
+        "nodes": [{"key": "d", "type": "Decision", "title": "Amounts are cents", "scope": "org", "repo": "x"},
+                  {"key": "r", "type": "Rule", "title": "The csv exporter writes invoices", "scope": "org", "repo": "x"}],
+        "edges": [{"src": "r", "rel": "ENCODES", "dst": "d"}]}))
+    seed_from_file(Client(), str(pack))
+
+
+def test_seeding_again_does_not_put_back_a_link_removed_here(repo):
+    """The pack knows nothing of the retirement or of how the rule was settled."""
+    seed_pack(repo)
+    Client().retire("seed:money:d", "changed")
+    seed_pack(repo)
+    assert [e.src for e in store().edges(["ENCODES"]) if e.dst == "seed:money:d"] == ["seed:money:r"]   # kept
+    Client().unlink("seed:money:r", "ENCODES", "seed:money:d")
+    seed_pack(repo)
+    assert not [e for e in store().edges(["ENCODES"]) if e.dst == "seed:money:d"]
+
+
+def test_seeding_puts_back_a_link_to_a_lesson_still_in_force(repo):
+    """Nothing was retired here, so the pack's word stands, as for any other link."""
+    seed_pack(repo)
+    Client().unlink("seed:money:r", "ENCODES", "seed:money:d")
+    seed_pack(repo)
+    assert [e for e in store().edges(["ENCODES"]) if e.dst == "seed:money:d"]
+
+
+def test_the_note_shows_ids_and_titles_as_they_are(repo, capsys):
+    """An id a shell would split is quoted in the command to run, and one that would move the cursor
+    is shown escaped."""
+    Client().record(type="Rule", title="Hidden\x1b[2K title", scope="repo:r", id="a rule; ls")
+    Client().link("a rule; ls", "ENCODES", "cents")
+    Client().unlink("divide", "ENCODES", "cents")
+    assert main(["retire", "cents", "--reason", "changed"]) == 0
+    out = capsys.readouterr().out
+    assert "okl link 'a rule; ls' ENCODES cents --remove" in out
+    assert "\x1b" not in out and "Hidden\\x1b[2K title" in out
+    assert "--obsolete" in out and "--by" in out       # the default would brief it as AVOID
+    Client().record(type="Decision", title="A\x1b[2K base", scope="org", id="base")
+    Client().link("divide", "ENCODES", "base")
+    Client().retire("base", "changed")
+    assert main(["show", "divide"]) == 0
+    assert "\x1b" not in capsys.readouterr().out

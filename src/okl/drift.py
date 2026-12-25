@@ -49,6 +49,7 @@ from .store import (
     path_matches,
     reads_like_git,
     stamp_problem,
+    watched,
 )
 
 
@@ -511,11 +512,6 @@ def _ttl_reason(ttl_days: int | None, verified_at: int | None, created_at: int, 
     since = (f"last verified {_utc_day(verified_at)}" if verified_at is not None
              else f"never verified since it was recorded on {_utc_day(created_at)}")
     return f"past its TTL of {ttl_days} day{'' if ttl_days == 1 else 's'}: {since}"
-
-
-def watched(files: str | None, ttl_days: int | None) -> bool:
-    """Whether drift has anything to judge a lesson by: files it governs, or a time limit."""
-    return bool(files) or ttl_days is not None
 
 
 def detect_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".") -> list[DriftHit]:

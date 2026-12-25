@@ -22,7 +22,7 @@ from .client import (
     mark_review_read,
     unread_review,
 )
-from .drift import watched
+from .store import watched
 
 
 # Any: the server's class is picked at runtime from whichever SDK major is installed.

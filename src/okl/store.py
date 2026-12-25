@@ -60,6 +60,11 @@ def in_range(value: Any, high: int, low: int = 0) -> bool:
 
 
 
+def watched(files: str | None, ttl_days: int | None) -> bool:
+    """Whether drift has anything to judge a lesson by: files it governs, or a time limit."""
+    return bool((files or "").strip()) or ttl_days is not None
+
+
 def past_ttl(ttl_days: int | None, verified_at: int | None, created_at: int, now_ms: int | None = None) -> bool:
     """Whether a lesson's time limit has run out: `ttl_days` after its last verification, or after it was
     recorded when it never had one. False with no limit. The one clock the briefing, `okl drift` and CI's

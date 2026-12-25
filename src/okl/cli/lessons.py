@@ -34,8 +34,7 @@ from ..client import (
     unread_review,
     unread_review_path,
 )
-from ..drift import watched
-from ..store import backend_errors
+from ..store import backend_errors, watched
 from .common import _print_json, hook_context
 from .packs import _bundled_seed_dir, _empty_store_guidance
 from .verification import _refresh_snapshot
@@ -1065,8 +1064,8 @@ def _render_lesson(n: dict[str, Any]) -> str:
     else:
         out.append(f"  not proven yet: okl verify {n['id']} --run \"<check>\" --expect \"<signal>\"{past}")
     for b in n.get("built_on_retired") or []:
-        by = f", replaced by [{b['by']}]" if b.get("by") else ""
-        out.append(f"  built on a retired lesson: [{b['id']}] {b['title']} ({b['status']}{by}); check that this one still holds")
+        by = f", replaced by [{core.shown(b['by'])}]" if b.get("by") else ""
+        out.append(f"  built on a retired lesson: [{core.shown(b['id'])}] {core.shown(b['title'])} ({b['status']}{by}); check that this one still holds")
     for r in n.get("retirements") or []:
         by = f" by [{r['by']}]" if r.get("by") else ""
         out.append(f"  retired {day(r['at'])} as {r['kind']}{by}: {r['reason']}")

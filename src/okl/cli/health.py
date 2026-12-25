@@ -20,8 +20,8 @@ from ..client import (
     store_url,
     warm_gap,
 )
+from ..core import shown
 from .common import _print_json
-from .verification import shown
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:

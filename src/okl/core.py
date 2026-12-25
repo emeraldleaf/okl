@@ -47,6 +47,7 @@ from .store import (
     has_observed_check,
     path_matches,
     split_tags,
+    watched,
 )
 from .store import STACK_TAGS as STACK_TAGS
 
@@ -1778,9 +1779,10 @@ def _update_values(fields: dict[str, Any], repo: str | None) -> dict[str, Any]:
 CHECKS_SHOWN = 10
 
 
-def get(store: Store, node_id: str) -> dict[str, Any] | None:
+def get(store: Store, node_id: str, repo: str | None = None) -> dict[str, Any] | None:
     """One lesson by id, as the API exposes it, with its retirements and check runs;
-    None if there is none."""
+    None if there is none. `repo` is who reads it: a retired lesson of that repo which this one was
+    built on is named by its title too, where without it only what the lesson's own scope may read is."""
     n = store.get_node(node_id)
     if n is None:
         return None
@@ -1794,7 +1796,7 @@ def get(store: Store, node_id: str) -> dict[str, Any] | None:
     failed = [r for r in runs if not r.passed]
     d["last_failed_check"] = asdict(failed[-1]) if failed else None
     d["covers"] = claimed_cover(store.coverage_claims(), n.id, n.verified_by)
-    built = built_on_retired(store, [n.id], n.scope).get(n.id)
+    built = built_on_retired(store, [n.id], f"repo:{repo}" if repo else n.scope).get(n.id)
     if built:
         d["built_on_retired"] = built
     return d
@@ -1900,17 +1902,24 @@ def _encoded_by(store: Store, node_id: str) -> list[dict[str, Any]]:
     return [{"id": i, "title": linked[i].title, "scope": linked[i].scope} for i in sorted(marked)]
 
 
+def shown(text: str) -> str:
+    """`text` as a terminal can show it faithfully: itself when every character prints, else its
+    repr. A control, format or separator character (an escape code, a zero-width or a direction
+    mark, a line break) can hide what a command does from the person asked to approve it (a carriage return and an erase-line code showed a
+    harmless command over one that wrote a file: review of #441)."""
+    return text if text.isprintable() else repr(text)
+
+
 def encoded_by_note(node: dict[str, Any], by: str | None) -> list[str]:
     """What to say to whoever retired `node`: the live lessons built on it, and what to do about each."""
     built = node.get("encoded_by") or []
     if not built:
         return []
-    old = shlex.quote(node["id"])
-    first = shlex.quote(built[0]["id"])
-    relink = f"link it to the replacement (okl link {first} ENCODES {shlex.quote(by)}); " if by else ""
+    old, first = (shown(shlex.quote(i)) for i in (node["id"], built[0]["id"]))
+    relink = f"link it to the replacement (okl link {first} ENCODES {shown(shlex.quote(by))}); " if by else ""
     return [f"{len(built)} live lesson(s) were built on it (ENCODES), and a briefing says so beside each until you settle it:",
-            *(f"  - [{e['id']}] {e['title']} ({e['scope']})" for e in built),
-            f"For each: {relink}retire it if it no longer holds; or, once you have checked or corrected it to "
+            *(f"  - [{shown(e['id'])}] {shown(e['title'])} ({shown(e['scope'])})" for e in built),
+            f"For each: {relink}retire it too (--obsolete when its subject is gone, --by when another lesson replaces it, neither when it was wrong); or, once you have checked or corrected it to "
             f"stand on its own, remove the link (okl link {first} ENCODES {old} --remove)."]
 
 
@@ -1928,8 +1937,15 @@ def link(store: Store, src: str, rel: str, dst: str) -> None:
 
 
 def unlink(store: Store, src: str, rel: str, dst: str) -> None:
-    """Remove the typed edge `src -rel-> dst`. ValueError for an unknown relation or no such edge."""
+    """Remove the typed edge `src -rel-> dst`. ValueError for an unknown relation, no such edge, or the
+    link that says what replaced a superseded lesson: `okl retire` wrote that with a reason, and
+    without it a briefing could not point from the old lesson to the new one."""
     Edge(src=src, rel=rel, dst=dst).validate()
+    if rel == "SUPERSEDES":
+        old, past = store.get_node(dst), store.retirements(dst)
+        if old is not None and old.status == "superseded" and (not past or past[-1].by == src):
+            raise ValueError(f"{dst!r} was retired as replaced by {src!r}, and this link says so: change that "
+                             f"with okl retire (--by another lesson, or --obsolete), not by removing the link")
     if not store.remove_edge(src, rel, dst):
         raise ValueError(f"no link {src} -[{rel}]-> {dst}: nothing was removed")
 
@@ -3635,7 +3651,7 @@ def proof_kinds(store: Store, repo: str, nodes: list[Node]) -> dict[str, int]:
             kinds["unchecked"] += 1
         elif claimed_cover(claims, n.id, n.verified_by) == "new-code":
             kinds["covers_new_code"] += 1
-        elif (n.files or "").strip() or n.ttl_days is not None:
+        elif watched(n.files, n.ttl_days):
             kinds["watched"] += 1
         else:
             kinds["checked_once"] += 1
