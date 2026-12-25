@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:302f70cfc4ef7813bae8152de4f5b9e0dad3d04ddc1253821f5082b8d4790fc0
+# okl-fingerprint: sha256:685579a8ed68d40582f03ca26543a66c153ae198bd8a68e6689dfa6e07925ceb
 # git pre-push hook, installed by `okl init --git-hook` (#90): run the drift gate before a push,
 # and then, where the repo asks for it, the review after writing.
 #
@@ -45,7 +45,7 @@ try_pinned() {
 # main checkout's, as okl reads that checkout's config and store (#492, #649).
 config_path() {
   local cfg=.okl/config.json common
-  if [[ -f "$cfg" && -f .git ]] && git ls-files --error-unmatch -- "$cfg" >/dev/null 2>&1 \
+  if [[ -f "$cfg" ]] && in_a_worktree && git ls-files --error-unmatch -- "$cfg" >/dev/null 2>&1 \
      && common=$(git rev-parse --git-common-dir 2>/dev/null) && [[ "${common##*/}" == ".git" ]]; then
     [[ "$common" == /* ]] || common="$PWD/$common"
     if [[ -f "${common%/.git}/.okl/config.json" ]] || closed "${common%/.git}/.okl"; then
@@ -55,7 +55,7 @@ config_path() {
   fi
   # Asked for plainly and made absolute here: --path-format is git 2.31's, and an older git prints
   # the option back as a line of its answer, so a worktree's config was never found under it.
-  if [[ ! -f "$cfg" ]] && common=$(git rev-parse --git-common-dir 2>/dev/null) && [[ -n "$common" ]]; then
+  if [[ ! -f "$cfg" ]] && { [[ -d .git ]] || in_a_worktree; } && common=$(git rev-parse --git-common-dir 2>/dev/null) && [[ -n "$common" ]]; then
     [[ "$common" == /* ]] || common="$PWD/$common"
     if [[ "${common##*/}" == ".git" ]]; then
       cfg="${common%/.git}/.okl/config.json"
@@ -63,6 +63,9 @@ config_path() {
   fi
   { [[ -f "$cfg" ]] || closed "${cfg%/config.json}"; } && printf '%s\n' "$cfg"
 }
+# Only a worktree's own git directory holds a commondir file: a repo made with --separate-git-dir has a .git
+# file too, and config_path read the config of whatever folder its git directory is kept in.
+in_a_worktree() { local own; own=$(git rev-parse --git-dir 2>/dev/null) && [[ -f "$own/commondir" ]]; }
 # A .okl this user cannot open, or whose config they cannot read: answered by config_path too, so that what
 # depends on it can say so. Taken for no config, the push's review was off with nothing said (#645).
 closed() { [[ -d "$1" && ! -x "$1" ]] || [[ -f "$1/config.json" && ! -r "$1/config.json" ]]; }

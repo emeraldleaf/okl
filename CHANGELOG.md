@@ -55,6 +55,8 @@
   `git ls-files`, could pass on that repo's files and be stamped verified. Every okl command now asks about the repo it runs
   in, and so do the checks and `gh` calls it runs, and Claude Code's prompt and Stop hooks. `GIT_DIR` still counts where the
   folder has no `.git` at or above it, and a check that sets it itself keeps it.
+- **The edit hook says so when it cannot read `.okl/config.json`.** It took that for no check approved, and an edit went by
+  with nothing said (Claude Code). `okl init` updates it.
 - **okl's Claude Code hooks read this repo's config when a git hook of another repo started them.** They inherited that hook's
   `GIT_DIR`, and in a worktree, or a repo okl was never set up in, could take the other repo's config for this one's.
 

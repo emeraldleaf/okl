@@ -386,6 +386,8 @@ def test_a_repo_whose_git_directory_is_kept_apart_is_no_worktree(tmp_path, commi
     assert (here / ".git").is_file()
     (here / "sub").mkdir()
     assert both_say(here) == both_say(here / "sub") == own
+    assert _pre_push_reads(here) == (".okl/config.json" if committed else ""), "the push read the other one too"
+    assert _inbox(here) == (str(own.parent / client.REVIEW_UNREAD) if own else "None"), "and left its report there"
 
 
 @needs_a_closed_folder
@@ -461,15 +463,16 @@ def test_the_pre_push_hook_reads_the_checkouts_config_in_such_a_worktree(tmp_pat
     cfg = set_up(checkout, "r")
     repo(checkout, commit=(".okl/config.json",))
     wt = worktree(checkout, tmp_path / "wt")
+    assert Path(_pre_push_reads(wt)) == cfg and _pre_push_reads(checkout) == ".okl/config.json"
+
+
+def _pre_push_reads(where: Path) -> str:
+    """The config the shipped pre-push hook's own search finds from `where`, or ""."""
     text = (HOOKS.parent / "git-hooks" / "pre-push").read_text()
     cut = re.search(r"^config_path\(\) \{.*?^closed\(\) [^\n]*\n", text, re.S | re.M)
     assert cut
-
-    def says(where: Path) -> str:
-        done = subprocess.run(["bash", "-c", f"set -euo pipefail\n{cut.group()}\nconfig_path"], cwd=where,
-                              capture_output=True, text=True)
-        return done.stdout.strip()
-    assert Path(says(wt)) == cfg and says(checkout) == ".okl/config.json"
+    return subprocess.run(["bash", "-c", f"set -euo pipefail\n{cut.group()}\nconfig_path"], cwd=where,
+                          capture_output=True, text=True).stdout.strip()
 
 
 @needs_a_closed_folder
