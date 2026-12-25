@@ -698,7 +698,7 @@ def check_paths(store: Store, repo: str, paths: list[str]) -> dict[str, Any]:
 def built_on_retired(store: Store, node_ids: Iterable[str], repo_scope: str) -> dict[str, list[dict[str, Any]]]:
     """For each live lesson of `node_ids` that ENCODES a retired one, what it was built on: each retired
     lesson's id, title and status, and the live lesson that replaced it (#230). A lesson that also
-    encodes a successor of the retired one has been linked to it, and is left out.
+    encodes a successor of the retired one has been linked to it, and is left out, as is that successor.
 
     Read from the retired lesson's status now, so undoing a wrong retirement clears it. A lesson of
     another repo is named by its id alone: its title is not this repo's to read."""
@@ -718,7 +718,7 @@ def built_on_retired(store: Store, node_ids: Iterable[str], repo_scope: str) -> 
             if old is None or old.status not in RETIRED_STATUSES:
                 continue
             after = _successors(store, old) if old.status == "superseded" else []
-            if bases & {n.id for n in after}:
+            if (bases | {src}) & {n.id for n in after}:     # linked to what replaced it, or itself what did
                 continue
             by = after[-1] if after else None
             known = by is not None and by.status not in RETIRED_STATUSES and _in_scope(by, repo_scope, None)
@@ -1908,8 +1908,8 @@ def encoded_by_note(node: dict[str, Any], by: str | None) -> list[str]:
     relink = f"link it to the replacement (okl link {first} ENCODES {shlex.quote(by)}); " if by else ""
     return [f"{len(built)} live lesson(s) were built on it (ENCODES), and a briefing says so beside each until you settle it:",
             *(f"  - [{e['id']}] {e['title']} ({e['scope']})" for e in built),
-            f"For each: {relink}change or retire it if it no longer holds; or, if it stands on its own, "
-            f"remove the link (okl link {first} ENCODES {old} --remove)."]
+            f"For each: {relink}retire it if it no longer holds; or, once you have checked or corrected it to "
+            f"stand on its own, remove the link (okl link {first} ENCODES {old} --remove)."]
 
 
 def same_files(a: str | None, b: str | None) -> bool:

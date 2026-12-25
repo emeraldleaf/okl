@@ -1090,6 +1090,10 @@ def cmd_link(args: argparse.Namespace) -> int:
     if args.remove:
         try:
             Client().unlink(args.src, args.rel, args.dst)
+        except OKLNoAnswerError as e:
+            print(f"MAYBE REMOVED — the service may have applied this; running it again is safe, and says "
+                  f"there is no such link if it did.\n{e}", file=sys.stderr)
+            return 2
         except (OKLUnreachableError, ValueError) as e:
             print(f"NOT REMOVED — {e}", file=sys.stderr)
             return 2

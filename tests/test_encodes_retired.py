@@ -5,6 +5,7 @@ as if nothing had changed, and nothing told the person retiring it that somethin
 """
 import asyncio
 import json
+import re
 
 import pytest
 
@@ -44,7 +45,7 @@ def briefing() -> str:
 
 def line(text: str, node_id: str = "divide") -> str:
     """The one briefing line that names `node_id` as its lesson."""
-    found = [x for x in text.splitlines() if x.startswith("- ") and f"[{node_id}]" in x]
+    found = [x for x in text.splitlines() if x.startswith("- ") and re.findall(r"\[([\w-]+)\]", x)[:1] == [node_id]]
     assert len(found) == 1, text
     return found[0]
 
@@ -208,3 +209,27 @@ def test_a_renamed_pack_is_not_a_retirement_to_tell_about(repo):
     assert "BUILT ON" not in briefing()
     Client().retire("cents-2", "decimals now")
     assert "[cents-2]" in line(briefing())
+
+
+def test_a_replacement_built_on_what_it_replaces_is_not_marked(repo, capsys):
+    """It took the old one's place: "built on a lesson replaced by this one" tells nobody anything."""
+    assert main(["retire", "cents", "--reason", "the rule says it all", "--by", "divide"]) == 2     # narrower scope
+    capsys.readouterr()
+    Client().record(type="Decision", title="The csv exporter writes invoices as decimals", scope="org", id="decimals")
+    Client().link("decimals", "ENCODES", "cents")
+    assert main(["retire", "cents", "--reason", "changed", "--by", "decimals"]) == 0
+    out = capsys.readouterr().out
+    assert "[divide]" in out and "- [decimals]" not in out
+    assert "BUILT ON" not in line(briefing(), "decimals") and "BUILT ON" in line(briefing())
+
+
+def test_a_removal_whose_answer_was_lost_is_not_called_undone(repo, monkeypatch, capsys):
+    """The service may have removed it (CodeRabbit on #230)."""
+    from okl.client import OKLNoAnswerError
+
+    def lost(*_a):
+        raise OKLNoAnswerError("no answer")
+    monkeypatch.setattr(Client, "unlink", lost)
+    assert main(["link", "divide", "ENCODES", "cents", "--remove"]) == 2
+    err = capsys.readouterr().err
+    assert "MAYBE REMOVED" in err and "NOT REMOVED" not in err

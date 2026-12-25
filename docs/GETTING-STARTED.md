@@ -367,8 +367,8 @@ a lesson that turns out wrong or replaced is retired with a reason, and kept
 
 If a lesson is built on another, say so: `okl link <rule-id> ENCODES <decision-id>`. When you
 retire the decision, okl names the rules built on it, and the briefing marks each one until you
-settle it: change or retire the rule, link it to the replacement, or, if it stands on its own,
-remove the link with `okl link <rule-id> ENCODES <decision-id> --remove`.
+settle it: retire the rule, link it to the replacement, or, once you have checked or corrected
+it to stand on its own, remove the link with `okl link <rule-id> ENCODES <decision-id> --remove`.
 
 ### Store records vs. CLAUDE.md / AGENTS.md
 
