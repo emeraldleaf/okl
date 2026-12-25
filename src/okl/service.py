@@ -131,7 +131,7 @@ class UpdateFields(BaseModel):
     body: str | None = None
     status: str | None = None
     found_by: str | None = None
-    ttl_days: int | None = None
+    ttl_days: int | Literal[""] | None = None   # "" clears it, as it does locally (#231)
     owner: str | None = None
     files: str | None = None
     symptom: str | None = None

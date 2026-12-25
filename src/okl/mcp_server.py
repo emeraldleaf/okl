@@ -249,7 +249,7 @@ def _build() -> Any:  # noqa: C901, PLR0915 - a declarative table of tool defini
             proof = "not proven yet"
         if ttl_days is not None:     # given, not changed: a retry after a lost answer finds it changed already
             proof += (". It was given a time limit: run `okl export --drift` and commit okl-drift.json "
-                      "so CI's drift gate judges it by the new one")
+                      "so CI's drift gate, where the repo has one, judges it by the new one")
         return f"updated {node['id']} ({node['type']}, {node['scope']}): {proof}"
 
     @mcp.tool()

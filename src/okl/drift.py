@@ -543,7 +543,7 @@ def scan_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".", *,
     """
     repo_scope = f"repo:{repo}"
     hits: list[DriftHit] = []
-    checked = 0
+    checked = dated = 0
     # A retired lesson is not a rule anyone keeps proven (R2).
     rules = [(n, n.files or "") for n in nodes if n.scope in ("org", repo_scope)
              and watched(n.files, n.ttl_days) and n.status not in RETIRED_STATUSES]
@@ -563,6 +563,7 @@ def scan_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".", *,
         if last is None and n.ttl_days is None:
             continue  # git couldn't attribute a change — not evidence of drift
         checked += 1
+        dated += last is not None
         expired = _ttl_reason(n.ttl_days, base, n.created_at, now_ms)
         if base is None and last is not None:
             hits.append(DriftHit(
@@ -579,6 +580,8 @@ def scan_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".", *,
             hits.append(DriftHit(n.id, n.title, n.scope, files, last, base, reason))
         elif expired:
             hits.append(DriftHit(n.id, n.title, n.scope, files, last or 0, base, expired, expired=True))
+    if not hits and not dated and any(files for _n, files in rules) and _head_files(repo_dir) is None:
+        return [], 0        # git answers nothing here: clocks alone are no all-clear for the lessons with files
     return hits, checked
 
 
@@ -672,6 +675,9 @@ def _drift_eligible(rec: dict[str, Any], repo_scope: str) -> bool:
 
 def _record_expired(rec: dict[str, Any], now_ms: int | None = None) -> dict[str, Any] | None:
     """The verdict on a briefed record whose time limit has run out, or None. It asks git nothing."""
+    if rec.get("ttl_days") is not None and stamp_problem(rec):
+        # The clock would run from a stamp no check stands behind.
+        return {"files": rec.get("files") or "", "reason": "verified with no observed check"}
     base = rec.get("verified_at")
     created = rec.get("created_at")
     if base is None and created is None:
@@ -688,9 +694,6 @@ def _record_drift(rec: dict[str, Any], repo_scope: str, repo_dir: str,
     if not _drift_eligible(rec, repo_scope):
         return None
     found = _files_drift(rec, repo_dir, hist or _History(repo_dir)) if rec.get("files") else None
-    if found is None and rec.get("ttl_days") is not None and stamp_problem(rec):
-        # Its files say nothing, and the clock would run from a stamp no check stands behind.
-        return {"files": rec.get("files") or "", "reason": "verified with no observed check"}
     return found or _record_expired(rec, now_ms)
 
 
@@ -941,8 +944,8 @@ _FIELDS = ("id", "type", "title", "scope", "files", "verified_at", "verified_by"
 
 def _entry(n: Node) -> dict[str, Any]:
     """A rule as the snapshot holds it. A lesson with a time limit adds it, and, never verified, the date
-    its clock runs from. Added only there, so no other entry changed form when this was new (#231), and
-    okl up to 0.25.0 reads the rest: it passes over an entry that governs no files."""
+    its clock runs from. Added only there, so no other entry changed form when this was new (#231). An
+    okl of 0.25.0 or older ignores both fields."""
     e = {f: getattr(n, f) for f in _FIELDS}
     if n.ttl_days is not None:
         e.update(files=n.files or "", ttl_days=n.ttl_days)
@@ -984,7 +987,11 @@ def branch_snapshot(nodes: Iterable[Node], repo: str, repo_dir: str,
         return snap
     old = {r["id"]: r for r in (committed or {}).get("rules", [])
            if isinstance(r, dict) and isinstance(r.get("id"), str)}
-    snap["rules"] = [old[r["id"]] if r["id"] in off else r for r in snap["rules"]
+    # The stamp is this branch's; the time limit is the lesson's, the same on every branch (#231).
+    def kept(r: dict[str, Any]) -> dict[str, Any]:
+        e = {k: v for k, v in old[r["id"]].items() if k != "ttl_days"}
+        return {**e, "ttl_days": r["ttl_days"]} if "ttl_days" in r and e.get("verified_at") is not None else e
+    snap["rules"] = [kept(r) if r["id"] in off else r for r in snap["rules"]
                      if r["id"] not in off or r["id"] in old]
     return snap
 

@@ -2809,6 +2809,8 @@ def _drift_word(d: dict[str, Any]) -> str:
     """drift's verdict as one word, for a lesson named on one line (_drift_tag says it in full)."""
     if _not_checked(d):
         return "NOT CHECKED"
+    if d.get("expired") and not d.get("proven"):
+        return "STALE, NEVER VERIFIED"
     return {"never verified": "UNVERIFIED", "verified with no observed check": "UNPROVEN"}.get(str(d.get("reason")),
                                                                                              "STALE")
 
@@ -2827,6 +2829,8 @@ def _one_line_entry(rec: dict[str, Any]) -> dict[str, Any]:
     for k in ("stale", "proof"):
         if rec.get(k):
             entry[k] = rec[k]
+    if rec.get("drift") and not _not_checked(rec["drift"]):
+        entry.pop("stale", None)      # drift's mark says it, once
     if rec.get("drift"):
         entry["drift_word"] = _drift_word(rec["drift"])
     return entry

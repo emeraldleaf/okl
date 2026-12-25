@@ -266,3 +266,63 @@ def test_a_record_that_does_not_say_when_it_began_is_not_called_expired(repo):
     rec = {"id": "n", "scope": "repo:r", "ttl_days": 7, "verified_at": None}
     assert drift._record_expired(rec, NOW) is None
     assert drift._record_expired({**rec, "created_at": NOW - 8 * DAY}, NOW)["expired"] is True
+
+
+# --- what the lesson review of this change found --------------------------------------------------
+
+
+def test_a_limit_can_be_cleared_over_a_shared_service(remote):
+    """The way out the docs give, `--ttl-days ""`, was refused by the service's int field (422)."""
+    c = Client()
+    c.record(type="Rule", title="vendor api", scope="org", id="api", ttl_days=30)
+    assert c.update("api", ttl_days="")["ttl_days"] is None
+    assert remote.store.get_node("api").ttl_days is None
+
+
+def test_a_lesson_with_a_limit_does_not_hide_that_git_answered_nothing(tmp_path):
+    """With no git here no governed file was looked at, so an unexpired limit is no all-clear."""
+    nodes = [lesson("files", at=NOW, files="g.py", sha="a" * 40), lesson("timed", at=NOW, ttl_days=7)]
+    assert drift.scan_drift(nodes, "r", str(tmp_path), now_ms=NOW) == ([], 0)
+    assert drift.scan_drift(nodes[1:], "r", str(tmp_path), now_ms=NOW) == ([], 1)      # the clock alone needs no git
+
+
+def test_clearing_the_last_watched_lesson_says_the_snapshot_is_empty(repo, capsys):
+    """CI fails on a snapshot of no rules, so "commit it" was the wrong thing to say."""
+    Client().record(type="Rule", title="vendor api", scope="repo:r", id="api", ttl_days=30)
+    assert main(["export", "--drift"]) == 0
+    capsys.readouterr()
+    assert main(["update", "api", "--ttl-days", ""]) == 0
+    out, err = capsys.readouterr()
+    assert "commit it so CI sees" not in out and "git rm okl-drift.json" in err
+
+
+def test_one_line_for_an_expired_lesson_marks_it_once_and_says_it_was_never_verified(repo):
+    """Cut to one line to fit the hook, it read STALE twice and no longer said that no check had passed."""
+    rec = {"id": "n", "title": "t", "type": "Rule", "scope": "repo:r", "ttl_days": 7, "verified_at": None,
+           "created_at": NOW - 8 * DAY, "stale": True}
+    rec["drift"] = drift._record_drift(rec, "repo:r", str(repo), now_ms=NOW)
+    said = core._also_line(core._one_line_entry(rec))
+    assert said.count("STALE") == 1 and "NEVER VERIFIED" in said
+
+
+def test_an_expired_stamp_with_no_check_is_unproven_when_git_is_slow_too(repo):
+    """Out of time, it was called last verified, and pointed at `okl reverify`, which has no check to run."""
+    rec = {"id": "n", "scope": "repo:r", "files": "g.py", "ttl_days": 7, "verified_at": NOW - 8 * DAY,
+           "verified_by": None, "created_at": NOW - 9 * DAY}
+    assert drift._record_expired(rec, NOW)["reason"] == "verified with no observed check"
+
+
+def test_an_entry_kept_from_this_branch_takes_the_new_limit(repo):
+    """Checked on another branch, a lesson keeps this branch's stamp in the snapshot; its limit is the
+    store's, or the gate would pass what the briefing calls stale."""
+    here = head(repo)
+    old = drift.snapshot([lesson("n", at=NOW - 8 * DAY, sha=here, files="g.py")], "r")
+    subprocess.run([*GIT, "-C", str(repo), "checkout", "-qb", "other"], check=True)
+    (repo / "g.py").write_text("g = 2\n")
+    there = commit(repo, "g.py")
+    subprocess.run([*GIT, "-C", str(repo), "checkout", "-q", "main"], check=True)
+    node = lesson("n", at=NOW, sha=there, files="g.py", ttl_days=7)
+    (kept,) = drift.branch_snapshot([node], "r", str(repo), old)["rules"]
+    assert kept["verified_commit"] == here and kept["ttl_days"] == 7
+    node.ttl_days = None
+    assert "ttl_days" not in drift.branch_snapshot([node], "r", str(repo), {"rules": [kept]})["rules"][0]

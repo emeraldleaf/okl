@@ -57,7 +57,7 @@ sample, one-shot code on bait tasks; [what it does and does not show](#measured-
 |---|---|
 | An agent is writing your code, docs, artifacts or diagrams | the briefing puts your matching lessons in front of it before it writes, selected by the task's words and, in Claude Code, by the files it reads |
 | The agent is about to repeat a defect you already paid for | the briefing carries that defect's lesson when the task's words or files match it |
-| Code a lesson covers changes after its last check | `okl drift` goes red; the pre-push hook holds the push (or CI fails) until the check passes again or the code is back to what passed; the next briefing marks the lesson STALE |
+| Code a lesson covers changes after its last check, or the time limit you gave the lesson runs out | `okl drift` goes red; the pre-push hook holds the push (or CI fails) until the check passes again or, within the limit, the code is back to what passed; the next briefing marks the lesson STALE |
 | A lesson turns out to be wrong | `okl retire --reason` keeps it, briefed as AVOID so nobody restates it; nothing is deleted |
 | A lesson is replaced | `okl retire --by <new-id>`; the briefing points to the replacement |
 | The store cannot be reached | the Claude Code hook blocks the prompt and says why; the MCP tool says it was not briefed. Never a clean "no rules apply" |
@@ -201,13 +201,14 @@ Setting up another agent: [Getting started](docs/GETTING-STARTED.md#using-anothe
   `okl verify <id> --run "pytest -q tests/test_orders.py" --expect "passed"`.
 - **When code a lesson governs changes,** `okl drift` goes red until its check passes
   again, or the code is put back as it was when the check passed (a lesson recorded
-  with `--files` is also red until its first `okl verify`). The briefing says so too:
+  with `--files` is also red until its first `okl verify`). It goes red too when the time
+  limit you gave a lesson with `--ttl-days` runs out. The briefing says so too:
   such a lesson is marked *STALE* (or *UNVERIFIED*, or *UNPROVEN*) with the file
   that changed, so the agent confirms it against the code instead of trusting it blindly.
   When git takes too long to answer for the prompt, its lessons are marked *NOT CHECKED*
   instead, counted apart from drift as not known; `okl drift` waits for git and answers.
   A lesson that governs no files here, and was never verified or carries a stamp with no
-  `okl verify` run behind it, is marked *UNCHECKED*; drift has no verdict on it, so nothing
+  `okl verify` run behind it, is marked *UNCHECKED*; without a time limit drift has no verdict on it, so nothing
   else would say so. The agent treats it as advice, and one line under the briefing says how
   many there are.
   A check that passed says the rule was true of the code that existed. Where your check reads
@@ -307,7 +308,7 @@ it is worth knowing which one catches what, because they do not overlap.
 | **A diagram source with no rendered image** | `check-diagram-pairs.sh` | pairs each editable source with its export; format-agnostic via `OKL_DIAGRAM_SRC_EXT` and `OKL_DIAGRAM_OUT_EXT` | reviewers would see nothing. A hand-authored image with no source is noted, never failed, and a repo with no diagram sources is a clean no-op |
 | **A lesson nothing re-checks going wrong** | `okl review` (opt-in) | a model reads each lesson that governs no files and that no check backs against the repo at HEAD, and reports a detail that is wrong now, a workaround a later change made unnecessary, or a point that no longer holds, quoting the words; it writes nothing | only when you run it. With the default judge it caught 8 of 10 planted wrong details and questioned 1 of 10 lessons known to be current ([REPORT §4ai](evals/REPORT.md)) |
 | **A lesson left pointing at code that moved** | `okl changes` | reads a change with git alone, no model: new, deleted and renamed files, and code moved between files, which git's rename detection misses; for each of this repo's lessons the change leaves behind it proposes the `okl update --files` that would follow it, and writes nothing | you run it on a branch or a pull request's range; each proposal is yours to confirm |
-| **Verification going quietly stale** | TTL + `verified_by` | records carry when they were last verified and by which observed check; a TTL applies only to records given `--ttl-days` (none by default) | past its TTL, a record is still briefed, marked STALE, and `okl drift` reports it, so the pre-push hook and CI's gate fail until its check passes again (`okl reverify`, then commit the refreshed `okl-drift.json`) |
+| **Verification going quietly stale** | TTL + `verified_by` | records carry when they were last verified and by which observed check; a TTL applies only to records given `--ttl-days` (none by default) | past its TTL, a record is still briefed, marked STALE, and `okl drift` reports it, so the pre-push hook and CI's gate, where you have them, fail until its check passes again (`okl reverify`, then commit the refreshed `okl-drift.json`) |
 
 Three honest limits on that table:
 
