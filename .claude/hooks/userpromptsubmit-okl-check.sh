@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:458b0170d1f339327b859f997b3cd7f4260f50cdcdd7ad7e4004a88050bc0810
+# okl-fingerprint: sha256:8ac524be6989d2603fe22e877a0858bb055f349eecf34b42c7ec7ab61417f894
 # UserPromptSubmit hook — inject the org's relevant lessons into the model's context
 # BEFORE it starts the task. This event is the only correct one for delivery: its stdout
 # (exit 0) is added to Claude's context, and its stdin carries the actual prompt text, so
@@ -69,7 +69,7 @@ case ",${OKL_DISABLED_HOOKS:-}," in *,briefing,*) exit 0 ;; esac
 # repo, is answered too, so the hook goes on and okl says why it refuses: passed over, a prompt went
 # through unbriefed, or was briefed from an outer repo's store (#645).
 okl_config() {
-  local d="$PWD" own="" top="" common main rel above=""
+  local d="$PWD" own="" top="" dirs gitdir common main rel above=""
   # Git as it finds the repository from the folder: started from another repository's git hook, these
   # name that one, and the answer was its config.
   local here=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY
@@ -85,7 +85,8 @@ okl_config() {
     [[ -n "$own" && -n "$top" ]] && break
     d=$(dirname "$d")
   done
-  # Only a linked worktree's .git is a file (a submodule's is too: its git directory is not a .git).
+  # A linked worktree's .git is a file. So is a submodule's, and that of a repo whose git directory is
+  # kept apart from its files: which one it is, git's answer below tells.
   if [[ -n "$own" ]] && [[ -z "$top" || ! -f "$top/.git" ]]; then
     printf '%s\n' "$own"; return 0
   fi
@@ -95,9 +96,13 @@ okl_config() {
   # Asked for plainly and made absolute here. --path-format is git 2.31's, and an older git prints
   # an option it does not know back as a line of its answer: in a worktree under git 2.30 this
   # read two lines, found no config, and the hook stepped aside as if okl had never been set up.
-  common=$("${here[@]}" rev-parse --git-common-dir 2>/dev/null) || common=""
+  dirs=$("${here[@]}" rev-parse --git-dir --git-common-dir 2>/dev/null) || dirs=""
+  gitdir="${dirs%%$'\n'*}" common="${dirs##*$'\n'}"
+  [[ "$gitdir" == /* ]] || gitdir="$PWD/$gitdir"
   [[ "$common" == /* ]] || common="$PWD/$common"
-  if [[ "${common##*/}" == ".git" ]]; then
+  # Only a linked worktree's own git directory holds a commondir file, as okl itself asks. Without this, a
+  # repo made with --separate-git-dir took the config of whatever folder its git directory is kept in.
+  if [[ "${common##*/}" == ".git" && -f "$gitdir/commondir" ]]; then
     main=$(cd -P "${common%/.git}" 2>/dev/null && pwd -P) || main="${common%/.git}"
     rel=".okl/config.json"
     # One above the worktree is the checkout's own where it lies inside it, and another project's where
