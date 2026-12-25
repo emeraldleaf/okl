@@ -80,7 +80,7 @@ def seed_from_file(client: Client, path: str, *, only: set[str] | None = None) -
     # written to the pack's id with its proof carried over, and the old id is superseded.
     renamed = _held_under_old_names(client, p.stem)
     keymap: dict[str, str] = {}
-    removed = _links_removed_here(client, ns, data.get("edges", []))
+    removed = _links_removed_here(client, ns, data)
     for node in data.get("nodes", []):
         key = node.pop("key", None)
         old_id = renamed.get(key) if key else None
@@ -109,17 +109,18 @@ def seed_from_file(client: Client, path: str, *, only: set[str] | None = None) -
     return len(keymap) if only is not None else len(data.get("nodes", []))
 
 
-def _links_removed_here(client: Client, ns: str, edges: list[dict[str, Any]]) -> set[tuple[str, str, str]]:
+def _links_removed_here(client: Client, ns: str, data: dict[str, Any]) -> set[tuple[str, str, str]]:
     """The pack's ENCODES links an import leaves as it finds them: those between two lessons this store
     already holds, the one built on having been retired here (`okl retire` logs a reason; a pack that
     retracts its own lesson does not). `okl link --remove` is how such a lesson is settled, so putting
     the link back would undo that and mark the lesson again (#230). Asked before the pack is written."""
     keep: set[tuple[str, str, str]] = set()
     held: dict[str, dict[str, Any] | None] = {}
-    for edge in edges:
+    keys = {n.get("key") for n in data.get("nodes", [])}
+    for edge in data.get("edges", []):
         if edge["rel"] != "ENCODES":
             continue
-        ends = [f"{ns}:{edge['src']}", f"{ns}:{edge['dst']}"]
+        ends = [f"{ns}:{i}" if i in keys else i for i in (edge["src"], edge["dst"])]   # another pack's: a whole id
         for i in ends:
             if i not in held:
                 held[i] = _held(client, i)
@@ -179,7 +180,7 @@ def seed_starter(client: Client, seed_dir: Path) -> int:
         data = json.loads((seed_dir / f"{pack}.json").read_text())
         wanted = set(keys)
         inside = [e for e in data.get("edges", []) if e["src"] in wanted and e["dst"] in wanted]
-        removed = _links_removed_here(client, f"seed:{pack}", inside)
+        removed = _links_removed_here(client, f"seed:{pack}", data)
         for node in data.get("nodes", []):
             if node.get("key") not in wanted:
                 continue

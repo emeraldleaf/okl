@@ -17,6 +17,13 @@
   was wrong, obsolete or replaced, and by which one. The mark goes when you retire the lesson, link it to the replacement,
   or remove the link with the new `okl link <id> ENCODES <id> --remove`. `okl seed` leaves a link removed that way
   removed. If a repo reads a deployed service, upgrade it too: the marks are in its answers.
+- **`okl link` refuses an `ENCODES` link to an id this store does not hold.** It printed a tick, and a mistyped id then
+  never gave the notice above. Other relations still accept what is not a lesson, such as a repo's name.
+- **A lesson whose seed pack was renamed keeps the links you made to it.** `okl seed` moved the lesson to its new id and
+  left your links, a gate that catches it for one, on the retired id. `okl metric` then counted the defect twice, once
+  without its gate; it now counts it once, in stores renamed earlier too.
+- **`okl update --files`, run again after a service's answer was lost, refreshes `okl-drift.json`.** The first try had
+  changed the store, so the second found nothing to do and left the file naming the old files.
 - **In a repo that commits its `.okl/config.json`, okl in a git worktree uses the main checkout's store (#649).** Git
   writes a copy of that file into every worktree, and okl opened a new, empty store beside it: the agent was briefed
   nothing there, `okl reverify` had no lesson to check, and what was recorded was lost with the worktree. It now works

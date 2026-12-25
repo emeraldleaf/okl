@@ -261,6 +261,19 @@ def test_a_retried_update_still_refreshes_the_snapshot(repo):
     assert json.loads((repo / "okl-drift.json").read_text())["rules"][0]["ttl_days"] == 1
 
 
+@pytest.mark.parametrize("files", ["b.py", ""])
+def test_a_retried_update_of_the_files_refreshes_the_snapshot_too(repo, files):
+    """As for the limit: the retry found nothing to change, and CI's file went on naming the old files.
+    Given nothing to watch, the lesson leaves the file; another lesson keeps it from being empty."""
+    Client().record(type="Rule", title="another", scope="repo:r", id="other", files="g.py")
+    Client().record(type="Rule", title="vendor api", scope="repo:r", id="api", files="a.py")
+    assert main(["export", "--drift"]) == 0
+    Client().update("api", files=files)         # applied, and the command never heard so
+    assert main(["update", "api", "--files", files]) == 0
+    held = {r["id"]: r["files"] for r in json.loads((repo / "okl-drift.json").read_text())["rules"]}
+    assert held.get("api", "") == files
+
+
 def test_a_record_that_does_not_say_when_it_began_is_not_called_expired(repo):
     """An answer with no creation date and no check: counting from 1970 would call a new lesson expired."""
     rec = {"id": "n", "scope": "repo:r", "ttl_days": 7, "verified_at": None}

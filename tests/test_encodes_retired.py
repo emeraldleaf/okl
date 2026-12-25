@@ -361,3 +361,42 @@ def test_the_note_shows_ids_and_titles_as_they_are(repo, capsys):
     Client().retire("base", "changed")
     assert main(["show", "divide"]) == 0
     assert "\x1b" not in capsys.readouterr().out
+
+
+def test_seeding_again_leaves_a_removed_link_to_another_packs_lesson_removed(repo):
+    """Packs link to each other by whole id (python-canon does), which is no key of the importing pack."""
+    core.record(store(), type="Decision", title="Amounts are cents", scope="org", id="seed:base:d")
+    pack = repo / "money.json"
+    pack.write_text(json.dumps({
+        "nodes": [{"key": "r", "type": "Rule", "title": "The csv exporter writes invoices", "scope": "org", "repo": "x"}],
+        "edges": [{"src": "r", "rel": "ENCODES", "dst": "seed:base:d"}]}))
+    seed_from_file(Client(), str(pack))
+    Client().retire("seed:base:d", "changed")
+    Client().unlink("seed:money:r", "ENCODES", "seed:base:d")
+    seed_from_file(Client(), str(pack))
+    assert not [e for e in store().edges(["ENCODES"]) if e.dst == "seed:base:d"]
+
+
+@pytest.mark.parametrize("ends, missing", [(("divide", "cnets"), "cnets"), (("dvide", "cents"), "dvide")])
+def test_a_mistyped_encodes_link_is_refused(repo, capsys, ends, missing):
+    """It was taken with a tick, and then never gave the notice it was made for."""
+    before = store().edges(["ENCODES"])
+    assert main(["link", ends[0], "ENCODES", ends[1]]) == 2
+    out, err = capsys.readouterr()
+    assert f"no lesson with id '{missing}'" in err and out == ""
+    assert store().edges(["ENCODES"]) == before
+
+
+def test_other_links_may_name_what_is_not_a_lesson(repo):
+    """A defect recurs in a repo, which no lesson stands for."""
+    assert main(["link", "cents", "RECURS_IN", "another-repo"]) == 0
+
+
+def test_a_mistyped_encodes_link_is_refused_over_a_service(remote, capsys):
+    """Asked of the service, which holds the lessons."""
+    core.record(remote.store, type="Rule", title="A rule", scope="org", id="rule")
+    core.record(remote.store, type="Decision", title="A decision", scope="org", id="decision")
+    assert main(["link", "rule", "ENCODES", "nada"]) == 2
+    assert "no lesson with id 'nada'" in capsys.readouterr().err
+    assert main(["link", "rule", "ENCODES", "decision"]) == 0
+    assert len(remote.store.edges(["ENCODES"])) == 1

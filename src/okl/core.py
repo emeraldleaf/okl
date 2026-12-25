@@ -1610,20 +1610,36 @@ def record(store: Store, *, type: str, title: str, scope: str, repo: str | None 
     return new_id
 
 
+_RENAMED = "its pack was renamed: "      # how the reason of a rename's retirement starts
+
+
+def _renamed_ids(store: Store, nodes: Iterable[Node]) -> dict[str, str]:
+    """{old id: the id it has now} for each lesson whose pack was renamed: one lesson under two ids."""
+    now: dict[str, str] = {}
+    for n in nodes:
+        past = store.retirements(n.id) if n.status == "superseded" else []
+        if past and past[-1].by and past[-1].reason.startswith(_RENAMED):
+            now[n.id] = past[-1].by
+    for old in now:
+        for _ in range(len(now)):       # renamed again since; the bound ends a cycle
+            now[old] = now.get(now[old], now[old])
+    return now
+
+
 def _supersede(store: Store, old: Node, new_id: str) -> None:
     """Retire `old` as superseded by `new_id`, as `okl retire --by` writes it: the reason first,
     the edge, the status last. Without retire()'s rule that a replacement be live: a renamed
     lesson its team had retracted carries the retraction to its new id, and the old id must
     still step aside rather than brief the same AVOID twice."""
-    reason = f"its pack was renamed: {old.id} is now {new_id} (#379)"
+    reason = f"{_RENAMED}{old.id} is now {new_id} (#379)"
     store.log_retirement(old.id, "superseded", reason, new_id)
+    # It is the same lesson, so each link it had holds under its new id: the pack writes only its own again,
+    # and a team's gate stayed on the retired id, leaving the defect it catches without one. With the date
+    # it was made. Read as edges: a RECURS_IN names a repo, which is no lesson and so no neighbor.
+    for e in store.edges(sorted(EDGE_RELS)):
+        if old.id in (e.src, e.dst) and new_id not in (e.src, e.dst) and e.src != e.dst:
+            store.add_edge(replace(e, src=new_id if e.src == old.id else e.src, dst=new_id if e.dst == old.id else e.dst))
     store.add_edge(Edge(src=new_id, rel="SUPERSEDES", dst=old.id))
-    # What was built on the old id is built on the same lesson under its new one: nothing to tell (#230).
-    # And it is built on what it was built on before.
-    for e, other in store.neighbors(old.id, rels=["ENCODES"]):
-        if other.id not in (old.id, new_id):
-            into = e.dst == old.id
-            store.add_edge(Edge(src=other.id if into else new_id, rel="ENCODES", dst=new_id if into else other.id))
     old.status = "superseded"
     store.add_node(old)
 
@@ -3457,29 +3473,37 @@ def recurrence_report(store: Store) -> dict[str, Any]:
     (both ends records) names the original as the defect that recurred; the seed packs write
     `defect RECURS_IN <repo name>`, where the far end is not a record and the near end is
     the defect. Reading only the first form silently discarded every seeded recurrence.
+
+    A lesson whose pack was renamed is counted once, under the id it has now, with the links either id
+    holds: counted as two, "1 of 1 defects have a gate" became "1 of 2" after `okl seed --refresh`.
     """
     nodes = {n.id: n for n in store.all_nodes()}
-    recurs = store.edges(["RECURS_IN"])
+    now = _renamed_ids(store, nodes.values())
+    nodes = {i: n for i, n in nodes.items() if i not in now}
+
+    def links(rel: str) -> list[tuple[str, str]]:
+        return list(dict.fromkeys((now.get(e.src, e.src), now.get(e.dst, e.dst)) for e in store.edges([rel])))
+    recurs = links("RECURS_IN")
     # A record written to SAY a defect recurred is not another defect class: it points at
     # the original, never carries a gate, and counting it in the denominator made every
     # new recurrence quietly lower the coverage percentage. Only classes are counted -- and
     # only a pointer to another DEFECT makes a record a report; one aimed at a Rule does not.
-    reports = {e.src for e in recurs if e.dst in nodes and nodes[e.dst].type == "Defect"}
+    reports = {src for src, dst in recurs if dst in nodes and nodes[dst].type == "Defect"}
     defect_ids = {i for i, n in nodes.items() if n.type == "Defect" and i not in reports}
     gates_for: dict[str, list[str]] = {}
-    for e in store.edges(["CATCHES"]):
+    for src, dst in links("CATCHES"):
         # Only a Gate arms a defect. The seed packs hold a Rule that CATCHES a defect -- a
         # testing practice -- and a practice nobody runs mechanically is not arming.
-        if e.dst in defect_ids and e.src in nodes and nodes[e.src].type == "Gate":
-            gates_for.setdefault(e.dst, []).append(nodes[e.src].title)
+        if dst in defect_ids and src in nodes and nodes[src].type == "Gate":
+            gates_for.setdefault(dst, []).append(nodes[src].title)
 
     armed: list[dict[str, Any]] = []
     unarmed: list[dict[str, Any]] = []
-    for e in recurs:
-        if e.dst in nodes:                        # new RECURS_IN original
-            cls, where = e.dst, (nodes[e.src].repo if e.src in nodes else None)
+    for src, dst in recurs:
+        if dst in nodes:                          # new RECURS_IN original
+            cls, where = dst, (nodes[src].repo if src in nodes else None)
         else:                                     # defect RECURS_IN <repo name>
-            cls, where = e.src, e.dst
+            cls, where = src, dst
         if cls not in nodes or nodes[cls].type != "Defect":
             continue                              # not a defect class we hold
         row = {"defect_class": nodes[cls].title, "defect_id": cls, "recurred_in": where}

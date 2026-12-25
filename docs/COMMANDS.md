@@ -45,6 +45,8 @@ okl link <id> <RELATION> <id>
                      #   is built on. --remove takes that link away (exit 2 when there is none, or when it is
                      #   the link `okl retire --by` wrote: change that with okl retire). `okl seed`
                      #   does not put back an ENCODES link you removed from a lesson you retired.
+                     #   An ENCODES link needs both lessons in this store (exit 2 when one is
+                     #   not); other relations may name something else, such as a repo.
                      #   A copy made with `okl push` keeps a link you remove: push only adds.
 okl intake pr <n>    # a PR's resolved review threads, each with the commit that resolved it (named in
                      #   a reply, or else the first commit after it to touch the file, marked a

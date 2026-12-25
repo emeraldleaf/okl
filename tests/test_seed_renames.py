@@ -247,3 +247,51 @@ def test_a_lesson_cannot_supersede_itself():
                     keep_verification=True, supersedes="seed:p:k")
     assert store.get_node("seed:p:k").status not in ("superseded", "obsolete")
     assert store.retirements("seed:p:k") == []
+
+
+def _renamed_with_links(copied: bool):
+    """A store where `old`, a defect with this team's own links, became `new` through a pack rename;
+    `copied` False leaves the links as an okl before this fix left them, on the old id alone."""
+    from okl.store import Edge, Store
+    store = Store("sqlite:///:memory:")
+    for i, kind in (("old", "Defect"), ("gate", "Gate"), ("why", "Decision")):
+        core.record(store, id=i, type=kind, title=f"the {i} lesson", scope="org")
+    for src, rel, dst in (("gate", "CATCHES", "old"), ("old", "RECURS_IN", "svc"), ("old", "ENCODES", "why")):
+        store.add_edge(Edge(src=src, rel=rel, dst=dst, created_at=1000))
+    core.record(store, id="new", type="Defect", title="the old lesson", scope="org", keep_verification=True,
+                supersedes="old")
+    if not copied:
+        for e in store.edges(["CATCHES", "RECURS_IN", "ENCODES"]):
+            if "new" in (e.src, e.dst):
+                store.remove_edge(e.src, e.rel, e.dst)
+    return store
+
+
+def test_a_rename_carries_the_links_a_team_made():
+    """The pack writes its own links again under the new id; a team's gate stayed on the retired one."""
+    store = _renamed_with_links(copied=True)
+    got = {(e.src, e.rel, e.dst, e.created_at) for e in store.edges(["CATCHES", "RECURS_IN", "ENCODES"])
+           if "new" in (e.src, e.dst)}
+    assert got == {("gate", "CATCHES", "new", 1000), ("new", "RECURS_IN", "svc", 1000), ("new", "ENCODES", "why", 1000)}
+    assert [(e.src, e.dst) for e in store.edges(["SUPERSEDES"])] == [("new", "old")]
+
+
+@pytest.mark.parametrize("copied", [True, False])
+def test_a_renamed_defect_is_counted_once_with_its_gate(copied):
+    """Counted under both ids, "1 of 1 defects have a gate" became "1 of 2"; also where an older okl
+    did the rename and left the links on the old id."""
+    report = core.recurrence_report(_renamed_with_links(copied))
+    assert (report["defects_with_gate"], report["defects"]) == (1, 1)
+    assert report["unarmed"] == []
+    assert report["armed"] == [{"defect_class": "the old lesson", "defect_id": "new", "recurred_in": "svc",
+                                "gates": ["the gate lesson"]}]
+
+
+def test_a_defect_renamed_twice_is_still_counted_once():
+    """Its first id leads to the last one through the one between."""
+    store = _renamed_with_links(copied=False)
+    core.record(store, id="newest", type="Defect", title="the old lesson", scope="org", keep_verification=True,
+                supersedes="new")
+    report = core.recurrence_report(store)
+    assert (report["defects_with_gate"], report["defects"]) == (1, 1)
+    assert [r["defect_id"] for r in report["armed"]] == ["newest"]
