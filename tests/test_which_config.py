@@ -110,10 +110,11 @@ def test_every_hook_looks_for_the_config_the_same_way():
 
 # -- a worktree of a repo that commits its config (#649) ------------------------------------------
 
+@pytest.mark.parametrize("name", ["with space", "a line\nbreak"], ids=["space", "line-break"])
 @pytest.mark.parametrize("nested", [False, True], ids=["beside-the-checkout", "inside-it"])
-def test_a_config_git_tracks_is_the_main_checkouts_in_a_worktree(tmp_path, nested):
+def test_a_config_git_tracks_is_the_main_checkouts_in_a_worktree(tmp_path, nested, name):
     """The worktree's copy is git's, not a choice someone made there."""
-    checkout = tmp_path / "with space"
+    checkout = tmp_path / name
     cfg = set_up(checkout, "r")
     repo(checkout, commit=(".okl/config.json",), ignore=".claude/worktrees/\n")
     wt = worktree(checkout, checkout / ".claude" / "worktrees" / "w" if nested else tmp_path / "wt")

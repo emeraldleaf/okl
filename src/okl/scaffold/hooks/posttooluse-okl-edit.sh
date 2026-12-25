@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:947b30f853b1d1320593c9628028e9e4d78c9cb80db4bcfb3dd79a84e2a8d478
+# okl-fingerprint: sha256:1566f708ae95688d7a2a8cde448ef0794aaffb94392ea98df860e8dd5a5d2324
 # PostToolUse hook on Edit|Write|MultiEdit|NotebookEdit — after the agent edits a file in the
 # repository, run every lesson check the person approved, those of the lessons governing the file
 # first, and hand any failure back beside the edit (#435, #450).
@@ -31,7 +31,7 @@ case ",${OKL_DISABLED_HOOKS:-}," in *,edit,*) exit 0 ;; esac
 # repo, is answered too, so the hook goes on and okl says why it refuses: passed over, a prompt went
 # through unbriefed, or was briefed from an outer repo's store (#645).
 okl_config() {
-  local d="$PWD" own="" top="" dirs gitdir common main rel above=""
+  local d="$PWD" own="" top="" gitdir common="" main rel above=""
   # Git as it finds the repository from the folder: started from another repository's git hook, these
   # name that one, and the answer was its config.
   local here=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY
@@ -58,13 +58,15 @@ okl_config() {
   # Asked for plainly and made absolute here. --path-format is git 2.31's, and an older git prints
   # an option it does not know back as a line of its answer: in a worktree under git 2.30 this
   # read two lines, found no config, and the hook stepped aside as if okl had never been set up.
-  dirs=$("${here[@]}" rev-parse --git-dir --git-common-dir 2>/dev/null) || dirs=""
-  gitdir="${dirs%%$'\n'*}" common="${dirs##*$'\n'}"
+  gitdir=$("${here[@]}" rev-parse --git-dir 2>/dev/null) || gitdir=""
   [[ "$gitdir" == /* ]] || gitdir="$PWD/$gitdir"
-  [[ "$common" == /* ]] || common="$PWD/$common"
   # Only a linked worktree's own git directory holds a commondir file, as okl itself asks. Without this, a
   # repo made with --separate-git-dir took the config of whatever folder its git directory is kept in.
-  if [[ "${common##*/}" == ".git" && -f "$gitdir/commondir" ]]; then
+  if [[ -f "$gitdir/commondir" ]]; then
+    common=$("${here[@]}" rev-parse --git-common-dir 2>/dev/null) || common=""
+  fi
+  [[ "$common" == /* ]] || common="$PWD/$common"
+  if [[ "${common##*/}" == ".git" ]]; then
     main=$(cd -P "${common%/.git}" 2>/dev/null && pwd -P) || main="${common%/.git}"
     rel=".okl/config.json"
     # One above the worktree is the checkout's own where it lies inside it, and another project's where
