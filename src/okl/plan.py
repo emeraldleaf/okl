@@ -31,6 +31,7 @@ from typing import Any
 from urllib.parse import quote
 
 from . import core
+from .gitenv import git_env
 from .store import Node
 
 RRF_K = 60                                   # reciprocal rank fusion's constant, as #497 measured it
@@ -86,7 +87,7 @@ def branch(repo_dir: str) -> str | None:
     raises ContractError: an outage is not a detached HEAD."""
     try:
         p = subprocess.run(["git", "-C", repo_dir, "symbolic-ref", "--quiet", "HEAD"],
-                           capture_output=True, text=True, timeout=30)
+                           capture_output=True, text=True, timeout=30, env=git_env(repo_dir))
     except (OSError, subprocess.TimeoutExpired) as e:
         raise ContractError(f"git could not run to name the branch: {e}") from e
     ref = p.stdout.strip()
@@ -131,7 +132,7 @@ def ignored(path: Path) -> bool | None:
     cannot say. A contract git does not ignore would be committed with its lessons' text."""
     try:
         p = subprocess.run(["git", "-C", str(path.parent.parent.parent), "check-ignore", "-q", "--", str(path)],
-                           capture_output=True, timeout=30)
+                           capture_output=True, timeout=30, env=git_env(path.parent.parent.parent))
     except (OSError, subprocess.TimeoutExpired):
         return None
     return {0: True, 1: False}.get(p.returncode)

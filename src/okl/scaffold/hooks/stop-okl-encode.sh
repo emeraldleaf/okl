@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:db15fabcfef781269bb96acb1fe700c386b21ec3a1969be3db904a9199ff445e
+# okl-fingerprint: sha256:7c25510c43e190350be8aeb6263cebf86bd942dd7fafec05b23fb45d26b6f5b2
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
@@ -232,6 +232,15 @@ while i < len(entries):
         sys.exit(0)
 sys.exit(1)' "$1" 2>/dev/null
 }
+
+# Below, git is asked about this folder's repository. Started from another repository's git hook, GIT_DIR
+# and its like name that one, and the question was asked, or not, for that one's work (#651). The ones
+# that hold settings stay, and all of them do where no .git is above: there they are how git finds it.
+d="$PWD"
+while [[ "$d" != "/" && ! -e "$d/.git" ]]; do d=$(dirname "$d"); done
+if [[ -e "$d/.git" ]]; then
+  while IFS= read -r v; do unset "$v"; done < <(git rev-parse --local-env-vars 2>/dev/null | grep -v '^GIT_CONFIG')
+fi
 
 # Only fire when the session plausibly did work: uncommitted changes, or a commit in the
 # last hour (covers commit-then-stop sessions).

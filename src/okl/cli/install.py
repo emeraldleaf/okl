@@ -28,6 +28,7 @@ from ..client import (
     save_config,
     warm_gap,
 )
+from ..gitenv import git_env
 from .on_edit import HOOK_TIMEOUT, quick_hint
 from .on_edit import KEY as ON_EDIT_KEY
 from .packs import _empty_store_guidance, _seed_first_run
@@ -1721,7 +1722,7 @@ def _git_hooks_dir(root: Path | None = None) -> tuple[Path | None, str]:
     root = root or Path.cwd()
     try:
         r = subprocess.run(["git", "-C", str(root), "rev-parse", "--git-path", "hooks"],
-                           capture_output=True, text=True, timeout=10)
+                           capture_output=True, text=True, timeout=10, env=git_env(root))
     except (OSError, subprocess.TimeoutExpired):
         return None, "git could not be run"
     if r.returncode != 0:

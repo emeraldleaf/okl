@@ -6,6 +6,7 @@ the worktree (#649). A `.okl` folder okl cannot open ended every command in a tr
 to 3.13, and on 3.14 was passed over for an outer repo's (#645). The hooks look for the same file in
 shell, so each case is asked of them too: the two must give one answer.
 """
+import ast
 import contextlib
 import json
 import os
@@ -733,6 +734,78 @@ def test_a_check_is_stamped_with_this_repos_commit_whatever_git_dir_says(foreign
     head = subprocess.run(["git", "-C", str(here), "rev-parse", "HEAD"], capture_output=True, text=True,
                           env={k: v for k, v in os.environ.items() if k not in REPOSITORY_VARS}).stdout.strip()
     assert stamped == head
+
+
+def test_what_changed_here_is_read_from_this_repo_whatever_git_dir_says(foreign, capsys):
+    """`okl check --change` listed the other repo's files as changed here, so the review after writing read
+    the wrong ones. Each command that asks git about the work here, with a control in the last line."""
+    here, other = foreign
+    (here / "a.py").write_text("a = 3\n")
+    (other / "theirs.py").write_text("t = 1\n")
+    capsys.readouterr()
+    from okl import bootstrap, changes, plan, recap
+    from okl.cli.on_edit import _later_dir
+    git_dir = (here / ".git").resolve()
+    assert main(["check", "--change"]) == 0
+    assert re.search(r"^Changed: a\.py$", capsys.readouterr().out, re.M)
+    assert changes._git(str(here), "rev-parse", "--absolute-git-dir").strip() == str(git_dir)
+    assert recap.changed_paths(str(here), None) == {"a.py"}
+    assert "snapshot" in bootstrap._git(["log", "--format=%s"], str(here))
+    assert plan.branch(str(here)) == "main"
+    assert plan.ignored(here / ".okl" / "contracts" / "x.md") is True
+    assert _later_dir(here).parent == git_dir
+    said = subprocess.run(["git", "-C", str(here), "log", "--format=%s"], capture_output=True, text=True).stdout
+    assert "theirs" in said, "the control: plain git here answers for the other repo"
+
+
+def test_okls_pre_push_hook_goes_where_this_repo_runs_its_hooks(foreign):
+    """Asked with the other's GIT_DIR, git named that repo's hooks folder, and init refused to install here."""
+    from okl.cli.install import _git_hooks_dir
+    here, _other = foreign
+    assert _git_hooks_dir(here) == (Path(".git/hooks"), "")
+
+
+def test_the_stop_hook_asks_about_this_repos_work(tmp_path):
+    """Nothing happened here for a year; the other repo has an edit from just now."""
+    old = "2025-01-01T00:00:00Z"
+    here, other = tmp_path / "here", tmp_path / "other"
+    for where in (here, other):
+        set_up(where, where.name)
+        repo(where, ignore=".okl/\n")
+        subprocess.run([*GIT, "-C", str(where), "commit", "-q", "--amend", "--no-edit", "--date", old], check=True,
+                       env={**os.environ, "GIT_COMMITTER_DATE": old})
+    (other / "a.py").write_text("a = 9\n")
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "okl").write_text("#!/bin/sh\nexit 0\n")
+    (fake / "okl").chmod(0o755)
+
+    def asked(where: Path, **more: str) -> bool:
+        done = subprocess.run(["bash", str(HOOKS / "stop-okl-encode.sh")], cwd=where, capture_output=True, text=True,
+                              input=json.dumps({"session_id": f"s-{where.name}-{len(more)}", "cwd": str(where)}),
+                              env={**os.environ, "OKL_BIN": str(fake / "okl"), "TMPDIR": str(tmp_path),
+                                   "CLAUDE_PROJECT_DIR": str(where), **more})
+        return "block" in done.stdout
+    assert asked(other), "the control: work there is asked about"
+    assert not asked(here)
+    assert not asked(here, GIT_DIR=str(other / ".git"), GIT_WORK_TREE=str(other))
+
+
+def test_every_git_call_says_which_environment_it_runs_in():
+    """The calls that did not were found one file at a time (#649, #651). A new one fails here."""
+    found, bare = 0, []
+    for path in sorted(Path(client.__file__).parent.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr in ("run", "Popen", "check_output", "check_call", "call") and node.args
+                    and isinstance(node.args[0], ast.List) and node.args[0].elts):
+                continue
+            first = node.args[0].elts[0]
+            if isinstance(first, ast.Constant) and first.value == "git":
+                found += 1
+                if not any(k.arg == "env" for k in node.keywords):
+                    bare.append(f"{path.name}:{node.lineno}")
+    assert found > 15 and not bare, bare
 
 
 def test_a_repository_kept_apart_from_its_files_is_still_found_by_git_dir(tmp_path, monkeypatch):

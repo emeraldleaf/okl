@@ -24,6 +24,7 @@ from typing import Any
 from . import reviewlog
 from .core import _proven, governing
 from .drift import SNAPSHOT_FILE
+from .gitenv import git_env
 from .store import RETIRED_STATUSES, Node, ReviewRun, Store
 
 # A briefed lesson's id follows its bold title: `- **FIX: title** [id]` (R1).
@@ -99,7 +100,7 @@ def session_start(transcript: str | Path) -> str | None:
 def _git_lines(repo_dir: str, *args: str) -> list[str]:
     try:
         r = subprocess.run(["git", "-C", repo_dir, *args], capture_output=True, text=True,
-                           timeout=15)
+                           timeout=15, env=git_env(repo_dir))
     except (OSError, subprocess.TimeoutExpired):
         return []
     return r.stdout.splitlines() if r.returncode == 0 else []

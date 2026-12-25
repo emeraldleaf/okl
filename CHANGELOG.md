@@ -43,9 +43,10 @@
   what it recorded went there. It now uses `dev/main`'s, and `okl init` updates the hooks to match. A checkout that was
   never set up still leaves its worktrees to the folder above. **If you relied on the outer folder's store in such a
   worktree, its lessons are still there:** run okl in that folder to read them.
-- **Drift, verify and the snapshot ask git about this repo, whatever `GIT_DIR` says (#651).** Started from another repo's
-  git hook, `okl export --drift` compared this repo's lessons with that repo's snapshot and refused, and `okl verify`
-  stamped that repo's commit.
+- **okl asks git about this repo, whatever `GIT_DIR` says (#651).** Started from another repo's git hook,
+  `okl export --drift` compared this repo's lessons with that repo's snapshot and refused, `okl verify` stamped that
+  repo's commit, and `okl check --change` listed that repo's files as changed here. Every okl command now asks about the
+  repo it runs in, and so does the Stop hook. `GIT_DIR` still counts where the folder has no `.git` at or above it.
 - **The hooks read this repo's config when a git hook of another repo started them.** They inherited that hook's
   `GIT_DIR`, and in a worktree, or a repo okl was never set up in, could take the other repo's config for this one's.
 

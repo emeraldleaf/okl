@@ -16,6 +16,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from .gitenv import git_env
+
 
 def _git(args: list[str], repo_dir: str) -> str:
     """Run a git command in `repo_dir`, returning stdout or '' on any failure.
@@ -26,7 +28,7 @@ def _git(args: list[str], repo_dir: str) -> str:
     """
     try:
         out = subprocess.run(["git", "-C", repo_dir, *args],
-                             capture_output=True, text=True, timeout=20)
+                             capture_output=True, text=True, timeout=20, env=git_env(repo_dir))
         return out.stdout if out.returncode == 0 else ""
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return ""

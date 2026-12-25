@@ -29,6 +29,7 @@ from typing import Any
 
 from .core import governing
 from .drift import SNAPSHOT_FILE
+from .gitenv import git_env
 from .store import RETIRED_STATUSES, Node, path_matches
 
 WINDOW = 3            # consecutive lines that must match for a block to count as moved
@@ -86,7 +87,7 @@ def _git(repo_dir: str, *args: str, ok: tuple[int, ...] = (0,), env: dict[str, s
          timeout: int = 120) -> str:
     try:
         p = subprocess.run(["git", "-C", repo_dir, "-c", "core.quotePath=false", *args],
-                           capture_output=True, timeout=timeout, env=env)
+                           capture_output=True, timeout=timeout, env=git_env(repo_dir) if env is None else env)
     except (FileNotFoundError, subprocess.TimeoutExpired) as e:
         raise ChangesError(f"git could not run: {e}") from e
     if p.returncode not in ok:
@@ -167,8 +168,9 @@ def _raw_work(repo_dir: str, base: str) -> str:
             shutil.copy2(index, Path(tmp, "index"))
         Path(tmp, "objects").mkdir()
         quoted = '"' + str(objects).replace("\\", "\\\\").replace('"', '\\"') + '"'     # a path may hold the separator
-        known = os.environ.get("GIT_ALTERNATE_OBJECT_DIRECTORIES")
-        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp, "index")),
+        here = git_env(top)
+        known = here.get("GIT_ALTERNATE_OBJECT_DIRECTORIES")
+        env = {**here, "GIT_INDEX_FILE": str(Path(tmp, "index")),
                "GIT_OBJECT_DIRECTORY": str(Path(tmp, "objects")),
                "GIT_ALTERNATE_OBJECT_DIRECTORIES": os.pathsep.join([quoted, *([known] if known else [])])}
         # A repository's hook runs when an index is written, this copy too; and a file monitor answers for
