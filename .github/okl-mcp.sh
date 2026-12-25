@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:bd2aead991847fdfae2637567a89d64e9d75201579627d7ede432f129ae65e3f
+# okl-fingerprint: sha256:c6fc9bfd8f2e75ad63e437e91bb0248ffe90aa8b5a25687b4ede4f4a73e83d39
 # The okl MCP server, started the way the hooks start okl (#206). `.mcp.json` named a bare
 # `okl`, so a Claude Code session launched from an IDE, with PATH=/usr/bin:/bin and none of
 # the directories uv tool or pipx install into, failed with "Executable not found in $PATH:
@@ -30,7 +30,10 @@ fi
 # repo, is answered too, so the hook goes on and okl says why it refuses: passed over, a prompt went
 # through unbriefed, or was briefed from an outer repo's store (#645).
 okl_config() {
-  local d="$PWD" own="" top="" gitdir common="" main rel above=""
+  local d own="" top="" gitdir common="" main rel above=""
+  # The folder's real path, as okl resolves it: a project opened through a symlink to a folder inside the
+  # repo has no .okl or .git above the link, and the hook took it for one never set up.
+  d=$(pwd -P 2>/dev/null) || d="$PWD"
   # Git as it finds the repository from the folder: started from another repository's git hook, these
   # name that one, and the answer was its config.
   local here=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY

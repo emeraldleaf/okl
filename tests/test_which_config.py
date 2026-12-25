@@ -373,6 +373,26 @@ def test_a_worktrees_own_config_is_used_when_the_checkouts_folder_is_closed(tmp_
     assert both_say(wt) == own
 
 
+@pytest.mark.parametrize("hook", sorted(h.name for h in HOOKS.glob("*.sh")))
+@pytest.mark.parametrize("linked", [False, True], ids=["checkout", "worktree"])
+def test_a_project_opened_through_a_link_into_the_repo_finds_its_config(tmp_path, linked, hook):
+    """Claude Code names the project by the path it was opened at, and the hook goes there: nothing is above
+    the link, so the prompt went by unbriefed with nothing said, where okl finds the config."""
+    checkout = tmp_path / "main"
+    cfg = set_up(checkout, "r")
+    repo(checkout, ignore=".okl/\n")
+    where = worktree(checkout, tmp_path / "wt") if linked else checkout
+    (where / "sub").mkdir()
+    link = tmp_path / "elsewhere" / "project"
+    link.parent.mkdir()
+    link.symlink_to(where / "sub")
+    cut = re.search(r"^okl_config\(\) \{.*?^\}\n", (HOOKS / hook).read_text(), re.S | re.M)
+    assert cut
+    done = subprocess.run(["bash", "-c", f'set -uo pipefail\n{cut.group()}\ncd "$1" && okl_config', "_", str(link)],
+                          capture_output=True, text=True)
+    assert done.stdout.strip() == str(cfg) == str(client._find_config(link))
+
+
 @pytest.mark.parametrize("committed", [False, True], ids=["no-config-here", "config-committed"])
 def test_a_repo_whose_git_directory_is_kept_apart_is_no_worktree(tmp_path, committed):
     """`git init --separate-git-dir` leaves a .git file too. The hooks took the repo for a worktree and read

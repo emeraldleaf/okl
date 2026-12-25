@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:3319fda7738415bfcb69041a88a88a4fc4ce109ca85cda1bcb8d748e7e4ea349
+# okl-fingerprint: sha256:f976636bc2ad9665576e5422f6753d3c3eb0ab9401540b01d9a0c90a3387bcf7
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
@@ -46,7 +46,10 @@ case ",${OKL_DISABLED_HOOKS:-}," in *,encode,*) exit 0 ;; esac
 # repo, is answered too, so the hook goes on and okl says why it refuses: passed over, a prompt went
 # through unbriefed, or was briefed from an outer repo's store (#645).
 okl_config() {
-  local d="$PWD" own="" top="" gitdir common="" main rel above=""
+  local d own="" top="" gitdir common="" main rel above=""
+  # The folder's real path, as okl resolves it: a project opened through a symlink to a folder inside the
+  # repo has no .okl or .git above the link, and the hook took it for one never set up.
+  d=$(pwd -P 2>/dev/null) || d="$PWD"
   # Git as it finds the repository from the folder: started from another repository's git hook, these
   # name that one, and the answer was its config.
   local here=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY

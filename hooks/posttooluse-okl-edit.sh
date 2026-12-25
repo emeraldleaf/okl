@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:1566f708ae95688d7a2a8cde448ef0794aaffb94392ea98df860e8dd5a5d2324
+# okl-fingerprint: sha256:796b397553ce8ab6765314a813d81661f2e9f9eb98cfad6bce47cc19962a7344
 # PostToolUse hook on Edit|Write|MultiEdit|NotebookEdit — after the agent edits a file in the
 # repository, run every lesson check the person approved, those of the lessons governing the file
 # first, and hand any failure back beside the edit (#435, #450).
@@ -31,7 +31,10 @@ case ",${OKL_DISABLED_HOOKS:-}," in *,edit,*) exit 0 ;; esac
 # repo, is answered too, so the hook goes on and okl says why it refuses: passed over, a prompt went
 # through unbriefed, or was briefed from an outer repo's store (#645).
 okl_config() {
-  local d="$PWD" own="" top="" gitdir common="" main rel above=""
+  local d own="" top="" gitdir common="" main rel above=""
+  # The folder's real path, as okl resolves it: a project opened through a symlink to a folder inside the
+  # repo has no .okl or .git above the link, and the hook took it for one never set up.
+  d=$(pwd -P 2>/dev/null) || d="$PWD"
   # Git as it finds the repository from the folder: started from another repository's git hook, these
   # name that one, and the answer was its config.
   local here=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY
