@@ -360,3 +360,24 @@ def test_the_link_to_a_replacement_is_kept_after_the_replacement_is_renamed():
     core.record(store, id="new", type="Rule", title="t", scope="org", keep_verification=True, supersedes="old")
     with pytest.raises(ValueError, match="okl retire"):
         core.unlink(store, "new", "SUPERSEDES", "gone")
+
+
+@pytest.mark.parametrize("removed", [True, False])
+def test_the_first_seed_after_a_rename_keeps_what_was_decided_about_a_link(repo, removed):
+    """The check for links removed here looked under the new ids, which nothing is held under yet
+    (CodeRabbit on #653). A link that was not removed moves to them."""
+    def write(name: str) -> str:
+        pack = repo / f"{name}.json"
+        pack.write_text(json.dumps({
+            "nodes": [{"key": "a", "type": "Rule", "title": "Split on 512", "scope": "org", "repo": "x"},
+                      {"key": "b", "type": "Decision", "title": "Chunks hold 512 tokens", "scope": "org", "repo": "x"}],
+            "edges": [{"src": "a", "rel": "ENCODES", "dst": "b"}]}))
+        return str(pack)
+    c = Client()
+    assert main(["seed", write(OLD)]) == 0
+    c.retire(f"seed:{OLD}:b", "measured: it is wrong")
+    if removed:
+        c.unlink(f"seed:{OLD}:a", "ENCODES", f"seed:{OLD}:b")
+    assert main(["seed", write(NEW)]) == 0
+    links = [(e.src, e.dst) for e in c._local_store().edges(["ENCODES"])]
+    assert links == ([] if removed else [(f"seed:{NEW}:a", f"seed:{NEW}:b")])

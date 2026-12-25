@@ -80,7 +80,7 @@ def seed_from_file(client: Client, path: str, *, only: set[str] | None = None) -
     # written to the pack's id with its proof carried over, and the old id is superseded.
     renamed = _held_under_old_names(client, p.stem)
     keymap: dict[str, str] = {}
-    removed = _links_removed_here(client, ns, data)
+    removed = _links_removed_here(client, ns, data, renamed)
     for node in data.get("nodes", []):
         key = node.pop("key", None)
         old_id = renamed.get(key) if key else None
@@ -109,11 +109,12 @@ def seed_from_file(client: Client, path: str, *, only: set[str] | None = None) -
     return len(keymap) if only is not None else len(data.get("nodes", []))
 
 
-def _links_removed_here(client: Client, ns: str, data: dict[str, Any]) -> set[tuple[str, str, str]]:
+def _links_removed_here(client: Client, ns: str, data: dict[str, Any], renamed: dict[str, str]) -> set[tuple[str, str, str]]:
     """The pack's ENCODES links an import leaves as it finds them: those between two lessons this store
     already holds, the one built on having been retired here (`okl retire` logs a reason; a pack that
     retracts its own lesson does not). `okl link --remove` is how such a lesson is settled, so putting
-    the link back would undo that and mark the lesson again (#230). Asked before the pack is written."""
+    the link back would undo that and mark the lesson again (#230). Asked before the pack is written, so on
+    the first import after a rename each lesson is still under its old id, which `renamed` gives by key."""
     keep: set[tuple[str, str, str]] = set()
     held: dict[str, dict[str, Any] | None] = {}
     keys = {n.get("key") for n in data.get("nodes", [])}
@@ -121,9 +122,9 @@ def _links_removed_here(client: Client, ns: str, data: dict[str, Any]) -> set[tu
         if edge["rel"] != "ENCODES":
             continue
         ends = [f"{ns}:{i}" if i in keys else i for i in (edge["src"], edge["dst"])]   # another pack's: a whole id
-        for i in ends:
+        for i, key in zip(ends, (edge["src"], edge["dst"]), strict=True):
             if i not in held:
-                held[i] = _held(client, i)
+                held[i] = _held(client, i) or (_held(client, renamed[key]) if key in renamed else None)
         src, dst = (held[i] for i in ends)
         if src and dst and dst.get("status") in RETIRED_STATUSES and dst.get("retirements"):
             keep.add((ends[0], "ENCODES", ends[1]))
@@ -183,7 +184,7 @@ def seed_starter(client: Client, seed_dir: Path) -> int:
         data = json.loads((seed_dir / f"{pack}.json").read_text())
         wanted = set(keys)
         inside = [e for e in data.get("edges", []) if e["src"] in wanted and e["dst"] in wanted]
-        removed = _links_removed_here(client, f"seed:{pack}", data)
+        removed = _links_removed_here(client, f"seed:{pack}", data, {})
         for node in data.get("nodes", []):
             if node.get("key") not in wanted:
                 continue
