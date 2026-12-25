@@ -109,7 +109,9 @@ okl review           # opt-in: a model reads each lesson that governs no files a
                      #   seconds each may take (300). Exit 1 some questioned; else 2 could not run
                      #   or a lesson got no answer; 0 none questioned. REPORT §4ai measured the
                      #   default.
-okl drift --gate     # flag lessons whose governed source changed after they were last verified
+okl drift --gate     # flag lessons whose governed source changed after they were last verified,
+                     #   or whose --ttl-days have passed since (since they were recorded, for
+                     #   one never verified)
                      #   (exit 1 on drift, 2 when nothing could be checked; the pre-push hook
                      #   and CI run it; lessons last checked on another branch are listed
                      #   below the report, exit code unchanged). --repo-dir names the git
@@ -117,7 +119,7 @@ okl drift --gate     # flag lessons whose governed source changed after they wer
                      #   it runs in, from any folder of it).
 okl export --drift   # write okl-drift.json, the committed snapshot CI's drift gate reads
                      #   when it has no store; `okl verify` creates it for the first lesson
-                     #   with --files and refreshes it after that (with no CI workflow, it
+                     #   with --files or --ttl-days and refreshes it after that (with no CI workflow, it
                      #   only refreshes a committed one). A stamp made on a commit
                      #   outside this branch's history is not written: the lesson keeps
                      #   the entry this branch committed, or is left out, and is named.
@@ -161,7 +163,7 @@ okl metric           # recurrence: defect classes that came back, split by wheth
                      #   never shown, those shown most with no stored check, and how
                      #   many the interests keep out of those figures;
                      #   and hygiene: stale-use (briefings that included a lesson whose
-                     #   code had changed since its check) and over-scope (org lessons
+                     #   code had changed since its check, or whose TTL had run out) and over-scope (org lessons
                      #   whose title, symptom or fix names one repository's world),
                      #   each with its denominator and the lessons it flags; and proof:
                      #   how many lessons in scope have a check claimed to cover new code,

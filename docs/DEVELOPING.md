@@ -137,7 +137,7 @@ okl is developed with its own hooks switched on:
 |---|---|---|
 | `ci.yml` | lint-and-test (Python 3.12) | installs from `uv.lock` (`uv sync --locked`, which fails on a stale lockfile), then ruff, mypy, lint-imports, the test-import check (`ci/check-test-imports.py`), pytest with a coverage floor (66%) and the Postgres tests against a `postgres:17.6` service (a service that fails to start fails this job), the guard mutations (`ci/check-guard-mutations.py`: each symlink guard in install.py switched off must fail a test), diagram figures and names, the method gates, and gitleaks, each run whatever the checks before it did, so one red cannot hide another; each check's output is kept for the review job. `review` (pull requests, after lint-and-test, the other Pythons and e2e, whether they passed or failed): the architecture reviewer on the maintainer's Claude subscription (`CLAUDE_CODE_OAUTH_TOKEN`; it soft-passes without it, and `REVIEW_CMD` swaps in another CLI), given those results since it runs no code with the token present, with receipts, eval rows, the drift snapshot and lockfiles left out of its diff as data, and a long diff reviewed in parts |
 | `ci.yml` | tests-other-pythons | the suite on 3.11, 3.13, 3.14 and 3.15, installed from `uv.lock` the same way |
-| `okl-verify.yml` | drift gate | the committed `okl-drift.json`: a rule whose governed files changed since its check passed fails the build |
+| `okl-verify.yml` | drift gate | the committed `okl-drift.json`: a rule whose governed files changed since its check passed, or whose TTL ran out, fails the build |
 | CodeQL | Analyze | GitHub's code scanning |
 | `publish.yml` | build, publish | on a `v*` tag only (see Releasing) |
 
@@ -337,7 +337,7 @@ OKL_BRIEF_INTERESTS="python,method,security,agent-safety,retrieval-design,eval-i
 |---|---|
 | `okl metric` | Which lessons briefings showed, and which were never shown (candidates to retire); the lessons shown most that have no check; recurrence: lessons that came back after a check guarded them, and without one |
 | `okl show <id>` (MCP `okl_get`) | One lesson: its proof, why it was retired, and every run of its check, with pass and fail counts and its last failure |
-| `okl drift` | Lessons whose governed files changed since their check passed |
+| `okl drift` | Lessons whose governed files changed since their check passed, or whose TTL ran out |
 | `okl recap --transcript <path>` | The lessons a session was briefed on and those whose files it changed |
 | `okl recap --report [--since 6h]` | How the session went: briefings, lessons recorded and retired, checks run and failed, commits, and what is stale now, from the local store's logs (`--format json` for scripts) |
 | `okl recap --transcript <path> --log-review` | Writes a row for each review after writing in the session to the store (Claude Code transcripts; the Stop hook runs it at a later stop; off with `OKL_REVIEW_LOG=0`) |

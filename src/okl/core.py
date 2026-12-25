@@ -2742,10 +2742,14 @@ def render_check_for_agent(result: dict[str, Any]) -> str:
         lines += _render_records(items, show_catches=key == "armed_gates")
         lines.append("")
     lines += _replaced_lines(result)
-    if result.get("stale_warnings"):
-        lines.append(f"> {len(result['stale_warnings'])} node(s) are past TTL and shown demoted — re-verify before trusting.")
-    if result.get("drifted"):
-        lines.append(f"> {result['drifted']} lesson(s) govern code that changed after their last check, "
+    # A lesson whose files also changed is counted below, by the mark it carries. Before a client's drift
+    # marks (a service answers without them) every one past its TTL is counted here.
+    past = result.get("expired") or (0 if "drifted" in result else len(result.get("stale_warnings") or []))
+    if past:
+        lines.append(f"> {past} lesson(s) are past their TTL, the time they were given before a re-check: "
+                     "re-verify them (okl reverify) before relying on them.")
+    if (result.get("drifted") or 0) > (result.get("expired") or 0):
+        lines.append(f"> {result['drifted'] - (result.get('expired') or 0)} lesson(s) govern code that changed after their last check, "
                      "or were never checked: confirm them against the code before relying on them.")
     if result.get("drift_not_checked"):
         lines.append(f"> {result['drift_not_checked']} lesson(s) marked NOT CHECKED: git did not say in time "
@@ -2805,6 +2809,8 @@ def _drift_word(d: dict[str, Any]) -> str:
     """drift's verdict as one word, for a lesson named on one line (_drift_tag says it in full)."""
     if _not_checked(d):
         return "NOT CHECKED"
+    if d.get("expired") and not d.get("proven"):
+        return "STALE, NEVER VERIFIED"
     return {"never verified": "UNVERIFIED", "verified with no observed check": "UNPROVEN"}.get(str(d.get("reason")),
                                                                                              "STALE")
 
@@ -2825,6 +2831,8 @@ def _one_line_entry(rec: dict[str, Any]) -> dict[str, Any]:
             entry[k] = rec[k]
     if rec.get("drift"):
         entry["drift_word"] = _drift_word(rec["drift"])
+        if entry["drift_word"].startswith("STALE"):
+            entry.pop("stale", None)      # said once
     return entry
 
 
@@ -3196,6 +3204,14 @@ def find_duplicates(store: Store, candidate: Any, threshold: float = DEDUP_THRES
     return hits[:limit]
 
 
+def _ttl_tag(item: dict) -> str:
+    """The mark for a lesson past its TTL that drift gave no verdict on (a retired one, or another repo's).
+    Where drift did, its mark says it, with the limit and the date: the two were separate STALE marks, and
+    the gate knew only one of them (#231)."""
+    d = item.get("drift")
+    return " *(STALE — re-verify)*" if item.get("stale") and (not d or _not_checked(d)) else ""
+
+
 def _drift_tag(item: dict) -> str:
     """The briefing's mark for a lesson whose governed code moved since its last check (#93).
 
@@ -3208,21 +3224,23 @@ def _drift_tag(item: dict) -> str:
     files = d["files"] if len(d["files"]) <= 60 else d["files"][:59] + "…"
     lead = ("a lead, not a settled rule: re-run its check (okl reverify), "
             "and if it fails, fix the code or change the lesson on purpose")
+    prove = f"prove it: okl verify {item.get('id')} --run …"
+    # Each verdict carries different fields, so each gets its own sentence: one with no
+    # verification date to print crashed the briefing when a shared sentence read it (#126).
     if _not_checked(d):
-        return f" *(NOT CHECKED — governs {files}; {d['reason']}: okl drift waits for git and answers)*"
-    if d["reason"] == "never verified":
-        return (f" *(UNVERIFIED — governs {files} but no check has passed; "
-                f"prove it: okl verify {item.get('id')} --run …)*")
-    # Each verdict carries different fields, so each gets its own sentence. This one has
-    # no verification date to print, and reading one crashed the briefing (#126).
-    if d["reason"] == "verified with no observed check":
-        return (f" *(UNPROVEN — governs {files}, but no observed check backs its stamp; "
-                f"prove it: okl verify {item.get('id')} --run …)*")
-    if d["reason"] == "verified on another branch":
-        return (f" *(STALE — last checked on {d.get('commit', '?')}, a commit from another "
-                f"branch, and {files} differ here; {lead})*")
-    return (f" *(STALE — {files} changed {d['changed']}, after its last check on "
-            f"{d['verified']}; {lead})*")
+        said = f"NOT CHECKED — governs {files}; {d['reason']}: okl drift waits for git and answers"
+    elif d.get("expired"):
+        said = f"STALE — {d['reason']}; {lead if d.get('proven') else prove}"
+    elif d["reason"] == "never verified":
+        said = f"UNVERIFIED — governs {files} but no check has passed; {prove}"
+    elif d["reason"] == "verified with no observed check":
+        said = f"UNPROVEN — {f'governs {files}, but ' if files else ''}no observed check backs its stamp; {prove}"
+    elif d["reason"] == "verified on another branch":
+        said = (f"STALE — last checked on {d.get('commit', '?')}, a commit from another "
+                f"branch, and {files} differ here; {lead}")
+    else:
+        said = f"STALE — {files} changed {d['changed']}, after its last check on {d['verified']}; {lead}"
+    return f" *({said})*"
 
 
 def _proof_tag(item: dict) -> str:
@@ -3255,7 +3273,7 @@ def _render_actions(actions: list[dict]) -> list[str]:
         sym = f" — when you see: {a['symptom']}" if a.get("symptom") else ""
         # The per-record stale marker lives here now that a routed record has no section
         # entry of its own (#52 review); a bare count cannot say which action to distrust.
-        tag = (" *(STALE — re-verify)*" if a.get("stale") else "") + _drift_tag(a) + _proof_tag(a)
+        tag = _ttl_tag(a) + _drift_tag(a) + _proof_tag(a)
         out.append(f"- **{verb.get(a['kind'], 'DO')}: {a['target']}**{_id_tag(a)}{tag}{sym}")
         out.append(f"    → {a['how']}")
         if a.get("why"):
@@ -3276,7 +3294,7 @@ def _render_records(items: list[dict], show_catches: bool = False) -> list[str]:
     for it in items:
         suffix = (f"  ← catches: {', '.join(it['catches'])}"
                   if show_catches and it.get("catches") else "")
-        tag = (" *(STALE — re-verify)*" if it.get("stale") else "") + _drift_tag(it) + _proof_tag(it)
+        tag = _ttl_tag(it) + _drift_tag(it) + _proof_tag(it)
         out.append(f"- **{it['title']}**{_id_tag(it)}{tag}{suffix}")
         if it.get("symptom"):
             out.append(f"  symptom: {it['symptom'][:160]}")
@@ -3408,7 +3426,7 @@ def record_briefing(store: Store, repo: str, result: dict[str, Any]) -> bool:
 
 
 def drifted_ids(result: dict[str, Any]) -> list[str]:
-    """The briefed lessons the briefing marked as changed since their last check (#252); not one git
+    """The briefed lessons the briefing marked as changed since their last check, or past their TTL (#252, #231); not one git
     gave no date for in time, which the briefing marks NOT CHECKED and which is not drift (#591).
 
     Read the same way as briefed_ids, skipping the same keys; a record carries `drift` once
@@ -3428,7 +3446,7 @@ def hygiene_report(store: Store, repo: str, top: int = 10) -> dict[str, Any]:
     """Two hygiene rates with their denominators (#252), after DreamBench-SWE's diagnostics.
 
     stale-use: the share of this repo's logged briefings that included a lesson marked as
-    changed since its last check. A stale lesson can still be right, so this is a hygiene
+    changed since its last check or past its TTL. A stale lesson can still be right, so this is a hygiene
     signal, not a defect count; it covers only briefings logged since the drift column
     existed, and a shared service logs none as drifted (it has no checkout).
 

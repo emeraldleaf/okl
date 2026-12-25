@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **A lesson past its `--ttl-days` is stale at the gate too, not only in the briefing (#231).** `okl drift` reports it, the
+  pre-push hook and CI's gate, where you have them, fail on it, and `okl reverify` re-runs its check, which resets the clock. The limit is for a
+  rule that rests on something outside the repo, such as a vendor's API, where no file here changes, so it counts whether
+  or not the lesson governs files. **If a lesson of yours is already past its limit, `okl drift` turns red when you
+  upgrade:** run `okl reverify`, or clear the limit with `okl update <id> --ttl-days ""` (over a shared service, upgrade the
+  service first: an older one refuses to clear it). CI reads the committed `okl-drift.json`, which holds no limits until it is
+  next written: run `okl export --drift` and commit it if any lesson has one. The file gains
+  `ttl_days` only for lessons that have one. The briefing marks such a lesson STALE once, with the limit and the date,
+  and `okl show` says it for a lesson that was never verified.
 - **In a repo that commits its `.okl/config.json`, okl in a git worktree uses the main checkout's store (#649).** Git
   writes a copy of that file into every worktree, and okl opened a new, empty store beside it: the agent was briefed
   nothing there, `okl reverify` had no lesson to check, and what was recorded was lost with the worktree. It now works

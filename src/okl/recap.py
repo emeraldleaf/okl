@@ -233,7 +233,7 @@ def report(store: Any, repo: str, repo_dir: str, *, since_ms: int, now_ms: int,
     changed = governing(nodes, repo, changed_paths(repo_dir, since_iso))
     # `checked` is how many lessons drift could judge; zero is no evidence, not "all proven"
     # (scan_drift's own rule, review on #281).
-    hits, checked = scan_drift(nodes, repo, repo_dir)
+    hits, checked = scan_drift(nodes, repo, repo_dir, now_ms=now_ms)
     # The open loop (#279, review on #281): a lesson the briefing marked stale (its code changed
     # since its last check) with no check run and no retirement at or after that showing. Advice
     # with no check is "acted on" by being followed, which no log records, so it is only counted.
@@ -292,7 +292,7 @@ def render_report(r: dict[str, Any]) -> str:
         out.append(f"{r['shown_then_quiet']} of the lessons shown saw no check run or retirement afterwards; "
                    "for advice that is normal, since following it leaves no record.")
     if r["shown_stale"]:
-        out.append("\nShown while their code had changed since their last check:")
+        out.append("\nShown while stale (their code had changed since their last check, or their TTL had run out):")
         out += [f"- [{x['id']}] {x['title']} ({x['times']}×)" for x in r["shown_stale"]]
     out.append(f"\n**Lessons recorded:** {len(r['recorded'])}.")
     out += [f"- {hm(x['at'])} [{x['id']}] ({x['type']}) {x['title']}" for x in r["recorded"]]
@@ -307,13 +307,13 @@ def render_report(r: dict[str, Any]) -> str:
     out += [f"- [{x['id']}] {x['title']} (governs {x['files']})" for x in r["changed"]]
     if r["stale_not_rechecked_total"]:
         out.append(f"\n**Shown stale, not re-checked:** {r['stale_not_rechecked_total']} lessons. The briefing "
-                   "said their code had changed and nothing re-ran their check or retired them afterwards.")
+                   "said their code had changed, or their TTL had run out, and nothing re-ran their check or retired them afterwards.")
         out += [f"- [{x['id']}] {x['title']} ({x['times']}×)" for x in r["stale_not_rechecked"]]
     if r["stale_now"]:
         out.append(f"\n**Still open:** {len(r['stale_now'])} lessons are stale now. `okl reverify` re-runs their checks.")
         out += [f"- [{x['id']}] {x['title']}: {x['reason']}" for x in r["stale_now"]]
     elif r["drift_checked"]:
-        out.append(f"\n**Still open:** nothing; the {r['drift_checked']} lessons that govern files are proven against them.")
+        out.append(f"\n**Still open:** nothing; none of the {r['drift_checked']} lessons drift could judge is stale.")
     else:
         out.append("\n**Still open:** unknown. Drift could judge no lesson here (none governs a file git can "
                    "attribute), so this report cannot say what is proven.")

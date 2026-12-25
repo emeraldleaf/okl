@@ -730,7 +730,9 @@ over 100 percent" names the subject.
 you send the prompt.
 
 **Read the marks.**
-- **STALE:** the lesson's files changed since its check last passed. Run `okl reverify`.
+- **STALE:** the lesson's files changed since its check last passed, or the time limit you gave it
+  (`--ttl-days`) ran out. Run `okl reverify`; if it says the lesson has no stored check, give it one
+  with `okl verify <id> --run "<check>" --expect "<text>"`.
 - **UNVERIFIED:** the lesson governs files, but no check has passed yet. Prove it with `okl verify
   <id> --run "<check>" --expect "<text>"`.
 - **UNPROVEN:** the lesson governs files, but no observed check backs its stamp. Prove it the same

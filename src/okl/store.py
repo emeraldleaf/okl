@@ -58,6 +58,18 @@ def in_range(value: Any, high: int, low: int = 0) -> bool:
     """Whether `value` is a whole number from `low` to `high`: a bool is not one, nor is a float."""
     return isinstance(value, int) and not isinstance(value, bool) and low <= value <= high
 
+
+
+def past_ttl(ttl_days: int | None, verified_at: int | None, created_at: int, now_ms: int | None = None) -> bool:
+    """Whether a lesson's time limit has run out: `ttl_days` after its last verification, or after it was
+    recorded when it never had one. False with no limit. The one clock the briefing, `okl drift` and CI's
+    snapshot read: each with a rule of its own, the gate passed what the briefing called stale (#231)."""
+    if ttl_days is None:
+        return False
+    base = verified_at if verified_at is not None else created_at
+    return (now_ms if now_ms is not None else _now_ms()) - base > ttl_days * 86_400_000
+
+
 # Records that are never advice: a withdrawn claim, a retired identifier, a tag declaration. Kept
 # here, below drift and core, because both ask it and neither may import the other: drift for
 # the UNCHECKED mark, core for the count of how lessons are held (#524).
@@ -437,11 +449,7 @@ class Node:
 
     def is_stale(self, now_ms: int | None = None) -> bool:
         """A node past its TTL is stale (design doc §3.6 — demote, don't delete)."""
-        if self.ttl_days is None:
-            return False
-        base = self.verified_at if self.verified_at is not None else self.created_at
-        now_ms = now_ms if now_ms is not None else _now_ms()
-        return now_ms - base > self.ttl_days * 86_400_000
+        return past_ttl(self.ttl_days, self.verified_at, self.created_at, now_ms)
 
 
 @dataclass

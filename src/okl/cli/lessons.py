@@ -34,6 +34,7 @@ from ..client import (
     unread_review,
     unread_review_path,
 )
+from ..drift import watched
 from ..store import backend_errors
 from .common import _print_json, hook_context
 from .packs import _bundled_seed_dir, _empty_store_guidance
@@ -777,6 +778,10 @@ def cmd_update(args: argparse.Namespace) -> int:
         # The committed snapshot CI's drift gate reads still showed the old files as proven:
         # green in CI while the store said stale (review of okl R1).
         _refresh_snapshot(node, why="its governed files changed")
+    elif fields.get("ttl_days") is not None:
+        # CI judges the limit the committed file holds. Asked by what was given, not by what changed: a
+        # retry after a lost answer finds the store changed already, and the file still has the old one.
+        _refresh_snapshot(node, why="its time limit")
     if node["id"].startswith("seed:"):
         # The pack owns what it says: the next `okl seed` of it puts that back. A field it leaves
         # out keeps the store's value (#214).
@@ -813,7 +818,7 @@ def cmd_retire(args: argparse.Namespace) -> int:
               "superseded": f"left out of briefings, which point to [{args.by}] instead"}
     print(f"✓ retired {node['id']} — {node['title']}\n  {node['status']}: "
           f"{effect.get(node['status'], node['status'])}")
-    if node.get("files"):
+    if watched(node.get("files"), node.get("ttl_days")):
         # Drift skips a retired lesson; the committed snapshot CI reads must say so too, or
         # the local gate and CI's disagree (review of okl R2).
         _refresh_snapshot(node, why="its retirement")
@@ -1042,11 +1047,11 @@ def _render_lesson(n: dict[str, Any]) -> str:
     if n.get("triggers"):
         out.append("  triggers:")
         out += [f"    - {t}" for t in n["triggers"].splitlines() if t.strip()]
+    past = " (STALE — past its ttl; re-verify)" if n.get("stale") else ""
     if n.get("verified_at"):
         on = f" on commit {n['verified_commit'][:12]}" if n.get("verified_commit") else ""
         evidence = n.get("verified_by") or "(no evidence recorded)"
-        stale = " (STALE — past its ttl; re-verify)" if n.get("stale") else ""
-        out.append(f"  verified {day(n['verified_at'])}{on}: {evidence}{stale}")
+        out.append(f"  verified {day(n['verified_at'])}{on}: {evidence}{past}")
         # What that proof reaches (#524). A check that passed says the rule was true of the code
         # then; said or not, only one that reads every file says anything about code written later.
         out.append("  its check is claimed to cover new code: every file the rule applies to, ones not yet written included"
@@ -1055,9 +1060,9 @@ def _render_lesson(n: dict[str, Any]) -> str:
                    f"(if it does: okl verify {n['id']} --run \"<check>\" --covers new-code)")
     elif n.get("verified_by"):
         out.append(f"  not proven for its current files; its stored check: {n['verified_by']}"
-                   " (okl reverify re-runs it)")
+                   f" (okl reverify re-runs it){past}")
     else:
-        out.append(f"  not proven yet: okl verify {n['id']} --run \"<check>\" --expect \"<signal>\"")
+        out.append(f"  not proven yet: okl verify {n['id']} --run \"<check>\" --expect \"<signal>\"{past}")
     for r in n.get("retirements") or []:
         by = f" by [{r['by']}]" if r.get("by") else ""
         out.append(f"  retired {day(r['at'])} as {r['kind']}{by}: {r['reason']}")

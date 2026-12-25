@@ -22,6 +22,7 @@ from .client import (
     mark_review_read,
     unread_review,
 )
+from .drift import watched
 
 
 # Any: the server's class is picked at runtime from whichever SDK major is installed.
@@ -146,7 +147,9 @@ def _build() -> Any:  # noqa: C901, PLR0915 - a declarative table of tool defini
         phrasings of the moments it applies, one per line: the task you were doing, the error
         you saw, other words for it, as you would have typed them before knowing the lesson.
         The prompt or error that led to the lesson is the best one. files
-        (comma-sep globs) enrolls it in drift detection.
+        (comma-sep globs) enrolls it in drift detection. ttl_days: a time limit, for a rule
+        that rests on something outside the repo (a vendor's API, a standard); past it with no
+        passing check the lesson is stale in the briefing and at the drift gate.
         tags (comma-sep, controlled vocabulary — e.g. react, security,
         eval-integrity) categorize the subject so `check` can filter by interest.
         id is a short stable key for the new lesson. An id that already exists is
@@ -244,6 +247,9 @@ def _build() -> Any:  # noqa: C901, PLR0915 - a declarative table of tool defini
             proof = f"not proven yet: {core.unproven_watch(node['id'])}"
         else:
             proof = "not proven yet"
+        if ttl_days is not None:     # given, not changed: a retry after a lost answer finds it changed already
+            proof += (". It was given a time limit: run `okl export --drift` and commit okl-drift.json "
+                      "so CI's drift gate, where the repo has one, judges it by the new one")
         return f"updated {node['id']} ({node['type']}, {node['scope']}): {proof}"
 
     @mcp.tool()
@@ -264,11 +270,12 @@ def _build() -> Any:  # noqa: C901, PLR0915 - a declarative table of tool defini
         except (OKLUnreachableError, ValueError) as e:
             return f"NOT RETIRED — {e}"
         note = ""
-        if node.get("files"):
+        if watched(node.get("files"), node.get("ttl_days")):
             # The CLI refreshes the committed snapshot CI's drift gate reads; this layer
             # cannot reach the CLI, so it says so (CodeRabbit on #163). Until then CI may
             # still judge the retired lesson: a false red, never a false green.
-            note = (". It governs files: run `okl export --drift` and commit okl-drift.json "
+            why = "governs files" if node.get("files") else "has a time limit"
+            note = (f". It {why}: run `okl export --drift` and commit okl-drift.json "
                     "so CI's drift gate stops judging it")
         return f"retired {node['id']} ({node['status']}){note}"
 

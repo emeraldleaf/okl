@@ -341,7 +341,7 @@ def _print_hygiene(report: dict | None) -> None:
         print("\nstale-use: no briefings logged yet, so not reported")
     else:
         print(f"\nstale-use: {su['with_drifted']} of {su['briefings']} logged briefings included "
-              "a lesson whose code had changed since its last check")
+              "a lesson whose code had changed since its last check, or whose TTL had run out")
         for r in su["lessons"]:
             print(f"  [{r['id']}] {r['title']} — stale in {r['times']} briefing(s)")
     print(f"over-scope: {os_['flagged']} of {os_['org_lessons']} org lessons name one "
