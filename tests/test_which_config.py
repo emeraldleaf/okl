@@ -850,6 +850,10 @@ def test_the_stop_hook_asks_about_this_repos_work(tmp_path):
     assert asked(other), "the control: work there is asked about"
     assert not asked(here)
     assert not asked(here, GIT_DIR=str(other / ".git"), GIT_WORK_TREE=str(other))
+    # and opened through a symlink to a folder inside it, where no .git is above the link
+    (here / "sub").mkdir()
+    (tmp_path / "link").symlink_to(here / "sub")
+    assert not asked(tmp_path / "link", GIT_DIR=str(other / ".git"), GIT_WORK_TREE=str(other))
 
 
 def test_a_lessons_check_asks_git_about_this_repo(foreign):
@@ -895,6 +899,10 @@ def test_the_prompt_hooks_fallback_task_is_this_repos_last_commit(foreign, tmp_p
     set_up(other, "other")
     assert task(other) == "theirs", "the control: there, that is the last commit"
     assert task(here) == "snapshot"
+    # and opened through a symlink to a folder inside it, where no .git is above the link
+    (here / "sub").mkdir()
+    (tmp_path / "link").symlink_to(here / "sub")
+    assert task(tmp_path / "link") == "snapshot"
 
 
 def test_the_reviews_judge_asks_git_about_the_scratch_copy(tmp_path, monkeypatch):

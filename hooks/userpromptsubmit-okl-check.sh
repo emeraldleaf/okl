@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:4b1f9fd9722eeb4ea2d108c74905960e1f94340421412a8ea0d575e0453cf31b
+# okl-fingerprint: sha256:6f22cb0ce5382571f44e505014838f3a00c84dcd7b1637a8a19a83cdb26c156b
 # UserPromptSubmit hook — inject the org's relevant lessons into the model's context
 # BEFORE it starts the task. This event is the only correct one for delivery: its stdout
 # (exit 0) is added to Claude's context, and its stdin carries the actual prompt text, so
@@ -333,7 +333,8 @@ fi
 # GIT_DIR and its like name that one, and its commit was the task (#651): cleared as the Stop hook does,
 # and in this function's own subshell.
 last_subject() {
-  local d="$PWD" v
+  local d v
+  d=$(pwd -P 2>/dev/null) || d="$PWD"   # the real path: no .git is above a symlink into the repo
   while [[ "$d" != "/" && ! -e "$d/.git" ]]; do d=$(dirname "$d"); done
   if [[ -e "$d/.git" ]]; then
     while IFS= read -r v; do unset "$v"; done < <(git rev-parse --local-env-vars 2>/dev/null | grep -v '^GIT_CONFIG')

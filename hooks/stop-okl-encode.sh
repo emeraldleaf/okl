@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:f976636bc2ad9665576e5422f6753d3c3eb0ab9401540b01d9a0c90a3387bcf7
+# okl-fingerprint: sha256:f7af7a0f885fe7af7892316a5c58c310dbc801251f05624162e79dd7cc7a3d3b
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
@@ -246,7 +246,7 @@ sys.exit(1)' "$1" 2>/dev/null
 # Below, git is asked about this folder's repository. Started from another repository's git hook, GIT_DIR
 # and its like name that one, and the question was asked, or not, for that one's work (#651). The ones
 # that hold settings stay, and all of them do where no .git is above: there they are how git finds it.
-d="$PWD"
+d=$(pwd -P 2>/dev/null) || d="$PWD"   # the real path: no .git is above a symlink into the repo
 while [[ "$d" != "/" && ! -e "$d/.git" ]]; do d=$(dirname "$d"); done
 if [[ -e "$d/.git" ]]; then
   while IFS= read -r v; do unset "$v"; done < <(git rev-parse --local-env-vars 2>/dev/null | grep -v '^GIT_CONFIG')
