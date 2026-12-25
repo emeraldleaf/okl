@@ -8,9 +8,9 @@
       "title": "The README's stated check defaults (limit 12; formats agent, actions, json, hook) match the code",
       "scope": "repo:okl",
       "files": "README.md,src/okl/core.py,src/okl/cli/,src/okl/client.py,src/okl/service.py,src/okl/mcp_server.py",
-      "verified_at": 1798161928066,
-      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit 6b1ea38dcdfd @ 2026-12-25T01:25Z",
-      "verified_commit": "6b1ea38dcdfd0c39962c52503afe0409ec30093a"
+      "verified_at": 1798169005412,
+      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit fa60cfa265ed @ 2026-12-25T03:23Z",
+      "verified_commit": "fa60cfa265ed0090db4f4f2849594e7e8c254cd7"
     },
     {
       "id": "doc-init-flags",
@@ -18,9 +18,9 @@
       "title": "Every okl init flag the README and guide document exists in the CLI",
       "scope": "repo:okl",
       "files": "README.md,docs/GETTING-STARTED.md,docs/FROM-SCRATCH.md,docs/AGENT-IDENTITY.md,ci/check-init-flags.py,src/okl/cli/",
-      "verified_at": 1798161927907,
-      "verified_by": "`PYTHONPATH=src python3 ci/check-init-flags.py` exit 0, matched 'INIT FLAGS EXIST' on commit 6b1ea38dcdfd @ 2026-12-25T01:25Z",
-      "verified_commit": "6b1ea38dcdfd0c39962c52503afe0409ec30093a"
+      "verified_at": 1798169005255,
+      "verified_by": "`PYTHONPATH=src python3 ci/check-init-flags.py` exit 0, matched 'INIT FLAGS EXIST' on commit fa60cfa265ed @ 2026-12-25T03:23Z",
+      "verified_commit": "fa60cfa265ed0090db4f4f2849594e7e8c254cd7"
     },
     {
       "id": "doc-verified-refused",
@@ -38,9 +38,9 @@
       "title": "okl's docs are agent-neutral; Claude Code-only parts are labelled as such",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1798161927413,
-      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit 6b1ea38dcdfd @ 2026-12-25T01:25Z",
-      "verified_commit": "6b1ea38dcdfd0c39962c52503afe0409ec30093a"
+      "verified_at": 1798169004791,
+      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit fa60cfa265ed @ 2026-12-25T03:23Z",
+      "verified_commit": "fa60cfa265ed0090db4f4f2849594e7e8c254cd7"
     },
     {
       "id": "n_07faa4565128",
@@ -48,9 +48,9 @@
       "title": "Read a record's own body before gating it — it may already declare its portability",
       "scope": "org",
       "files": "seed/,src/okl/store.py",
-      "verified_at": 1798161922120,
-      "verified_by": "`python3 ci/check-portable-ungated.py` exit 0, matched 'PORTABLE RECORDS UNGATED' on commit 6b1ea38dcdfd @ 2026-12-25T01:25Z",
-      "verified_commit": "6b1ea38dcdfd0c39962c52503afe0409ec30093a"
+      "verified_at": 1798169002022,
+      "verified_by": "`python3 ci/check-portable-ungated.py` exit 0, matched 'PORTABLE RECORDS UNGATED' on commit fa60cfa265ed @ 2026-12-25T03:23Z",
+      "verified_commit": "fa60cfa265ed0090db4f4f2849594e7e8c254cd7"
     },
     {
       "id": "n_9ba48d85ed19",
@@ -88,9 +88,9 @@
       "title": "Entered a crowded category deliberately: differentiate on verification-of-memory, compose with memory infra, never compete on recall",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1798161927585,
-      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit 6b1ea38dcdfd @ 2026-12-25T01:25Z",
-      "verified_commit": "6b1ea38dcdfd0c39962c52503afe0409ec30093a"
+      "verified_at": 1798169004964,
+      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit fa60cfa265ed @ 2026-12-25T03:23Z",
+      "verified_commit": "fa60cfa265ed0090db4f4f2849594e7e8c254cd7"
     },
     {
       "id": "n_ead8e0a2b43d",
@@ -98,9 +98,9 @@
       "title": "A gate that reads commit times needs merge commits — squash and rebase restamp history at merge time",
       "scope": "org",
       "files": "CONTRIBUTING.md,src/okl/drift.py",
-      "verified_at": 1798161927304,
-      "verified_by": "`gh api repos/emeraldleaf/okl --jq 'if .allow_squash_merge or .allow_rebase_merge then error(\"squash or rebase enabled\") else \"MERGE COMMITS ONLY\" end'` exit 0, matched 'MERGE COMMITS ONLY' on commit 6b1ea38dcdfd @ 2026-12-25T01:25Z",
-      "verified_commit": "6b1ea38dcdfd0c39962c52503afe0409ec30093a"
+      "verified_at": 1798169004682,
+      "verified_by": "`gh api repos/emeraldleaf/okl --jq 'if .allow_squash_merge or .allow_rebase_merge then error(\"squash or rebase enabled\") else \"MERGE COMMITS ONLY\" end'` exit 0, matched 'MERGE COMMITS ONLY' on commit fa60cfa265ed @ 2026-12-25T03:23Z",
+      "verified_commit": "fa60cfa265ed0090db4f4f2849594e7e8c254cd7"
     },
     {
       "id": "temp-marker-keyed-by-scope",
@@ -108,9 +108,9 @@
       "title": "A once-a-session marker in the temp directory keyed by the session alone drops a lesson in another checkout",
       "scope": "repo:okl",
       "files": "src/okl/cli/lessons.py",
-      "verified_at": 1798161926499,
-      "verified_by": "`env -u OKL_DATABASE_URL python3 -m pytest -q tests/test_check_paths.py -k once_per_session` exit 0, matched '1 passed' on commit 6b1ea38dcdfd @ 2026-12-25T01:25Z",
-      "verified_commit": "6b1ea38dcdfd0c39962c52503afe0409ec30093a"
+      "verified_at": 1798169003915,
+      "verified_by": "`env -u OKL_DATABASE_URL python3 -m pytest -q tests/test_check_paths.py -k once_per_session` exit 0, matched '1 passed' on commit fa60cfa265ed @ 2026-12-25T03:23Z",
+      "verified_commit": "fa60cfa265ed0090db4f4f2849594e7e8c254cd7"
     }
   ]
 }
