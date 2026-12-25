@@ -8,9 +8,9 @@
       "title": "The README's stated check defaults (limit 12; formats agent, actions, json, hook) match the code",
       "scope": "repo:okl",
       "files": "README.md,src/okl/core.py,src/okl/cli/,src/okl/client.py,src/okl/service.py,src/okl/mcp_server.py",
-      "verified_at": 1798169472098,
-      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit 83281ac8c3e3 @ 2026-12-25T03:31Z",
-      "verified_commit": "83281ac8c3e3892d5427b43e9882376eaef03250"
+      "verified_at": 1798217251625,
+      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit 32d1faa977a4 @ 2026-12-25T16:47Z",
+      "verified_commit": "32d1faa977a4dded4b92b0a3188399d305e03351"
     },
     {
       "id": "doc-init-flags",
@@ -18,9 +18,9 @@
       "title": "Every okl init flag the README and guide document exists in the CLI",
       "scope": "repo:okl",
       "files": "README.md,docs/GETTING-STARTED.md,docs/FROM-SCRATCH.md,docs/AGENT-IDENTITY.md,ci/check-init-flags.py,src/okl/cli/",
-      "verified_at": 1798169072715,
-      "verified_by": "`PYTHONPATH=src python3 ci/check-init-flags.py` exit 0, matched 'INIT FLAGS EXIST' on commit 4c92f0b05d5e @ 2026-12-25T03:24Z",
-      "verified_commit": "4c92f0b05d5e93798eef7ace6a2b5d9231c969c7"
+      "verified_at": 1798217251442,
+      "verified_by": "`PYTHONPATH=src python3 ci/check-init-flags.py` exit 0, matched 'INIT FLAGS EXIST' on commit 32d1faa977a4 @ 2026-12-25T16:47Z",
+      "verified_commit": "32d1faa977a4dded4b92b0a3188399d305e03351"
     },
     {
       "id": "doc-verified-refused",
@@ -28,9 +28,9 @@
       "title": "The docs' claim that okl record --verified is refused is true",
       "scope": "repo:okl",
       "files": "README.md,docs/GETTING-STARTED.md,src/okl/cli/",
-      "verified_at": 1798169072310,
-      "verified_by": "`R=$PWD; d=$(mktemp -d) && cd $d && git init -q && env -u OKL_DATABASE_URL -u OKL_SERVICE_URL PYTHONPATH=$R/src python3 -m okl init --repo z --no-claude >/dev/null 2>&1; env -u OKL_DATABASE_URL -u OKL_SERVICE_URL PYTHONPATH=$R/src python3 -m okl record --type Rule --scope repo --title x --verified >/dev/null 2>&1; rc=$?; cd $R; rm -rf $d; [ $rc -eq 2 ] && python3 -c \"import sys; t=lambda f: \\\" \\\".join(open(f).read().split()); sys.exit(0 if \\\"exits 2\\\" in t(\\\"README.md\\\") and \\\"okl record --verified\\` is refused\\\" in t(\\\"docs/GETTING-STARTED.md\\\") else 1)\" && echo VERIFIED FLAG REFUSED` exit 0, matched 'VERIFIED FLAG REFUSED' on commit 4c92f0b05d5e @ 2026-12-25T03:24Z",
-      "verified_commit": "4c92f0b05d5e93798eef7ace6a2b5d9231c969c7"
+      "verified_at": 1798217251294,
+      "verified_by": "`R=$PWD; d=$(mktemp -d) && cd $d && git init -q && env -u OKL_DATABASE_URL -u OKL_SERVICE_URL PYTHONPATH=$R/src python3 -m okl init --repo z --no-claude >/dev/null 2>&1; env -u OKL_DATABASE_URL -u OKL_SERVICE_URL PYTHONPATH=$R/src python3 -m okl record --type Rule --scope repo --title x --verified >/dev/null 2>&1; rc=$?; cd $R; rm -rf $d; [ $rc -eq 2 ] && python3 -c \"import sys; t=lambda f: \\\" \\\".join(open(f).read().split()); sys.exit(0 if \\\"exits 2\\\" in t(\\\"README.md\\\") and \\\"okl record --verified\\` is refused\\\" in t(\\\"docs/GETTING-STARTED.md\\\") else 1)\" && echo VERIFIED FLAG REFUSED` exit 0, matched 'VERIFIED FLAG REFUSED' on commit 32d1faa977a4 @ 2026-12-25T16:47Z",
+      "verified_commit": "32d1faa977a4dded4b92b0a3188399d305e03351"
     },
     {
       "id": "docs-agent-neutral",
@@ -38,9 +38,9 @@
       "title": "okl's docs are agent-neutral; Claude Code-only parts are labelled as such",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1798169472212,
-      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit 83281ac8c3e3 @ 2026-12-25T03:31Z",
-      "verified_commit": "83281ac8c3e3892d5427b43e9882376eaef03250"
+      "verified_at": 1798217251742,
+      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit 32d1faa977a4 @ 2026-12-25T16:47Z",
+      "verified_commit": "32d1faa977a4dded4b92b0a3188399d305e03351"
     },
     {
       "id": "n_07faa4565128",
@@ -88,9 +88,9 @@
       "title": "Entered a crowded category deliberately: differentiate on verification-of-memory, compose with memory infra, never compete on recall",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1798169472402,
-      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit 83281ac8c3e3 @ 2026-12-25T03:31Z",
-      "verified_commit": "83281ac8c3e3892d5427b43e9882376eaef03250"
+      "verified_at": 1798217251930,
+      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit 32d1faa977a4 @ 2026-12-25T16:47Z",
+      "verified_commit": "32d1faa977a4dded4b92b0a3188399d305e03351"
     },
     {
       "id": "n_ead8e0a2b43d",
@@ -98,9 +98,9 @@
       "title": "A gate that reads commit times needs merge commits — squash and rebase restamp history at merge time",
       "scope": "org",
       "files": "CONTRIBUTING.md,src/okl/drift.py",
-      "verified_at": 1798169004682,
-      "verified_by": "`gh api repos/emeraldleaf/okl --jq 'if .allow_squash_merge or .allow_rebase_merge then error(\"squash or rebase enabled\") else \"MERGE COMMITS ONLY\" end'` exit 0, matched 'MERGE COMMITS ONLY' on commit fa60cfa265ed @ 2026-12-25T03:23Z",
-      "verified_commit": "fa60cfa265ed0090db4f4f2849594e7e8c254cd7"
+      "verified_at": 1798170387799,
+      "verified_by": "`gh api repos/emeraldleaf/okl --jq 'if .allow_squash_merge or .allow_rebase_merge then error(\"squash or rebase enabled\") else \"MERGE COMMITS ONLY\" end'` exit 0, matched 'MERGE COMMITS ONLY' on commit 15bf2b335427 @ 2026-12-25T03:46Z",
+      "verified_commit": "15bf2b335427feb9d8bcc37d2f1686359d9421cd"
     },
     {
       "id": "temp-marker-keyed-by-scope",

@@ -164,11 +164,12 @@ root_package = "okl"
 # Higher layers may import lower ones, never the reverse; `|` marks siblings that must
 # not import each other either. changes reads git and the lessons' files, below the client the CLI
 # reaches it through. plan (the planning contract, #546) reads core's review list and pages, beside them,
-# and the CLI hands it the contract's folder from the client. Modules not listed (bootstrap, codeowners, coexist, hygiene,
-# intake, ownership, scaffold_cmd) import nothing from okl, and protection only codeowners (the
-# contract below); all but hygiene, which core and seed use, are used only by the CLI. The review
+# and the CLI hands it the contract's folder from the client. Modules not listed (bootstrap, codeowners,
+# coexist, hygiene, intake, ownership, scaffold_cmd) import nothing from okl but gitenv, and protection
+# only that and codeowners (the contract below); all but hygiene, which core and seed use, are used only by the CLI. The review
 # log's reader sits below the store: reviewlog reads transcripts and imports only reviewcmd, which
-# reads command lines and imports nothing, so neither can reach the store or anything above it.
+# reads command lines and imports nothing, so neither can reach the store or anything above it; gitenv,
+# the environment git is asked in, imports nothing either.
 name = "Dependencies point one way: CLI -> adapters -> client -> core -> store"
 type = "layers"
 layers = [
@@ -180,7 +181,7 @@ layers = [
   "okl.semantic | okl.rerank | okl.decide | okl.warm",
   "okl.store | okl.hub",
   "okl.reviewlog",
-  "okl.reviewcmd",
+  "okl.reviewcmd | okl.gitenv",
 ]
 
 [[tool.importlinter.contracts]]

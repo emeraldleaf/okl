@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any
 
+from .gitenv import git_env
 from .store import (
     MAX_EPOCH_MS,
     MAX_TTL_DAYS,
@@ -180,7 +181,7 @@ class _History:
             return None
         try:
             return subprocess.run(["git", "-C", self.repo_dir, *_GIT_PLAIN, *args],
-                                  capture_output=True, timeout=left)
+                                  capture_output=True, timeout=left, env=git_env(self.repo_dir))
         except (FileNotFoundError, subprocess.TimeoutExpired):
             return None
 
@@ -263,17 +264,18 @@ class _History:
         # files. `-m` on the log itself turns that simplification off on a newer git (2.56 reads it as
         # --diff-merges=separate): the walk went down the side a `-s ours` merge discarded (CI on #576).
         specs = sorted({s for k in todo for s in k})
-        base = ["git", "-C", self.repo_dir, *_GIT_PLAIN]
+        base, env = ["git", "-C", self.repo_dir, *_GIT_PLAIN], git_env(self.repo_dir)
         procs: list[subprocess.Popen[bytes]] = []
         try:
             # Each in a session of its own, so the deadline ends git and all it started: a process git
             # (or a wrapper around it) started still holds the pipe, and the read waits for it.
             procs.append(subprocess.Popen([*base, "log", "--no-color", "--no-renames", "--format=%H", "--", *specs],
-                                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True))
+                                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True,
+                                          env=env))
             procs.append(subprocess.Popen([*base, "diff-tree", "--stdin", "--root", "-m", "-r", "--no-renames",
                                            "--name-only", "-z", "--format=%x00%H %ct %P", "--", *specs],
                                           stdin=procs[0].stdout, stdout=subprocess.PIPE,
-                                          stderr=subprocess.DEVNULL, start_new_session=True))
+                                          stderr=subprocess.DEVNULL, start_new_session=True, env=env))
         except FileNotFoundError:
             _end(procs)
             self._last.update(dict.fromkeys(todo))
@@ -475,7 +477,7 @@ def _on_this_branch(commit: str | None, repo_dir: str, timeout: float | None = N
         return None
     try:
         out = subprocess.run(["git", "-C", repo_dir, "merge-base", "--is-ancestor", commit, "HEAD"],
-                             capture_output=True, timeout=timeout)
+                             capture_output=True, timeout=timeout, env=git_env(repo_dir))
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return None
     return {0: True, 1: False}.get(out.returncode)    # 128: commit unknown to this clone
@@ -847,7 +849,7 @@ def _head_files(repo_dir: str) -> list[str] | None:
         # No timeout: one listing of HEAD, and a timeout here read as no file at all, so every
         # lesson that governs nothing went unreported (the 2026-12-09 sweep of silent drops).
         out = subprocess.run(["git", "-C", repo_dir, "ls-tree", "-r", "--name-only", "-z", "HEAD"],
-                             capture_output=True)
+                             capture_output=True, env=git_env(repo_dir))
     except FileNotFoundError:
         return None
     if out.returncode != 0:
@@ -1017,15 +1019,15 @@ def read_committed_snapshot(path: str, repo_dir: str = ".") -> dict[str, Any]:
     rule (review on #310); bytes that are not UTF-8 raise, a ValueError too.
     """
     top = subprocess.run(["git", "-C", repo_dir, "rev-parse", "--show-toplevel"],
-                         capture_output=True, text=True, encoding="utf-8")
+                         capture_output=True, text=True, encoding="utf-8", env=git_env(repo_dir))
     if top.returncode != 0:
         raise ValueError(f"{repo_dir!r} is not a git repository")
     rel = subprocess.run(["git", "-C", repo_dir, "ls-files", "--full-name", "--", path],
-                         capture_output=True, text=True, encoding="utf-8").stdout.strip()
+                         capture_output=True, text=True, encoding="utf-8", env=git_env(repo_dir)).stdout.strip()
     if not rel:
         raise ValueError(f"{path} is not committed -- a gate reads committed files only")
     out = subprocess.run(["git", "-C", repo_dir, "show", f"HEAD:{rel}"],
-                         capture_output=True, text=True, encoding="utf-8")
+                         capture_output=True, text=True, encoding="utf-8", env=git_env(repo_dir))
     if out.returncode != 0:
         raise ValueError(f"{path} is staged but not in HEAD -- commit it first")
     try:

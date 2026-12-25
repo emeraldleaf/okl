@@ -6,6 +6,7 @@ the worktree (#649). A `.okl` folder okl cannot open ended every command in a tr
 to 3.13, and on 3.14 was passed over for an outer repo's (#645). The hooks look for the same file in
 shell, so each case is asked of them too: the two must give one answer.
 """
+import ast
 import contextlib
 import json
 import os
@@ -18,8 +19,9 @@ from pathlib import Path
 
 import pytest
 
-from okl import client
+from okl import client, core
 from okl.cli import main
+from okl.gitenv import REPOSITORY_VARS
 
 pytestmark = [pytest.mark.skipif(shutil.which("git") is None, reason="git not available"),
               pytest.mark.skipif(shutil.which("bash") is None, reason="the hooks are bash scripts")]
@@ -610,3 +612,257 @@ def test_a_git_hooks_own_variables_do_not_change_the_answer(tmp_path, monkeypatc
     monkeypatch.setenv("GIT_INDEX_FILE", str(other / ".git" / "index"))
     assert both_say(wt) == cfg
     assert both_say(never) is None
+
+
+# -- a worktree inside another folder that is set up (#651) ----------------------------------------
+
+def test_a_worktree_inside_another_set_up_folder_uses_its_main_checkouts_config(tmp_path):
+    """The nearest config above it is another project's: the agent was briefed with that one's lessons,
+    and what it recorded went into that one's store."""
+    outer = set_up(tmp_path / "dev", "the-outer-folder")
+    cfg = set_up(tmp_path / "dev" / "main", "r")
+    checkout = repo(tmp_path / "dev" / "main", ignore=".okl/\n")
+    wt = worktree(checkout, tmp_path / "dev" / "wt")
+    (wt / "sub").mkdir()
+    assert both_say(wt) == both_say(wt / "sub") == cfg
+    assert client.project_root(wt / "sub") == wt.resolve(), "the store is the checkout's, the code the worktree's"
+    # the folder itself, and a repo in it that is no worktree, are as they were
+    assert both_say(tmp_path / "dev") == outer
+    assert both_say(repo(tmp_path / "dev" / "plain")) == outer
+
+
+def test_a_worktree_whose_checkout_was_never_set_up_uses_the_folder_above(tmp_path):
+    """Nothing names a store of the repo's own, so the folder above speaks for it, as for the checkout."""
+    outer = set_up(tmp_path / "dev", "the-outer-folder")
+    checkout = repo(tmp_path / "dev" / "main")
+    wt = worktree(checkout, tmp_path / "dev" / "wt")
+    assert both_say(wt) == both_say(checkout) == outer
+
+
+def test_a_worktree_set_up_on_its_own_inside_another_set_up_folder_keeps_its_own(tmp_path):
+    """The way to keep a store apart: a config in the worktree that git does not track."""
+    set_up(tmp_path / "dev", "the-outer-folder")
+    set_up(tmp_path / "dev" / "main", "r")
+    wt = worktree(repo(tmp_path / "dev" / "main", ignore=".okl/\n"), tmp_path / "dev" / "wt")
+    own = set_up(wt, "own")
+    assert both_say(wt) == own
+
+
+@pytest.mark.parametrize("through_a_link", [False, True])
+def test_a_worktree_kept_in_a_part_of_the_checkout_uses_that_parts_config(tmp_path, through_a_link):
+    """A config above the worktree and inside its checkout is the repo's own, nearest first. Reached
+    through a symlink too, where the shell's folder and git's are spelled differently."""
+    checkout = tmp_path / "main"
+    set_up(checkout, "r")
+    part = set_up(checkout / "pkg", "pkg")
+    repo(checkout, ignore=".okl/\n")
+    wt = worktree(checkout, checkout / "pkg" / "wt")
+    if through_a_link:
+        (tmp_path / "link").symlink_to(checkout)
+        text = (HOOKS / "okl-mcp.sh").read_text()
+        cut = re.search(r"^okl_config\(\) \{.*?^\}\n", text, re.S | re.M)
+        assert cut
+        said = subprocess.run(["bash", "-c", f'cd "$1"\n{cut.group()}\nokl_config', "-", str(tmp_path / "link/pkg/wt")],
+                              capture_output=True, text=True, check=True).stdout.strip()
+        assert Path(said).resolve() == part
+    assert both_say(wt) == part
+
+
+@needs_a_closed_folder
+def test_a_closed_folder_in_the_checkout_is_refused_not_passed_over_for_the_one_above(tmp_path, close):
+    """The checkout was set up; which store it uses cannot be read, and another project's is no answer."""
+    set_up(tmp_path / "dev", "the-outer-folder")
+    cfg = set_up(tmp_path / "dev" / "main", "r")
+    wt = worktree(repo(tmp_path / "dev" / "main", ignore=".okl/\n"), tmp_path / "dev" / "wt")
+    close(cfg.parent)
+    with pytest.raises(client.OKLConfigClosedError):
+        client._find_config(wt)
+    assert hook_says(wt) == cfg, "the hook goes on, and okl says why it refuses"
+
+
+# -- git's own variables, inherited from another repository's hook -----------------------------------
+
+def test_the_variables_that_name_a_repository_are_gits_own_list():
+    """One list, for okl and the hooks. A git that adds one fails this; the three that hold settings are
+    left alone, since a container gives safe.directory in them."""
+    known = set(git(Path.cwd(), "rev-parse", "--local-env-vars").split())
+    assert {v for v in known if not v.startswith("GIT_CONFIG")} <= set(REPOSITORY_VARS)
+    for hook in HOOKS.glob("*.sh"):
+        cut = re.search(r"local here=\(env(.*?) git\)", hook.read_text(), re.S)
+        assert cut and tuple(re.findall(r"-u (\w+)", cut.group(1))) == REPOSITORY_VARS, hook.name
+
+
+@pytest.fixture
+def foreign(tmp_path, monkeypatch) -> tuple[Path, Path]:
+    """This repo, holding one proven lesson and its committed snapshot, and another repo with a different
+    snapshot whose GIT_DIR this process then has, as one started from that repo's git hook does."""
+    here = tmp_path / "here"
+    set_up(here, "r", ci=False)
+    repo(here, ignore=".okl/\n")
+    monkeypatch.chdir(here)
+    client.Client().record(type="Rule", title="a is one", scope="repo:r", id="mine", files="a.py")
+    assert main(["verify", "mine", "--run", "echo fine", "--expect", "fine"]) == 0
+    assert main(["export", "--drift"]) == 0
+    git(here, "add", "okl-drift.json")
+    git(here, "commit", "-qm", "snapshot")
+    other = repo(tmp_path / "other")
+    (other / "a.py").write_text("a = 2\n")
+    rules = [{"id": f"theirs-{i}", "title": "t", "scope": "repo:r", "files": "a.py"} for i in range(5)]
+    (other / "okl-drift.json").write_text(json.dumps({"format": "okl-drift/1", "repo": "r", "rules": rules}))
+    git(other, "add", ".")
+    git(other, "commit", "-qm", "theirs")
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(other / ".git" / "index"))
+    return here, other
+
+
+def test_drift_and_its_snapshot_are_this_repos_whatever_git_dir_says(foreign, capsys):
+    """`okl export --drift` compared this repo's lessons with the other's committed snapshot and refused
+    (exit 2), and drift dated this repo's files by the other's history."""
+    capsys.readouterr()
+    assert main(["export", "--drift"]) == 0, capsys.readouterr().err
+    assert main(["drift"]) == 0, capsys.readouterr().out
+    assert main(["drift", "--snapshot", "okl-drift.json"]) == 0, capsys.readouterr().out
+    assert "1 rule(s) checked" in capsys.readouterr().out
+
+
+def test_a_check_is_stamped_with_this_repos_commit_whatever_git_dir_says(foreign):
+    """The stamp named a commit this repo does not have, which drift then could not compare with."""
+    here, _other = foreign
+    assert main(["verify", "mine", "--run", "echo fine", "--expect", "fine"]) == 0
+    stamped = core.get(client.Client()._local_store(), "mine")["verified_commit"]
+    head = subprocess.run(["git", "-C", str(here), "rev-parse", "HEAD"], capture_output=True, text=True,
+                          env={k: v for k, v in os.environ.items() if k not in REPOSITORY_VARS}).stdout.strip()
+    assert stamped == head
+
+
+def test_what_changed_here_is_read_from_this_repo_whatever_git_dir_says(foreign, capsys):
+    """`okl check --change` listed the other repo's files as changed here, so the review after writing read
+    the wrong ones. Each command that asks git about the work here, with a control in the last line."""
+    here, other = foreign
+    (here / "a.py").write_text("a = 3\n")
+    (other / "theirs.py").write_text("t = 1\n")
+    capsys.readouterr()
+    from okl import bootstrap, changes, plan, recap
+    from okl.cli.on_edit import _later_dir
+    git_dir = (here / ".git").resolve()
+    assert main(["check", "--change"]) == 0
+    assert re.search(r"^Changed: a\.py$", capsys.readouterr().out, re.M)
+    assert changes._git(str(here), "rev-parse", "--absolute-git-dir").strip() == str(git_dir)
+    assert recap.changed_paths(str(here), None) == {"a.py"}
+    assert "snapshot" in bootstrap._git(["log", "--format=%s"], str(here))
+    assert plan.branch(str(here)) == "main"
+    assert plan.ignored(here / ".okl" / "contracts" / "x.md") is True
+    assert _later_dir(here).parent == git_dir
+    said = subprocess.run(["git", "-C", str(here), "log", "--format=%s"], capture_output=True, text=True).stdout
+    assert "theirs" in said, "the control: plain git here answers for the other repo"
+
+
+def test_okls_pre_push_hook_goes_where_this_repo_runs_its_hooks(foreign):
+    """Asked with the other's GIT_DIR, git named that repo's hooks folder, and init refused to install here."""
+    from okl.cli.install import _git_hooks_dir
+    here, _other = foreign
+    assert _git_hooks_dir(here) == (Path(".git/hooks"), "")
+
+
+def test_the_stop_hook_asks_about_this_repos_work(tmp_path):
+    """Nothing happened here for a year; the other repo has an edit from just now."""
+    old = "2025-01-01T00:00:00Z"
+    here, other = tmp_path / "here", tmp_path / "other"
+    for where in (here, other):
+        set_up(where, where.name)
+        repo(where, ignore=".okl/\n")
+        subprocess.run([*GIT, "-C", str(where), "commit", "-q", "--amend", "--no-edit", "--date", old], check=True,
+                       env={**os.environ, "GIT_COMMITTER_DATE": old})
+    (other / "a.py").write_text("a = 9\n")
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "okl").write_text("#!/bin/sh\nexit 0\n")
+    (fake / "okl").chmod(0o755)
+
+    def asked(where: Path, **more: str) -> bool:
+        done = subprocess.run(["bash", str(HOOKS / "stop-okl-encode.sh")], cwd=where, capture_output=True, text=True,
+                              input=json.dumps({"session_id": f"s-{where.name}-{len(more)}", "cwd": str(where)}),
+                              env={**os.environ, "OKL_BIN": str(fake / "okl"), "TMPDIR": str(tmp_path),
+                                   "CLAUDE_PROJECT_DIR": str(where), **more})
+        return "block" in done.stdout
+    assert asked(other), "the control: work there is asked about"
+    assert not asked(here)
+    assert not asked(here, GIT_DIR=str(other / ".git"), GIT_WORK_TREE=str(other))
+
+
+def test_a_lessons_check_asks_git_about_this_repo(foreign):
+    """`okl verify` ran the check with the other repo's GIT_DIR: one looking for what only that repo has
+    passed, and the lesson was stamped verified."""
+    assert main(["verify", "mine", "--run", "git log --format=%s", "--expect", "theirs"]) == 1
+    assert main(["verify", "mine", "--run", "git log --format=%s", "--expect", "snapshot"]) == 0
+    _here, other = foreign
+    named = f"GIT_DIR='{other / '.git'}' git log --format=%s"
+    assert main(["verify", "mine", "--run", named, "--expect", "theirs"]) == 0, "a check that names one keeps it"
+
+
+def test_gh_is_asked_about_this_repo(foreign, tmp_path, monkeypatch):
+    """gh finds the repository through git: `okl doctor` read the other's branch protection, and `okl intake`
+    its pull request. This gh answers with the last commit git gives it."""
+    from okl import intake, protection
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "gh").write_text("#!/bin/sh\nprintf '{\"nameWithOwner\": \"%s\"}' \"$(git log -1 --format=%s)\"\n")
+    (fake / "gh").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake}{os.pathsep}{os.environ['PATH']}")
+    control = subprocess.run(["gh"], capture_output=True, text=True).stdout
+    assert json.loads(control)["nameWithOwner"] == "theirs"
+    found = protection._gh_repo()
+    assert found is not None and found["nameWithOwner"] == "snapshot"
+    assert json.loads(intake._gh("repo", "view"))["nameWithOwner"] == "snapshot"
+
+
+def test_the_prompt_hooks_fallback_task_is_this_repos_last_commit(foreign, tmp_path):
+    """Given no prompt to read, the hook briefs on the last commit. It took the other repo's."""
+    here, other = foreign
+    fake, asked = tmp_path / "okl", tmp_path / "asked"
+    fake.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{asked}'\nexit 0\n")
+    fake.chmod(0o755)
+
+    def task(where: Path) -> str:
+        asked.unlink(missing_ok=True)
+        subprocess.run(["bash", str(HOOKS / "userpromptsubmit-okl-check.sh")], cwd=where, capture_output=True, text=True,
+                       input="", env={**os.environ, "OKL_BIN": str(fake), "TMPDIR": str(tmp_path),
+                                      "CLAUDE_PROJECT_DIR": str(where)})
+        said = asked.read_text().splitlines()
+        return said[said.index("--task") + 1]
+    set_up(other, "other")
+    assert task(other) == "theirs", "the control: there, that is the last commit"
+    assert task(here) == "snapshot"
+
+
+def test_every_program_okl_runs_says_which_environment_it_runs_in():
+    """The calls that did not were found a few at a time (#649, #651): git's own, then gh's and the lessons'
+    checks, which this test did not look at. A new one of any kind fails here, whatever it runs, unless it
+    starts Python itself: okl again, which clears its own, or a probe for a module."""
+    found, bare = 0, []
+    for path in sorted(Path(client.__file__).parent.rglob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.args
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id == "subprocess"
+                    and node.func.attr in ("run", "Popen", "check_output", "check_call", "call")):
+                continue
+            found += 1
+            argv = node.args[0]
+            first = ast.unparse(argv.elts[0]) if isinstance(argv, ast.List) and argv.elts else ""
+            if first not in ("sys.executable", "interpreter") and not any(k.arg == "env" for k in node.keywords):
+                bare.append(f"{path.name}:{node.lineno}")
+    assert found > 25 and not bare, bare
+
+
+def test_a_repository_kept_apart_from_its_files_is_still_found_by_git_dir(tmp_path, monkeypatch):
+    """With no .git at or above the folder, GIT_DIR is how git finds the repository at all, as with a
+    bare one that tracks a home folder."""
+    from okl.gitenv import git_env
+    monkeypatch.setenv("GIT_DIR", "/somewhere.git")
+    apart = tmp_path / "home"
+    apart.mkdir()
+    assert git_env(apart)["GIT_DIR"] == "/somewhere.git"
+    repo_here = tmp_path / "r"
+    (repo_here / ".git").mkdir(parents=True)
+    assert "GIT_DIR" not in git_env(repo_here)

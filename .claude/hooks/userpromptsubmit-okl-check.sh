@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:30be4dd8a6e69fe43d5a10172d249c194d02418ed79a0fe0fc106a0b071a10fa
+# okl-fingerprint: sha256:458b0170d1f339327b859f997b3cd7f4260f50cdcdd7ad7e4004a88050bc0810
 # UserPromptSubmit hook — inject the org's relevant lessons into the model's context
 # BEFORE it starts the task. This event is the only correct one for delivery: its stdout
 # (exit 0) is added to Claude's context, and its stdin carries the actual prompt text, so
@@ -63,16 +63,19 @@ case ",${OKL_DISABLED_HOOKS:-}," in *,briefing,*) exit 0 ;; esac
 
 # The .okl/config.json okl reads here, as okl itself finds it (client._find_config; a test holds the two
 # to one answer): the nearest at or above this folder. In a git worktree it is the main checkout's, both
-# where the worktree has none (git ignores .okl/) and where its own is the copy git keeps of a committed
+# where the worktree has none (git ignores .okl/), whatever a folder above it holds (#651), and where its own is the copy git keeps of a committed
 # one: walking up alone, the first took the repo for one never set up, so every hook stepped aside, and
 # the second briefed from a new, empty store (#649). A .okl this user cannot open, up to the top of the
 # repo, is answered too, so the hook goes on and okl says why it refuses: passed over, a prompt went
 # through unbriefed, or was briefed from an outer repo's store (#645).
 okl_config() {
-  local d="$PWD" own="" top="" common main rel
+  local d="$PWD" own="" top="" common main rel above=""
   # Git as it finds the repository from the folder: started from another repository's git hook, these
   # name that one, and the answer was its config.
-  local here=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR git)
+  local here=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY
+              -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_IMPLICIT_WORK_TREE -u GIT_GRAFT_FILE
+              -u GIT_NO_REPLACE_OBJECTS -u GIT_REPLACE_REF_BASE -u GIT_PREFIX -u GIT_INTERNAL_SUPER_PREFIX
+              -u GIT_SHALLOW_FILE git)
   while [[ "$d" != "/" ]]; do
     if [[ -z "$own" ]]; then
       if [[ -f "$d/.okl/config.json" ]]; then own="$d/.okl/config.json"
@@ -83,8 +86,11 @@ okl_config() {
     d=$(dirname "$d")
   done
   # Only a linked worktree's .git is a file (a submodule's is too: its git directory is not a .git).
-  if [[ -n "$own" ]] && [[ -z "$top" || ! -f "$top/.git" || "$own" != "$top/"* ]]; then
+  if [[ -n "$own" ]] && [[ -z "$top" || ! -f "$top/.git" ]]; then
     printf '%s\n' "$own"; return 0
+  fi
+  if [[ -n "$own" && "$own" != "$top/"* ]]; then
+    above=$(cd -P "${own%/.okl/config.json}/" 2>/dev/null && pwd -P) || above="${own%/.okl/config.json}"
   fi
   # Asked for plainly and made absolute here. --path-format is git 2.31's, and an older git prints
   # an option it does not know back as a line of its answer: in a worktree under git 2.30 this
@@ -92,11 +98,14 @@ okl_config() {
   common=$("${here[@]}" rev-parse --git-common-dir 2>/dev/null) || common=""
   [[ "$common" == /* ]] || common="$PWD/$common"
   if [[ "${common##*/}" == ".git" ]]; then
-    main="${common%/.git}"
+    main=$(cd -P "${common%/.git}" 2>/dev/null && pwd -P) || main="${common%/.git}"
     rel=".okl/config.json"
-    [[ -n "$own" ]] && rel="${own#"$top/"}"
+    # One above the worktree is the checkout's own where it lies inside it, and another project's where
+    # it does not: there the checkout's comes first (#651).
+    if [[ -n "$above" && "$above/" == "$main/"* ]]; then printf '%s\n' "$own"; return 0; fi
+    [[ -n "$own" && -z "$above" ]] && rel="${own#"$top/"}"
     if [[ -f "$main/$rel" ]] || [[ -d "$main/${rel%/config.json}" && ! -x "$main/${rel%/config.json}" ]]; then
-      if [[ -z "$own" ]] || "${here[@]}" -C "$top" --literal-pathspecs ls-files --error-unmatch -- "$rel" \
+      if [[ -z "$own" || -n "$above" ]] || "${here[@]}" -C "$top" --literal-pathspecs ls-files --error-unmatch -- "$rel" \
            >/dev/null 2>&1; then
         printf '%s\n' "$main/$rel"; return 0
       fi
@@ -310,7 +319,18 @@ if [[ -z "${OKL_TASK:-}" ]] && [[ -z "$prompt" ]] && [[ "$first_line" == event* 
   pass_with "OKL: nothing briefed. This prompt has no text (an image or a file alone), so it names no task to brief on. If the work has a subject, run \`okl check --task \"...\"\` before relying on the absence of a rule." \
     "okl: nothing to brief on (the prompt has no text)"
 fi
-TASK="${OKL_TASK:-${prompt:-$(git log -1 --pretty=%s 2>/dev/null || echo 'general work')}}"
+# With no prompt to read, the task is this repository's last commit. Started from another one's git hook,
+# GIT_DIR and its like name that one, and its commit was the task (#651): cleared as the Stop hook does,
+# and in this function's own subshell.
+last_subject() {
+  local d="$PWD" v
+  while [[ "$d" != "/" && ! -e "$d/.git" ]]; do d=$(dirname "$d"); done
+  if [[ -e "$d/.git" ]]; then
+    while IFS= read -r v; do unset "$v"; done < <(git rev-parse --local-env-vars 2>/dev/null | grep -v '^GIT_CONFIG')
+  fi
+  git log -1 --pretty=%s 2>/dev/null
+}
+TASK="${OKL_TASK:-${prompt:-$(last_subject || echo 'general work')}}"
 task_args=(--task "$TASK")
 [[ -n "$prompt" && -n "$taskf" && "$first_line" == *$'\t'written ]] && task_args=(--task-file "$taskf")
 

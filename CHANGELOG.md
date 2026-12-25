@@ -38,6 +38,17 @@
   prompt through with no briefing where there was none. Each command now exits 2 and the hook blocks the prompt. A
   `config.json` okl may not read, in a folder it can open, is refused the same way; that was a traceback on every Python. A
   closed `.okl` above the repo is another project's, and is passed over. `okl init` updates the hooks.
+- **A git worktree inside another folder set up for okl uses its own repo's store (#651).** With `dev/.okl`, `dev/main` and
+  its worktree `dev/wt`, okl in `dev/wt` used `dev`'s config: the agent was briefed with another project's lessons, and
+  what it recorded went there. It now uses `dev/main`'s, and `okl init` updates the hooks to match. A checkout that was
+  never set up still leaves its worktrees to the folder above. **If you relied on the outer folder's store in such a
+  worktree, its lessons are still there:** run okl in that folder to read them.
+- **okl asks git about this repo, whatever `GIT_DIR` says (#651).** Started from another repo's git hook,
+  `okl export --drift` compared this repo's lessons with that repo's snapshot and refused, `okl verify` stamped that
+  repo's commit, and `okl check --change` listed that repo's files as changed here. A lesson's check that asks git, such as
+  `git ls-files`, could pass on that repo's files and be stamped verified. Every okl command now asks about the repo it runs
+  in, and so do the checks and `gh` calls it runs, the prompt hook and the Stop hook. `GIT_DIR` still counts where the
+  folder has no `.git` at or above it, and a check that sets it itself keeps it.
 - **The hooks read this repo's config when a git hook of another repo started them.** They inherited that hook's
   `GIT_DIR`, and in a worktree, or a repo okl was never set up in, could take the other repo's config for this one's.
 

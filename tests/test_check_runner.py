@@ -44,6 +44,13 @@ def _repo(tmp_path):
     return repo, env
 
 
+def _hears_ctrl_c():
+    """For a child about to start: Ctrl-C at its default, whatever this process inherited. A script starts
+    its background jobs with it ignored, every child inherits that, and these tests then failed there
+    with nothing wrong in okl (#654)."""
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+
+
 def _okl(repo, env, *args, **extra):
     return subprocess.run([sys.executable, "-m", "okl", *args], cwd=repo, env={**env, **extra},
                           capture_output=True, text=True, stdin=subprocess.DEVNULL)
@@ -58,7 +65,8 @@ def test_interrupting_okl_stops_the_check_it_is_running(tmp_path, sig):
     (repo / "slow.py").write_text("import time\ntime.sleep(4)\nopen('late.txt', 'w')\n")
     okl = subprocess.Popen([sys.executable, "-m", "okl", "verify", "orders", "--run", f"{PY} slow.py",
                             "--expect", "never"], cwd=repo, env=env, stdin=subprocess.DEVNULL,
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           preexec_fn=_hears_ctrl_c)
     time.sleep(1.5)   # okl has started the check
     okl.send_signal(sig)
     okl.communicate(timeout=10)
@@ -85,7 +93,8 @@ def test_an_interrupted_check_is_passed_the_signal_and_gets_to_clean_up(tmp_path
     (repo / "cleans.py").write_text(CLEANS_UP[sig])
     okl = subprocess.Popen([sys.executable, "-m", "okl", "verify", "orders", "--run", f"{PY} cleans.py",
                             "--expect", "never"], cwd=repo, env=env, stdin=subprocess.DEVNULL,
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           preexec_fn=_hears_ctrl_c)
     time.sleep(1.5)
     okl.send_signal(sig)
     okl.communicate(timeout=10)
@@ -208,7 +217,8 @@ def test_a_second_interrupt_in_the_grace_still_stops_the_check(tmp_path):
         "import signal, time\nsignal.signal(signal.SIGINT, signal.SIG_IGN)\ntime.sleep(6)\nopen('late.txt', 'w')\n")
     okl = subprocess.Popen([sys.executable, "-m", "okl", "verify", "orders", "--run", f"{PY} stubborn.py",
                             "--expect", "never"], cwd=repo, env=env, stdin=subprocess.DEVNULL,
-                           stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           preexec_fn=_hears_ctrl_c)
     time.sleep(1.5)
     okl.send_signal(signal.SIGINT)
     time.sleep(0.5)

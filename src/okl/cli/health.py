@@ -21,6 +21,7 @@ from ..client import (
     warm_gap,
 )
 from ..core import shown
+from ..gitenv import git_env
 from .common import _print_json
 
 
@@ -266,7 +267,7 @@ def _committed_block(root: Path) -> bool:
         for location in codeowners.LOCATIONS:
             try:
                 r = subprocess.run(["git", "-C", str(root), "show", f"{ref}:{location.as_posix()}"],
-                                   capture_output=True, timeout=10)
+                                   capture_output=True, timeout=10, env=git_env(root))
             except (OSError, subprocess.SubprocessError):
                 return False
             if r.returncode == 0 and marker in r.stdout:
@@ -417,7 +418,7 @@ def cmd_coverage(args: argparse.Namespace) -> int:
     code_lines = None
     try:
         files = subprocess.run(["git", "-C", args.repo_dir, "ls-files"],
-                               capture_output=True, text=True, timeout=15)
+                               capture_output=True, text=True, timeout=15, env=git_env(args.repo_dir))
         if files.returncode == 0:
             code_lines = 0
             for f in files.stdout.splitlines():

@@ -71,6 +71,7 @@ from ..client import (
     save_config,
 )
 from ..core import shown
+from ..gitenv import git_env
 from ..store import RETIRED_STATUSES
 from .common import hook_context
 from .verification import CheckResult, _run_check, _stored_check
@@ -603,7 +604,7 @@ def _later_dir(root: Path) -> Path:
     runner, whose git answers, would look for it in the git directory (CodeRabbit)."""
     try:
         out = subprocess.run(["git", "-C", str(root), "rev-parse", "--git-dir"],
-                             capture_output=True, text=True, timeout=10)
+                             capture_output=True, text=True, timeout=10, env=git_env(root))
         said = out.stdout.strip()
         if out.returncode == 0 and said and "\n" not in said and not said.startswith("-"):
             return (root / said).resolve() / LATER   # a relative answer is relative to root

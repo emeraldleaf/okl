@@ -30,6 +30,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 
 from . import core, decide, drift, warm
+from .gitenv import git_env
 from .store import RETIRED_STATUSES, RETIREMENT_FIELDS, Edge, Node, Store
 
 CONFIG_DIR = ".okl"
@@ -172,18 +173,20 @@ def _find_config(start: Path | None = None) -> Path | None:
     own = _nearest_config(p)
     if linked is None:
         return own
+    top, checkout = linked
     # A linked git worktree beside the checkout has no .okl/ of its own (git ignores it), so
     # nothing above it names a store: okl refused there, and `okl check --change` in the worktree,
     # the command the Stop hook names for work done in one, could never run. Its main checkout's
-    # config, and so its store, is the one this repo set up.
-    if own is None:
-        return _config_in(linked[1])
+    # config, and so its store, is the one this repo set up. That holds where a folder above the
+    # worktree is set up too: it is another project's, and the agent was briefed with that one's
+    # lessons and recorded into its store (#651). A folder above that is inside the checkout is the
+    # checkout's own, or one part of it.
+    if own is None or not own.is_relative_to(top):
+        inside = own is not None and own.is_relative_to(checkout)
+        return own if inside else _config_in(checkout) or own
     # Where the repo commits its config, git writes the worktree a copy of it, and okl opened a new,
     # empty store beside the copy: the agent was briefed nothing, and what it recorded was lost with
     # the worktree (#649). A config git does not track was put there on purpose, and stays.
-    top, checkout = linked
-    if not own.is_relative_to(top):
-        return own
     try:
         theirs = _config_in(checkout / own.parent.parent.relative_to(top))
     except OKLConfigClosedError:
@@ -248,13 +251,11 @@ def _tracked(top: Path, path: Path) -> bool:
     """Whether git tracks `path`, a file under the worktree `top`. Git is run only here, where the
     worktree and its main checkout both have a config, so an ordinary prompt never waits for it. Where
     git gives no answer okl refuses: a guess would be an empty store, or another's."""
-    # As git finds the repository from the folder: a git hook's GIT_DIR may name another one.
-    env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")}
     began = time.monotonic()
     try:
         done = subprocess.run(["git", "-C", str(top), "--literal-pathspecs", "ls-files", "--error-unmatch", "--",
                                path.relative_to(top).as_posix()],
-                              capture_output=True, text=True, errors="replace", timeout=_TRACKED_WAIT_S, env=env)
+                              capture_output=True, text=True, errors="replace", timeout=_TRACKED_WAIT_S, env=git_env(top))
         _TRACKED_TOOK.append(time.monotonic() - began)
         if done.returncode in (0, 1):
             return done.returncode == 0

@@ -316,8 +316,8 @@ def test_a_damaged_old_link_does_not_stop_a_rename_half_way():
 
 
 def test_links_an_earlier_rename_left_behind_move_at_the_next_refresh(repo):
-    """An okl from before links moved had already superseded the old id, so nothing looked at it again:
-    a rule built on it was marked as built on a replaced lesson, though it is the same one."""
+    """An okl from before links moved had already superseded the old id, so nothing looked at it again.
+    A rule built on it is not marked before the refresh either: it is the same lesson, not a replaced one."""
     from okl.store import Edge, Store
     key = {"key": "k", "type": "Decision", "title": "Chunks hold 512 tokens", "scope": "org", "repo": "x"}
     pack = repo / f"{NEW}.json"
@@ -329,11 +329,13 @@ def test_links_an_earlier_rename_left_behind_move_at_the_next_refresh(repo):
     assert main(["seed", str(pack)]) == 0
     store: Store = c._local_store()
     store.add_edge(Edge(src="mine", rel="ENCODES", dst=old))          # as that okl left it
-    assert core.built_on_retired(store, ["mine"], "repo:r")
+    assert not core.built_on_retired(store, ["mine"], "repo:r")
     assert main(["seed", "--refresh", str(pack)]) == 0
     assert [(e.src, e.dst) for e in store.edges(["ENCODES"])] == [("mine", new)]
     assert not core.built_on_retired(store, ["mine"], "repo:r")
     assert len(store.retirements(old)) == 1
+    c.retire(new, "measured: it is wrong")
+    assert core.built_on_retired(store, ["mine"], "repo:r")["mine"][0]["id"] == new
 
 
 def test_a_retirement_keeps_its_reason_through_a_rename():

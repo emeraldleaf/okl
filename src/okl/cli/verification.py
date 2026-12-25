@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from ..client import Client, OKLNoAnswerError, OKLUnreachableError, _find_config, project_root
 from ..core import shown
+from ..gitenv import git_env
 from .common import _print_json
 
 if TYPE_CHECKING:
@@ -151,10 +152,14 @@ def _run_check(args: argparse.Namespace) -> CheckResult:
     group and is not stopped, and okl stops reading from it two seconds after the timeout. The
     output is read with undecodable bytes replaced, so one stray byte cannot end a reverify, and
     stdout and stderr as one stream, in the order their writes reached it.
+
+    A check that asks git is answered for the folder it runs in: with another repository's GIT_DIR, one
+    looking for a file only that repository has passed, and the lesson was stamped verified (#651).
     """
+    cwd = getattr(args, "cwd", None)
     proc = subprocess.Popen(args.run, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, errors="replace", start_new_session=True,
-                            cwd=getattr(args, "cwd", None))
+                            cwd=cwd, env=git_env(cwd or "."))
     # The handlers stay in until the check is stopped, so a SIGTERM during the grace below still
     # raises rather than ending okl outright with the check running.
     with _exit_signals_raise():
@@ -226,7 +231,7 @@ def _clean_commit(root: Path, commit: str | None) -> str | None:
     try:
         r = subprocess.run(["git", "-C", str(root), "status", "--porcelain", "--", ".",
                             f":(exclude){drift.SNAPSHOT_FILE}", ":(exclude).okl"],
-                           capture_output=True, text=True, timeout=15)
+                           capture_output=True, text=True, timeout=15, env=git_env(root))
     except (OSError, subprocess.TimeoutExpired):
         return None
     return commit if r.returncode == 0 and not r.stdout.strip() else None
@@ -392,7 +397,7 @@ def _tests_touching(root: Path, files: str | None, limit: int = 5) -> list[str]:
             stems.add(stem)
     if not stems:
         return []
-    listed = subprocess.run(["git", "-C", str(root), "ls-files"], capture_output=True, text=True)
+    listed = subprocess.run(["git", "-C", str(root), "ls-files"], capture_output=True, text=True, env=git_env(root))
     tests = [p for p in listed.stdout.splitlines()
              if any(t in p.lower() for t in ("test", "spec"))][:2000]
     if not tests:
@@ -400,7 +405,7 @@ def _tests_touching(root: Path, files: str | None, limit: int = 5) -> list[str]:
     args = ["git", "-C", str(root), "grep", "-l", "-I", "-F"]
     for s in sorted(stems):
         args += ["-e", s]
-    found = subprocess.run([*args, "--", *tests], capture_output=True, text=True)
+    found = subprocess.run([*args, "--", *tests], capture_output=True, text=True, env=git_env(root))
     return found.stdout.splitlines()[:limit]
 
 
@@ -455,7 +460,7 @@ def _head_commit(root: Path) -> str | None:
     import subprocess
     try:
         out = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "-q", "HEAD"],
-                             capture_output=True, text=True, timeout=15)
+                             capture_output=True, text=True, timeout=15, env=git_env(root))
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return None
     sha = out.stdout.strip()
@@ -470,7 +475,7 @@ def _uncommitted(root: Path, files: str | None) -> list[str]:
         return []
     try:
         out = subprocess.run(["git", "-C", str(root), "status", "--porcelain", "--", *specs],
-                             capture_output=True, text=True, timeout=15)
+                             capture_output=True, text=True, timeout=15, env=git_env(root))
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return []
     return [line[3:] for line in out.stdout.splitlines() if len(line) > 3] if out.returncode == 0 else []
@@ -603,7 +608,7 @@ def _no_ci_reads(snap: Path) -> bool:
         return False
     try:
         tracked = subprocess.run(["git", "-C", str(snap.parent), "ls-files", "--error-unmatch",
-                                  snap.name], capture_output=True, timeout=10).returncode == 0
+                                  snap.name], capture_output=True, timeout=10, env=git_env(snap.parent)).returncode == 0
     except (OSError, subprocess.TimeoutExpired):
         tracked = False
     return not tracked
@@ -623,7 +628,7 @@ def _committed_snapshot(path: Path) -> tuple[dict | None, bool]:
     import subprocess
     try:
         r = subprocess.run(["git", "-C", str(path.parent), "show", f"HEAD:./{path.name}"],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10, env=git_env(path.parent))
     except subprocess.TimeoutExpired as e:
         raise SnapshotShrinkError(f"git did not answer for the committed {path.name}") from e
     except OSError:
@@ -730,7 +735,7 @@ def _git_top(given: str | None) -> str:
     # CI read as drift (lesson n_e7988ff536fb).
     try:
         top = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                             encoding="utf-8", errors="replace")
+                             encoding="utf-8", errors="replace", env=git_env("."))
     except OSError:
         return "."
     return top.stdout.strip() if top.returncode == 0 and top.stdout.strip() else "."

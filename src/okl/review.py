@@ -16,7 +16,6 @@ command has no measured catch rate.
 from __future__ import annotations
 
 import json
-import os
 import re
 import subprocess
 import tempfile
@@ -27,6 +26,7 @@ from typing import Any
 
 from .core import bundled_packs, from_bundled_pack
 from .drift import _NOT_ADVICE  # never advice; one definition (tests/test_single_source.py)
+from .gitenv import git_env
 from .store import RETIRED_STATUSES, Node, has_observed_check
 
 # The judge §4ai measured: read-only tools, and --restricted ignores every settings file, so no
@@ -108,13 +108,6 @@ def _answer(stdout: str) -> str:
     return stdout
 
 
-def _git_env() -> dict[str, str]:
-    """This environment without the variables that locate a repository: run from inside a git
-    hook, GIT_DIR and friends would point the worktree calls at that repository instead."""
-    local = subprocess.run(["git", "rev-parse", "--local-env-vars"], capture_output=True, text=True).stdout.split()
-    return {k: v for k, v in os.environ.items() if k not in local}
-
-
 def judge_one(n: Node, judge: list[str], cwd: Path, timeout: int = TIMEOUT,
               env: dict[str, str] | None = None) -> dict[str, Any]:
     """One lesson, judged once: the parsed answer with its id, or the reason there is none. It
@@ -144,7 +137,7 @@ def review(nodes: list[Node], root: Path, *, judge: list[str] | None = None, wor
     the judge reads what is committed and never the working tree; the worktree holds no
     okl-drift.json, as measured. Nothing is written to the store or the checkout."""
     judge = judge or JUDGE
-    env = _git_env()
+    env = git_env(root)
     with tempfile.TemporaryDirectory(prefix="okl-review-") as room:
         wt = Path(room) / "repo"
         add = subprocess.run(["git", "-C", str(root), "worktree", "add", "-q", "--detach", str(wt), "HEAD"],

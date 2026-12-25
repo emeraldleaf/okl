@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:7939257fde4f41d634a017488195b1dbaa082feaeffec24a471e15b7b1c41625
+# okl-fingerprint: sha256:7c25510c43e190350be8aeb6263cebf86bd942dd7fafec05b23fb45d26b6f5b2
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
@@ -40,16 +40,19 @@ case ",${OKL_DISABLED_HOOKS:-}," in *,encode,*) exit 0 ;; esac
 
 # The .okl/config.json okl reads here, as okl itself finds it (client._find_config; a test holds the two
 # to one answer): the nearest at or above this folder. In a git worktree it is the main checkout's, both
-# where the worktree has none (git ignores .okl/) and where its own is the copy git keeps of a committed
+# where the worktree has none (git ignores .okl/), whatever a folder above it holds (#651), and where its own is the copy git keeps of a committed
 # one: walking up alone, the first took the repo for one never set up, so every hook stepped aside, and
 # the second briefed from a new, empty store (#649). A .okl this user cannot open, up to the top of the
 # repo, is answered too, so the hook goes on and okl says why it refuses: passed over, a prompt went
 # through unbriefed, or was briefed from an outer repo's store (#645).
 okl_config() {
-  local d="$PWD" own="" top="" common main rel
+  local d="$PWD" own="" top="" common main rel above=""
   # Git as it finds the repository from the folder: started from another repository's git hook, these
   # name that one, and the answer was its config.
-  local here=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR git)
+  local here=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY
+              -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_IMPLICIT_WORK_TREE -u GIT_GRAFT_FILE
+              -u GIT_NO_REPLACE_OBJECTS -u GIT_REPLACE_REF_BASE -u GIT_PREFIX -u GIT_INTERNAL_SUPER_PREFIX
+              -u GIT_SHALLOW_FILE git)
   while [[ "$d" != "/" ]]; do
     if [[ -z "$own" ]]; then
       if [[ -f "$d/.okl/config.json" ]]; then own="$d/.okl/config.json"
@@ -60,8 +63,11 @@ okl_config() {
     d=$(dirname "$d")
   done
   # Only a linked worktree's .git is a file (a submodule's is too: its git directory is not a .git).
-  if [[ -n "$own" ]] && [[ -z "$top" || ! -f "$top/.git" || "$own" != "$top/"* ]]; then
+  if [[ -n "$own" ]] && [[ -z "$top" || ! -f "$top/.git" ]]; then
     printf '%s\n' "$own"; return 0
+  fi
+  if [[ -n "$own" && "$own" != "$top/"* ]]; then
+    above=$(cd -P "${own%/.okl/config.json}/" 2>/dev/null && pwd -P) || above="${own%/.okl/config.json}"
   fi
   # Asked for plainly and made absolute here. --path-format is git 2.31's, and an older git prints
   # an option it does not know back as a line of its answer: in a worktree under git 2.30 this
@@ -69,11 +75,14 @@ okl_config() {
   common=$("${here[@]}" rev-parse --git-common-dir 2>/dev/null) || common=""
   [[ "$common" == /* ]] || common="$PWD/$common"
   if [[ "${common##*/}" == ".git" ]]; then
-    main="${common%/.git}"
+    main=$(cd -P "${common%/.git}" 2>/dev/null && pwd -P) || main="${common%/.git}"
     rel=".okl/config.json"
-    [[ -n "$own" ]] && rel="${own#"$top/"}"
+    # One above the worktree is the checkout's own where it lies inside it, and another project's where
+    # it does not: there the checkout's comes first (#651).
+    if [[ -n "$above" && "$above/" == "$main/"* ]]; then printf '%s\n' "$own"; return 0; fi
+    [[ -n "$own" && -z "$above" ]] && rel="${own#"$top/"}"
     if [[ -f "$main/$rel" ]] || [[ -d "$main/${rel%/config.json}" && ! -x "$main/${rel%/config.json}" ]]; then
-      if [[ -z "$own" ]] || "${here[@]}" -C "$top" --literal-pathspecs ls-files --error-unmatch -- "$rel" \
+      if [[ -z "$own" || -n "$above" ]] || "${here[@]}" -C "$top" --literal-pathspecs ls-files --error-unmatch -- "$rel" \
            >/dev/null 2>&1; then
         printf '%s\n' "$main/$rel"; return 0
       fi
@@ -223,6 +232,15 @@ while i < len(entries):
         sys.exit(0)
 sys.exit(1)' "$1" 2>/dev/null
 }
+
+# Below, git is asked about this folder's repository. Started from another repository's git hook, GIT_DIR
+# and its like name that one, and the question was asked, or not, for that one's work (#651). The ones
+# that hold settings stay, and all of them do where no .git is above: there they are how git finds it.
+d="$PWD"
+while [[ "$d" != "/" && ! -e "$d/.git" ]]; do d=$(dirname "$d"); done
+if [[ -e "$d/.git" ]]; then
+  while IFS= read -r v; do unset "$v"; done < <(git rev-parse --local-env-vars 2>/dev/null | grep -v '^GIT_CONFIG')
+fi
 
 # Only fire when the session plausibly did work: uncommitted changes, or a commit in the
 # last hour (covers commit-then-stop sessions).
