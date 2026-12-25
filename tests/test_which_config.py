@@ -18,8 +18,9 @@ from pathlib import Path
 
 import pytest
 
-from okl import client
+from okl import client, core
 from okl.cli import main
+from okl.gitenv import REPOSITORY_VARS
 
 pytestmark = [pytest.mark.skipif(shutil.which("git") is None, reason="git not available"),
               pytest.mark.skipif(shutil.which("bash") is None, reason="the hooks are bash scripts")]
@@ -610,3 +611,138 @@ def test_a_git_hooks_own_variables_do_not_change_the_answer(tmp_path, monkeypatc
     monkeypatch.setenv("GIT_INDEX_FILE", str(other / ".git" / "index"))
     assert both_say(wt) == cfg
     assert both_say(never) is None
+
+
+# -- a worktree inside another folder that is set up (#651) ----------------------------------------
+
+def test_a_worktree_inside_another_set_up_folder_uses_its_main_checkouts_config(tmp_path):
+    """The nearest config above it is another project's: the agent was briefed with that one's lessons,
+    and what it recorded went into that one's store."""
+    outer = set_up(tmp_path / "dev", "the-outer-folder")
+    cfg = set_up(tmp_path / "dev" / "main", "r")
+    checkout = repo(tmp_path / "dev" / "main", ignore=".okl/\n")
+    wt = worktree(checkout, tmp_path / "dev" / "wt")
+    (wt / "sub").mkdir()
+    assert both_say(wt) == both_say(wt / "sub") == cfg
+    assert client.project_root(wt / "sub") == wt.resolve(), "the store is the checkout's, the code the worktree's"
+    # the folder itself, and a repo in it that is no worktree, are as they were
+    assert both_say(tmp_path / "dev") == outer
+    assert both_say(repo(tmp_path / "dev" / "plain")) == outer
+
+
+def test_a_worktree_whose_checkout_was_never_set_up_uses_the_folder_above(tmp_path):
+    """Nothing names a store of the repo's own, so the folder above speaks for it, as for the checkout."""
+    outer = set_up(tmp_path / "dev", "the-outer-folder")
+    checkout = repo(tmp_path / "dev" / "main")
+    wt = worktree(checkout, tmp_path / "dev" / "wt")
+    assert both_say(wt) == both_say(checkout) == outer
+
+
+def test_a_worktree_set_up_on_its_own_inside_another_set_up_folder_keeps_its_own(tmp_path):
+    """The way to keep a store apart: a config in the worktree that git does not track."""
+    set_up(tmp_path / "dev", "the-outer-folder")
+    set_up(tmp_path / "dev" / "main", "r")
+    wt = worktree(repo(tmp_path / "dev" / "main", ignore=".okl/\n"), tmp_path / "dev" / "wt")
+    own = set_up(wt, "own")
+    assert both_say(wt) == own
+
+
+@pytest.mark.parametrize("through_a_link", [False, True])
+def test_a_worktree_kept_in_a_part_of_the_checkout_uses_that_parts_config(tmp_path, through_a_link):
+    """A config above the worktree and inside its checkout is the repo's own, nearest first. Reached
+    through a symlink too, where the shell's folder and git's are spelled differently."""
+    checkout = tmp_path / "main"
+    set_up(checkout, "r")
+    part = set_up(checkout / "pkg", "pkg")
+    repo(checkout, ignore=".okl/\n")
+    wt = worktree(checkout, checkout / "pkg" / "wt")
+    if through_a_link:
+        (tmp_path / "link").symlink_to(checkout)
+        text = (HOOKS / "okl-mcp.sh").read_text()
+        cut = re.search(r"^okl_config\(\) \{.*?^\}\n", text, re.S | re.M)
+        assert cut
+        said = subprocess.run(["bash", "-c", f'cd "$1"\n{cut.group()}\nokl_config', "-", str(tmp_path / "link/pkg/wt")],
+                              capture_output=True, text=True, check=True).stdout.strip()
+        assert Path(said).resolve() == part
+    assert both_say(wt) == part
+
+
+@needs_a_closed_folder
+def test_a_closed_folder_in_the_checkout_is_refused_not_passed_over_for_the_one_above(tmp_path, close):
+    """The checkout was set up; which store it uses cannot be read, and another project's is no answer."""
+    set_up(tmp_path / "dev", "the-outer-folder")
+    cfg = set_up(tmp_path / "dev" / "main", "r")
+    wt = worktree(repo(tmp_path / "dev" / "main", ignore=".okl/\n"), tmp_path / "dev" / "wt")
+    close(cfg.parent)
+    with pytest.raises(client.OKLConfigClosedError):
+        client._find_config(wt)
+    assert hook_says(wt) == cfg, "the hook goes on, and okl says why it refuses"
+
+
+# -- git's own variables, inherited from another repository's hook -----------------------------------
+
+def test_the_variables_that_name_a_repository_are_gits_own_list():
+    """One list, for okl and the hooks. A git that adds one fails this; the three that hold settings are
+    left alone, since a container gives safe.directory in them."""
+    known = set(git(Path.cwd(), "rev-parse", "--local-env-vars").split())
+    assert {v for v in known if not v.startswith("GIT_CONFIG")} <= set(REPOSITORY_VARS)
+    for hook in HOOKS.glob("*.sh"):
+        cut = re.search(r"local here=\(env(.*?) git\)", hook.read_text(), re.S)
+        assert cut and tuple(re.findall(r"-u (\w+)", cut.group(1))) == REPOSITORY_VARS, hook.name
+
+
+@pytest.fixture
+def foreign(tmp_path, monkeypatch) -> tuple[Path, Path]:
+    """This repo, holding one proven lesson and its committed snapshot, and another repo with a different
+    snapshot whose GIT_DIR this process then has, as one started from that repo's git hook does."""
+    here = tmp_path / "here"
+    set_up(here, "r", ci=False)
+    repo(here, ignore=".okl/\n")
+    monkeypatch.chdir(here)
+    client.Client().record(type="Rule", title="a is one", scope="repo:r", id="mine", files="a.py")
+    assert main(["verify", "mine", "--run", "echo fine", "--expect", "fine"]) == 0
+    assert main(["export", "--drift"]) == 0
+    git(here, "add", "okl-drift.json")
+    git(here, "commit", "-qm", "snapshot")
+    other = repo(tmp_path / "other")
+    (other / "a.py").write_text("a = 2\n")
+    rules = [{"id": f"theirs-{i}", "title": "t", "scope": "repo:r", "files": "a.py"} for i in range(5)]
+    (other / "okl-drift.json").write_text(json.dumps({"format": "okl-drift/1", "repo": "r", "rules": rules}))
+    git(other, "add", ".")
+    git(other, "commit", "-qm", "theirs")
+    monkeypatch.setenv("GIT_DIR", str(other / ".git"))
+    monkeypatch.setenv("GIT_INDEX_FILE", str(other / ".git" / "index"))
+    return here, other
+
+
+def test_drift_and_its_snapshot_are_this_repos_whatever_git_dir_says(foreign, capsys):
+    """`okl export --drift` compared this repo's lessons with the other's committed snapshot and refused
+    (exit 2), and drift dated this repo's files by the other's history."""
+    capsys.readouterr()
+    assert main(["export", "--drift"]) == 0, capsys.readouterr().err
+    assert main(["drift"]) == 0, capsys.readouterr().out
+    assert main(["drift", "--snapshot", "okl-drift.json"]) == 0, capsys.readouterr().out
+    assert "1 rule(s) checked" in capsys.readouterr().out
+
+
+def test_a_check_is_stamped_with_this_repos_commit_whatever_git_dir_says(foreign):
+    """The stamp named a commit this repo does not have, which drift then could not compare with."""
+    here, _other = foreign
+    assert main(["verify", "mine", "--run", "echo fine", "--expect", "fine"]) == 0
+    stamped = core.get(client.Client()._local_store(), "mine")["verified_commit"]
+    head = subprocess.run(["git", "-C", str(here), "rev-parse", "HEAD"], capture_output=True, text=True,
+                          env={k: v for k, v in os.environ.items() if k not in REPOSITORY_VARS}).stdout.strip()
+    assert stamped == head
+
+
+def test_a_repository_kept_apart_from_its_files_is_still_found_by_git_dir(tmp_path, monkeypatch):
+    """With no .git at or above the folder, GIT_DIR is how git finds the repository at all, as with a
+    bare one that tracks a home folder."""
+    from okl.gitenv import git_env
+    monkeypatch.setenv("GIT_DIR", "/somewhere.git")
+    apart = tmp_path / "home"
+    apart.mkdir()
+    assert git_env(apart)["GIT_DIR"] == "/somewhere.git"
+    repo_here = tmp_path / "r"
+    (repo_here / ".git").mkdir(parents=True)
+    assert "GIT_DIR" not in git_env(repo_here)

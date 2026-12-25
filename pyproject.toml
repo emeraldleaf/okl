@@ -168,7 +168,8 @@ root_package = "okl"
 # intake, ownership, scaffold_cmd) import nothing from okl, and protection only codeowners (the
 # contract below); all but hygiene, which core and seed use, are used only by the CLI. The review
 # log's reader sits below the store: reviewlog reads transcripts and imports only reviewcmd, which
-# reads command lines and imports nothing, so neither can reach the store or anything above it.
+# reads command lines and imports nothing, so neither can reach the store or anything above it; gitenv,
+# the environment git is asked in, imports nothing either.
 name = "Dependencies point one way: CLI -> adapters -> client -> core -> store"
 type = "layers"
 layers = [
@@ -180,7 +181,7 @@ layers = [
   "okl.semantic | okl.rerank | okl.decide | okl.warm",
   "okl.store | okl.hub",
   "okl.reviewlog",
-  "okl.reviewcmd",
+  "okl.reviewcmd | okl.gitenv",
 ]
 
 [[tool.importlinter.contracts]]
