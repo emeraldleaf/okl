@@ -8,9 +8,23 @@
   or not the lesson governs files. **If a lesson of yours is already past its limit, `okl drift` turns red when you
   upgrade:** run `okl reverify`, or clear the limit with `okl update <id> --ttl-days ""` (over a shared service, upgrade the
   service first: an older one refuses to clear it). CI reads the committed `okl-drift.json`, which holds no limits until it is
-  next written: run `okl export --drift` and commit it if any lesson has one. The file gains
+  next written: run `okl export --drift` and commit it if any lesson has one,
+  and `okl init --ci` where CI pins okl, since an older okl there ignores limits. The file gains
   `ttl_days` only for lessons that have one. The briefing marks such a lesson STALE once, with the limit and the date,
   and `okl show` says it for a lesson that was never verified.
+- **Retiring a lesson tells you what was built on it (#230).** `okl retire`, and `okl_retire` over MCP, name the live
+  lessons that `ENCODE` the one being retired. The briefing and `okl show` mark each of them, saying whether that lesson
+  was wrong, obsolete or replaced, and by which one. The mark goes when you retire the lesson, link it to the replacement,
+  or remove the link with the new `okl link <id> ENCODES <id> --remove`. `okl seed` leaves a link removed that way
+  removed. If a repo reads a deployed service, upgrade it too: the marks are in its answers.
+- **`okl link` refuses an `ENCODES` link to an id this store does not hold.** It printed a tick, and a mistyped id then
+  never gave the notice above. Other relations still accept what is not a lesson, such as a repo's name.
+- **A lesson whose seed pack was renamed keeps the links you made to it.** `okl seed` moved the lesson to its new id and
+  left your links, a gate that catches it for one, on the retired id. `okl metric` then counted the defect twice, once
+  without its gate; it now counts it once. In a store whose
+  pack was renamed earlier, the next `okl seed --refresh` moves the links.
+- **`okl update --files`, run again after a service's answer was lost, refreshes `okl-drift.json`.** The first try had
+  changed the store, so the second found nothing to do and left the file naming the old files.
 - **In a repo that commits its `.okl/config.json`, okl in a git worktree uses the main checkout's store (#649).** Git
   writes a copy of that file into every worktree, and okl opened a new, empty store beside it: the agent was briefed
   nothing there, `okl reverify` had no lesson to check, and what was recorded was lost with the worktree. It now works

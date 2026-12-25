@@ -47,7 +47,7 @@ prompt itself, `src/okl/scaffold/claude/commands/seed-from-docs.md`. Three thing
   file sits in `seed/` or the repo root, the no-path form skips that pack and asks you to
   name the source. When a bundled pack has been renamed since your store was seeded, its
   records move with it: refreshing or seeding writes each one to the new pack's id, with its
-  proof, creation date and any retirement, and the old id is retired as superseded by it.
+  proof, creation date, links and any retirement, and the old id is retired as superseded by it.
 
 The whole walk-through, with ADR status, teams, and keeping docs and comments current, is
 [docs/LOAD-YOUR-RULES.md](LOAD-YOUR-RULES.md).

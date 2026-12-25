@@ -109,7 +109,9 @@ class SearchReq(BaseModel):
 
 
 class LinkReq(BaseModel):
-    """Request body for POST /link."""
+    """Request body for POST /link and POST /unlink. Closed: a misspelled field is refused, not dropped."""
+
+    model_config = ConfigDict(extra="forbid")
 
     src: str
     rel: str
@@ -330,6 +332,16 @@ def create_app(store: Store | None = None, copy: bool | None = None) -> FastAPI:
             raise HTTPException(status_code=400, detail=str(e)) from e
         return {"ok": True}
 
+    @app.post("/unlink")
+    def unlink(req: LinkReq, authorization: str | None = Header(default=None)) -> dict[str, bool]:
+        _auth(authorization)
+        _writable("POST /unlink")
+        try:
+            core.unlink(_store, req.src, req.rel, req.dst)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        return {"ok": True}
+
     @app.post("/update")
     def update(req: UpdateReq, authorization: str | None = Header(default=None)) -> dict[str, Any]:
         _auth(authorization)
@@ -344,11 +356,11 @@ def create_app(store: Store | None = None, copy: bool | None = None) -> FastAPI:
     # `:path`, so an id holding a "/" is found: without it the route never matched the
     # decoded id, and `okl show auth/idor` worked locally and was a 404 here.
     @app.get("/node/{node_id:path}")
-    def node(node_id: str, authorization: str | None = Header(default=None)) -> dict[str, Any]:
+    def node(node_id: str, repo: str | None = None, authorization: str | None = Header(default=None)) -> dict[str, Any]:
         _auth(authorization)
         # A missing lesson is an explicit null, so a 404 keeps meaning "no such route"
         # (an older service) and the client never mistakes that for a missing lesson.
-        return {"node": core.get(_store, node_id)}
+        return {"node": core.get(_store, node_id, repo)}
 
     @app.post("/retire")
     def retire(req: RetireReq, authorization: str | None = Header(default=None)) -> dict[str, Any]:

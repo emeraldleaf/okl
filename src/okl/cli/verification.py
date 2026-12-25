@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
 from ..client import Client, OKLNoAnswerError, OKLUnreachableError, _find_config, project_root
+from ..core import shown
 from .common import _print_json
 
 if TYPE_CHECKING:
@@ -185,14 +186,6 @@ def _run_check(args: argparse.Namespace) -> CheckResult:
     return CheckResult(output, "exit 0")
 
 
-def shown(text: str) -> str:
-    """`text` as a terminal can show it faithfully: itself when every character prints, else its
-    repr. A control, format or separator character (an escape code, a zero-width or a direction
-    mark, a line break) can hide what a command does from the person asked to approve it (a carriage return and an erase-line code showed a
-    harmless command over one that wrote a file: review of #441)."""
-    return text if text.isprintable() else repr(text)
-
-
 def _log_check(args: argparse.Namespace, passed: bool, outcome: str, commit: str | None,
                seconds: float | None = None) -> bool | None:
     """Keep this run in the lesson's check log (okl review R3), with how long it took (#467).
@@ -323,7 +316,7 @@ def _refresh_snapshot(node: dict, why: str = "this verification") -> None:
     # when the verified lesson governs files or has a TTL: it used to need a separate `okl export
     # --drift` that the getting-started guide had to teach as a trap. Never for a lesson with
     # neither -- a snapshot of zero rules is one CI rightly reads as broken.
-    from ..drift import watched
+    from ..store import watched
     judged = watched(node.get("files"), node.get("ttl_days"))
     snap = _snapshot_path()
     if _no_ci_reads(snap):

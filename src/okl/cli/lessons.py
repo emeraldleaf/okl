@@ -34,8 +34,7 @@ from ..client import (
     unread_review,
     unread_review_path,
 )
-from ..drift import watched
-from ..store import backend_errors
+from ..store import backend_errors, watched
 from .common import _print_json, hook_context
 from .packs import _bundled_seed_dir, _empty_store_guidance
 from .verification import _refresh_snapshot
@@ -774,13 +773,13 @@ def cmd_update(args: argparse.Namespace) -> int:
         # Files given to a lesson no check had proved: the same red gate as recording it with
         # them (#377).
         print(f"  {core.unproven_watch(node['id'])}")
-    if before and (before.get("files") or None) != (node.get("files") or None):
+    if fields.get("files") is not None or (before and (before.get("files") or None) != (node.get("files") or None)):
         # The committed snapshot CI's drift gate reads still showed the old files as proven:
-        # green in CI while the store said stale (review of okl R1).
+        # green in CI while the store said stale (review of okl R1). Asked by what was given too: a retry
+        # after a lost answer finds the store changed already, and the file still has the old ones.
         _refresh_snapshot(node, why="its governed files changed")
     elif fields.get("ttl_days") is not None:
-        # CI judges the limit the committed file holds. Asked by what was given, not by what changed: a
-        # retry after a lost answer finds the store changed already, and the file still has the old one.
+        # CI judges the limit the committed file holds. Asked by what was given, as for files.
         _refresh_snapshot(node, why="its time limit")
     if node["id"].startswith("seed:"):
         # The pack owns what it says: the next `okl seed` of it puts that back. A field it leaves
@@ -818,6 +817,7 @@ def cmd_retire(args: argparse.Namespace) -> int:
               "superseded": f"left out of briefings, which point to [{args.by}] instead"}
     print(f"✓ retired {node['id']} — {node['title']}\n  {node['status']}: "
           f"{effect.get(node['status'], node['status'])}")
+    print("".join(f"  {line}\n" for line in core.encoded_by_note(node, args.by)), end="")
     if watched(node.get("files"), node.get("ttl_days")):
         # Drift skips a retired lesson; the committed snapshot CI reads must say so too, or
         # the local gate and CI's disagree (review of okl R2).
@@ -1063,6 +1063,9 @@ def _render_lesson(n: dict[str, Any]) -> str:
                    f" (okl reverify re-runs it){past}")
     else:
         out.append(f"  not proven yet: okl verify {n['id']} --run \"<check>\" --expect \"<signal>\"{past}")
+    for b in n.get("built_on_retired") or []:
+        by = f", replaced by [{core.shown(b['by'])}]" if b.get("by") else ""
+        out.append(f"  built on a retired lesson: [{core.shown(b['id'])}] {core.shown(b['title'])} ({b['status']}{by}); check that this one still holds")
     for r in n.get("retirements") or []:
         by = f" by [{r['by']}]" if r.get("by") else ""
         out.append(f"  retired {day(r['at'])} as {r['kind']}{by}: {r['reason']}")
@@ -1081,10 +1084,43 @@ def cmd_link(args: argparse.Namespace) -> int:
     """Join two records with a typed edge (e.g. a Gate CATCHES a Defect).
 
     Edges are what let a briefing say WHY a gate is armed rather than just naming it.
+    With --remove, take that edge away; exit 2 when there is none. An ENCODES between ids the store
+    does not hold is refused too (exit 2): it was accepted with a tick, and a mistyped id then never
+    gave the notice the link is for. Other relations may name what is not a lesson, as RECURS_IN
+    names a repo; a seed pack may link to a pack not loaded here, and does not come through this.
     """
-    Client().link(args.src, args.rel, args.dst)
+    if args.remove:
+        try:
+            Client().unlink(args.src, args.rel, args.dst)
+        except OKLNoAnswerError as e:
+            print(f"MAYBE REMOVED — the service may have applied this; running it again is safe, and says "
+                  f"there is no such link if it did.\n{e}", file=sys.stderr)
+            return 2
+        except (OKLUnreachableError, ValueError) as e:
+            print(f"NOT REMOVED — {e}", file=sys.stderr)
+            return 2
+        print(f"✓ removed {args.src} -[{args.rel}]-> {args.dst}")
+        return 0
+    client = Client()
+    if args.rel == "ENCODES":
+        missing = [i for i in dict.fromkeys((args.src, args.dst)) if not _holds(client, i)]
+        if missing:
+            print(f"NOT LINKED — no lesson with id {', '.join(repr(i) for i in missing)}: an ENCODES link joins two "
+                  "lessons this store holds. `okl search <words>` finds an id.", file=sys.stderr)
+            return 2
+    client.link(args.src, args.rel, args.dst)
     print(f"✓ {args.src} -[{args.rel}]-> {args.dst}")
     return 0
+
+
+def _holds(client: Client, node_id: str) -> bool:
+    """Whether the store holds a lesson `node_id`; True where the service is too old to be asked."""
+    try:
+        return client.get(node_id) is not None
+    except OKLRejectedError as e:
+        if e.status == 404:
+            return True
+        raise
 
 
 def cmd_search(args: argparse.Namespace) -> int:

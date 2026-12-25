@@ -60,6 +60,11 @@ def in_range(value: Any, high: int, low: int = 0) -> bool:
 
 
 
+def watched(files: str | None, ttl_days: int | None) -> bool:
+    """Whether drift has anything to judge a lesson by: files it governs, or a time limit."""
+    return bool((files or "").strip()) or ttl_days is not None
+
+
 def past_ttl(ttl_days: int | None, verified_at: int | None, created_at: int, now_ms: int | None = None) -> bool:
     """Whether a lesson's time limit has run out: `ttl_days` after its last verification, or after it was
     recorded when it never had one. False with no limit. The one clock the briefing, `okl drift` and CI's
@@ -647,6 +652,10 @@ class Store:
         edge.validate()
         self._impl.upsert_edge(edge)
 
+    def remove_edge(self, src: str, rel: str, dst: str) -> bool:
+        """Delete the edge `src -rel-> dst`; False when the store holds no such edge."""
+        return self._impl.delete_edge(src, rel, dst)
+
     def declared_tags(self) -> set[str]:
         """Tags this store has declared, beyond the package floor.
 
@@ -882,6 +891,9 @@ class _Backend(Protocol):
           first write's, so an edge linked again today read back as today's in a local
           store and as months old in a shared one.
 
+      delete_edge(src, rel, dst)
+        - Removes that one edge and says whether there was one; every other edge stays.
+
       edges(rels)
         - Exactly the edges whose relation is in `rels`, each stored edge once.
         - Returns an edge even when its far end is NOT a node. The seed packs write
@@ -942,6 +954,7 @@ class _Backend(Protocol):
     def init_schema(self) -> None: ...
     def upsert_node(self, node: Node) -> None: ...
     def upsert_edge(self, edge: Edge) -> None: ...
+    def delete_edge(self, src: str, rel: str, dst: str) -> bool: ...
     def get_node(self, node_id: str) -> Node | None: ...
     def search(self, q: str, scope: str | None, node_types: list[str] | None,
                limit: int) -> list[Node]: ...
@@ -1288,6 +1301,11 @@ class _SQLiteBackend(_Backend):
         with self._write():
             self.conn.execute("INSERT OR REPLACE INTO edge(src,rel,dst,created_at) VALUES(?,?,?,?)",
                               (edge.src, edge.rel, edge.dst, edge.created_at))
+
+    def delete_edge(self, src: str, rel: str, dst: str) -> bool:
+        with self._write():
+            return self.conn.execute("DELETE FROM edge WHERE src=? AND rel=? AND dst=?",
+                                     (src, rel, dst)).rowcount > 0
 
     def get_node(self, node_id: str) -> Node | None:
         with self._lock:
@@ -1647,6 +1665,11 @@ class _PostgresBackend(_Backend):
             cur.execute("INSERT INTO edge(src,rel,dst,created_at) VALUES(%s,%s,%s,%s) "
                         "ON CONFLICT(src,rel,dst) DO UPDATE SET created_at=EXCLUDED.created_at",
                         (edge.src, edge.rel, edge.dst, edge.created_at))
+
+    def delete_edge(self, src: str, rel: str, dst: str) -> bool:
+        with self.conn.cursor() as cur:
+            cur.execute("DELETE FROM edge WHERE src=%s AND rel=%s AND dst=%s", (src, rel, dst))
+            return bool(cur.rowcount > 0)
 
     def _fetch(self, sql: str, params: Sequence[Any]) -> list[dict[str, Any]]:
         with self.conn.cursor() as cur:

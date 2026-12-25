@@ -127,7 +127,8 @@ okl is developed with its own hooks switched on:
 - **Correcting:** `okl update <id>` changes a lesson and keeps its proof, unless its
   governed files change.
 - **Retiring:** `okl retire <id> --reason "..." [--by <new-id>]` takes a wrong or replaced
-  lesson out of use. Nothing is ever deleted.
+  lesson out of use. No lesson is ever deleted. It names the live lessons built on it (their
+  `ENCODES` links); settle each as it says.
 - **Never export `OKL_DATABASE_URL`.** Set it per command. An exported one once made a test
   run write fixtures into the real store.
 

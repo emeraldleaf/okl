@@ -20,8 +20,8 @@ from ..client import (
     store_url,
     warm_gap,
 )
+from ..core import shown
 from .common import _print_json
-from .verification import shown
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
@@ -352,7 +352,7 @@ def _print_hygiene(report: dict | None) -> None:
     if kinds and kinds["lessons"]:
         print(f"proof: of {kinds['lessons']} lessons in scope here, {kinds['covers_new_code']} have a check claimed "
               f"to cover new code, {kinds['watched']} are watched (a check drift asks for again when their files "
-              f"change), {kinds['checked_once']} were checked once on the code as it stood, and "
+              f"change or their TTL runs out), {kinds['checked_once']} were checked once on the code as it stood, and "
               f"{kinds['unchecked']} have no check")
     ts = report["trace_shaped"]
     if ts["flagged"]:

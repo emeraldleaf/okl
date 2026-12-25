@@ -70,9 +70,10 @@ from ..client import (
     read_config,
     save_config,
 )
+from ..core import shown
 from ..store import RETIRED_STATUSES
 from .common import hook_context
-from .verification import CheckResult, _run_check, _stored_check, shown
+from .verification import CheckResult, _run_check, _stored_check
 
 if TYPE_CHECKING:
     from ..store import Node

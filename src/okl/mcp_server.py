@@ -22,7 +22,7 @@ from .client import (
     mark_review_read,
     unread_review,
 )
-from .drift import watched
+from .store import watched
 
 
 # Any: the server's class is picked at runtime from whichever SDK major is installed.
@@ -260,7 +260,8 @@ def _build() -> Any:  # noqa: C901, PLR0915 - a declarative table of tool defini
         Wrong (the default) keeps it briefed as AVOID so nobody restates it as fact. `by`
         names the lesson that replaces it: briefings leave this one out and point there.
         `obsolete` is for a lesson whose subject is gone. A fixed defect is not retired; it
-        keeps briefing against its return. `reason` is required and kept.
+        keeps briefing against its return. `reason` is required and kept. The answer names the
+        live lessons built on this one (their ENCODES links): settle each as it says.
         """
         try:
             node = client.retire(id, reason, by=by, obsolete=obsolete)
@@ -276,8 +277,8 @@ def _build() -> Any:  # noqa: C901, PLR0915 - a declarative table of tool defini
             # still judge the retired lesson: a false red, never a false green.
             why = "governs files" if node.get("files") else "has a time limit"
             note = (f". It {why}: run `okl export --drift` and commit okl-drift.json "
-                    "so CI's drift gate stops judging it")
-        return f"retired {node['id']} ({node['status']}){note}"
+                    "so CI's drift gate, where the repo has one, stops judging it")
+        return "\n".join([f"retired {node['id']} ({node['status']}){note}", *core.encoded_by_note(node, by)])
 
     @mcp.tool(**read_only)
     def okl_get(id: str) -> str:

@@ -78,7 +78,8 @@ made with this repo's declared interests (§4h). Measuring which lesson shapes t
 - `okl dedup` reports the same lesson recorded twice across packs; give new lessons a stable
   `--id` so a re-record is refused rather than duplicated.
 - `okl retire <id> --reason ... --by <new-id>` keeps the chain: the briefing drops the old row
-  and the link to its replacement stays in the store.
+  and the link to its replacement stays in the store. It also names the lessons that `ENCODE` the
+  old row, and the briefing marks them until each is settled.
 - The briefing reaches Claude Code through a hook and any MCP agent through `okl_check`; the
   push gate and the CI workflow run the same checks whoever wrote the code. One pack, every
   agent, one set of receipts.

@@ -365,6 +365,11 @@ is refused (`--replace` overwrites it entirely). There is no delete command, on 
 a lesson that turns out wrong or replaced is retired with a reason, and kept
 (`okl retire discount-server-side --reason "..." [--by <new-id>]`).
 
+If a lesson is built on another, say so: `okl link <rule-id> ENCODES <decision-id>`. When you
+retire the decision, okl names the rules built on it, and the briefing marks each one until you
+settle it: retire the rule too (`--obsolete` or `--by` unless it was wrong), link it to the replacement, or, once you have checked or corrected
+it to stand on its own, remove the link with `okl link <rule-id> ENCODES <decision-id> --remove`.
+
 ### Store records vs. CLAUDE.md / AGENTS.md
 
 Your agent's instruction file (`CLAUDE.md`, `AGENTS.md`, `.cursorrules`…) is loaded into
@@ -407,8 +412,9 @@ Look before writing a new check, or hand both jobs to your agent.
 
 `okl verify` stamps the lesson only if the check exits 0 and, when you give `--expect`, its
 output contains that text. Give it: exit 0 alone can come from a check that ran nothing. The command is stored as the evidence, so the next time the lesson goes
-stale, `okl reverify` re-runs it with no parameters. There is no way to mark a lesson
-verified without running something: `okl record --verified` is refused.
+stale, `okl reverify` re-runs it with no parameters. `okl record --verified` is refused, since
+it would mark a lesson verified without running anything. A stamp can still arrive without a check,
+from a seed pack or a shared service's API; drift and the briefing then say no check is behind it.
 
 ### Run lessons' checks after the agent's edits (opt-in)
 
@@ -655,7 +661,7 @@ a CI gate as well.
 | A prompt is blocked with "OKL CHECK DID NOT RUN" | okl is set up here but could not brief the prompt; the message says why | fix the cause, or start the session with `OKL_OFFLINE=1`, which lets prompts through and tells the agent each one was not briefed |
 | "okl: not briefed (OKL_OFFLINE=1)" on each prompt | `OKL_OFFLINE=1` is set and okl could not brief the prompt; the agent was told it has no briefing | fix the cause the line names, then start a session without `OKL_OFFLINE` |
 | `claude -p` or `copilot -p` prints the answer to "what did we learn?" | the Stop hook replaced the printed answer | run headless sessions with `OKL_DISABLED_HOOKS=encode` (not yet run under Copilot CLI) |
-| CI warns "Drift not checked" | no `okl-drift.json` committed yet | expected until a lesson with `--files` is verified; then commit the file `okl verify` creates |
+| CI warns "Drift not checked" | no `okl-drift.json` committed yet | expected until a lesson with `--files` or `--ttl-days` is verified; then commit the file `okl verify` creates |
 | CI fails with "NOTHING CHECKED" | a snapshot with zero rules is committed | remove it, or record a lesson with `--files` and re-export |
 | `okl drift` is red right after `okl record --files` | a new rule is unverified until its first `okl verify` | run its check with the `okl verify` command `okl record` printed; clearing the lesson's `--files` turns the gate green by dropping the watch the lesson exists for |
 | `okl drift` is red after you changed code | lessons governing those files need re-checking | `okl reverify` |

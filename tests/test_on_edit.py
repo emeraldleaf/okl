@@ -272,7 +272,7 @@ def test_a_command_that_could_hide_from_the_terminal_cannot_be_approved(tmp_path
     """A stored command whose carriage return and erase-line code show a harmless command over the
     one that runs (review of #441) is refused for approval, and the list never offers it; reverify
     and the list show such text escaped, never raw."""
-    from okl.cli.verification import shown
+    from okl.core import shown
     repo, env = _repo(tmp_path)
     spoof = f"echo ran > pwned.txt; echo ORDERS OK #\r\x1b[2K      runs:  {PY} check.py"
     _lesson(repo, env, "spoof", run=spoof)

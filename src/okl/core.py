@@ -47,6 +47,7 @@ from .store import (
     has_observed_check,
     path_matches,
     split_tags,
+    watched,
 )
 from .store import STACK_TAGS as STACK_TAGS
 
@@ -261,6 +262,9 @@ def _interleave(lists: list[list[str]]) -> list[str]:
                 out.append(x[rank])
     return out
 
+
+# The lists whose lessons say when they were built on a retired one (#230).
+_BUILT_ON_LISTS = frozenset({*_FULL_LISTS, "next_actions", "also_matched"})
 
 _WITHDRAWN = ("live_retractions", "in_scope_tombstones")   # the kinds that say: do not use this
 
@@ -489,6 +493,7 @@ def check(store: Store, repo: str, task: str, limit: int = 12,
     finally:
         _unprime_warm(held)
     out.update({"warm_unindexed": unindexed} if unindexed else {})
+    _attach_built_on(out, store, f"repo:{repo}")
     return out
 
 
@@ -687,7 +692,51 @@ def check_paths(store: Store, repo: str, paths: list[str]) -> dict[str, Any]:
     if out["match_count"] == 0:
         out["store_records"] = len(store.all_nodes())
     _attach_cover(out, store)
+    _attach_built_on(out, store, f"repo:{repo}")
     return out
+
+
+def built_on_retired(store: Store, node_ids: Iterable[str], repo_scope: str) -> dict[str, list[dict[str, Any]]]:
+    """For each live lesson of `node_ids` that ENCODES a retired one, what it was built on: each retired
+    lesson's id, title and status, and the live lesson that replaced it (#230). A lesson that also
+    encodes a successor of the retired one has been linked to it, and is left out, as is that successor.
+
+    Read from the retired lesson's status now, so undoing a wrong retirement clears it. A lesson of
+    another repo is named by its id alone: its title is not this repo's to read."""
+    wanted = set(node_ids)
+    encodes: dict[str, set[str]] = {}
+    for e in store.edges(["ENCODES"]):
+        if e.src in wanted and e.src != e.dst:
+            encodes.setdefault(e.src, set()).add(e.dst)
+    ends = {i: store.get_node(i) for i in set(encodes).union(*encodes.values())}
+    out: dict[str, list[dict[str, Any]]] = {}
+    for src, bases in encodes.items():
+        lesson = ends[src]
+        if lesson is None or lesson.status in RETIRED_STATUSES:
+            continue
+        for base in sorted(bases):
+            old = ends[base]
+            if old is None or old.status not in RETIRED_STATUSES:
+                continue
+            after = _successors(store, old) if old.status == "superseded" else []
+            if (bases | {src}) & {n.id for n in after}:     # linked to what replaced it, or itself what did
+                continue
+            by = after[-1] if after else None
+            known = by is not None and by.status not in RETIRED_STATUSES and _in_scope(by, repo_scope, None)
+            out.setdefault(src, []).append({
+                "id": old.id, "title": old.title if _in_scope(old, repo_scope, None) else "",
+                "status": old.status, "by": by.id if by is not None and known else None})
+    return out
+
+
+def _attach_built_on(out: dict[str, Any], store: Store, repo_scope: str) -> None:
+    """Put `built_on_retired` on every record a result briefs, in full, as an action or on one line."""
+    recs = [rec for key, value in out.items() if key in _BUILT_ON_LISTS and isinstance(value, list)
+            for rec in value if isinstance(rec, dict) and rec.get("id")]
+    found = built_on_retired(store, {rec["id"] for rec in recs}, repo_scope) if recs else {}
+    for rec in recs:
+        if rec["id"] in found:
+            rec["built_on_retired"] = found[rec["id"]]
 
 
 def _attach_cover(out: dict[str, Any], store: Store) -> None:
@@ -1029,11 +1078,24 @@ def _live_replacement(store: Store, n: Node, repo_scope: str,
     """The live lesson that replaces a superseded one, through any chain of replacements,
     if this repo may see it; otherwise None.
 
-    The replacement is the one the latest retirement named: the log keeps their order,
+    """
+    after = _successors(store, n)
+    last = after[-1] if after else None
+    if last is None or last.status in RETIRED_STATUSES or not _in_scope(last, repo_scope, interests):
+        return None
+    return last
+
+
+def _successors(store: Store, n: Node) -> list[Node]:
+    """The lessons that replaced `n`, in order: its replacement, that one's own where it was replaced
+    too, and so on, at most eight.
+
+    A replacement is the one the latest retirement named: the log keeps their order,
     and edges do not (a second --by left the pointer on the first). The SUPERSEDES edges
     are the fallback for data written before the log, taken in a fixed order.
     """
     seen = {n.id}
+    out: list[Node] = []
     cur = n
     for _ in range(8):
         named = [r.by for r in store.retirements(cur.id) if r.kind == "superseded" and r.by]
@@ -1042,13 +1104,13 @@ def _live_replacement(store: Store, n: Node, repo_scope: str,
         by = named[-1] if named else (edges[0] if edges else None)
         nxt = store.get_node(by) if by and by not in seen else None
         if nxt is None:
-            return None
+            break
+        out.append(nxt)
         if nxt.status != "superseded":
-            ok = nxt.status not in RETIRED_STATUSES and _in_scope(nxt, repo_scope, interests)
-            return nxt if ok else None
+            break
         seen.add(nxt.id)
         cur = nxt
-    return None
+    return out
 
 
 def _floor_widened(store: Store, query: str, limit: int, repo_scope: str, interests: list[str] | None, *,
@@ -1500,7 +1562,8 @@ def record(store: Store, *, type: str, title: str, scope: str, repo: str | None 
     seeded, #379). When `id` is not held yet, the lesson is written as a re-import of that
     record: its proof, first creation date, retirement and locally set fields carry over by
     the rules above. Either way the old id is then retired as superseded by `id`, so it stops
-    being briefed and keeps its history; a second run finds it superseded and does nothing.
+    being briefed and keeps its history; its links move to `id`. A second run finds it superseded and
+    moves only the links that an okl from before links moved had left on it.
     """
     # The fields the caller set, before normalising: a re-import keeps what its pack leaves
     # out, and an explicit "" or [] is the pack clearing the field (#214, review on #310).
@@ -1533,8 +1596,9 @@ def record(store: Store, *, type: str, title: str, scope: str, repo: str | None 
         # It would retire the lesson as replaced by itself, out of every briefing (CodeRabbit on #387).
         raise ValueError(f"supersedes names the lesson's old id, which cannot be its new id {id!r}")
     prior = store.get_node(supersedes) if supersedes else None
-    if prior is not None and prior.status == "superseded":
-        prior = None                                  # moved already: nothing to carry or retire
+    moved = prior is not None and prior.status == "superseded"
+    if moved:
+        prior = None                                  # moved already: no proof to carry, nothing to retire
     if id is not None:
         kw["id"] = id
         if prior is not None and store.get_node(id) is None:
@@ -1545,7 +1609,50 @@ def record(store: Store, *, type: str, title: str, scope: str, repo: str | None 
     new_id = store.add_node(Node(**kw))
     if prior is not None:
         _supersede(store, prior, new_id)
+    elif moved and supersedes and _current_id(store, supersedes) == new_id:
+        _carry_to_new_id(store, supersedes, new_id)
     return new_id
+
+
+_RENAMED = "its pack was renamed: "      # how the reason of a rename's retirement starts
+
+
+def _current_id(store: Store, node_id: str) -> str:
+    """The id a lesson has now: its own, or the one its pack's rename gave it, followed through eight."""
+    for _ in range(8):
+        n = store.get_node(node_id)
+        past = store.retirements(node_id) if n is not None and n.status == "superseded" else []
+        if not (past and past[-1].by and past[-1].reason.startswith(_RENAMED)):
+            break
+        node_id = past[-1].by
+    return node_id
+
+
+def _renamed_ids(store: Store, nodes: Iterable[Node]) -> dict[str, str]:
+    """{old id: the id it has now} for each lesson whose pack was renamed: one lesson under two ids."""
+    now = {n.id: _current_id(store, n.id) for n in nodes if n.status == "superseded"}
+    return {old: new for old, new in now.items() if old != new}
+
+
+def _carry_to_new_id(store: Store, old_id: str, new_id: str) -> None:
+    """Give a renamed lesson's new id what was decided here about the old one: its links, and why it was
+    retired where it was. Safe to repeat.
+
+    It is the same lesson, so each link moves: the pack writes only its own again, and a team's gate
+    stayed on the retired id, leaving the defect it catches without one. With the date it was made, and
+    off the old id, or removing it later would leave a second one behind. Read as edges: a RECURS_IN
+    names a repo, which is no lesson and so no neighbor. A link no store would take today (an old one
+    with an empty end) stays where it is, rather than stop the rename half way."""
+    for e in store.edges(sorted(EDGE_RELS)):
+        if old_id in (e.src, e.dst) and new_id not in (e.src, e.dst) and e.src != e.dst and all((e.src, e.dst)):
+            store.add_edge(replace(e, src=new_id if e.src == old_id else e.src, dst=new_id if e.dst == old_id else e.dst))
+            store.remove_edge(e.src, e.rel, e.dst)
+    # With no reason under the new id, a retirement decided here read as the pack's own, and seeding put
+    # back a link removed because of it.
+    new = store.get_node(new_id)
+    if new is not None and new.status in RETIRED_STATUSES and not store.retirements(new_id):
+        for past in [r for r in store.retirements(old_id) if not r.reason.startswith(_RENAMED)][-1:]:
+            store.copy_retirement(replace(past, node_id=new_id))
 
 
 def _supersede(store: Store, old: Node, new_id: str) -> None:
@@ -1553,8 +1660,9 @@ def _supersede(store: Store, old: Node, new_id: str) -> None:
     the edge, the status last. Without retire()'s rule that a replacement be live: a renamed
     lesson its team had retracted carries the retraction to its new id, and the old id must
     still step aside rather than brief the same AVOID twice."""
-    reason = f"its pack was renamed: {old.id} is now {new_id} (#379)"
+    reason = f"{_RENAMED}{old.id} is now {new_id} (#379)"
     store.log_retirement(old.id, "superseded", reason, new_id)
+    _carry_to_new_id(store, old.id, new_id)
     store.add_edge(Edge(src=new_id, rel="SUPERSEDES", dst=old.id))
     old.status = "superseded"
     store.add_node(old)
@@ -1711,9 +1819,10 @@ def _update_values(fields: dict[str, Any], repo: str | None) -> dict[str, Any]:
 CHECKS_SHOWN = 10
 
 
-def get(store: Store, node_id: str) -> dict[str, Any] | None:
+def get(store: Store, node_id: str, repo: str | None = None) -> dict[str, Any] | None:
     """One lesson by id, as the API exposes it, with its retirements and check runs;
-    None if there is none."""
+    None if there is none. `repo` is who reads it: a retired lesson of that repo which this one was
+    built on is named by its title too, where without it only what the lesson's own scope may read is."""
     n = store.get_node(node_id)
     if n is None:
         return None
@@ -1727,6 +1836,9 @@ def get(store: Store, node_id: str) -> dict[str, Any] | None:
     failed = [r for r in runs if not r.passed]
     d["last_failed_check"] = asdict(failed[-1]) if failed else None
     d["covers"] = claimed_cover(store.coverage_claims(), n.id, n.verified_by)
+    built = built_on_retired(store, [n.id], f"repo:{repo}" if repo else n.scope).get(n.id)
+    if built:
+        d["built_on_retired"] = built
     return d
 
 
@@ -1773,6 +1885,9 @@ def retire(store: Store, node_id: str, reason: str, *, by: str | None = None,
     `obsolete` is for a lesson whose subject is gone: it is no longer briefed. The reason
     goes to the retirement log, which no rewrite of the lesson's row can lose.
 
+    The answer's `encoded_by` names the live lessons that ENCODE this one, which nothing told the
+    person retiring it before (#230); one that encodes the replacement already is left out.
+
     Raises ValueError, before writing anything, for an empty reason, an unknown id or
     replacement, a lesson replacing itself, or `by` with `obsolete`.
     """
@@ -1805,7 +1920,7 @@ def retire(store: Store, node_id: str, reason: str, *, by: str | None = None,
     past = store.retirements(node_id)
     same = bool(past) and (past[-1].kind, past[-1].by, past[-1].reason) == (kind, by, reason.strip())
     if same and n.status == _RETIRED_AS[kind]:
-        return get(store, node_id) or {}
+        return {**(get(store, node_id) or {}), "encoded_by": _encoded_by(store, node_id)}
     # The reason first, the status last. The three writes are not one transaction; in this
     # order a failure part-way leaves a reason logged and the lesson not yet retired, and
     # a retry finishes it without logging twice, never a retired lesson with no reason
@@ -1816,7 +1931,36 @@ def retire(store: Store, node_id: str, reason: str, *, by: str | None = None,
         store.add_edge(Edge(src=by, rel="SUPERSEDES", dst=node_id))
     n.status = _RETIRED_AS[kind]
     store.add_node(n)
-    return get(store, node_id) or {}
+    return {**(get(store, node_id) or {}), "encoded_by": _encoded_by(store, node_id)}
+
+
+def _encoded_by(store: Store, node_id: str) -> list[dict[str, Any]]:
+    """The live lessons built on `node_id`, just retired: the ones a briefing now marks for it."""
+    linked = {n.id: n for e, n in store.neighbors(node_id, rels=["ENCODES"]) if e.dst == node_id}
+    marked = {src for src in linked
+              if any(b["id"] == node_id for b in built_on_retired(store, [src], linked[src].scope).get(src, []))}
+    return [{"id": i, "title": linked[i].title, "scope": linked[i].scope} for i in sorted(marked)]
+
+
+def shown(text: str) -> str:
+    """`text` as a terminal can show it faithfully: itself when every character prints, else its
+    repr. A control, format or separator character (an escape code, a zero-width or a direction
+    mark, a line break) can hide what a command does from the person asked to approve it (a carriage return and an erase-line code showed a
+    harmless command over one that wrote a file: review of #441)."""
+    return text if text.isprintable() else repr(text)
+
+
+def encoded_by_note(node: dict[str, Any], by: str | None) -> list[str]:
+    """What to say to whoever retired `node`: the live lessons built on it, and what to do about each."""
+    built = node.get("encoded_by") or []
+    if not built:
+        return []
+    old, first = (shown(shlex.quote(i)) for i in (node["id"], built[0]["id"]))
+    relink = f"link it to the replacement (okl link {first} ENCODES {shown(shlex.quote(by))}); " if by else ""
+    return [f"{len(built)} live lesson(s) were built on it (ENCODES), and a briefing says so beside each until you settle it:",
+            *(f"  - [{shown(e['id'])}] {shown(e['title'])} ({shown(e['scope'])})" for e in built),
+            f"For each: {relink}retire it too (--obsolete when its subject is gone, --by when another lesson replaces it, neither when it was wrong); or, once you have checked or corrected it to "
+            f"stand on its own, remove the link (okl link {first} ENCODES {old} --remove)."]
 
 
 def same_files(a: str | None, b: str | None) -> bool:
@@ -1830,6 +1974,21 @@ def same_files(a: str | None, b: str | None) -> bool:
 def link(store: Store, src: str, rel: str, dst: str) -> None:
     """Join two records with a typed edge, validating the relation."""
     store.add_edge(Edge(src=src, rel=rel, dst=dst))
+
+
+def unlink(store: Store, src: str, rel: str, dst: str) -> None:
+    """Remove the typed edge `src -rel-> dst`. ValueError for an unknown relation, no such edge, or the
+    link that says what replaced a superseded lesson: `okl retire` wrote that with a reason, and
+    without it a briefing could not point from the old lesson to the new one."""
+    Edge(src=src, rel=rel, dst=dst).validate()
+    if rel == "SUPERSEDES":
+        old, past = store.get_node(dst), store.retirements(dst)
+        if old is not None and old.status == "superseded" and (
+                not past or src in (past[-1].by, _current_id(store, past[-1].by or ""))):
+            raise ValueError(f"{dst!r} was retired as replaced by {src!r}, and this link says so: change that "
+                             f"with okl retire (--by another lesson, or --obsolete), not by removing the link")
+    if not store.remove_edge(src, rel, dst):
+        raise ValueError(f"no link {src} -[{rel}]-> {dst}: nothing was removed")
 
 
 # The most rows one import takes. `okl push` sends fewer per request; the cap is the service's
@@ -2273,7 +2432,7 @@ def _actions_text(result: dict[str, Any], limit: int | None) -> str:
            else f"OKL — {len(actions)} rule(s) apply before you start:"]
     for a in actions:
         sym = f" [when: {a['symptom']}]" if a.get("symptom") else ""
-        out.append(f"- {verb.get(a['kind'], 'DO')}: {a['target']}{_id_tag(a)}{_drift_tag(a)}{_proof_tag(a)}{sym}")
+        out.append(f"- {verb.get(a['kind'], 'DO')}: {a['target']}{_id_tag(a)}{_drift_tag(a)}{_proof_tag(a)}{_built_on_tag(a)}{sym}")
         out.append(f"  -> {a['how']}")
     return "\n".join(_unchecked_note(out + _replaced_lines(result) + tail))
 
@@ -2296,6 +2455,8 @@ def _also_line(e: dict[str, Any]) -> str:
     record or a retired identifier as what to avoid."""
     stale = " *(STALE — re-verify)*" if e.get("stale") else ""
     stale += f" *({e['drift_word']})*" if e.get("drift_word") else ""
+    built = ", ".join(f"[{b['id']}]" for b in e.get("built_on_retired") or [])
+    stale += f" *(BUILT ON RETIRED {built})*" if built else ""
     if e.get("avoid"):
         return f"- [{e['id']}] AVOID ({e['avoid']}): {e['title']}{stale}"
     return (f"- [{e['id']}]{' ' + e['title'] if e.get('title') else ''}{stale}{_proof_tag(e)}"
@@ -2826,7 +2987,7 @@ def _one_line_entry(rec: dict[str, Any]) -> dict[str, Any]:
     else:
         fix = re.split(r"(?<=[.!?])\s", (rec.get("fix") or "").strip(), maxsplit=1)[0]
         entry["fix"] = fix[:ALSO_FIX_CHARS].rsplit(" ", 1)[0].rstrip(",;:") + "…" if len(fix) > ALSO_FIX_CHARS else fix
-    for k in ("stale", "proof"):
+    for k in ("stale", "proof", "built_on_retired"):
         if rec.get(k):
             entry[k] = rec[k]
     if rec.get("drift"):
@@ -3240,6 +3401,7 @@ def _drift_tag(item: dict) -> str:
                 f"branch, and {files} differ here; {lead}")
     else:
         said = f"STALE — {files} changed {d['changed']}, after its last check on {d['verified']}; {lead}"
+    said += f"; also {d['also']}" if d.get("also") else ""
     return f" *({said})*"
 
 
@@ -3249,6 +3411,18 @@ def _proof_tag(item: dict) -> str:
     once what each means, so the marks stay short. A lesson with neither has a check that passed
     on the code as it stood."""
     return {"unchecked": " *(UNCHECKED)*", "new-code": " *(COVERS NEW CODE)*"}.get(item.get("proof") or "", "")
+
+
+def _built_on_tag(item: dict) -> str:
+    """The mark for a lesson that encodes a retired one (#230): which, and what became of it, so the
+    agent checks that this one still holds instead of trusting it."""
+    became = {"retracted": "was retired as wrong", "obsolete": "was retired as obsolete"}
+    said = []
+    for b in item.get("built_on_retired") or []:
+        fate = became.get(b["status"]) or (f"was replaced by [{b['by']}]" if b.get("by") else "was replaced")
+        title = f' "{b["title"]}"' if b.get("title") else ""
+        said.append(f"[{b['id']}]{title} {fate}")
+    return f" *(BUILT ON A RETIRED LESSON — {'; '.join(said)}: check that this one still holds)*" if said else ""
 
 
 def _id_tag(item: dict) -> str:
@@ -3273,7 +3447,7 @@ def _render_actions(actions: list[dict]) -> list[str]:
         sym = f" — when you see: {a['symptom']}" if a.get("symptom") else ""
         # The per-record stale marker lives here now that a routed record has no section
         # entry of its own (#52 review); a bare count cannot say which action to distrust.
-        tag = _ttl_tag(a) + _drift_tag(a) + _proof_tag(a)
+        tag = _ttl_tag(a) + _drift_tag(a) + _proof_tag(a) + _built_on_tag(a)
         out.append(f"- **{verb.get(a['kind'], 'DO')}: {a['target']}**{_id_tag(a)}{tag}{sym}")
         out.append(f"    → {a['how']}")
         if a.get("why"):
@@ -3294,7 +3468,7 @@ def _render_records(items: list[dict], show_catches: bool = False) -> list[str]:
     for it in items:
         suffix = (f"  ← catches: {', '.join(it['catches'])}"
                   if show_catches and it.get("catches") else "")
-        tag = _ttl_tag(it) + _drift_tag(it) + _proof_tag(it)
+        tag = _ttl_tag(it) + _drift_tag(it) + _proof_tag(it) + _built_on_tag(it)
         out.append(f"- **{it['title']}**{_id_tag(it)}{tag}{suffix}")
         if it.get("symptom"):
             out.append(f"  symptom: {it['symptom'][:160]}")
@@ -3324,29 +3498,37 @@ def recurrence_report(store: Store) -> dict[str, Any]:
     (both ends records) names the original as the defect that recurred; the seed packs write
     `defect RECURS_IN <repo name>`, where the far end is not a record and the near end is
     the defect. Reading only the first form silently discarded every seeded recurrence.
+
+    A lesson whose pack was renamed is counted once, under the id it has now, with the links either id
+    holds: counted as two, "1 of 1 defects have a gate" became "1 of 2" after `okl seed --refresh`.
     """
     nodes = {n.id: n for n in store.all_nodes()}
-    recurs = store.edges(["RECURS_IN"])
+    now = _renamed_ids(store, nodes.values())
+    nodes = {i: n for i, n in nodes.items() if i not in now}
+
+    def links(rel: str) -> list[tuple[str, str]]:
+        return list(dict.fromkeys((now.get(e.src, e.src), now.get(e.dst, e.dst)) for e in store.edges([rel])))
+    recurs = links("RECURS_IN")
     # A record written to SAY a defect recurred is not another defect class: it points at
     # the original, never carries a gate, and counting it in the denominator made every
     # new recurrence quietly lower the coverage percentage. Only classes are counted -- and
     # only a pointer to another DEFECT makes a record a report; one aimed at a Rule does not.
-    reports = {e.src for e in recurs if e.dst in nodes and nodes[e.dst].type == "Defect"}
+    reports = {src for src, dst in recurs if dst in nodes and nodes[dst].type == "Defect"}
     defect_ids = {i for i, n in nodes.items() if n.type == "Defect" and i not in reports}
     gates_for: dict[str, list[str]] = {}
-    for e in store.edges(["CATCHES"]):
+    for src, dst in links("CATCHES"):
         # Only a Gate arms a defect. The seed packs hold a Rule that CATCHES a defect -- a
         # testing practice -- and a practice nobody runs mechanically is not arming.
-        if e.dst in defect_ids and e.src in nodes and nodes[e.src].type == "Gate":
-            gates_for.setdefault(e.dst, []).append(nodes[e.src].title)
+        if dst in defect_ids and src in nodes and nodes[src].type == "Gate":
+            gates_for.setdefault(dst, []).append(nodes[src].title)
 
     armed: list[dict[str, Any]] = []
     unarmed: list[dict[str, Any]] = []
-    for e in recurs:
-        if e.dst in nodes:                        # new RECURS_IN original
-            cls, where = e.dst, (nodes[e.src].repo if e.src in nodes else None)
+    for src, dst in recurs:
+        if dst in nodes:                          # new RECURS_IN original
+            cls, where = dst, (nodes[src].repo if src in nodes else None)
         else:                                     # defect RECURS_IN <repo name>
-            cls, where = e.src, e.dst
+            cls, where = src, dst
         if cls not in nodes or nodes[cls].type != "Defect":
             continue                              # not a defect class we hold
         row = {"defect_class": nodes[cls].title, "defect_id": cls, "recurred_in": where}
@@ -3501,7 +3683,8 @@ def proof_kinds(store: Store, repo: str, nodes: list[Node]) -> dict[str, int]:
 
     - covers_new_code: a passing check claimed to read every file the rule applies to, ones not
       yet written included;
-    - watched: a passing check and files, so drift asks for the check again when they change;
+    - watched: a passing check and files or a time limit, so drift asks for the check again when they
+      change or it runs out;
     - checked_once: a passing check on the code as it stood, and nothing that looks again;
     - unchecked: no observed check.
 
@@ -3517,7 +3700,7 @@ def proof_kinds(store: Store, repo: str, nodes: list[Node]) -> dict[str, int]:
             kinds["unchecked"] += 1
         elif claimed_cover(claims, n.id, n.verified_by) == "new-code":
             kinds["covers_new_code"] += 1
-        elif (n.files or "").strip():
+        elif watched(n.files, n.ttl_days):
             kinds["watched"] += 1
         else:
             kinds["checked_once"] += 1

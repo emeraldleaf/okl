@@ -395,6 +395,7 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
 
     pl = sub.add_parser("link", help="add an edge between two nodes")
     pl.add_argument("src"); pl.add_argument("rel"); pl.add_argument("dst")
+    pl.add_argument("--remove", action="store_true", help="remove that edge instead of adding it")
     pl.set_defaults(func=cmd_link)
 
     pvf = sub.add_parser("verify", help="run a check and stamp a node verified only on an observed pass")
@@ -532,7 +533,7 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     pm.add_argument("--format", choices=["text", "json"], default="text")
     pm.set_defaults(func=cmd_metric)
 
-    pdr = sub.add_parser("drift", help="source-vs-spec drift: rules whose governed code changed after verification")
+    pdr = sub.add_parser("drift", help="source-vs-spec drift: rules whose governed code changed after verification, or whose --ttl-days ran out")
     pdr.add_argument("--repo"); pdr.add_argument("--repo-dir", dest="repo_dir", default=None,
                                              help="the repository to read (default: the top of the git repository you are in)")
     pdr.add_argument("--gate", action="store_true", help="exit 1 if drift found, 2 if nothing could be checked (for CI and the pre-push hook)")

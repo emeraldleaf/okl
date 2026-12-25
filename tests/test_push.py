@@ -68,6 +68,7 @@ def _writes(ids: dict[str, str]) -> dict[str, tuple[dict, str]]:
             "/update": ({"id": ids["tagged"], "fields": {"fix": "something else"}}, "updating"),
             "/retire": ({"id": ids["tagged"], "reason": "decided on the copy"}, "retiring"),
             "/link": ({"src": ids["tagged"], "rel": "SUPERSEDES", "dst": "proven"}, "linking"),
+            "/unlink": ({"src": ids["tagged"], "rel": "SUPERSEDES", "dst": "proven"}, "unlinking"),
             "/verify": ({"id": "proven", "evidence": "`true` exit 0"}, "verifying a lesson"),
             "/check-run": ({"id": "proven", "passed": True, "command": "true", "outcome": "exit 0"},
                            "logging a check")}

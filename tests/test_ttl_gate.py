@@ -261,6 +261,19 @@ def test_a_retried_update_still_refreshes_the_snapshot(repo):
     assert json.loads((repo / "okl-drift.json").read_text())["rules"][0]["ttl_days"] == 1
 
 
+@pytest.mark.parametrize("files", ["b.py", ""])
+def test_a_retried_update_of_the_files_refreshes_the_snapshot_too(repo, files):
+    """As for the limit: the retry found nothing to change, and CI's file went on naming the old files.
+    Given nothing to watch, the lesson leaves the file; another lesson keeps it from being empty."""
+    Client().record(type="Rule", title="another", scope="repo:r", id="other", files="g.py")
+    Client().record(type="Rule", title="vendor api", scope="repo:r", id="api", files="a.py")
+    assert main(["export", "--drift"]) == 0
+    Client().update("api", files=files)         # applied, and the command never heard so
+    assert main(["update", "api", "--files", files]) == 0
+    held = {r["id"]: r["files"] for r in json.loads((repo / "okl-drift.json").read_text())["rules"]}
+    assert held.get("api", "") == files
+
+
 def test_a_record_that_does_not_say_when_it_began_is_not_called_expired(repo):
     """An answer with no creation date and no check: counting from 1970 would call a new lesson expired."""
     rec = {"id": "n", "scope": "repo:r", "ttl_days": 7, "verified_at": None}
@@ -340,3 +353,21 @@ def test_an_entry_kept_from_this_branch_takes_the_new_limit(repo):
     assert [h.expired for h in drift.scan_drift(nodes, "r", str(repo), now_ms=NOW)[0]] == [True]
     node.ttl_days = None
     assert "ttl_days" not in drift.branch_snapshot([node], "r", str(repo), {"rules": [kept]})["rules"][0]
+
+
+def test_a_changed_file_does_not_hide_that_the_limit_ran_out_too(repo):
+    """Putting the code back clears only the first: the briefing says both."""
+    rec = {"id": "n", "scope": "repo:r", "files": "g.py", "ttl_days": 7, "verified_at": None,
+           "created_at": NOW - 8 * DAY, "stale": True}
+    rec["drift"] = drift._record_drift(rec, "repo:r", str(repo), now_ms=NOW)
+    said = core._drift_tag(rec)
+    assert "UNVERIFIED" in said and "also past its TTL of 7 days" in said
+    assert "also" not in drift._record_drift({**rec, "created_at": NOW}, "repo:r", str(repo), now_ms=NOW)
+
+
+def test_the_proof_count_calls_a_lesson_with_a_limit_watched(repo):
+    """Drift asks for its check again when the limit runs out, so it is not "checked once"."""
+    put(repo, lesson("timed", at=NOW, sha=head(repo), ttl_days=7), lesson("once", at=NOW, sha=head(repo)))
+    s = Client()._local_store()
+    kinds = core.proof_kinds(s, "r", s.all_nodes())
+    assert (kinds["watched"], kinds["checked_once"]) == (1, 1)
