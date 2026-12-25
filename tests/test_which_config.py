@@ -791,21 +791,68 @@ def test_the_stop_hook_asks_about_this_repos_work(tmp_path):
     assert not asked(here, GIT_DIR=str(other / ".git"), GIT_WORK_TREE=str(other))
 
 
-def test_every_git_call_says_which_environment_it_runs_in():
-    """The calls that did not were found one file at a time (#649, #651). A new one fails here."""
+def test_a_lessons_check_asks_git_about_this_repo(foreign):
+    """`okl verify` ran the check with the other repo's GIT_DIR: one looking for what only that repo has
+    passed, and the lesson was stamped verified."""
+    assert main(["verify", "mine", "--run", "git log --format=%s", "--expect", "theirs"]) == 1
+    assert main(["verify", "mine", "--run", "git log --format=%s", "--expect", "snapshot"]) == 0
+    _here, other = foreign
+    named = f"GIT_DIR='{other / '.git'}' git log --format=%s"
+    assert main(["verify", "mine", "--run", named, "--expect", "theirs"]) == 0, "a check that names one keeps it"
+
+
+def test_gh_is_asked_about_this_repo(foreign, tmp_path, monkeypatch):
+    """gh finds the repository through git: `okl doctor` read the other's branch protection, and `okl intake`
+    its pull request. This gh answers with the last commit git gives it."""
+    from okl import intake, protection
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "gh").write_text("#!/bin/sh\nprintf '{\"nameWithOwner\": \"%s\"}' \"$(git log -1 --format=%s)\"\n")
+    (fake / "gh").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake}{os.pathsep}{os.environ['PATH']}")
+    control = subprocess.run(["gh"], capture_output=True, text=True).stdout
+    assert json.loads(control)["nameWithOwner"] == "theirs"
+    found = protection._gh_repo()
+    assert found is not None and found["nameWithOwner"] == "snapshot"
+    assert json.loads(intake._gh("repo", "view"))["nameWithOwner"] == "snapshot"
+
+
+def test_the_prompt_hooks_fallback_task_is_this_repos_last_commit(foreign, tmp_path):
+    """Given no prompt to read, the hook briefs on the last commit. It took the other repo's."""
+    here, other = foreign
+    fake, asked = tmp_path / "okl", tmp_path / "asked"
+    fake.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$@\" >> '{asked}'\nexit 0\n")
+    fake.chmod(0o755)
+
+    def task(where: Path) -> str:
+        asked.unlink(missing_ok=True)
+        subprocess.run(["bash", str(HOOKS / "userpromptsubmit-okl-check.sh")], cwd=where, capture_output=True, text=True,
+                       input="", env={**os.environ, "OKL_BIN": str(fake), "TMPDIR": str(tmp_path),
+                                      "CLAUDE_PROJECT_DIR": str(where)})
+        said = asked.read_text().splitlines()
+        return said[said.index("--task") + 1]
+    set_up(other, "other")
+    assert task(other) == "theirs", "the control: there, that is the last commit"
+    assert task(here) == "snapshot"
+
+
+def test_every_program_okl_runs_says_which_environment_it_runs_in():
+    """The calls that did not were found a few at a time (#649, #651): git's own, then gh's and the lessons'
+    checks, which this test did not look at. A new one of any kind fails here, whatever it runs, unless it
+    starts Python itself: okl again, which clears its own, or a probe for a module."""
     found, bare = 0, []
     for path in sorted(Path(client.__file__).parent.rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                    and node.func.attr in ("run", "Popen", "check_output", "check_call", "call") and node.args
-                    and isinstance(node.args[0], ast.List) and node.args[0].elts):
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.args
+                    and isinstance(node.func.value, ast.Name) and node.func.value.id == "subprocess"
+                    and node.func.attr in ("run", "Popen", "check_output", "check_call", "call")):
                 continue
-            first = node.args[0].elts[0]
-            if isinstance(first, ast.Constant) and first.value == "git":
-                found += 1
-                if not any(k.arg == "env" for k in node.keywords):
-                    bare.append(f"{path.name}:{node.lineno}")
-    assert found > 15 and not bare, bare
+            found += 1
+            argv = node.args[0]
+            first = ast.unparse(argv.elts[0]) if isinstance(argv, ast.List) and argv.elts else ""
+            if first not in ("sys.executable", "interpreter") and not any(k.arg == "env" for k in node.keywords):
+                bare.append(f"{path.name}:{node.lineno}")
+    assert found > 25 and not bare, bare
 
 
 def test_a_repository_kept_apart_from_its_files_is_still_found_by_git_dir(tmp_path, monkeypatch):

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:c042c399c785532d9bc4a63cf22571aa356282734c46f4744424e4fb4b8958bf
+# okl-fingerprint: sha256:458b0170d1f339327b859f997b3cd7f4260f50cdcdd7ad7e4004a88050bc0810
 # UserPromptSubmit hook — inject the org's relevant lessons into the model's context
 # BEFORE it starts the task. This event is the only correct one for delivery: its stdout
 # (exit 0) is added to Claude's context, and its stdin carries the actual prompt text, so
@@ -319,7 +319,18 @@ if [[ -z "${OKL_TASK:-}" ]] && [[ -z "$prompt" ]] && [[ "$first_line" == event* 
   pass_with "OKL: nothing briefed. This prompt has no text (an image or a file alone), so it names no task to brief on. If the work has a subject, run \`okl check --task \"...\"\` before relying on the absence of a rule." \
     "okl: nothing to brief on (the prompt has no text)"
 fi
-TASK="${OKL_TASK:-${prompt:-$(git log -1 --pretty=%s 2>/dev/null || echo 'general work')}}"
+# With no prompt to read, the task is this repository's last commit. Started from another one's git hook,
+# GIT_DIR and its like name that one, and its commit was the task (#651): cleared as the Stop hook does,
+# and in this function's own subshell.
+last_subject() {
+  local d="$PWD" v
+  while [[ "$d" != "/" && ! -e "$d/.git" ]]; do d=$(dirname "$d"); done
+  if [[ -e "$d/.git" ]]; then
+    while IFS= read -r v; do unset "$v"; done < <(git rev-parse --local-env-vars 2>/dev/null | grep -v '^GIT_CONFIG')
+  fi
+  git log -1 --pretty=%s 2>/dev/null
+}
+TASK="${OKL_TASK:-${prompt:-$(last_subject || echo 'general work')}}"
 task_args=(--task "$TASK")
 [[ -n "$prompt" && -n "$taskf" && "$first_line" == *$'\t'written ]] && task_args=(--task-file "$taskf")
 

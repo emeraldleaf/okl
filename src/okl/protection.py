@@ -29,6 +29,7 @@ from collections.abc import Callable
 from typing import NamedTuple
 
 from . import codeowners
+from .gitenv import git_env
 
 ENFORCED, NOT_ENFORCED, UNKNOWN = "enforced", "not enforced", "unknown"
 # Repository roles that cannot edit branch protection or rulesets. An allow-list: a role GitHub
@@ -64,7 +65,7 @@ def _gh_get(path: str) -> tuple[int | None, object]:
         return None, None
     try:
         out = subprocess.run(["gh", "api", "-i", "-H", "Accept: application/vnd.github+json", path],
-                             capture_output=True, text=True, timeout=30).stdout
+                             capture_output=True, text=True, timeout=30, env=git_env(".")).stdout
     except (OSError, subprocess.SubprocessError):
         return None, None
     head, _, body = out.replace("\r\n", "\n").partition("\n\n")
@@ -86,7 +87,7 @@ def _gh_repo() -> dict | None:
     try:
         r = subprocess.run(["gh", "repo", "view", "--json",
                             "nameWithOwner,defaultBranchRef,viewerPermission,visibility"],
-                           capture_output=True, text=True, timeout=30)
+                           capture_output=True, text=True, timeout=30, env=git_env("."))
         info = json.loads(r.stdout) if r.returncode == 0 else None
         if isinstance(info, dict):
             # Who this identity is, by status: 200 a user (with a login), 401/403 an App's token

@@ -24,6 +24,8 @@ import subprocess
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
+from .gitenv import git_env
+
 # Paged, both connections: a PR with more threads or commits than one page holds was read only
 # in part, and shown as if whole (CodeRabbit on #388). A thread's comments come 100 at a time,
 # and a thread with more is named in a warning rather than followed.
@@ -223,7 +225,7 @@ def _gh(*args: str) -> str:
     if shutil.which("gh") is None:
         raise IntakeError("gh is not installed: okl intake reads the PR through it (https://cli.github.com)")
     try:
-        r = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=60)
+        r = subprocess.run(["gh", *args], capture_output=True, text=True, timeout=60, env=git_env("."))
     except (OSError, subprocess.SubprocessError) as e:
         raise IntakeError(f"gh did not run: {e}") from e
     if r.returncode != 0:

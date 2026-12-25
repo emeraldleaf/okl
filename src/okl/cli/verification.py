@@ -152,10 +152,14 @@ def _run_check(args: argparse.Namespace) -> CheckResult:
     group and is not stopped, and okl stops reading from it two seconds after the timeout. The
     output is read with undecodable bytes replaced, so one stray byte cannot end a reverify, and
     stdout and stderr as one stream, in the order their writes reached it.
+
+    A check that asks git is answered for the folder it runs in: with another repository's GIT_DIR, one
+    looking for a file only that repository has passed, and the lesson was stamped verified (#651).
     """
+    cwd = getattr(args, "cwd", None)
     proc = subprocess.Popen(args.run, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, errors="replace", start_new_session=True,
-                            cwd=getattr(args, "cwd", None))
+                            cwd=cwd, env=git_env(cwd or "."))
     # The handlers stay in until the check is stopped, so a SIGTERM during the grace below still
     # raises rather than ending okl outright with the check running.
     with _exit_signals_raise():

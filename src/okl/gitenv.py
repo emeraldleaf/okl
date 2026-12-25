@@ -2,7 +2,8 @@
 
 Git takes the repository from GIT_DIR and its like before it looks at the folder `-C` names. Another
 repository's git hook sets them, and okl started from one answered about that repository: a config
-that was not this repo's (#649), or a drift snapshot compared with another project's (#651).
+that was not this repo's (#649), or a drift snapshot compared with another project's (#651). gh asks git which
+repository it is in, and a lesson's own check may ask git anything, so both run in this environment too.
 """
 from __future__ import annotations
 
