@@ -1562,7 +1562,8 @@ def record(store: Store, *, type: str, title: str, scope: str, repo: str | None 
     seeded, #379). When `id` is not held yet, the lesson is written as a re-import of that
     record: its proof, first creation date, retirement and locally set fields carry over by
     the rules above. Either way the old id is then retired as superseded by `id`, so it stops
-    being briefed and keeps its history; a second run finds it superseded and does nothing.
+    being briefed and keeps its history; its links move to `id`. A second run finds it superseded and
+    moves only the links that an okl from before links moved had left on it.
     """
     # The fields the caller set, before normalising: a re-import keeps what its pack leaves
     # out, and an explicit "" or [] is the pack clearing the field (#214, review on #310).
@@ -1595,8 +1596,9 @@ def record(store: Store, *, type: str, title: str, scope: str, repo: str | None 
         # It would retire the lesson as replaced by itself, out of every briefing (CodeRabbit on #387).
         raise ValueError(f"supersedes names the lesson's old id, which cannot be its new id {id!r}")
     prior = store.get_node(supersedes) if supersedes else None
-    if prior is not None and prior.status == "superseded":
-        prior = None                                  # moved already: nothing to carry or retire
+    moved = prior is not None and prior.status == "superseded"
+    if moved:
+        prior = None                                  # moved already: no proof to carry, nothing to retire
     if id is not None:
         kw["id"] = id
         if prior is not None and store.get_node(id) is None:
@@ -1607,23 +1609,50 @@ def record(store: Store, *, type: str, title: str, scope: str, repo: str | None 
     new_id = store.add_node(Node(**kw))
     if prior is not None:
         _supersede(store, prior, new_id)
+    elif moved and supersedes and _current_id(store, supersedes) == new_id:
+        _carry_to_new_id(store, supersedes, new_id)
     return new_id
 
 
 _RENAMED = "its pack was renamed: "      # how the reason of a rename's retirement starts
 
 
+def _current_id(store: Store, node_id: str) -> str:
+    """The id a lesson has now: its own, or the one its pack's rename gave it, followed through eight."""
+    for _ in range(8):
+        n = store.get_node(node_id)
+        past = store.retirements(node_id) if n is not None and n.status == "superseded" else []
+        if not (past and past[-1].by and past[-1].reason.startswith(_RENAMED)):
+            break
+        node_id = past[-1].by
+    return node_id
+
+
 def _renamed_ids(store: Store, nodes: Iterable[Node]) -> dict[str, str]:
     """{old id: the id it has now} for each lesson whose pack was renamed: one lesson under two ids."""
-    now: dict[str, str] = {}
-    for n in nodes:
-        past = store.retirements(n.id) if n.status == "superseded" else []
-        if past and past[-1].by and past[-1].reason.startswith(_RENAMED):
-            now[n.id] = past[-1].by
-    for old in now:
-        for _ in range(len(now)):       # renamed again since; the bound ends a cycle
-            now[old] = now.get(now[old], now[old])
-    return now
+    now = {n.id: _current_id(store, n.id) for n in nodes if n.status == "superseded"}
+    return {old: new for old, new in now.items() if old != new}
+
+
+def _carry_to_new_id(store: Store, old_id: str, new_id: str) -> None:
+    """Give a renamed lesson's new id what was decided here about the old one: its links, and why it was
+    retired where it was. Safe to repeat.
+
+    It is the same lesson, so each link moves: the pack writes only its own again, and a team's gate
+    stayed on the retired id, leaving the defect it catches without one. With the date it was made, and
+    off the old id, or removing it later would leave a second one behind. Read as edges: a RECURS_IN
+    names a repo, which is no lesson and so no neighbor. A link no store would take today (an old one
+    with an empty end) stays where it is, rather than stop the rename half way."""
+    for e in store.edges(sorted(EDGE_RELS)):
+        if old_id in (e.src, e.dst) and new_id not in (e.src, e.dst) and e.src != e.dst and all((e.src, e.dst)):
+            store.add_edge(replace(e, src=new_id if e.src == old_id else e.src, dst=new_id if e.dst == old_id else e.dst))
+            store.remove_edge(e.src, e.rel, e.dst)
+    # With no reason under the new id, a retirement decided here read as the pack's own, and seeding put
+    # back a link removed because of it.
+    new = store.get_node(new_id)
+    if new is not None and new.status in RETIRED_STATUSES and not store.retirements(new_id):
+        for past in [r for r in store.retirements(old_id) if not r.reason.startswith(_RENAMED)][-1:]:
+            store.copy_retirement(replace(past, node_id=new_id))
 
 
 def _supersede(store: Store, old: Node, new_id: str) -> None:
@@ -1633,15 +1662,7 @@ def _supersede(store: Store, old: Node, new_id: str) -> None:
     still step aside rather than brief the same AVOID twice."""
     reason = f"{_RENAMED}{old.id} is now {new_id} (#379)"
     store.log_retirement(old.id, "superseded", reason, new_id)
-    # It is the same lesson, so each link it had moves to its new id: the pack writes only its own again,
-    # and a team's gate stayed on the retired id, leaving the defect it catches without one. With the date
-    # it was made, and off the old id, or removing it later would leave a second one behind. Read as edges:
-    # a RECURS_IN names a repo, which is no lesson and so no neighbor. A link no store would take today
-    # (an old one with an empty end) stays where it is, rather than stop the rename half way.
-    for e in store.edges(sorted(EDGE_RELS)):
-        if old.id in (e.src, e.dst) and new_id not in (e.src, e.dst) and e.src != e.dst and all((e.src, e.dst)):
-            store.add_edge(replace(e, src=new_id if e.src == old.id else e.src, dst=new_id if e.dst == old.id else e.dst))
-            store.remove_edge(e.src, e.rel, e.dst)
+    _carry_to_new_id(store, old.id, new_id)
     store.add_edge(Edge(src=new_id, rel="SUPERSEDES", dst=old.id))
     old.status = "superseded"
     store.add_node(old)
@@ -1962,7 +1983,8 @@ def unlink(store: Store, src: str, rel: str, dst: str) -> None:
     Edge(src=src, rel=rel, dst=dst).validate()
     if rel == "SUPERSEDES":
         old, past = store.get_node(dst), store.retirements(dst)
-        if old is not None and old.status == "superseded" and (not past or past[-1].by == src):
+        if old is not None and old.status == "superseded" and (
+                not past or src in (past[-1].by, _current_id(store, past[-1].by or ""))):
             raise ValueError(f"{dst!r} was retired as replaced by {src!r}, and this link says so: change that "
                              f"with okl retire (--by another lesson, or --obsolete), not by removing the link")
     if not store.remove_edge(src, rel, dst):

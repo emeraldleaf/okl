@@ -141,15 +141,18 @@ def _held(client: Client, node_id: str) -> dict[str, Any] | None:
 
 
 def _held_under_old_names(client: Client, pack: str) -> dict[str, str]:
-    """{key: id} for the live records this store holds under a name `pack` had before a
-    rename (#379), or nothing for a pack never renamed, without reading the store."""
+    """{key: id} for the records this store holds under a name `pack` had before a rename (#379), or
+    nothing for a pack never renamed, without reading the store. One that moved already is here only
+    beside its new id: an okl that left its links behind did the move, and core.record moves them."""
     if pack not in core.PACK_RENAMES.values():
         return {}
     held: dict[str, str] = {}
-    for n in client.all_nodes():
+    nodes = client.all_nodes()
+    ids = {n.id for n in nodes}
+    for n in sorted(nodes, key=lambda n: n.status != "superseded"):      # one still live is the one to move
         parts = n.id.split(":", 2)
-        if (len(parts) == 3 and parts[0] == "seed" and parts[1] != pack
-                and core.current_pack(parts[1]) == pack and n.status != "superseded"):
+        if (len(parts) == 3 and parts[0] == "seed" and parts[1] != pack and core.current_pack(parts[1]) == pack
+                and (n.status != "superseded" or f"seed:{pack}:{parts[2]}" in ids)):
             held[parts[2]] = n.id
     return held
 

@@ -21,7 +21,8 @@
   never gave the notice above. Other relations still accept what is not a lesson, such as a repo's name.
 - **A lesson whose seed pack was renamed keeps the links you made to it.** `okl seed` moved the lesson to its new id and
   left your links, a gate that catches it for one, on the retired id. `okl metric` then counted the defect twice, once
-  without its gate; it now counts it once, in stores renamed earlier too.
+  without its gate; it now counts it once. In a store whose
+  pack was renamed earlier, the next `okl seed --refresh` moves the links.
 - **`okl update --files`, run again after a service's answer was lost, refreshes `okl-drift.json`.** The first try had
   changed the store, so the second found nothing to do and left the file naming the old files.
 - **In a repo that commits its `.okl/config.json`, okl in a git worktree uses the main checkout's store (#649).** Git

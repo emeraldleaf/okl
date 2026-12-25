@@ -313,3 +313,50 @@ def test_a_damaged_old_link_does_not_stop_a_rename_half_way():
     store._impl.upsert_edge(Edge(src="old", rel="RECURS_IN", dst=""))
     core.record(store, id="new", type="Rule", title="t", scope="org", keep_verification=True, supersedes="old")
     assert store.get_node("old").status == "superseded" and len(store.retirements("old")) == 1
+
+
+def test_links_an_earlier_rename_left_behind_move_at_the_next_refresh(repo):
+    """An okl from before links moved had already superseded the old id, so nothing looked at it again:
+    a rule built on it was marked as built on a replaced lesson, though it is the same one."""
+    from okl.store import Edge, Store
+    key = {"key": "k", "type": "Decision", "title": "Chunks hold 512 tokens", "scope": "org", "repo": "x"}
+    pack = repo / f"{NEW}.json"
+    pack.write_text(json.dumps({"nodes": [key], "edges": []}))
+    old, new = f"seed:{OLD}:k", f"seed:{NEW}:k"
+    c = Client()
+    c.record(id=old, type="Decision", title=key["title"], scope="org")
+    c.record(id="mine", type="Rule", title="Split on 512", scope="repo:r")
+    assert main(["seed", str(pack)]) == 0
+    store: Store = c._local_store()
+    store.add_edge(Edge(src="mine", rel="ENCODES", dst=old))          # as that okl left it
+    assert core.built_on_retired(store, ["mine"], "repo:r")
+    assert main(["seed", "--refresh", str(pack)]) == 0
+    assert [(e.src, e.dst) for e in store.edges(["ENCODES"])] == [("mine", new)]
+    assert not core.built_on_retired(store, ["mine"], "repo:r")
+    assert len(store.retirements(old)) == 1
+
+
+def test_a_retirement_keeps_its_reason_through_a_rename():
+    """Only the status went along, so a retirement decided here read as the pack's own: seeding put back
+    a link removed because of it, and `okl show` had no reason to give."""
+    from okl.store import Store
+    store = Store("sqlite:///:memory:")
+    core.record(store, id="old", type="Rule", title="t", scope="org")
+    core.retire(store, "old", "measured: it is wrong")
+    core.record(store, id="new", type="Rule", title="t", scope="org", keep_verification=True, supersedes="old")
+    assert [(r.kind, r.reason, r.by) for r in store.retirements("new")] == [("wrong", "measured: it is wrong", None)]
+    assert store.retirements("new")[0].at == store.retirements("old")[0].at
+    core.record(store, id="new", type="Rule", title="t", scope="org", keep_verification=True, supersedes="old")
+    assert len(store.retirements("new")) == 1
+
+
+def test_the_link_to_a_replacement_is_kept_after_the_replacement_is_renamed():
+    """The log names the replacement by the id it had, and the link by the one it has."""
+    from okl.store import Store
+    store = Store("sqlite:///:memory:")
+    for i in ("gone", "old"):
+        core.record(store, id=i, type="Rule", title="t", scope="org")
+    core.retire(store, "gone", "replaced", by="old")
+    core.record(store, id="new", type="Rule", title="t", scope="org", keep_verification=True, supersedes="old")
+    with pytest.raises(ValueError, match="okl retire"):
+        core.unlink(store, "new", "SUPERSEDES", "gone")
