@@ -224,7 +224,7 @@ Setting up another agent: [Getting started](docs/GETTING-STARTED.md#using-anothe
   (REPORT §4af). So list every file a lesson's claim
   depends on, and read a green drift as "nothing it watches moved". With the
   GitHub workflow (`okl init --ci`), CI reads a committed snapshot, `okl-drift.json`, which
-  `okl verify` creates the first time a lesson with `--files` is verified and keeps current
+  `okl verify` creates the first time a lesson with `--files` or `--ttl-days` is verified and keeps current
   after that: commit it after the code change it verifies. Until then CI warns "Drift not
   checked", which is expected. Without the workflow, `okl verify` writes no snapshot unless
   one is already committed.

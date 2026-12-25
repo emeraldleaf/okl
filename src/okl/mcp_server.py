@@ -277,7 +277,7 @@ def _build() -> Any:  # noqa: C901, PLR0915 - a declarative table of tool defini
             # still judge the retired lesson: a false red, never a false green.
             why = "governs files" if node.get("files") else "has a time limit"
             note = (f". It {why}: run `okl export --drift` and commit okl-drift.json "
-                    "so CI's drift gate stops judging it")
+                    "so CI's drift gate, where the repo has one, stops judging it")
         return "\n".join([f"retired {node['id']} ({node['status']}){note}", *core.encoded_by_note(node, by)])
 
     @mcp.tool(**read_only)

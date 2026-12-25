@@ -1,9 +1,9 @@
-# okl-fingerprint: sha256:9c8e904319873b5f3da2509e2c4f1db1a2af44f488248c08741460a738d23c26
+# okl-fingerprint: sha256:d3fe8cc0b560ecfa8998153e06611e843c1fe09c33a1c21d83f48512c820072c
 # Installed by `okl init --ci` into .github/workflows/okl-verify.yml (a repo an earlier okl gave it keeps it).
 #
 # The knowledge layer's CI verifier — real checks, not placeholders:
 #   1. `okl drift --gate`  — fails the build when a rule's governed files changed after the
-#      rule was last verified (a stale rule is a rule nobody re-checked).
+#      rule was last verified, or its time limit ran out (a stale rule is a rule nobody re-checked).
 #   2. `gates/run-gates.sh` — the repo's mechanical method gates, when the scaffold is present.
 #
 # Shared-layer connection is optional: without OKL_SERVICE_URL the drift gate reads the
@@ -92,7 +92,7 @@ jobs:
             echo "no OKL_SERVICE_URL secret and no committed okl-drift.json — nothing to verify against"
           fi
 
-      - name: Drift gate — rules whose governed code changed after last verification
+      - name: Drift gate — rules whose governed code changed after last verification, or past their TTL
         # The exit code is the verdict: 0 checked and clean, 1 drift found, 2 did not run.
         # "Did not run" is the case this step used to report as a pass: with no store in CI
         # (okl init gitignores it) the gate checked nothing and printed OK. It now says so,

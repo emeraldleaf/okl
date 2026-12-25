@@ -233,3 +233,12 @@ def test_a_removal_whose_answer_was_lost_is_not_called_undone(repo, monkeypatch,
     assert main(["link", "divide", "ENCODES", "cents", "--remove"]) == 2
     err = capsys.readouterr().err
     assert "MAYBE REMOVED" in err and "NOT REMOVED" not in err
+
+
+def test_a_renamed_lesson_keeps_what_it_was_built_on(repo):
+    """The rename carried the links into the old id and left those out of it on the retired record."""
+    Client().record(type="Rule", title="A rule with no link", scope="repo:r", id="other")
+    Client().retire("cents", "decimals now")
+    core.record(store(), type="Rule", title="The csv exporter divides invoices by 100", scope="repo:r", id="divide-2",
+                fix="Divide by 100 in the exporter.", supersedes="divide", keep_verification=True)
+    assert "BUILT ON A RETIRED LESSON" in line(briefing(), "divide-2")

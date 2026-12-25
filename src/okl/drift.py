@@ -694,7 +694,10 @@ def _record_drift(rec: dict[str, Any], repo_scope: str, repo_dir: str,
     if not _drift_eligible(rec, repo_scope):
         return None
     found = _files_drift(rec, repo_dir, hist or _History(repo_dir)) if rec.get("files") else None
-    return found or _record_expired(rec, now_ms)
+    past = _record_expired(rec, now_ms)
+    if found and past and past.get("expired"):
+        found["also"] = past["reason"]       # one verdict, and what clears it leaves this one standing
+    return found or past
 
 
 def _files_drift(rec: dict[str, Any], repo_dir: str, hist: _History) -> dict[str, Any] | None:

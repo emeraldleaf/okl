@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:bcf655078e72a1c9b5cd2332f93d7392bddc8a6dbbbe5c42516bdce6fba1537b
+# okl-fingerprint: sha256:302f70cfc4ef7813bae8152de4f5b9e0dad3d04ddc1253821f5082b8d4790fc0
 # git pre-push hook, installed by `okl init --git-hook` (#90): run the drift gate before a push,
 # and then, where the repo asks for it, the review after writing.
 #
 # Drift holds a push (exit 1 from okl drift): a lesson whose governed files changed after its last
-# verification. The review holds one only where the repo asked it to ("review_before_push":
+# verification, or whose time limit (`--ttl-days`) ran out. The review holds one only where the repo asked it to ("review_before_push":
 # "hold"): by default it runs in the background and the push goes at once. Anything else lets the
 # push through: a short note when no lesson governs a file yet (a new repo's normal state), a
 # warning on stderr for any other exit 2 (no store), an okl that cannot run at all, or a review

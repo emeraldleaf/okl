@@ -1618,9 +1618,11 @@ def _supersede(store: Store, old: Node, new_id: str) -> None:
     store.log_retirement(old.id, "superseded", reason, new_id)
     store.add_edge(Edge(src=new_id, rel="SUPERSEDES", dst=old.id))
     # What was built on the old id is built on the same lesson under its new one: nothing to tell (#230).
-    for e, _n in store.neighbors(old.id, rels=["ENCODES"]):
-        if e.dst == old.id:
-            store.add_edge(Edge(src=e.src, rel="ENCODES", dst=new_id))
+    # And it is built on what it was built on before.
+    for e, other in store.neighbors(old.id, rels=["ENCODES"]):
+        if other.id not in (old.id, new_id):
+            into = e.dst == old.id
+            store.add_edge(Edge(src=other.id if into else new_id, rel="ENCODES", dst=new_id if into else other.id))
     old.status = "superseded"
     store.add_node(old)
 
@@ -3342,6 +3344,7 @@ def _drift_tag(item: dict) -> str:
                 f"branch, and {files} differ here; {lead}")
     else:
         said = f"STALE — {files} changed {d['changed']}, after its last check on {d['verified']}; {lead}"
+    said += f"; also {d['also']}" if d.get("also") else ""
     return f" *({said})*"
 
 
@@ -3615,7 +3618,8 @@ def proof_kinds(store: Store, repo: str, nodes: list[Node]) -> dict[str, int]:
 
     - covers_new_code: a passing check claimed to read every file the rule applies to, ones not
       yet written included;
-    - watched: a passing check and files, so drift asks for the check again when they change;
+    - watched: a passing check and files or a time limit, so drift asks for the check again when they
+      change or it runs out;
     - checked_once: a passing check on the code as it stood, and nothing that looks again;
     - unchecked: no observed check.
 
@@ -3631,7 +3635,7 @@ def proof_kinds(store: Store, repo: str, nodes: list[Node]) -> dict[str, int]:
             kinds["unchecked"] += 1
         elif claimed_cover(claims, n.id, n.verified_by) == "new-code":
             kinds["covers_new_code"] += 1
-        elif (n.files or "").strip():
+        elif (n.files or "").strip() or n.ttl_days is not None:
             kinds["watched"] += 1
         else:
             kinds["checked_once"] += 1

@@ -8,7 +8,8 @@
   or not the lesson governs files. **If a lesson of yours is already past its limit, `okl drift` turns red when you
   upgrade:** run `okl reverify`, or clear the limit with `okl update <id> --ttl-days ""` (over a shared service, upgrade the
   service first: an older one refuses to clear it). CI reads the committed `okl-drift.json`, which holds no limits until it is
-  next written: run `okl export --drift` and commit it if any lesson has one. The file gains
+  next written: run `okl export --drift` and commit it if any lesson has one,
+  and `okl init --ci` where CI pins okl, since an older okl there ignores limits. The file gains
   `ttl_days` only for lessons that have one. The briefing marks such a lesson STALE once, with the limit and the date,
   and `okl show` says it for a lesson that was never verified.
 - **Retiring a lesson tells you what was built on it (#230).** `okl retire`, and `okl_retire` over MCP, name the live
