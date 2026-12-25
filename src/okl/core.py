@@ -707,7 +707,9 @@ def built_on_retired(store: Store, node_ids: Iterable[str], repo_scope: str) -> 
     encodes: dict[str, set[str]] = {}
     for e in store.edges(["ENCODES"]):
         if e.src in wanted and e.src != e.dst:
-            encodes.setdefault(e.src, set()).add(e.dst)
+            # A renamed lesson by the id it has now: a rename by okl 0.25.0 or older left the link on the
+            # old id, and the same lesson under a new name read as a replaced one.
+            encodes.setdefault(e.src, set()).add(_current_id(store, e.dst))
     ends = {i: store.get_node(i) for i in set(encodes).union(*encodes.values())}
     out: dict[str, list[dict[str, Any]]] = {}
     for src, bases in encodes.items():
