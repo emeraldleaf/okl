@@ -247,8 +247,8 @@ def _build() -> Any:  # noqa: C901, PLR0915 - a declarative table of tool defini
             proof = f"not proven yet: {core.unproven_watch(node['id'])}"
         else:
             proof = "not proven yet"
-        if before and before.get("ttl_days") != node.get("ttl_days"):
-            proof += (". Its time limit changed: run `okl export --drift` and commit okl-drift.json "
+        if ttl_days is not None:     # given, not changed: a retry after a lost answer finds it changed already
+            proof += (". It was given a time limit: run `okl export --drift` and commit okl-drift.json "
                       "so CI's drift gate judges it by the new one")
         return f"updated {node['id']} ({node['type']}, {node['scope']}): {proof}"
 

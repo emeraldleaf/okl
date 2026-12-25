@@ -249,3 +249,20 @@ def test_mcp_says_the_snapshot_needs_refreshing_for_a_lesson_with_a_ttl(repo):
     assert "okl export --drift" not in call("okl_update", id="api", title="vendor api v2")
     assert "has a time limit: run `okl export --drift`" in call("okl_retire", id="api", reason="gone")
     assert "okl export" not in call("okl_retire", id="plain", reason="gone")
+
+
+def test_a_retried_update_still_refreshes_the_snapshot(repo):
+    """The first try reached the store and its answer was lost, so the retry finds nothing to change
+    while the committed file CI reads still holds the old limit (CodeRabbit on #231)."""
+    Client().record(type="Rule", title="vendor api", scope="repo:r", id="api", ttl_days=30)
+    assert main(["export", "--drift"]) == 0
+    Client().update("api", ttl_days=1)          # applied, and the command never heard so
+    assert main(["update", "api", "--ttl-days", "1"]) == 0
+    assert json.loads((repo / "okl-drift.json").read_text())["rules"][0]["ttl_days"] == 1
+
+
+def test_a_record_that_does_not_say_when_it_began_is_not_called_expired(repo):
+    """An answer with no creation date and no check: counting from 1970 would call a new lesson expired."""
+    rec = {"id": "n", "scope": "repo:r", "ttl_days": 7, "verified_at": None}
+    assert drift._record_expired(rec, NOW) is None
+    assert drift._record_expired({**rec, "created_at": NOW - 8 * DAY}, NOW)["expired"] is True

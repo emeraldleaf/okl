@@ -778,8 +778,10 @@ def cmd_update(args: argparse.Namespace) -> int:
         # The committed snapshot CI's drift gate reads still showed the old files as proven:
         # green in CI while the store said stale (review of okl R1).
         _refresh_snapshot(node, why="its governed files changed")
-    elif before and before.get("ttl_days") != node.get("ttl_days"):
-        _refresh_snapshot(node, why="its new time limit")      # CI judges the limit the committed file holds
+    elif fields.get("ttl_days") is not None:
+        # CI judges the limit the committed file holds. Asked by what was given, not by what changed: a
+        # retry after a lost answer finds the store changed already, and the file still has the old one.
+        _refresh_snapshot(node, why="its time limit")
     if node["id"].startswith("seed:"):
         # The pack owns what it says: the next `okl seed` of it puts that back. A field it leaves
         # out keeps the store's value (#214).

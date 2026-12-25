@@ -673,7 +673,10 @@ def _drift_eligible(rec: dict[str, Any], repo_scope: str) -> bool:
 def _record_expired(rec: dict[str, Any], now_ms: int | None = None) -> dict[str, Any] | None:
     """The verdict on a briefed record whose time limit has run out, or None. It asks git nothing."""
     base = rec.get("verified_at")
-    reason = _ttl_reason(rec.get("ttl_days"), base, rec.get("created_at") or 0, now_ms)
+    created = rec.get("created_at")
+    if base is None and created is None:
+        return None      # nothing says when its clock began: counted from 1970, a new lesson read as expired
+    reason = _ttl_reason(rec.get("ttl_days"), base, created or 0, now_ms)
     return None if reason is None else {"files": rec.get("files") or "", "reason": reason, "expired": True,
                                         "proven": base is not None}
 
