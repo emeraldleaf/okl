@@ -1165,8 +1165,6 @@ NOT_OKLS = {
     "HF_HUB_OFFLINE": "Hugging Face's offline switch: okl sets it while loading a cached model and reads "
                       "it to put it back",
     "TRANSFORMERS_OFFLINE": "Hugging Face's older name for HF_HUB_OFFLINE, read as huggingface_hub reads it",
-    "GIT_ALTERNATE_OBJECT_DIRECTORIES": "git's list of other object folders: okl adds the repo's own to it "
-                                        "for the git calls that write to a throwaway one (changes.diff_id)",
 }
 
 
