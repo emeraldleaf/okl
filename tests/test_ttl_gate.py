@@ -293,7 +293,7 @@ def test_clearing_the_last_watched_lesson_says_the_snapshot_is_empty(repo, capsy
     capsys.readouterr()
     assert main(["update", "api", "--ttl-days", ""]) == 0
     out, err = capsys.readouterr()
-    assert "commit it so CI sees" not in out and "git rm okl-drift.json" in err
+    assert "commit it so CI sees" not in out and "git rm -f okl-drift.json" in err
 
 
 def test_one_line_for_an_expired_lesson_marks_it_once_and_says_it_was_never_verified(repo):
@@ -303,6 +303,11 @@ def test_one_line_for_an_expired_lesson_marks_it_once_and_says_it_was_never_veri
     rec["drift"] = drift._record_drift(rec, "repo:r", str(repo), now_ms=NOW)
     said = core._also_line(core._one_line_entry(rec))
     assert said.count("STALE") == 1 and "NEVER VERIFIED" in said
+    # With files too, drift says UNVERIFIED, which does not say its limit ran out: both are said.
+    rec["files"] = "g.py"
+    rec["drift"] = drift._record_drift(rec, "repo:r", str(repo), now_ms=NOW)
+    said = core._also_line(core._one_line_entry(rec))
+    assert "STALE" in said and "UNVERIFIED" in said
 
 
 def test_an_expired_stamp_with_no_check_is_unproven_when_git_is_slow_too(repo):
@@ -324,5 +329,14 @@ def test_an_entry_kept_from_this_branch_takes_the_new_limit(repo):
     node = lesson("n", at=NOW, sha=there, files="g.py", ttl_days=7)
     (kept,) = drift.branch_snapshot([node], "r", str(repo), old)["rules"]
     assert kept["verified_commit"] == here and kept["ttl_days"] == 7
+    # One this branch never verified keeps its limit as well, on a clock that reads, and is still judged.
+    node.created_at = NOW - 8 * DAY
+    never = {**{k: v for k, v in kept.items() if k != "ttl_days"}, "files": "future.py", "verified_at": None,
+             "verified_by": None, "verified_commit": None}
+    held = drift.branch_snapshot([node], "r", str(repo), {"rules": [never]})
+    assert held["rules"][0]["ttl_days"] == 7 and held["rules"][0]["created_at"] == node.created_at
+    nodes, problems = drift.nodes_from_snapshot(held)
+    assert problems == []
+    assert [h.expired for h in drift.scan_drift(nodes, "r", str(repo), now_ms=NOW)[0]] == [True]
     node.ttl_days = None
     assert "ttl_days" not in drift.branch_snapshot([node], "r", str(repo), {"rules": [kept]})["rules"][0]

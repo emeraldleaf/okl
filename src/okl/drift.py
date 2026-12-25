@@ -982,6 +982,7 @@ def branch_snapshot(nodes: Iterable[Node], repo: str, repo_dir: str,
     """
     nodes = list(nodes)
     snap = snapshot(nodes, repo)
+    began = {n.id: n.created_at for n in nodes}
     off = {n.id for n, _c in off_branch(nodes, repo, repo_dir)}
     if not off:
         return snap
@@ -989,8 +990,12 @@ def branch_snapshot(nodes: Iterable[Node], repo: str, repo_dir: str,
            if isinstance(r, dict) and isinstance(r.get("id"), str)}
     # The stamp is this branch's; the time limit is the lesson's, the same on every branch (#231).
     def kept(r: dict[str, Any]) -> dict[str, Any]:
-        e = {k: v for k, v in old[r["id"]].items() if k != "ttl_days"}
-        return {**e, "ttl_days": r["ttl_days"]} if "ttl_days" in r and e.get("verified_at") is not None else e
+        e = {k: v for k, v in old[r["id"]].items() if k not in ("ttl_days", "created_at")}
+        if "ttl_days" in r:
+            e["ttl_days"] = r["ttl_days"]
+            if e.get("verified_at") is None:
+                e["created_at"] = began[r["id"]]      # never verified on this branch: the clock runs from here
+        return e
     snap["rules"] = [kept(r) if r["id"] in off else r for r in snap["rules"]
                      if r["id"] not in off or r["id"] in old]
     return snap

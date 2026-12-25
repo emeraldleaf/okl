@@ -2829,10 +2829,10 @@ def _one_line_entry(rec: dict[str, Any]) -> dict[str, Any]:
     for k in ("stale", "proof"):
         if rec.get(k):
             entry[k] = rec[k]
-    if rec.get("drift") and not _not_checked(rec["drift"]):
-        entry.pop("stale", None)      # drift's mark says it, once
     if rec.get("drift"):
         entry["drift_word"] = _drift_word(rec["drift"])
+        if entry["drift_word"].startswith("STALE"):
+            entry.pop("stale", None)      # said once
     return entry
 
 

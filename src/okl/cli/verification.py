@@ -339,7 +339,7 @@ def _refresh_snapshot(node: dict, why: str = "this verification") -> None:
             existed = snap.exists()
             if not _write_snapshot(Client(), snap):
                 print(f"  ! {snap.name} now holds no rule, and CI's gate fails on an empty one: nothing here is left "
-                      f"for it to check. Remove the file (git rm {snap.name}) until a lesson governs files or "
+                      f"for it to check. Remove the file (git rm -f {snap.name}, or rm where git does not track it) until a lesson governs files or "
                       "has a TTL again.", file=sys.stderr)
                 return
             print(f"  {'refreshed' if existed else 'created'} {snap.name} — commit it so CI sees {why}")
