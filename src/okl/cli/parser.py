@@ -279,7 +279,9 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     pr.add_argument("--scope", required=True, help="'org' or 'repo:<name>' or 'repo'")
     pr.add_argument("--repo"); pr.add_argument("--body"); pr.add_argument("--status")
     pr.add_argument("--found-by", dest="found_by")
-    pr.add_argument("--ttl-days", dest="ttl_days", type=int); pr.add_argument("--owner")
+    pr.add_argument("--ttl-days", dest="ttl_days", type=int, metavar="N",
+                    help="a time limit, for a rule that rests on something outside the repo: past N days without a "
+                         "passing check the briefing marks it STALE and okl drift reports it"); pr.add_argument("--owner")
     pr.add_argument("--files", help="comma-sep path globs this node governs (enrolls it in drift detection)")
     pr.add_argument("--symptom", help="Symptom→Cause→Fix: the observable symptom (cause goes in --body)")
     pr.add_argument("--alias", action="append", dest="aliases", metavar="PHRASE",

@@ -315,24 +315,26 @@ def _stamped(args: argparse.Namespace, node: dict, root: Path, commit: str | Non
 
 
 def _refresh_snapshot(node: dict, why: str = "this verification") -> None:
-    """After a passing verify, or an update that changed a lesson's governed files: create
+    """After a passing verify, or an update that changed a lesson's governed files or TTL: create
     or refresh the committed drift snapshot CI reads. `why` ends the commit reminder."""
     # Keep CI's view in step. A snapshot that exists is one CI reads, and re-verifying
     # without re-exporting leaves CI red for a rule that is green here -- the safe
     # direction, but a step everyone would forget. The FIRST snapshot is created here too,
-    # when the verified lesson governs files: it used to need a separate `okl export
-    # --drift` that the getting-started guide had to teach as a trap. Never for a lesson
-    # without files -- a snapshot of zero rules is one CI rightly reads as broken.
+    # when the verified lesson governs files or has a TTL: it used to need a separate `okl export
+    # --drift` that the getting-started guide had to teach as a trap. Never for a lesson with
+    # neither -- a snapshot of zero rules is one CI rightly reads as broken.
+    from ..drift import watched
+    judged = watched(node.get("files"), node.get("ttl_days"))
     snap = _snapshot_path()
     if _no_ci_reads(snap):
         # #114: with no CI workflow, a snapshot nobody committed is read by nothing, and
         # creating one left an untracked file after every verify. A committed one is still
         # refreshed: another CI or a hook may run the gate against it.
-        if node.get("files") and not snap.exists():
+        if judged and not snap.exists():
             print(f"  (no {snap.name} written: no CI workflow here. If another CI runs the "
                   "gate, `okl export --drift` once and commit it)")
         return
-    if snap.exists() or node.get("files"):
+    if snap.exists() or judged:
         try:
             existed = snap.exists()
             _write_snapshot(Client(), snap)
@@ -709,10 +711,10 @@ def cmd_export(args: argparse.Namespace) -> int:
         # An empty snapshot would make CI report NOTHING CHECKED, which is honest, but
         # committing one is almost certainly a mistake worth saying so about.
         from .. import drift
-        why = ("every rule that governs files was last verified on another branch, with no "
+        why = ("every rule that governs files or has a TTL was last verified on another branch, with no "
                "entry committed here to keep (#378): `okl reverify` checks them on this branch"
                if drift.off_branch(client.all_nodes(), client.repo, str(path.parent))
-               else "no rule in this store governs files (`okl record ... --files <globs>` enrolls one)")
+               else "no rule in this store governs files (`okl record ... --files <globs>` enrolls one) or has a TTL")
         print(f"wrote {path} with 0 rules — {why}", file=sys.stderr)
         _warn_off_branch(client, snapshot=path)
         return 2

@@ -146,7 +146,9 @@ def _build() -> Any:  # noqa: C901, PLR0915 - a declarative table of tool defini
         phrasings of the moments it applies, one per line: the task you were doing, the error
         you saw, other words for it, as you would have typed them before knowing the lesson.
         The prompt or error that led to the lesson is the best one. files
-        (comma-sep globs) enrolls it in drift detection.
+        (comma-sep globs) enrolls it in drift detection. ttl_days: a time limit, for a rule
+        that rests on something outside the repo (a vendor's API, a standard); past it with no
+        passing check the lesson is stale in the briefing and at the drift gate.
         tags (comma-sep, controlled vocabulary — e.g. react, security,
         eval-integrity) categorize the subject so `check` can filter by interest.
         id is a short stable key for the new lesson. An id that already exists is

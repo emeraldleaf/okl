@@ -14,10 +14,10 @@ It assumes okl is installed and `okl init` has run in the repo ([Getting started
 okl does not read your docs and judge them. It does three things with a lesson:
 
 - **It briefs it.** Before a task, okl picks the lessons that share words with the task and hands them to the agent.
-- **It watches it**, if the lesson has `files`. A commit that changes any of those files re-opens the lesson. `okl drift` then lists the lesson, the pre-push hook blocks the push, and CI fails if you run the gate there.
+- **It watches it**, if the lesson has `files`. A commit that changes any of those files re-opens the lesson. `okl drift` then lists the lesson, the pre-push hook blocks the push, and CI fails if you run the gate there. A lesson with a time limit (`ttl_days`) is watched by the clock too, with or without `files`: once that many days pass without its check passing, okl reports it in the same places. Give one to a rule that rests on something outside the repo, such as a vendor's API or a published standard, because no file here changes when that does.
 - **It proves it**, if the lesson has a check. `okl verify` stamps the lesson only when the check passes, and `okl reverify` re-runs the check after a change.
 
-A lesson with no `files` is only briefed. A lesson with `files` is only as good as its check. Most of this guide is about choosing which lessons get which.
+A lesson with no `files` and no `ttl_days` is only briefed. A lesson with `files` is only as good as its check. Most of this guide is about choosing which lessons get which.
 
 ## 1. Decide what goes where
 

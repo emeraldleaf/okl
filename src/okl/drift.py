@@ -13,8 +13,10 @@ changed under it and a human should re-verify it. A verification that recorded n
 or one this history does not contain, falls back to comparing the governed files' last
 commit time with `verified_at`.
 
-Unlike the passive TTL clock (store.Node.is_stale), this is event-driven: it fires exactly
-when the governed code moves, not on a fixed schedule.
+That is event-driven: it fires exactly when the governed code moves. A lesson given a time limit
+(`--ttl-days`) is also judged by the clock (store.past_ttl), whether or not it governs files: it is for
+a rule that rests on something outside the repo, a vendor's API or a published standard, and when that
+changes no file here moves. Until #231 only the briefing read it, and every gate passed the lesson by.
 """
 from __future__ import annotations
 
@@ -33,12 +35,17 @@ from pathlib import Path
 from typing import IO, Any
 
 from .store import (
+    MAX_EPOCH_MS,
+    MAX_TTL_DAYS,
+    MIN_TTL_DAYS,
     NOT_ADVICE,
     RETIRED_STATUSES,
     Node,
     _utc_day,
     from_top,
     has_observed_check,
+    in_range,
+    past_ttl,
     path_matches,
     reads_like_git,
     stamp_problem,
@@ -47,16 +54,18 @@ from .store import (
 
 @dataclass
 class DriftHit:
-    """One rule whose governed files changed after its last verification, or that was never verified."""
+    """One rule whose governed files changed after its last verification, that was never verified, or
+    whose time limit has run out."""
 
     node_id: str
     title: str
     scope: str
     files: str
-    last_change_ms: int          # newest governed-file commit, epoch ms
+    last_change_ms: int          # newest governed-file commit, epoch ms (0: it governs none, or git dates none)
     verified_at: int | None      # node's last verification, epoch ms (None = never)
     reason: str
     evidence: bool = True        # False: verified_at is set but no observed check backs it
+    expired: bool = False        # True: nothing but its time limit says so
 
     def as_dict(self) -> dict[str, Any]:
         """The hit as a JSON-ready dict, the shape `okl drift --format json` prints."""
@@ -64,7 +73,7 @@ class DriftHit:
             "node_id": self.node_id, "title": self.title, "scope": self.scope,
             "files": self.files, "last_change_ms": self.last_change_ms,
             "verified_at": self.verified_at, "reason": self.reason,
-            "evidence": self.evidence,
+            "evidence": self.evidence, "expired": self.expired,
         }
 
 
@@ -494,6 +503,21 @@ def _changed_since_check(commit: str | None, verified_at: int, key: Key, hist: _
     return own is not None and own > verified_at
 
 
+def _ttl_reason(ttl_days: int | None, verified_at: int | None, created_at: int, now_ms: int | None) -> str | None:
+    """Why a lesson past its time limit is stale, or None: the one wording of that verdict, for the
+    gate, the snapshot and the briefing."""
+    if not past_ttl(ttl_days, verified_at, created_at, now_ms):
+        return None
+    since = (f"last verified {_utc_day(verified_at)}" if verified_at is not None
+             else f"never verified since it was recorded on {_utc_day(created_at)}")
+    return f"past its TTL of {ttl_days} day{'' if ttl_days == 1 else 's'}: {since}"
+
+
+def watched(files: str | None, ttl_days: int | None) -> bool:
+    """Whether drift has anything to judge a lesson by: files it governs, or a time limit."""
+    return bool(files) or ttl_days is not None
+
+
 def detect_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".") -> list[DriftHit]:
     """Return nodes whose governed source changed after they were last verified.
 
@@ -503,24 +527,26 @@ def detect_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".") -> list[
     `nodes` is any iterable of Node (Client.all_nodes() in local OR remote mode) —
     drift is mode-agnostic on the node side; only the git lookup is local to `repo_dir`.
     In scope: org nodes and this repo's own nodes (the same curation boundary as check()).
-    Only nodes with a non-empty `files` glob list participate.
+    Only nodes with a non-empty `files` glob list or a TTL participate.
     """
     return scan_drift(nodes, repo, repo_dir)[0]
 
 
-def scan_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".") -> tuple[list[DriftHit], int]:
+def scan_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".", *,
+               now_ms: int | None = None) -> tuple[list[DriftHit], int]:
     """Detect drift, and count the rules that were actually checked.
 
-    A rule counts as checked only if it is in scope, declares `files`, and git could
-    attribute a change to those files. Anything less is not a verdict either way, and
-    an empty result with nothing checked is not "no drift": it is no evidence at all.
+    A rule counts as checked only if it is in scope and either has a time limit, which the clock
+    (`now_ms`, or the time now) answers, or declares `files` git could attribute a change to.
+    Anything less is not a verdict either way, and an empty result with nothing checked is not
+    "no drift": it is no evidence at all.
     """
     repo_scope = f"repo:{repo}"
     hits: list[DriftHit] = []
     checked = 0
     # A retired lesson is not a rule anyone keeps proven (R2).
-    rules = [(n, n.files) for n in nodes if n.scope in ("org", repo_scope) and n.files
-             and n.status not in RETIRED_STATUSES]
+    rules = [(n, n.files or "") for n in nodes if n.scope in ("org", repo_scope)
+             and watched(n.files, n.ttl_days) and n.status not in RETIRED_STATUSES]
     hist = _History(repo_dir)   # no deadline: the gate waits for git rather than skip a rule
     hist.walk(_key(files.split(",")) for _n, files in rules)
     for n, files in rules:
@@ -533,23 +559,26 @@ def scan_drift(nodes: Iterable[Node], repo: str, repo_dir: str = ".") -> tuple[l
         # predicate on both paths now, and in the briefing's mark below.
         stamp = stamp_problem({"verified_at": base, "verified_by": n.verified_by,
                                "verified_commit": n.verified_commit})
-        last = hist.last(key)
-        if last is None:
+        last = hist.last(key) if key else None
+        if last is None and n.ttl_days is None:
             continue  # git couldn't attribute a change — not evidence of drift
         checked += 1
-        if base is None:
+        expired = _ttl_reason(n.ttl_days, base, n.created_at, now_ms)
+        if base is None and last is not None:
             hits.append(DriftHit(
                 n.id, n.title, n.scope, files, last, None,
                 "governed source has commits but the rule was never verified",
             ))
         elif stamp:
-            hits.append(DriftHit(n.id, n.title, n.scope, files, last, base, stamp,
+            hits.append(DriftHit(n.id, n.title, n.scope, files, last or 0, base, stamp,
                                  evidence=False))
-        elif _changed_since_check(n.verified_commit, base, key, hist):
+        elif base is not None and last is not None and _changed_since_check(n.verified_commit, base, key, hist):
             reason = "governed source changed after the rule was last verified"
             if n.verified_commit and hist.on_this_branch(n.verified_commit) is False:
                 reason = _off_branch_reason(n.verified_commit)
             hits.append(DriftHit(n.id, n.title, n.scope, files, last, base, reason))
+        elif expired:
+            hits.append(DriftHit(n.id, n.title, n.scope, files, last or 0, base, expired, expired=True))
     return hits, checked
 
 
@@ -633,21 +662,37 @@ def _governed_paths_exist(globs: list[str], repo_dir: str) -> bool:
 
 
 def _drift_eligible(rec: dict[str, Any], repo_scope: str) -> bool:
-    """Whether drift judges a briefed record at all: it governs files, is in scope, is live.
+    """Whether drift judges a briefed record at all: it governs files or has a TTL, is in scope, is live.
 
     Retired: scan_drift skips it, so marking it STALE here broke "the briefing and the CI
     gate never disagree", with no okl reverify able to clear it (R2 review)."""
-    return (bool(rec.get("files")) and rec.get("scope") in ("org", repo_scope)
+    return (watched(rec.get("files"), rec.get("ttl_days")) and rec.get("scope") in ("org", repo_scope)
             and rec.get("status") not in RETIRED_STATUSES)
 
 
+def _record_expired(rec: dict[str, Any], now_ms: int | None = None) -> dict[str, Any] | None:
+    """The verdict on a briefed record whose time limit has run out, or None. It asks git nothing."""
+    base = rec.get("verified_at")
+    reason = _ttl_reason(rec.get("ttl_days"), base, rec.get("created_at") or 0, now_ms)
+    return None if reason is None else {"files": rec.get("files") or "", "reason": reason, "expired": True,
+                                        "proven": base is not None}
+
+
 def _record_drift(rec: dict[str, Any], repo_scope: str, repo_dir: str,
-                  hist: _History | None = None) -> dict[str, Any] | None:
+                  hist: _History | None = None, now_ms: int | None = None) -> dict[str, Any] | None:
     """scan_drift's verdict for one briefed record (a dict, as check returns it), or None.
     Raises GitTimeoutError when `hist`'s deadline passed before git said when its files changed."""
     if not _drift_eligible(rec, repo_scope):
         return None
-    hist = hist or _History(repo_dir)
+    found = _files_drift(rec, repo_dir, hist or _History(repo_dir)) if rec.get("files") else None
+    if found is None and rec.get("ttl_days") is not None and stamp_problem(rec):
+        # Its files say nothing, and the clock would run from a stamp no check stands behind.
+        return {"files": rec.get("files") or "", "reason": "verified with no observed check"}
+    return found or _record_expired(rec, now_ms)
+
+
+def _files_drift(rec: dict[str, Any], repo_dir: str, hist: _History) -> dict[str, Any] | None:
+    """_record_drift's verdict from the files the record governs, or None."""
     globs = [g for g in rec["files"].split(",") if g.strip()]
     key = _key(globs)
     last = hist.last(key)
@@ -725,8 +770,10 @@ def _mark(rec: dict[str, Any], verdict: dict[str, Any] | None, proof: str | None
         rec["proof"] = proof
 
 
-def annotate_briefing(result: dict[str, Any], repo: str, repo_dir: str = ".", *, spent_s: float = 0.0) -> int:
-    """Mark the briefed lessons whose governed code changed after their last check (#93).
+def annotate_briefing(result: dict[str, Any], repo: str, repo_dir: str = ".", *, spent_s: float = 0.0,
+                      now_ms: int | None = None) -> int:
+    """Mark the briefed lessons whose governed code changed after their last check (#93), or whose time
+    limit has run out (#231).
 
     Until now only `okl drift` and the CI gate said so; the briefing that puts a lesson in
     front of the agent stayed silent, so the agent trusted a lesson that might no longer
@@ -750,7 +797,7 @@ def annotate_briefing(result: dict[str, Any], repo: str, repo_dir: str = ".", *,
     verdicts: dict[str, dict[str, Any] | None] = {}
     proofs: dict[str, str | None] = {}
     hist = _History(repo_dir, deadline=time.monotonic() + max(0.0, GIT_TIMEOUT - spent_s))
-    hist.walk(_key(rec["files"].split(",")) for value in result.values() if isinstance(value, list)
+    hist.walk(_key((rec.get("files") or "").split(",")) for value in result.values() if isinstance(value, list)
               for rec in value if isinstance(rec, dict) and _drift_eligible(rec, repo_scope))
     for key, value in result.items():
         if key == "next_actions" or not isinstance(value, list):
@@ -761,12 +808,12 @@ def annotate_briefing(result: dict[str, Any], repo: str, repo_dir: str = ".", *,
                 continue
             if rec["id"] not in verdicts:
                 try:
-                    verdicts[rec["id"]] = _record_drift(rec, repo_scope, repo_dir, hist)
+                    verdicts[rec["id"]] = _record_drift(rec, repo_scope, repo_dir, hist, now_ms)
                 except GitTimeoutError:
                     # Said on the lesson, and counted apart: git never said its files changed, so it is
                     # not drift, and counted as drift it reached the person's line and the exposure log
-                    # as a change nobody had seen (the sweep before 0.23.0, #591).
-                    verdicts[rec["id"]] = {"files": rec["files"], "reason": NOT_CHECKED, "checked": False}
+                    # as a change nobody had seen (the sweep before 0.23.0, #591). Its time limit needs no git.
+                    verdicts[rec["id"]] = _record_expired(rec, now_ms) or {"files": rec["files"], "reason": NOT_CHECKED, "checked": False}
             if briefed and rec["id"] not in proofs:
                 proofs[rec["id"]] = _record_proof(rec, verdicts[rec["id"]])
             _mark(rec, verdicts[rec["id"]], proofs.get(rec["id"]) if briefed else None)
@@ -781,6 +828,7 @@ def _count_marks(result: dict[str, Any], verdicts: dict[str, dict[str, Any] | No
     """The briefing's counts of its marked lessons, each set on `result` only when there is one; returns
     the drifted count. A lesson git did not date in time is counted apart from drift (#591)."""
     counts = {"drifted": sum(1 for v in verdicts.values() if v and v.get("checked") is not False),
+              "expired": sum(1 for v in verdicts.values() if v and v.get("expired")),
               "drift_not_checked": sum(1 for v in verdicts.values() if v and v.get("checked") is False),
               "unchecked": sum(1 for p in proofs.values() if p == "unchecked"),
               "covers_new_code": sum(1 for p in proofs.values() if p == "new-code")}
@@ -847,20 +895,22 @@ def render_drift(hits: list[DriftHit], checked: int | None = None) -> str:
     # all-clear now states how many rules it rests on, and says so when that is zero.
     if not hits and checked == 0:
         return ("OKL drift: NOTHING CHECKED — no rule governing files in this repo was found, "
-                "so this is not an all-clear.")
+                "and none with a TTL, so this is not an all-clear.")
     if not hits:
         basis = f"{checked} rule(s) checked, " if checked is not None else ""
         return (f"OKL drift: OK — {basis}no encoded rule's governed source changed after its "
                 "last verification.")
-    lines = [f"OKL drift: {len(hits)} rule(s) may be stale (source changed after verification):", ""]
+    lines = [f"OKL drift: {len(hits)} rule(s) may be stale (source changed after verification"
+             + (", or past a TTL" if any(h.expired for h in hits) else "") + "):", ""]
     for h in hits:
         when = _utc_day(h.last_change_ms) if h.last_change_ms else "unknown"
         ver = ("never verified" if h.verified_at is None
                else ("stamped " + _utc_day(h.verified_at) + ", unverified") if not h.evidence
                else "verified " + _utc_day(h.verified_at))
         lines.append(f"  • [{h.node_id}] {h.title}")
-        lines.append(f"      files: {h.files}")
-        lines.append(f"      last source change: {when} · {ver} → {h.reason}")
+        if h.files:
+            lines.append(f"      files: {h.files}")
+        lines.append((f"      last source change: {when} · " if h.files else "      ") + f"{ver} → {h.reason}")
     # Once, in plain words. Each hit used to carry `okl verify <id> --run "<a check that fails
     # if the rule is broken>" --expect "<its success signal>"`, which named three things a
     # person had no way to fill in. (Before that it recommended `okl record --verified`, i.e.
@@ -886,6 +936,18 @@ SNAPSHOT_FORMAT = "okl-drift-snapshot/1"
 _FIELDS = ("id", "type", "title", "scope", "files", "verified_at", "verified_by", "verified_commit")
 
 
+def _entry(n: Node) -> dict[str, Any]:
+    """A rule as the snapshot holds it. A lesson with a time limit adds it, and, never verified, the date
+    its clock runs from. Added only there, so no other entry changed form when this was new (#231), and
+    okl up to 0.25.0 reads the rest: it passes over an entry that governs no files."""
+    e = {f: getattr(n, f) for f in _FIELDS}
+    if n.ttl_days is not None:
+        e.update(files=n.files or "", ttl_days=n.ttl_days)
+        if n.verified_at is None:
+            e["created_at"] = n.created_at
+    return e
+
+
 def snapshot(nodes: Iterable[Node], repo: str) -> dict[str, Any]:
     """The rules drift would check for `repo`, in the committed-file shape.
 
@@ -894,8 +956,8 @@ def snapshot(nodes: Iterable[Node], repo: str) -> dict[str, Any]:
     byte-identically and the diff shows exactly which verifications moved.
     """
     repo_scope = f"repo:{repo}"
-    rules = [{f: getattr(n, f) for f in _FIELDS} for n in nodes
-             if n.files and (n.scope == "org" or n.scope == repo_scope)
+    rules = [_entry(n) for n in nodes
+             if watched(n.files, n.ttl_days) and (n.scope == "org" or n.scope == repo_scope)
              and n.status not in RETIRED_STATUSES]
     return {"format": SNAPSHOT_FORMAT, "repo": repo,
             "rules": sorted(rules, key=lambda r: r["id"])}
@@ -961,6 +1023,16 @@ def read_committed_snapshot(path: str, repo_dir: str = ".") -> dict[str, Any]:
     return snap
 
 
+def _clock_readable(r: dict[str, Any]) -> bool:
+    """Whether a snapshot entry's time limit can be judged. With no date to run from, a lesson never
+    verified would count as recorded today, on every run, and never expire."""
+    ttl, made = r.get("ttl_days"), r.get("created_at")
+    if ttl is None:
+        return True
+    return in_range(ttl, MAX_TTL_DAYS, MIN_TTL_DAYS) and (r.get("verified_at") is not None
+                                                          or in_range(made, MAX_EPOCH_MS))
+
+
 def nodes_from_snapshot(snap: dict[str, Any]) -> tuple[list[Node], list[str]]:
     """Nodes to feed scan_drift, and one problem line per entry that cannot be trusted."""
     nodes: list[Node] = []
@@ -975,10 +1047,12 @@ def nodes_from_snapshot(snap: dict[str, Any]) -> tuple[list[Node], list[str]]:
                 and all(isinstance(r.get(k), str) for k in ("id", "title", "scope", "files"))
                 and (r.get("verified_at") is None or type(r.get("verified_at")) is int)
                 and (r.get("verified_by") is None or isinstance(r.get("verified_by"), str))
-                and (r.get("verified_commit") is None or isinstance(r.get("verified_commit"), str))):
+                and (r.get("verified_commit") is None or isinstance(r.get("verified_commit"), str))
+                and _clock_readable(r)):
             rid = r.get("id") if isinstance(r, dict) else None
             problems.append(f"[{rid or '?'}] malformed entry: needs string id/title/scope/"
-                            "files and an integer verified_at or null")
+                            "files and an integer verified_at or null, and with a ttl_days a whole "
+                            "number of days and, never verified, an integer created_at")
             continue
         why = stamp_problem(r)
         if why:
@@ -987,5 +1061,6 @@ def nodes_from_snapshot(snap: dict[str, Any]) -> tuple[list[Node], list[str]]:
         nodes.append(Node(type=r.get("type") or "Rule", title=r["title"], scope=r["scope"],
                           files=r["files"], verified_at=r.get("verified_at"),
                           verified_by=r.get("verified_by"),
-                          verified_commit=r.get("verified_commit"), id=r["id"]))
+                          verified_commit=r.get("verified_commit"), id=r["id"], ttl_days=r.get("ttl_days"),
+                          **({"created_at": r["created_at"]} if in_range(r.get("created_at"), MAX_EPOCH_MS) else {})))
     return nodes, problems

@@ -46,7 +46,8 @@ folder.) Two clarifications that stop the common misreadings:
    `okl link <gate_id> VERIFIED_ON <defect_id>` when it watches a gate prove itself.
 4. **Time attacks every stamp** — `drift` re-grades verifications the moment governed
    files change after their last verification; a record given `--ttl-days` decays into `STALE` when
-   nobody re-earns it (there is no TTL by default);
+   nobody re-earns it (there is no TTL by default), in the briefing and at the gate alike, whether
+   or not it governs files;
    and `okl metric` scores the whole system on outcomes — defect classes that came
    back — the one number it can't flatter itself on. It earns that by stating its own
    coverage (how many defects have a gate it could speak for) and by counting
