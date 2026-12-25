@@ -8,9 +8,9 @@
       "title": "The README's stated check defaults (limit 12; formats agent, actions, json, hook) match the code",
       "scope": "repo:okl",
       "files": "README.md,src/okl/core.py,src/okl/cli/,src/okl/client.py,src/okl/service.py,src/okl/mcp_server.py",
-      "verified_at": 1798169005412,
-      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit fa60cfa265ed @ 2026-12-25T03:23Z",
-      "verified_commit": "fa60cfa265ed0090db4f4f2849594e7e8c254cd7"
+      "verified_at": 1798169472098,
+      "verified_by": "`python3 ci/check-check-defaults.py` exit 0, matched 'CHECK DEFAULTS MATCH' on commit 83281ac8c3e3 @ 2026-12-25T03:31Z",
+      "verified_commit": "83281ac8c3e3892d5427b43e9882376eaef03250"
     },
     {
       "id": "doc-init-flags",
@@ -38,9 +38,9 @@
       "title": "okl's docs are agent-neutral; Claude Code-only parts are labelled as such",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1798169072418,
-      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit 4c92f0b05d5e @ 2026-12-25T03:24Z",
-      "verified_commit": "4c92f0b05d5e93798eef7ace6a2b5d9231c969c7"
+      "verified_at": 1798169472212,
+      "verified_by": "`python3 ci/check-agent-neutral.py` exit 0, matched 'AGENT NEUTRAL' on commit 83281ac8c3e3 @ 2026-12-25T03:31Z",
+      "verified_commit": "83281ac8c3e3892d5427b43e9882376eaef03250"
     },
     {
       "id": "n_07faa4565128",
@@ -88,9 +88,9 @@
       "title": "Entered a crowded category deliberately: differentiate on verification-of-memory, compose with memory infra, never compete on recall",
       "scope": "repo:okl",
       "files": "README.md,docs/",
-      "verified_at": 1798169072593,
-      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit 4c92f0b05d5e @ 2026-12-25T03:24Z",
-      "verified_commit": "4c92f0b05d5e93798eef7ace6a2b5d9231c969c7"
+      "verified_at": 1798169472402,
+      "verified_by": "`python3 ci/check-positioning.py` exit 0, matched 'POSITIONING OK' on commit 83281ac8c3e3 @ 2026-12-25T03:31Z",
+      "verified_commit": "83281ac8c3e3892d5427b43e9882376eaef03250"
     },
     {
       "id": "n_ead8e0a2b43d",
