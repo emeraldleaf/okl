@@ -11,14 +11,18 @@
   next written: run `okl export --drift` and commit it if any lesson has one,
   and `okl init --ci` where CI pins okl, since an older okl there ignores limits. The file gains
   `ttl_days` only for lessons that have one. The briefing marks such a lesson STALE once, with the limit and the date,
-  and `okl show` says it for a lesson that was never verified.
+  and `okl show` says it for a lesson that was never verified. `okl recap` counts one past its limit as stale, and as
+  still open until its check runs again. A snapshot left with no rule in it fails CI's gate, and okl now says so when it
+  writes one, and that the file should go.
 - **Retiring a lesson tells you what was built on it (#230).** `okl retire`, and `okl_retire` over MCP, name the live
   lessons that `ENCODE` the one being retired. The briefing and `okl show` mark each of them, saying whether that lesson
   was wrong, obsolete or replaced, and by which one. The mark goes when you retire the lesson, link it to the replacement,
   or remove the link with the new `okl link <id> ENCODES <id> --remove`. `okl seed` leaves a link removed that way
-  removed. If a repo reads a deployed service, upgrade it too: the marks are in its answers.
+  removed. `--remove` takes the link out of your store only: a copy filled by `okl push` keeps it. It refuses the link
+  that says what replaced a retired lesson. If a repo reads a deployed service, upgrade it too: the marks are in its answers.
 - **`okl link` refuses an `ENCODES` link to an id this store does not hold.** It printed a tick, and a mistyped id then
-  never gave the notice above. Other relations still accept what is not a lesson, such as a repo's name.
+  never gave the notice above. Other relations still accept what is not a lesson, such as a repo's name. A service's
+  `POST /link` now refuses a field it does not know, where it dropped a misspelled one.
 - **A lesson whose seed pack was renamed keeps the links you made to it.** `okl seed` moved the lesson to its new id and
   left your links, a gate that catches it for one, on the retired id. `okl metric` then counted the defect twice, once
   without its gate; it now counts it once. In a store whose
@@ -29,13 +33,15 @@
   writes a copy of that file into every worktree, and okl opened a new, empty store beside it: the agent was briefed
   nothing there, `okl reverify` had no lesson to check, and what was recorded was lost with the worktree. It now works
   as in a worktree with no config: the config and store are the main checkout's, and the code the worktree's. `okl init`
-  there refuses and names the checkout. A config git does not track stays the worktree's own. Lessons already in such a
+  there refuses and names the checkout. A config git does not track stays the worktree's own; where git cannot say
+  whether it tracks one, okl refuses rather than guess. Lessons already in such a
   store are left where they are; okl says so, and `okl doctor` names them and how to read them.
   Where a repo has its own copy of `ci/lesson-review.sh`, `okl init` says when it is too old to leave its report where okl
   now looks: `okl scaffold --force` replaces it.
 - **okl refuses, and names the folder, when it cannot open this repo's `.okl` (#645).** On Python 3.11 to 3.13 every
-  command ended in a traceback, and on 3.14 okl went on to an outer repo's store, if there was one. The prompt hook let a
-  prompt through with no briefing where there was none. Each command now exits 2 and the hook blocks the prompt. A
+  command ended in a traceback, and on 3.14 okl went on to an outer repo's store, if there was one. Claude Code's prompt hook
+  let a prompt through with no briefing where there was none. Each command now exits 2 and the hook blocks the prompt;
+  the pre-push hook says the lessons were not reviewed, and lets the push go. A
   `config.json` okl may not read, in a folder it can open, is refused the same way; that was a traceback on every Python. A
   closed `.okl` above the repo is another project's, and is passed over. `okl init` updates the hooks.
 - **A git worktree inside another folder set up for okl uses its own repo's store (#651).** With `dev/.okl`, `dev/main` and
@@ -47,9 +53,9 @@
   `okl export --drift` compared this repo's lessons with that repo's snapshot and refused, `okl verify` stamped that
   repo's commit, and `okl check --change` listed that repo's files as changed here. A lesson's check that asks git, such as
   `git ls-files`, could pass on that repo's files and be stamped verified. Every okl command now asks about the repo it runs
-  in, and so do the checks and `gh` calls it runs, the prompt hook and the Stop hook. `GIT_DIR` still counts where the
+  in, and so do the checks and `gh` calls it runs, and Claude Code's prompt and Stop hooks. `GIT_DIR` still counts where the
   folder has no `.git` at or above it, and a check that sets it itself keeps it.
-- **The hooks read this repo's config when a git hook of another repo started them.** They inherited that hook's
+- **okl's Claude Code hooks read this repo's config when a git hook of another repo started them.** They inherited that hook's
   `GIT_DIR`, and in a worktree, or a repo okl was never set up in, could take the other repo's config for this one's.
 
 ## 0.25.0
