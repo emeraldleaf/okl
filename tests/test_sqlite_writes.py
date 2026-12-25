@@ -18,6 +18,7 @@ from okl.store import Briefing, CheckRun, Edge, Node, Retirement, ReviewRun, Sto
 WRITES = {
     "upsert_node": lambda b: b.upsert_node(Node(id="n", type="Rule", title="rate limits", scope="org")),
     "upsert_edge": lambda b: b.upsert_edge(Edge("n", "RECURS_IN", "r")),
+    "delete_edge": lambda b: b.delete_edge("n", "RECURS_IN", "r"),
     "log_briefing": lambda b: b.log_briefing(Briefing(at=1, repo="r", node_ids=("n",))),
     "put_embedding": lambda b: b.put_embedding("n", "m", "h", b"x"),
     "delete_embedding": lambda b: b.delete_embedding("n", "m"),

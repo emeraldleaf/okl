@@ -59,6 +59,7 @@ sample, one-shot code on bait tasks; [what it does and does not show](#measured-
 | The agent is about to repeat a defect you already paid for | the briefing carries that defect's lesson when the task's words or files match it |
 | Code a lesson covers changes after its last check, or the time limit you gave the lesson runs out | `okl drift` goes red; the pre-push hook holds the push (or CI fails) until the check passes again or, within the limit, the code is back to what passed; the next briefing marks the lesson STALE |
 | A lesson turns out to be wrong | `okl retire --reason` keeps it, briefed as AVOID so nobody restates it; nothing is deleted |
+| A lesson that others were built on is retired | `okl retire` names the lessons that `ENCODE` it, and the briefing marks each of them until you settle it |
 | A lesson is replaced | `okl retire --by <new-id>`; the briefing points to the replacement |
 | The store cannot be reached | the Claude Code hook blocks the prompt and says why; the MCP tool says it was not briefed. Never a clean "no rules apply" |
 | A session changed files and recorded nothing | the Claude Code Stop hook asks once what was learned, and names the lessons the session touched |
@@ -567,6 +568,8 @@ okl search "price tampering"
 
 # 4. LINK a check to the defect it catches (so a lookup pulls in both)
 okl link <gate_id> CATCHES <defect_id>
+#    ...or a rule to the lesson it is built on, so retiring that one tells you (--remove undoes a link)
+okl link <rule_id> ENCODES <decision_id>
 ```
 
 `okl record --verified` is refused: it exits 2 and points at `okl verify`, because a stamp is

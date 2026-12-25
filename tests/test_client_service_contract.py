@@ -65,6 +65,8 @@ def test_every_field_the_real_client_posts_is_one_the_service_reads(remote, serv
     c.update(first, title="Refuse an empty list, loudly")
     c.search("empty", scope="org", node_types=["Rule"], limit=5)
     c.link(second, "SUPERSEDES", first)
+    c.link(second, "ENCODES", first)
+    c.unlink(second, "ENCODES", first)
     c.log_check(first, passed=True, command="true", outcome="exit 0", expect="ok", commit="abc1234")
     c.verify(first, evidence="`true` exit 0", commit="abc1234")
     c.retire(second, "wrong", by=None, obsolete=False)

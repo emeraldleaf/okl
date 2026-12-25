@@ -11,6 +11,11 @@
   next written: run `okl export --drift` and commit it if any lesson has one. The file gains
   `ttl_days` only for lessons that have one. The briefing marks such a lesson STALE once, with the limit and the date,
   and `okl show` says it for a lesson that was never verified.
+- **Retiring a lesson tells you what was built on it (#230).** `okl retire`, and `okl_retire` over MCP, name the live
+  lessons that `ENCODE` the one being retired. The briefing and `okl show` mark each of them, saying whether that lesson
+  was wrong, obsolete or replaced, and by which one. The mark goes when you retire the lesson, link it to the replacement,
+  or remove the link with the new `okl link <id> ENCODES <id> --remove`. Over a shared service, upgrade the service too:
+  it does the reading.
 - **In a repo that commits its `.okl/config.json`, okl in a git worktree uses the main checkout's store (#649).** Git
   writes a copy of that file into every worktree, and okl opened a new, empty store beside it: the agent was briefed
   nothing there, `okl reverify` had no lesson to check, and what was recorded was lost with the worktree. It now works

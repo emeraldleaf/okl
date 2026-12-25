@@ -109,7 +109,7 @@ class SearchReq(BaseModel):
 
 
 class LinkReq(BaseModel):
-    """Request body for POST /link."""
+    """Request body for POST /link and POST /unlink."""
 
     src: str
     rel: str
@@ -327,6 +327,16 @@ def create_app(store: Store | None = None, copy: bool | None = None) -> FastAPI:
         except ValueError as e:
             # An unknown relation is the caller's mistake, as in /record: a 500 here made
             # the client report a typo as an outage (#119).
+            raise HTTPException(status_code=400, detail=str(e)) from e
+        return {"ok": True}
+
+    @app.post("/unlink")
+    def unlink(req: LinkReq, authorization: str | None = Header(default=None)) -> dict[str, bool]:
+        _auth(authorization)
+        _writable("POST /unlink")
+        try:
+            core.unlink(_store, req.src, req.rel, req.dst)
+        except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e)) from e
         return {"ok": True}
 

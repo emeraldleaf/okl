@@ -365,6 +365,11 @@ is refused (`--replace` overwrites it entirely). There is no delete command, on 
 a lesson that turns out wrong or replaced is retired with a reason, and kept
 (`okl retire discount-server-side --reason "..." [--by <new-id>]`).
 
+If a lesson is built on another, say so: `okl link <rule-id> ENCODES <decision-id>`. When you
+retire the decision, okl names the rules built on it, and the briefing marks each one until you
+settle it: change or retire the rule, link it to the replacement, or, if it stands on its own,
+remove the link with `okl link <rule-id> ENCODES <decision-id> --remove`.
+
 ### Store records vs. CLAUDE.md / AGENTS.md
 
 Your agent's instruction file (`CLAUDE.md`, `AGENTS.md`, `.cursorrules`…) is loaded into

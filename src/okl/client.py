@@ -855,10 +855,12 @@ class Client:
         if not self.standing:
             return
         lessons: list[Node] = []
+        built: dict[str, Any] = {}      # which were built on a retired lesson (#230)
         for node_id in self.standing:
             try:
                 if self.mode == "remote":
                     found = self.get(node_id)
+                    built[node_id] = (found or {}).get("built_on_retired")
                     node = Node(**{k: v for k, v in found.items() if k in Node.__dataclass_fields__}) if found else None
                 else:
                     node = self._local_store().get_node(node_id)
@@ -868,6 +870,10 @@ class Client:
             if node is not None:
                 lessons.append(node)
         core.add_standing(result, lessons, repo)
+        if self.mode != "remote" and lessons:
+            built = core.built_on_retired(self._local_store(), [n.id for n in lessons], f"repo:{repo}")
+        for entry in result.get("standing") or []:
+            entry.update({"built_on_retired": built[entry["id"]]} if built.get(entry["id"]) else {})
 
     def _check_files(self, repo: str, paths: list[str], root: Path, *, log: bool = True) -> dict:
         """check() with `paths`: the governing lessons, marked by drift, and logged as a briefing
@@ -1051,6 +1057,18 @@ class Client:
             self._post("/link", {"src": src, "rel": rel, "dst": dst})
             return
         core.link(self._local_store(), src, rel, dst)
+
+    def unlink(self, src: str, rel: str, dst: str) -> None:
+        """Remove the typed edge `src -rel-> dst`. ValueError when there is none."""
+        if self.mode == "remote":
+            try:
+                self._post("/unlink", {"src": src, "rel": rel, "dst": dst})
+            except OKLRejectedError as e:
+                if e.status == 404:
+                    raise OKLRejectedError(_TOO_OLD.format(what="removes a link"), status=404) from e
+                raise
+            return
+        core.unlink(self._local_store(), src, rel, dst)
 
     def verify(self, node_id: str, evidence: str, commit: str | None = None) -> dict:
         """Mark a lesson verified and return it as a dict.

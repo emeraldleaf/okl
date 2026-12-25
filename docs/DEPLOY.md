@@ -168,7 +168,7 @@ them. What to know:
 - **The local store stays the source of truth.** Work on the machine needs no network, nothing
   is read back from the service, and the copy is as current as the last push.
 - **A copy decides nothing itself.** It takes the push and refuses every other change to its lessons (recording,
-  updating, retiring, linking, verifying a lesson, logging a check) with a 409 that says to
+  updating, retiring, linking, unlinking, verifying a lesson, logging a check) with a 409 that says to
   change the lesson in the local store and push again, since a push would overwrite whatever was
   decided on the copy. A service that is not a copy refuses the push, for the same reason. A copy
   still logs the briefings it answers, as any service does: those are a record of what was asked,

@@ -33,10 +33,17 @@ okl retire <id> --reason "why"
                      #   it is no longer briefed. Not both. A resolved defect is not retired; it
                      #   keeps briefing against its return. Drift stops checking a retired lesson,
                      #   and one that governs files refreshes okl-drift.json as `okl verify` does.
+                     #   It names the live lessons built on this one (their ENCODES links), and
+                     #   the briefing marks each of them BUILT ON A RETIRED LESSON until you
+                     #   retire it, link it to the replacement, or remove the link.
                      #   Exit 2, writing nothing, when it is refused, with the reason (a --by
                      #   lesson that is missing, retired or scoped more narrowly, for one), or the
                      #   store cannot be reached; exit 2 too when a service's answer is lost
                      #   (MAYBE RETIRED: running it again is safe).
+okl link <id> <RELATION> <id>
+                     # join two lessons: a gate CATCHES a defect, a rule ENCODES the decision it
+                     #   is built on. --remove takes that link away (exit 2 when there is none).
+                     #   A copy made with `okl push` keeps a link you remove: push only adds.
 okl intake pr <n>    # a PR's resolved review threads, each with the commit that resolved it (named in
                      #   a reply, or else the first commit after it to touch the file, marked a
                      #   guess), the lessons a briefing on it already shows, the encoding-loop

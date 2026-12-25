@@ -818,6 +818,7 @@ def cmd_retire(args: argparse.Namespace) -> int:
               "superseded": f"left out of briefings, which point to [{args.by}] instead"}
     print(f"✓ retired {node['id']} — {node['title']}\n  {node['status']}: "
           f"{effect.get(node['status'], node['status'])}")
+    print("".join(f"  {line}\n" for line in core.encoded_by_note(node, args.by)), end="")
     if watched(node.get("files"), node.get("ttl_days")):
         # Drift skips a retired lesson; the committed snapshot CI reads must say so too, or
         # the local gate and CI's disagree (review of okl R2).
@@ -1063,6 +1064,9 @@ def _render_lesson(n: dict[str, Any]) -> str:
                    f" (okl reverify re-runs it){past}")
     else:
         out.append(f"  not proven yet: okl verify {n['id']} --run \"<check>\" --expect \"<signal>\"{past}")
+    for b in n.get("built_on_retired") or []:
+        by = f", replaced by [{b['by']}]" if b.get("by") else ""
+        out.append(f"  built on a retired lesson: [{b['id']}] {b['title']} ({b['status']}{by}); check that this one still holds")
     for r in n.get("retirements") or []:
         by = f" by [{r['by']}]" if r.get("by") else ""
         out.append(f"  retired {day(r['at'])} as {r['kind']}{by}: {r['reason']}")
@@ -1081,7 +1085,16 @@ def cmd_link(args: argparse.Namespace) -> int:
     """Join two records with a typed edge (e.g. a Gate CATCHES a Defect).
 
     Edges are what let a briefing say WHY a gate is armed rather than just naming it.
+    With --remove, take that edge away; exit 2 when there is none.
     """
+    if args.remove:
+        try:
+            Client().unlink(args.src, args.rel, args.dst)
+        except (OKLUnreachableError, ValueError) as e:
+            print(f"NOT REMOVED — {e}", file=sys.stderr)
+            return 2
+        print(f"✓ removed {args.src} -[{args.rel}]-> {args.dst}")
+        return 0
     Client().link(args.src, args.rel, args.dst)
     print(f"✓ {args.src} -[{args.rel}]-> {args.dst}")
     return 0
