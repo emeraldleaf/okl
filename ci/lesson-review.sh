@@ -396,7 +396,10 @@ def inbox():
     where okl is not set up, and then the report is kept in the state folder alone."""
     top = run(["git", "rev-parse", "--show-toplevel"]).stdout.strip()
     common = git_common_dir()
-    folders = [top, common[:-len("/.git")] if common.endswith("/.git") else ""]
+    # Only a worktree's own git directory holds a commondir file. A repo made with --separate-git-dir has none,
+    # and its report was left with whatever folder its git directory is kept in, where okl never looks.
+    linked = os.path.isfile(os.path.join(run(["git", "rev-parse", "--git-dir"]).stdout.strip(), "commondir"))
+    folders = [top, common[:-len("/.git")] if linked and common.endswith("/.git") else ""]
     # A config git tracks is the main checkout's in a worktree too, and okl reads that one (#649): a report
     # left beside the worktree's copy was never read.
     if top and run(["git", "-C", top, "ls-files", "--", ".okl/config.json"]).stdout.strip():

@@ -137,7 +137,7 @@ def review(nodes: list[Node], root: Path, *, judge: list[str] | None = None, wor
     the judge reads what is committed and never the working tree; the worktree holds no
     okl-drift.json, as measured. Nothing is written to the store or the checkout."""
     judge = judge or JUDGE
-    env = git_env(root)
+    env = git_env(root)     # for the two calls about `root`; the judge's own are about the scratch worktree
     with tempfile.TemporaryDirectory(prefix="okl-review-") as room:
         wt = Path(room) / "repo"
         add = subprocess.run(["git", "-C", str(root), "worktree", "add", "-q", "--detach", str(wt), "HEAD"],
@@ -147,8 +147,10 @@ def review(nodes: list[Node], root: Path, *, judge: list[str] | None = None, wor
         try:
             (wt / "okl-drift.json").unlink(missing_ok=True)   # the judge reads no check or file list
 
+            judge_env = git_env(wt)     # with root's, GIT_DIR and GIT_WORK_TREE could still name the files being edited
+
             def one(n: Node) -> dict[str, Any]:
-                got = judge_one(n, judge, wt, timeout, env)
+                got = judge_one(n, judge, wt, timeout, judge_env)
                 if progress:
                     progress(got)
                 return got

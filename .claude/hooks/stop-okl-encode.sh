@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:7c25510c43e190350be8aeb6263cebf86bd942dd7fafec05b23fb45d26b6f5b2
+# okl-fingerprint: sha256:f7af7a0f885fe7af7892316a5c58c310dbc801251f05624162e79dd7cc7a3d3b
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
@@ -46,7 +46,10 @@ case ",${OKL_DISABLED_HOOKS:-}," in *,encode,*) exit 0 ;; esac
 # repo, is answered too, so the hook goes on and okl says why it refuses: passed over, a prompt went
 # through unbriefed, or was briefed from an outer repo's store (#645).
 okl_config() {
-  local d="$PWD" own="" top="" common main rel above=""
+  local d own="" top="" gitdir common="" main rel above=""
+  # The folder's real path, as okl resolves it: a project opened through a symlink to a folder inside the
+  # repo has no .okl or .git above the link, and the hook took it for one never set up.
+  d=$(pwd -P 2>/dev/null) || d="$PWD"
   # Git as it finds the repository from the folder: started from another repository's git hook, these
   # name that one, and the answer was its config.
   local here=(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR -u GIT_OBJECT_DIRECTORY
@@ -62,7 +65,8 @@ okl_config() {
     [[ -n "$own" && -n "$top" ]] && break
     d=$(dirname "$d")
   done
-  # Only a linked worktree's .git is a file (a submodule's is too: its git directory is not a .git).
+  # A linked worktree's .git is a file. So is a submodule's, and that of a repo whose git directory is
+  # kept apart from its files: which one it is, git's answer below tells.
   if [[ -n "$own" ]] && [[ -z "$top" || ! -f "$top/.git" ]]; then
     printf '%s\n' "$own"; return 0
   fi
@@ -72,7 +76,13 @@ okl_config() {
   # Asked for plainly and made absolute here. --path-format is git 2.31's, and an older git prints
   # an option it does not know back as a line of its answer: in a worktree under git 2.30 this
   # read two lines, found no config, and the hook stepped aside as if okl had never been set up.
-  common=$("${here[@]}" rev-parse --git-common-dir 2>/dev/null) || common=""
+  gitdir=$("${here[@]}" rev-parse --git-dir 2>/dev/null) || gitdir=""
+  [[ "$gitdir" == /* ]] || gitdir="$PWD/$gitdir"
+  # Only a linked worktree's own git directory holds a commondir file, as okl itself asks. Without this, a
+  # repo made with --separate-git-dir took the config of whatever folder its git directory is kept in.
+  if [[ -f "$gitdir/commondir" ]]; then
+    common=$("${here[@]}" rev-parse --git-common-dir 2>/dev/null) || common=""
+  fi
   [[ "$common" == /* ]] || common="$PWD/$common"
   if [[ "${common##*/}" == ".git" ]]; then
     main=$(cd -P "${common%/.git}" 2>/dev/null && pwd -P) || main="${common%/.git}"
@@ -236,7 +246,7 @@ sys.exit(1)' "$1" 2>/dev/null
 # Below, git is asked about this folder's repository. Started from another repository's git hook, GIT_DIR
 # and its like name that one, and the question was asked, or not, for that one's work (#651). The ones
 # that hold settings stay, and all of them do where no .git is above: there they are how git finds it.
-d="$PWD"
+d=$(pwd -P 2>/dev/null) || d="$PWD"   # the real path: no .git is above a symlink into the repo
 while [[ "$d" != "/" && ! -e "$d/.git" ]]; do d=$(dirname "$d"); done
 if [[ -e "$d/.git" ]]; then
   while IFS= read -r v; do unset "$v"; done < <(git rev-parse --local-env-vars 2>/dev/null | grep -v '^GIT_CONFIG')

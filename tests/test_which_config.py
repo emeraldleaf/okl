@@ -110,10 +110,11 @@ def test_every_hook_looks_for_the_config_the_same_way():
 
 # -- a worktree of a repo that commits its config (#649) ------------------------------------------
 
+@pytest.mark.parametrize("name", ["with space", "a line\nbreak"], ids=["space", "line-break"])
 @pytest.mark.parametrize("nested", [False, True], ids=["beside-the-checkout", "inside-it"])
-def test_a_config_git_tracks_is_the_main_checkouts_in_a_worktree(tmp_path, nested):
+def test_a_config_git_tracks_is_the_main_checkouts_in_a_worktree(tmp_path, nested, name):
     """The worktree's copy is git's, not a choice someone made there."""
-    checkout = tmp_path / "with space"
+    checkout = tmp_path / name
     cfg = set_up(checkout, "r")
     repo(checkout, commit=(".okl/config.json",), ignore=".claude/worktrees/\n")
     wt = worktree(checkout, checkout / ".claude" / "worktrees" / "w" if nested else tmp_path / "wt")
@@ -372,6 +373,65 @@ def test_a_worktrees_own_config_is_used_when_the_checkouts_folder_is_closed(tmp_
     assert both_say(wt) == own
 
 
+@pytest.mark.parametrize("hook", sorted(h.name for h in HOOKS.glob("*.sh")))
+@pytest.mark.parametrize("linked", [False, True], ids=["checkout", "worktree"])
+def test_a_project_opened_through_a_link_into_the_repo_finds_its_config(tmp_path, linked, hook):
+    """Claude Code names the project by the path it was opened at, and the hook goes there: nothing is above
+    the link, so the prompt went by unbriefed with nothing said, where okl finds the config."""
+    checkout = tmp_path / "main"
+    cfg = set_up(checkout, "r")
+    repo(checkout, ignore=".okl/\n")
+    where = worktree(checkout, tmp_path / "wt") if linked else checkout
+    (where / "sub").mkdir()
+    link = tmp_path / "elsewhere" / "project"
+    link.parent.mkdir()
+    link.symlink_to(where / "sub")
+    cut = re.search(r"^okl_config\(\) \{.*?^\}\n", (HOOKS / hook).read_text(), re.S | re.M)
+    assert cut
+    done = subprocess.run(["bash", "-c", f'set -uo pipefail\n{cut.group()}\ncd "$1" && okl_config', "_", str(link)],
+                          capture_output=True, text=True)
+    assert done.stdout.strip() == str(cfg) == str(client._find_config(link))
+
+
+@pytest.mark.parametrize("committed", [False, True], ids=["no-config-here", "config-committed"])
+def test_a_repo_whose_git_directory_is_kept_apart_is_no_worktree(tmp_path, committed):
+    """`git init --separate-git-dir` leaves a .git file too. The hooks took the repo for a worktree and read
+    the config of the folder its git directory is kept in; okl never did. A worktree is the control."""
+    kept = tmp_path / "kept"
+    set_up(kept, "another")
+    here = tmp_path / "here"
+    here.mkdir()
+    git(here, "init", "-q", "-b", "main", f"--separate-git-dir={kept / '.git'}")
+    own = set_up(here, "r") if committed else None
+    repo(here, commit=(".okl/config.json",) if committed else ())
+    assert (here / ".git").is_file()
+    (here / "sub").mkdir()
+    assert both_say(here) == both_say(here / "sub") == own
+    assert _pre_push_reads(here) == (".okl/config.json" if committed else ""), "the push read the other one too"
+    assert _inbox(here) == (str(own.parent / client.REVIEW_UNREAD) if own else "None"), "and left its report there"
+
+
+@needs_a_closed_folder
+@pytest.mark.parametrize("shut", ["folder", "file"])
+def test_the_edit_hook_says_when_it_cannot_tell_what_is_approved(tmp_path, close, shut):
+    """In a worktree the config is the main checkout's: closed, it read as no check approved, and an edit
+    went by with nothing said, though the worktree's own copy names one."""
+    checkout = tmp_path / "main"
+    cfg = set_up(checkout, "r", on_edit={"x": {"run": "true"}})
+    repo(checkout, commit=(".okl/config.json",))
+    wt = worktree(checkout, tmp_path / "wt")
+
+    def said() -> str:
+        return subprocess.run(["bash", str(HOOKS / "posttooluse-okl-edit.sh")], cwd=wt, capture_output=True, text=True,
+                              input=json.dumps({"tool_input": {"file_path": "a.py"}}),
+                              env={**os.environ, "OKL_BIN": shutil.which("true") or "", "CLAUDE_PROJECT_DIR": str(wt)}).stdout
+    assert said() == "", "the control: readable, okl is asked, and this one has nothing to say"
+    close(cfg.parent if shut == "folder" else cfg)
+    told = json.loads(said())
+    assert told["additionalContext"].startswith("OKL CHECKS NOT RUN")
+    assert told["hookSpecificOutput"]["additionalContext"] == told["additionalContext"]
+
+
 @needs_a_closed_folder
 def test_the_prompt_hook_blocks_on_a_closed_folder(tmp_path, monkeypatch, close):
     """With no other config above, the hook took the repo for one never set up and stepped aside: the
@@ -424,15 +484,16 @@ def test_the_pre_push_hook_reads_the_checkouts_config_in_such_a_worktree(tmp_pat
     cfg = set_up(checkout, "r")
     repo(checkout, commit=(".okl/config.json",))
     wt = worktree(checkout, tmp_path / "wt")
+    assert Path(_pre_push_reads(wt)) == cfg and _pre_push_reads(checkout) == ".okl/config.json"
+
+
+def _pre_push_reads(where: Path) -> str:
+    """The config the shipped pre-push hook's own search finds from `where`, or ""."""
     text = (HOOKS.parent / "git-hooks" / "pre-push").read_text()
     cut = re.search(r"^config_path\(\) \{.*?^closed\(\) [^\n]*\n", text, re.S | re.M)
     assert cut
-
-    def says(where: Path) -> str:
-        done = subprocess.run(["bash", "-c", f"set -euo pipefail\n{cut.group()}\nconfig_path"], cwd=where,
-                              capture_output=True, text=True)
-        return done.stdout.strip()
-    assert Path(says(wt)) == cfg and says(checkout) == ".okl/config.json"
+    return subprocess.run(["bash", "-c", f"set -euo pipefail\n{cut.group()}\nconfig_path"], cwd=where,
+                          capture_output=True, text=True).stdout.strip()
 
 
 @needs_a_closed_folder
@@ -789,6 +850,10 @@ def test_the_stop_hook_asks_about_this_repos_work(tmp_path):
     assert asked(other), "the control: work there is asked about"
     assert not asked(here)
     assert not asked(here, GIT_DIR=str(other / ".git"), GIT_WORK_TREE=str(other))
+    # and opened through a symlink to a folder inside it, where no .git is above the link
+    (here / "sub").mkdir()
+    (tmp_path / "link").symlink_to(here / "sub")
+    assert not asked(tmp_path / "link", GIT_DIR=str(other / ".git"), GIT_WORK_TREE=str(other))
 
 
 def test_a_lessons_check_asks_git_about_this_repo(foreign):
@@ -834,6 +899,27 @@ def test_the_prompt_hooks_fallback_task_is_this_repos_last_commit(foreign, tmp_p
     set_up(other, "other")
     assert task(other) == "theirs", "the control: there, that is the last commit"
     assert task(here) == "snapshot"
+    # and opened through a symlink to a folder inside it, where no .git is above the link
+    (here / "sub").mkdir()
+    (tmp_path / "link").symlink_to(here / "sub")
+    assert task(tmp_path / "link") == "snapshot"
+
+
+def test_the_reviews_judge_asks_git_about_the_scratch_copy(tmp_path, monkeypatch):
+    """Files whose repository only GIT_DIR names, as with a bare one that tracks a home folder: that is how git
+    finds it to check HEAD out, and the judge, given the same, read the files being edited instead."""
+    from okl import review
+    from okl.store import Node
+    home = repo(tmp_path / "home")
+    (home / ".git").rename(tmp_path / "dot.git")
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "dot.git"))
+    monkeypatch.setenv("GIT_WORK_TREE", str(home))
+    (home / "a.py").write_text("a = 2\n")
+    asked = ["sh", "-c", "echo \"[$(git status --short a.py)] $(git rev-parse --show-toplevel)\""]
+    control = subprocess.run(asked, cwd=home, capture_output=True, text=True).stdout
+    assert control.startswith("[ M a.py]")
+    said = review.review([Node(id="x", type="Rule", title="t")], home, judge=asked)[0]["error"]
+    assert "[] " in said and said.endswith("/repo"), said
 
 
 def test_every_program_okl_runs_says_which_environment_it_runs_in():
