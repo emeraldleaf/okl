@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.26.0
 
 - **A lesson past its `--ttl-days` is stale at the gate too, not only in the briefing (#231).** `okl drift` reports it, the
   pre-push hook and CI's gate, where you have them, fail on it, and `okl reverify` re-runs its check, which resets the clock. The limit is for a
