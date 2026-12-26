@@ -10014,7 +10014,7 @@ as code reaches further.
 behind, so a rule that skips a page once it has been touched skips the cases most like a real oversight.
 
 **After the result, so only a pointer to what to test next** (`page_links.py explore`)**.** Naming edited pages too, R4 catches 10 of 13 at 7.1 pages
-a pull request; adding okl's own command names catches 12, at 9.3 to 15.2 pages. A name can find the page, and a page
+a pull request; adding okl's own command names catches 12, at 7.9 to 15.2 pages. A name can find the page, and a page
 is too much to hand back: there are about 40. What was never tried is naming the sentence. That would be a new
 measurement with its own mark, in lines and not pages, and it needs cases these rules were not read against.
 
