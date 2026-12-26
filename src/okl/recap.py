@@ -186,14 +186,21 @@ def window_start(since: str | None, transcript: str | None, now_ms: int) -> int:
     `since` may be ISO 8601 ("2026-10-24T14:00Z") or relative to now ("90m", "6h", "2d");
     without it the window starts at the transcript's first timestamp, and without that, a day
     ago. A `since` with no zone is the user's own time, as they typed it: read as UTC, a bare date left out the first
-    hours of the day east of Greenwich. One that cannot be read raises ValueError, so the command can say so.
+    hours of the day east of Greenwich. One that cannot be read, or that no calendar holds, raises ValueError, so the
+    command can say so.
     """
     if since:
         m = _RELATIVE.match(since.strip())
-        if m:
-            unit = {"m": 60_000, "h": 3_600_000, "d": 86_400_000}[m.group(2)]
-            return now_ms - int(float(m.group(1)) * unit)
-        return _iso_ms(since, local=True)
+        try:
+            if m:
+                unit = {"m": 60_000, "h": 3_600_000, "d": 86_400_000}[m.group(2)]
+                began = now_ms - int(float(m.group(1)) * unit)
+            else:
+                began = _iso_ms(since, local=True)
+            _ms_iso(began)
+        except (OverflowError, OSError) as e:       # too large for a float, or for the platform's clock
+            raise ValueError(f"no such time: {since[:40]}") from e
+        return began
     start = session_start(transcript) if transcript else None
     if start:
         try:

@@ -267,6 +267,11 @@ def test_recap_reads_since_itself_and_never_hands_it_to_git(repo, monkeypatch, c
     assert main(["recap", "--since", "garbled"]) == 2
     got = capsys.readouterr()
     assert got.out == "" and "cannot read --since 'garbled'" in got.err and asked == []
+    for far in ("9" * 400 + "d", "99999999d"):     # the first was a traceback and exit 1
+        for how in ([], ["--report"], ["--reviews"]):
+            assert main(["recap", *how, "--since", far]) == 2
+            got = capsys.readouterr()
+            assert got.out == "" and "cannot read --since" in got.err
 
 
 def test_the_report_counts_what_happened_in_the_window(repo):
