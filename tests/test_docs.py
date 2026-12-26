@@ -742,6 +742,12 @@ python3 ci/check-gone.py && pytest tests/test_docs.py::test_gone "tests/test_doc
         [f"a.md: `{p}` is not in this repository" for p in ("ci/check-gone.py", "gone.sh", "hooks/*.zsh", "src/okl/gone.py")]
         + [f"a.md: `tests/test_docs.py` has no {n}" for n in ("ROOT", "test_gone")])
 
+    # Every part of a selector, and not what a parametrized test's brackets hold.
+    where = "tests/review_transcripts.py"
+    assert check.names(f"`{where}::A::b[c-d]`", {"tests"}) == {(where, "A::b")}
+    assert check._defines("src/okl/store.py", "Store") and check._defines("src/okl/store.py", "Store::get")
+    assert not check._defines("src/okl/store.py", "Store::gone") and not check._defines("src/okl/store.py", "get::Store")
+
     # A file okl writes for the reader, while the source named for it writes it, and the reader's own.
     page = "`.github/okl-version`, `docs/adr/0001-money.md`"
     assert check.problems({"a.md": page}, files, {".github/okl-version": "src/okl/cli/install.py"}, {"docs/adr/"})[0] == []
