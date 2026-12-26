@@ -118,7 +118,7 @@ three lessons (#179), the abstention measure a recall set cannot give.
 and re-runs each watched lesson's check where drift was red and on a sample of commits where it
 was green, in a scratch worktree with no store variable set. `--dry-run` counts the events and
 the samples and runs no check. `--judge <receipt>` has a model judge a seeded sample of its
-events through `evals/sandbox.ask`; each call's row keeps what it cost and which model answered, and
+events through `ask()` in `evals/sandbox.py`; each call's row keeps what it cost and which model answered, and
 a usage limit stops the run, which a second run resumes. `evals/lesson_census.py` classes each lesson recorded here by what
 re-checks it (REPORT §4ag): drift (governed files and a check), CI (a check alone, #39), or
 nothing. `--run-checks` runs every check left to CI at a commit, the same way. `--judge` has a

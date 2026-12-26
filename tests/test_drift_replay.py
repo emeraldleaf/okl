@@ -657,4 +657,4 @@ def test_what_the_evals_readme_says_of_the_drift_replay_is_in_the_script():
     flags = set(re.findall(r"`(--[a-z-]+)", para))
     assert flags >= {"--dry-run", "--judge"}
     assert all(f'add_argument("{f}"' in source for f in flags), flags
-    assert "evals/sandbox.ask" in para and "sb.ask(JUDGE_ARGV" in source
+    assert "`ask()` in `evals/sandbox.py`" in para and "sb.ask(JUDGE_ARGV" in source
