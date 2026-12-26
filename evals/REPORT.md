@@ -9969,12 +9969,22 @@ Receipt `page-links-20261225.txt`. The cases are candidates: one agent's reading
 
 | rule | sentences made false, of 13 | left out, of 8 | pages per pull request |
 |---|---|---|---|
-| R1, a file the page names | 1 (8%) | 2 | 4.3 |
+| R1, a file the page names | 1 (8%) | 2 | 4.0 |
 | R2, and a name on a removed line | 1 (8%) | 2 | 0.8 |
-| R3, its three most-named files | 1 (8%) | 1 | 2.2 |
-| R4, any name the page shows as code | 7 (54%) | 3 | 5.1 |
+| R3, its three most-named files | 1 (8%) | 1 | 2.1 |
+| R4, any name the page shows as code | 7 (54%) | 3 | 4.8 |
 
 The mark was 70% of the cases at no more than 4 pages, so nothing is built from these.
+
+**R2 and R4 were scored narrower than the plan words them** (found in review, after the result). The scorer counts a
+name only if it has an underscore, or is a flag of four letters or more: `--run`, `--yes` and a plain word such as
+`verify` are never matched, even where a page shows them as code. The numbers above are the narrower rules'. Neither
+verdict can turn on it: R2 names only pages R1 names, so it cannot catch more than R1's 1 of 13, and counting more names
+can only add to R4's 4.8 pages, already over the mark. The scorer's names are left as they were run.
+
+**The page counts were corrected on 2026-12-26.** The first run gave git a date with no time, which git reads as that day
+at the hour of the run, so the count covered 103 changes and moved with the clock. From midnight UTC it is 110: R1 went
+from 4.3 to 4.0 pages, R3 from 2.2 to 2.1, R4 from 5.1 to 4.8. What each rule catches did not move, nor did the verdict.
 
 **Tying a page to the files it names does not work here.** This was #317's first idea. okl's pages say what okl does, not
 which file does it: 12 of the 13 pages did not name a file the change touched, or had been edited by it. A name shown
@@ -9983,8 +9993,8 @@ as code reaches further.
 **Three of R4's six misses are pages the change itself had edited.** The author updated the page and left another sentence
 behind, so a rule that skips a page once it has been touched skips the cases most like a real oversight.
 
-**After the result, so only a pointer to what to test next.** Naming edited pages too, R4 catches 10 of 13 at 7.4 pages
-a pull request; adding okl's own command names catches 12, at 9.5 to 15.7 pages. A name can find the page, and a page
+**After the result, so only a pointer to what to test next.** Naming edited pages too, R4 catches 10 of 13 at 7.1 pages
+a pull request; adding okl's own command names catches 12, at 9.3 to 15.2 pages. A name can find the page, and a page
 is too much to hand back: there are about 40. What was never tried is naming the sentence. That would be a new
 measurement with its own mark, in lines and not pages, and it needs cases these rules were not read against.
 
