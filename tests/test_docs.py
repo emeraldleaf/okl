@@ -797,9 +797,9 @@ def test_the_doc_path_check_run_by_hand_reads_the_commit(tmp_path):
 
 
 _OKL_NAMES = re.compile(r"observed-knowledge-ledger|emeraldleaf/okl(?:\.git)?(?=@)|OKL_VERSION")   # what a reader installs okl by
-_PIN = re.compile(r"(?<![\w.$-])v?(\d[\w.]*)")
-_OTHER_PIN = re.compile(r"[A-Za-z][\w-]*(?:\[[^\]]*\])?\s*(?:[=<>~!]=+|[<>@])\s*v?\d[\w.]*")   # another package's, on okl's line
-_SET_TO_A_WORD = re.compile(r"""(?:\[[^\]]*\])?["']?\s*(?:[=:<>~!]+|@)\s*["']?(?!v\d)([A-Za-z][\w.]*)""")
+_PIN = re.compile(r"(?<![\w.$-])v?(\d[\w.+-]*)")
+_OTHER_PIN = re.compile(r"[A-Za-z][\w-]*(?:\[[^\]]*\])?\s*(?:[=<>~!]=+|[<>@])\s*v?\d[\w.+-]*")   # another package's, on okl's line
+_SET_TO_A_WORD = re.compile(r"""(?:\[[^\]]*\])?["']?\s*(?:[=:<>~!]+|@)\s*["']?(?!v\d|[\w+]+://)([A-Za-z][\w.]*)""")
 
 
 def _pin_problems(pages: dict[str, str], version: str) -> list[str]:
@@ -841,10 +841,11 @@ def test_every_okl_version_a_page_installs_is_this_one():
                   "pip install 'mcp>=1.2' observed-knowledge-ledger[mcp]==0.0.1 'uvicorn>=0.3'",
                   "<code>observed-knowledge-ledger==0.0.1</code>",
                   "OKL_VERSION: 0.0.1", "OKL_VERSION: '0.0.1'", "export OKL_VERSION=0.0.1", '"OKL_VERSION": "0.0.1"',
-                  f"OKL_VERSION={version}rc1", "OKL_VERSION: latest"):
+                  f"OKL_VERSION={version}rc1", f"git+https://github.com/emeraldleaf/okl@v{version}-old", "OKL_VERSION: latest"):
         assert len(_pin_problems({"README.md": stale}, version)) == 1, stale
     for fine in ('"observed-knowledge-ledger==$OKL_VERSION"', "observed-knowledge-ledger==X.Y.Z",
-                 "uvx --with 'mcp>=1.2' observed-knowledge-ledger mcp", f"observed-knowledge-ledger=={version} 'mcp[cli]>=1.2' uv@0.9", "https://github.com/emeraldleaf/okl/issues/7",
+                 "uvx --with 'mcp>=1.2' observed-knowledge-ledger mcp", f"observed-knowledge-ledger=={version} 'mcp[cli]>=1.2' uv@0.9",
+                 f"observed-knowledge-ledger @ git+https://github.com/emeraldleaf/okl@v{version}", "https://github.com/emeraldleaf/okl/issues/7",
                  f"git+https://github.com/emeraldleaf/okl@v{version}",
                  f"observed-knowledge-ledger[mcp]=={version}", f"OKL_VERSION: {version}", f"export OKL_VERSION={version}; okl check",
                  "pip install observed-knowledge-ledger", "OKL_VERSION is the version you run"):
