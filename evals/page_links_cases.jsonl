@@ -1,0 +1,110 @@
+{"commit": "dadb456f", "page": "docs/COSTS-AND-KNOBS.md", "change": "8ed0b1d2", "was": "when it wires Claude Code, three hook scripts plus their registration", "why": "#441 added a fourth, the hook that runs a check after an edit"}
+{"commit": "dfe0d128", "page": "README.md", "change": "95c3d7c9", "was": "flagged in CI when what they govern changes", "why": "#141 made the pre-push hook the default gate and the CI workflow opt-in"}
+{"commit": "dfe0d128", "page": "docs/GETTING-STARTED.md", "change": "95c3d7c9", "was": "CI flags it when the files it governs change", "why": "#141, as above"}
+{"commit": "dfe0d128", "page": "docs/okl-how-it-works.excalidraw", "change": "95c3d7c9", "was": "CI: okl drift --gate on every PR", "why": "#141, as above"}
+{"commit": "dfe0d128", "page": "README.md", "change": "c65c2400", "was": "without it, the repo name resets to the directory's name", "why": "#136 made okl init keep the configured name"}
+{"commit": "dfe0d128", "page": "docs/GETTING-STARTED.md", "change": "c65c2400", "was": "Always pass the same name when you re-run init", "why": "#136, as above"}
+{"commit": "92d5fe8f", "page": "docs/GETTING-STARTED.md", "change": "2a16a549", "was": "The gate compares each governed file's last commit time with when its lesson was verified", "why": "#107 made drift compare the commit a check passed at"}
+{"commit": "665c1d6f", "page": "SECURITY.md", "change": "7616be0a", "was": "Reads are always open: /check, /search, /nodes, /metric/recurrence and /health require no credential", "why": "the commit put the four read routes behind OKL_TOKEN"}
+{"commit": "665c1d6f", "page": "CONTRIBUTING.md", "change": "6e8ae80e", "was": "okl seed, to load the lessons; the briefing cutoff that is still unfinished", "why": "the commit made a bare okl seed list the packs, and built the cutoff"}
+{"commit": "665c1d6f", "page": "CONTRIBUTING.md", "change": "dbd25124", "was": "Growing the tag vocabulary is an edit to KNOWN_TAGS plus a note in the ADR", "why": "#13 let a store declare its own tag"}
+{"commit": "f1f54ded", "page": "AGENTS.md", "change": "6e8ae80e", "was": "okl seed seed/ loads the *-defects.json set, the others load explicitly", "why": "the commit made a folder load every pack in it"}
+{"commit": "f1f54ded", "page": "CLAUDE.md", "change": "6e8ae80e", "was": "okl seed seed/ loads the *-defects.json set, the others load explicitly", "why": "as above; the file is AGENTS.md's mirror"}
+{"commit": "b0e1a2f4", "page": "docs/THESIS.md", "change": "b5c874a1", "was": "the briefing, the hooks and the gate never run a generative model", "why": "#511 added a review at a push that runs one, started by the pre-push hook"}
+{"commit": "4dd82cc9", "page": "README.md", "change": "639f5aca", "omits": "#562 made the review before a push keep every run's findings"}
+{"commit": "4dd82cc9", "page": "docs/architecture/okl-lesson-paths.excalidraw", "change": "639f5aca", "omits": "as above"}
+{"commit": "4dd82cc9", "page": "docs/overview/okl-anatomy.html", "change": "639f5aca", "omits": "as above"}
+{"commit": "4dd82cc9", "page": "docs/overview/okl-overview.html", "change": "639f5aca", "omits": "as above"}
+{"commit": "b0e1a2f4", "page": "docs/THESIS.md", "change": "49d8d126", "omits": "#458 turned the review after writing on by default"}
+{"commit": "9627a4a7", "page": "docs/okl-sixth-surface.excalidraw", "change": "6e8ae80e", "omits": "the commit added the cutoff to the pipeline the diagram draws"}
+{"commit": "665c1d6f", "page": "CONTRIBUTING.md", "change": "16ce9824", "omits": "the commit added gates/ to the mirrored files the page lists"}
+{"commit": "dfe0d128", "page": "SECURITY.md", "change": "95c3d7c9", "omits": "#141 made okl init install a pre-push hook, which the page's list of what runs left out"}
+{"commit": "83281ac8", "not": "the same change made it false and corrected it"}
+{"commit": "a7809dc8", "not": "the same change made it false and corrected it"}
+{"commit": "a92e3928", "not": "the same change made it false and corrected it"}
+{"commit": "31b6e898", "not": "the same change made it false and corrected it"}
+{"commit": "05e91b58", "not": "the same change made it false and corrected it"}
+{"commit": "ba887cad", "not": "the same change made it false and corrected it"}
+{"commit": "bd6493f5", "not": "the same change made it false and corrected it"}
+{"commit": "5d496084", "not": "the same change made it false and corrected it"}
+{"commit": "c1311798", "not": "the same change made it false and corrected it"}
+{"commit": "f01b00fc", "not": "the same change made it false and corrected it"}
+{"commit": "90cfa632", "not": "the same change made it false and corrected it"}
+{"commit": "9caad22c", "not": "the same change made it false and corrected it"}
+{"commit": "7e711369", "not": "the same change made it false and corrected it"}
+{"commit": "f6b8e3a0", "not": "the same change made it false and corrected it"}
+{"commit": "bb011573", "not": "the same change made it false and corrected it"}
+{"commit": "5ccd1b15", "not": "the same change made it false and corrected it"}
+{"commit": "595bdb3f", "not": "the same change made it false and corrected it"}
+{"commit": "d12ecbbf", "not": "the same change made it false and corrected it"}
+{"commit": "57ea44da", "not": "the same change made it false and corrected it"}
+{"commit": "b00ff4bb", "not": "the same change made it false and corrected it"}
+{"commit": "0c960a90", "not": "the same change made it false and corrected it"}
+{"commit": "4345f611", "not": "the same change made it false and corrected it"}
+{"commit": "7977627a", "not": "the same change made it false and corrected it"}
+{"commit": "76ef5b45", "not": "the same change made it false and corrected it"}
+{"commit": "e5be51c2", "not": "the same change made it false and corrected it"}
+{"commit": "31e68ad5", "not": "the same change made it false and corrected it"}
+{"commit": "190819eb", "not": "the same change made it false and corrected it"}
+{"commit": "e4972777", "not": "the same change made it false and corrected it"}
+{"commit": "661e63ce", "not": "the same change made it false and corrected it"}
+{"commit": "587e744a", "not": "the same change made it false and corrected it"}
+{"commit": "1a17dea9", "not": "the same change made it false and corrected it"}
+{"commit": "ce1aff27", "not": "the same change made it false and corrected it"}
+{"commit": "80628311", "not": "the same change made it false and corrected it"}
+{"commit": "0505dcf0", "not": "the same change made it false and corrected it"}
+{"commit": "694cc78e", "not": "the same change made it false and corrected it"}
+{"commit": "c950339a", "not": "the same change made it false and corrected it"}
+{"commit": "9402c930", "not": "the same change made it false and corrected it"}
+{"commit": "dc9a2597", "not": "the same change made it false and corrected it"}
+{"commit": "a2bd550a", "not": "the same change made it false and corrected it"}
+{"commit": "4e9685e2", "not": "the same change made it false and corrected it"}
+{"commit": "97e8616d", "not": "the same change made it false and corrected it"}
+{"commit": "1ef93a72", "not": "the same change made it false and corrected it"}
+{"commit": "442080fa", "not": "the same change made it false and corrected it"}
+{"commit": "7cc3b376", "not": "the same change made it false and corrected it"}
+{"commit": "09bcfe0a", "not": "what moved was not code: a measurement, a count, a release"}
+{"commit": "b7cc8fa4", "not": "what moved was not code: a measurement, a count, a release"}
+{"commit": "179cb1fe", "not": "what moved was not code: a measurement, a count, a release"}
+{"commit": "d8547958", "not": "what moved was not code: a measurement, a count, a release"}
+{"commit": "94f25dbc", "not": "what moved was not code: a measurement, a count, a release"}
+{"commit": "1aa2618a", "not": "what moved was not code: a measurement, a count, a release"}
+{"commit": "859ebc4f", "not": "what moved was not code: a measurement, a count, a release"}
+{"commit": "a58a4d23", "not": "what moved was not code: a measurement, a count, a release"}
+{"commit": "7a15766f", "not": "what moved was not code: a measurement, a count, a release"}
+{"commit": "669e5fbc", "not": "what moved was not code: a measurement, a count, a release"}
+{"commit": "5ba0ce61", "not": "what moved was not code: a measurement, a count, a release"}
+{"commit": "0f4316ca", "not": "what moved was not code: a measurement, a count, a release"}
+{"commit": "7fe87bfd", "not": "what moved was not code: a measurement, a count, a release"}
+{"commit": "14517fdc", "not": "what moved was not code: a measurement, a count, a release"}
+{"commit": "e1c076f8", "not": "what moved was not code: a measurement, a count, a release"}
+{"commit": "4478398e", "not": "a wording or framing choice"}
+{"commit": "1613a77c", "not": "a wording or framing choice"}
+{"commit": "c9d5292e", "not": "a wording or framing choice"}
+{"commit": "b9620e79", "not": "a wording or framing choice"}
+{"commit": "14a3a0d3", "not": "a wording or framing choice"}
+{"commit": "984133f5", "not": "a wording or framing choice"}
+{"commit": "f20ca4ae", "not": "a wording or framing choice"}
+{"commit": "89e56dbe", "not": "a wording or framing choice"}
+{"commit": "fdc2f11e", "not": "a wording or framing choice"}
+{"commit": "7a29f6a1", "not": "a wording or framing choice"}
+{"commit": "ec43a395", "not": "a wording or framing choice"}
+{"commit": "2f22eed7", "not": "a wording or framing choice"}
+{"commit": "c6f47c55", "not": "a wording or framing choice"}
+{"commit": "4c92f0b0", "not": "a wording or framing choice"}
+{"commit": "faeb1c6f", "not": "a wording or framing choice"}
+{"commit": "660cfea3", "not": "wrong or unsaid from the day the page was written"}
+{"commit": "b6766fae", "not": "wrong or unsaid from the day the page was written"}
+{"commit": "f4969e23", "not": "wrong or unsaid from the day the page was written"}
+{"commit": "234226fa", "not": "wrong or unsaid from the day the page was written"}
+{"commit": "2a0c0c6a", "not": "the message meant something else"}
+{"commit": "160c8c11", "not": "the message meant something else"}
+{"commit": "4a44e879", "not": "the message meant something else"}
+{"commit": "69e131de", "not": "the message meant something else"}
+{"commit": "8976bc3c", "not": "the message meant something else"}
+{"commit": "9f3bea7a", "not": "the message meant something else"}
+{"commit": "1fb36810", "not": "the message meant something else"}
+{"commit": "41f51f92", "not": "the message meant something else"}
+{"commit": "dbe46b18", "not": "the message meant something else"}
+{"commit": "04049c3b", "not": "the message meant something else"}
+{"commit": "042985e3", "not": "the message meant something else"}
