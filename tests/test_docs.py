@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import subprocess
 from collections import Counter
@@ -702,6 +703,104 @@ okl log
     found, _ = check.problems({"a.md": doc})
 
     assert found == ["a.md: `okl frobnicate` is not a command", "a.md: `okl init` has no --no-sead"]
+
+
+def _doc_paths():
+    """ci/check-doc-paths.py, loaded as a module: it is a script, not a package."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("check_doc_paths", ROOT / "ci" / "check-doc-paths.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_every_file_of_this_repo_the_docs_name_is_there():
+    """A moved module or a renamed script fails here until the pages that name it follow (#314)."""
+    check = _doc_paths()
+    files = check.tracked()
+    pages = check.docs(files)
+    found, checked = check.problems(pages, files, check.WRITTEN, check.EXAMPLES)
+
+    assert found == []
+    assert checked > 200, checked             # the docs name hundreds; few found means a broken reader
+    assert {"README.md", "CLAUDE.md", "docs/ARCHITECTURE.md", "docs/overview/okl-anatomy.html"} <= set(pages)
+
+
+def test_the_doc_path_check_names_what_is_missing_and_a_list_entry_that_no_longer_holds():
+    """Red where it should be, and quiet on a placeholder, a URL, and a file of another folder."""
+    check = _doc_paths()
+    files = check.tracked()
+    page = """The gate is in `src/okl/gone.py`, `src/okl/drift.py:12` or `drift.py`, not `gone.sh`; `hooks/*.sh` and
+`hooks/*.zsh`; `ci/check-<name>.py`, `https://a.example/src/okl/gone.py`, `app/orders.py`, `src/okl/cli/`.
+
+```bash
+python3 ci/check-gone.py && pytest tests/test_docs.py::test_gone "tests/test_docs.py::ROOT" tests/test_docs.py
+```
+"""
+    found, _ = check.problems({"a.md": page}, files, {}, set())
+    assert sorted(found) == sorted(
+        [f"a.md: `{p}` is not in this repository" for p in ("ci/check-gone.py", "gone.sh", "hooks/*.zsh", "src/okl/gone.py")]
+        + [f"a.md: `tests/test_docs.py` has no {n}" for n in ("ROOT", "test_gone")])
+
+    # A file okl writes for the reader, while the source named for it writes it, and the reader's own.
+    page = "`.github/okl-version`, `docs/adr/0001-money.md`"
+    assert check.problems({"a.md": page}, files, {".github/okl-version": "src/okl/cli/install.py"}, {"docs/adr/"})[0] == []
+    assert check.problems({"a.md": page}, files, {".github/okl-version": "src/okl/decide.py"}, {"docs/adr/"})[0] == [
+        "src/okl/decide.py does not write .github/okl-version any more: correct the pages that name it"]
+    assert check.problems({"a.md": "`README.md`"}, files, {}, {"docs/adr/", "src/okl/drift.py"})[0] == [
+        "no page names docs/adr/ any more: take it off the list",
+        "src/okl/drift.py is in this repository now: take it off the list"]
+
+
+def _pin_problems(guide: str, version: str) -> list[str]:
+    """What the guide's CI examples install that is not `version`, and an example that pins none."""
+    pins = re.findall(r'OKL_VERSION: "([^"]*)"', guide), re.findall(r"observed-knowledge-ledger==(\d[^\"'\s]*)", guide)
+    named = ("the GitLab example's OKL_VERSION", "the Azure example's pip install")
+    return [f"{where} is not there" for where, found in zip(named, pins, strict=True) if not found] + [
+        f"{where} is {v}; pyproject.toml is at {version}"
+        for where, found in zip(named, pins, strict=True) for v in found if v != version]
+
+
+def test_the_guides_ci_examples_pin_this_version():
+    """They are changed by hand at each release, and with the version before put back every test passed
+    (#648): a reader who copies one installs an okl older than the hooks it is given."""
+    import tomllib
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    guide = (ROOT / "docs" / "GETTING-STARTED.md").read_text()
+
+    assert _pin_problems(guide, version) == []
+    assert _pin_problems(guide.replace(version, "0.0.1"), version) == [
+        f"the GitLab example's OKL_VERSION is 0.0.1; pyproject.toml is at {version}",
+        f"the Azure example's pip install is 0.0.1; pyproject.toml is at {version}"]
+    assert len(_pin_problems("", version)) == 2
+
+
+def test_local_models_are_optional_and_off_as_the_docs_say(tmp_path, monkeypatch):
+    """docs/WHERE-THIS-SITS.md: "local embedding models are optional, and off until you turn them on" (#648).
+    Optional: a plain install brings none. Off: with nothing set, a check on a store nobody ran `okl embed` or
+    `okl warm index` on reaches no model."""
+    import tomllib
+
+    from okl import client, rerank, semantic, warm
+    said = " ".join((ROOT / "docs" / "WHERE-THIS-SITS.md").read_text().split())
+    assert "local embedding models are optional, and off until you turn them on" in said
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["dependencies"] == []
+
+    for k in [k for k in os.environ if k.startswith("OKL_")]:
+        monkeypatch.delenv(k)
+    monkeypatch.chdir(tmp_path)
+    client.save_config({"repo": "r"}, root=tmp_path)
+    okl = client.Client()
+    # None for warm is its default: on for a store `okl warm index` has embedded. Hybrid and warm reach no model
+    # on a store without vectors, whatever they are set to, so the check below cannot show these defaults.
+    assert (okl.hybrid, okl.rerank, okl.warm) == (None, False, None)
+    okl.record(type="Rule", title="scope order lookups to the signed-in customer", scope="repo:r")
+
+    asked = []           # recorded, not raised: a check whose model fails says so and goes on
+    for module, name in ((warm, "_ask"), (warm, "start"), (semantic, "load_model"), (rerank, "load_model")):
+        monkeypatch.setattr(module, name, lambda *_a, _n=f"{module.__name__}.{name}", **_k: asked.append(_n))
+    assert okl.check("order lookups for a customer")["match_count"] == 1
+    assert asked == []
 
 
 # The other direction (#455, lesson omission-drift-uncaught): the checks above fail a doc that
