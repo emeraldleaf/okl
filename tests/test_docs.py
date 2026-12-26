@@ -796,16 +796,25 @@ def test_the_doc_path_check_run_by_hand_reads_the_commit(tmp_path):
     assert after.returncode == 1 and "AGENTS.md: `src/okl/gone.py` is not in this repository" in after.stderr
 
 
-_PINS = {"OKL_VERSION": re.compile(r"""OKL_VERSION["']?\s*[:=]+\s*["']?([^\s"'`<&;,)#]*)"""),
-         "observed-knowledge-ledger": re.compile(r"""observed-knowledge-ledger(?:\[[^\]]*\])?\s*[=~]=+\s*([^\s"'`<&;,)]*)""")}
+_OKL_NAMES = re.compile(r"observed-knowledge-ledger|emeraldleaf/okl(?:\.git)?(?=@)|OKL_VERSION")   # what a reader installs okl by
+_NUMBER = re.compile(r"(?<![\w.$-])v?(\d[\w.]*)")
+_SET_TO_A_WORD = re.compile(r"""(?:\[[^\]]*\])?["']?\s*(?:[=:<>~!]+|@)\s*["']?(?!v\d)([A-Za-z][\w.]*)""")
 
 
 def _pin_problems(pages: dict[str, str], version: str) -> list[str]:
-    """Every okl a page installs that is not `version`. A shell variable and X.Y.Z are no version; anything
-    else is one, so a pin written in a way not thought of here fails."""
-    return [f"{page}: {what} is {pin or 'empty'}; pyproject.toml is at {version}"
-            for page, text in pages.items() for what, pin_of in _PINS.items() for pin in pin_of.findall(text)
-            if pin not in (version, "X.Y.Z") and not pin.startswith("$")]
+    """Every number after one of okl's names, on the same line, that is not `version`, and every word a name
+    is set to. How the pin is written does not matter; a shell variable and X.Y.Z are no version. A pin on
+    the line after its name is not seen."""
+    found = []
+    for page, text in pages.items():
+        for line in text.splitlines():
+            for name in _OKL_NAMES.finditer(line):
+                rest = line[name.end():]
+                word = _SET_TO_A_WORD.match(rest)
+                pins = [n.rstrip(".") for n in _NUMBER.findall(rest)] + ([word[1]] if word else [])
+                found += [f"{page}: {name[0]} is {pin}; pyproject.toml is at {version}"
+                          for pin in pins if pin not in (version, "X.Y.Z")]
+    return found
 
 
 def test_every_okl_version_a_page_installs_is_this_one():
@@ -822,14 +831,19 @@ def test_every_okl_version_a_page_installs_is_this_one():
 
     guide = pages["docs/GETTING-STARTED.md"]        # its GitLab and its Azure example each pin one
     assert _pin_problems({"g.md": guide.replace(version, "0.0.1")}, version) == [
-        f"g.md: {what} is 0.0.1; pyproject.toml is at {version}" for what in _PINS]
+        f"g.md: {what} is 0.0.1; pyproject.toml is at {version}" for what in ("OKL_VERSION", "observed-knowledge-ledger")]
 
     for stale in ("pip install observed-knowledge-ledger==0.0.1", "`observed-knowledge-ledger[mcp,warm]==0.0.1`",
-                  "observed-knowledge-ledger ~= 0.0.1", "<code>observed-knowledge-ledger==0.0.1</code>",
+                  "observed-knowledge-ledger ~= 0.0.1", "observed-knowledge-ledger>=0.0.1", "observed-knowledge-ledger@0.0.1",
+                  "observed-knowledge-ledger==1", "git+https://github.com/emeraldleaf/okl@v0.0.1",
+                  "git+https://github.com/emeraldleaf/okl.git@main", "observed-knowledge-ledger, version 0.0.1",
+                  "<code>observed-knowledge-ledger==0.0.1</code>",
                   "OKL_VERSION: 0.0.1", "OKL_VERSION: '0.0.1'", "export OKL_VERSION=0.0.1", '"OKL_VERSION": "0.0.1"',
                   f"OKL_VERSION={version}rc1", "OKL_VERSION: latest"):
         assert len(_pin_problems({"README.md": stale}, version)) == 1, stale
     for fine in ('"observed-knowledge-ledger==$OKL_VERSION"', "observed-knowledge-ledger==X.Y.Z",
+                 "uvx --with 'mcp>=1.2' observed-knowledge-ledger mcp", "https://github.com/emeraldleaf/okl/issues/7",
+                 f"git+https://github.com/emeraldleaf/okl@v{version}",
                  f"observed-knowledge-ledger[mcp]=={version}", f"OKL_VERSION: {version}", f"export OKL_VERSION={version}; okl check",
                  "pip install observed-knowledge-ledger", "OKL_VERSION is the version you run"):
         assert _pin_problems({"README.md": fine}, version) == [], fine
