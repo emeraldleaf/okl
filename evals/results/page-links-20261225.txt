@@ -1,4 +1,4 @@
-REPORT §4cc. python3 evals/page_links.py score, at f078a756, over history up to ea6f126e.
+REPORT §4cc. python3 evals/page_links.py score, at 847d3794, over history up to ea6f126e.
 The cases and their readings are as committed at 4899c69c. Rescored 2026-12-26: the first run gave git a date with no
 time, which it reads as that day at the hour of the run, and counted pages over 103 changes instead of 110. No case's
 result moved.
@@ -35,6 +35,12 @@ Pages named per pull request, over 110 that change code
   R2: mean 0.8, median 0, most 10, none in 76
   R3: mean 2.1, median 1, most 14, none in 46
   R4: mean 4.8, median 4, most 24, none in 33
+
+95% intervals, 10,000 draws: reach over 8 changes, pages over 110 pull requests
+  R1: reach 0% to 30%, pages 3.3 to 4.8
+  R2: reach 0% to 30%, pages 0.5 to 1.1
+  R3: reach 0% to 30%, pages 1.6 to 2.7
+  R4: reach 31% to 83%, pages 3.9 to 5.8
 
 After the result, on the same cases, so exploratory (a one-off script, not kept):
 R4 as registered                         7/13 misses ['COSTS-AND-KNOBS.md@8ed0', 'README.md@95c3', 'GETTING-STARTED.md@95c3', 'AGENTS.md@6e8a', 'CLAUDE.md@6e8a', 'THESIS.md@b5c8'] | mean 4.8 median 4.0 max 24

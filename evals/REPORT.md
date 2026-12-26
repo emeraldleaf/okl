@@ -9976,6 +9976,25 @@ Receipt `page-links-20261225.txt`. The cases are candidates: one agent's reading
 
 The mark was 70% of the cases at no more than 4 pages, so nothing is built from these.
 
+**How sure this is: a pilot, not a confirmed result.** The plan above leaves out what [EVALUATION.md](../docs/EVALUATION.md)
+asks of a pre-registration: the unit, the power, a reading on intervals, and an answer key somebody else checked. The
+13 cases come from only 8 changes, so the change is the unit. Drawing whole changes again, 95% of the draws give:
+
+| rule | sentences caught | pages per pull request |
+|---|---|---|
+| R1 | 0% to 30% | 3.3 to 4.8 |
+| R2 | 0% to 30% | 0.5 to 1.1 |
+| R3 | 0% to 30% | 1.6 to 2.7 |
+| R4 | 31% to 83% | 3.9 to 5.8 |
+
+R1, R2 and R3 fall short of 70% whichever changes are drawn. **R4 is inconclusive:** both its figures are on the wrong side of
+the mark, and both intervals reach the right side. It did not earn being built, and it is not shown to fail. The mark also
+allowed a pass by a single case, which is no margin.
+
+**The plan's fallback is withdrawn.** It would have written a new rule on the older half of these cases and tested it on
+the newer half. Every case has now been scored and its misses read, and one correction's cases can fall in both halves, so
+the newer half is no test. A new rule needs cases not read yet.
+
 **R2 and R4 were scored narrower than the plan words them** (found in review, after the result). The scorer counts a
 name only if it has an underscore, or is a flag of four letters or more: `--run`, `--yes` and a plain word such as
 `verify` are never matched, even where a page shows them as code. The numbers above are the narrower rules'. Neither
