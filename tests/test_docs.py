@@ -726,7 +726,7 @@ def test_every_file_of_this_repo_the_docs_name_is_there():
     assert {"README.md", "CLAUDE.md", "docs/ARCHITECTURE.md", "docs/overview/okl-anatomy.html"} <= set(pages)
 
 
-def test_the_doc_path_check_names_what_is_missing_and_a_list_entry_that_no_longer_holds():
+def test_the_doc_path_check_names_what_is_missing_and_a_list_entry_that_no_longer_holds(tmp_path):
     """Red where it should be, and quiet on a placeholder, a URL, and a file of another folder."""
     check = _doc_paths()
     files = check.tracked()
@@ -745,8 +745,10 @@ python3 ci/check-gone.py && pytest tests/test_docs.py::test_gone "tests/test_doc
     # Every part of a selector, and not what a parametrized test's brackets hold.
     where = "tests/review_transcripts.py"
     assert check.names(f"`{where}::A::b[c-d]`", {"tests"}) == {(where, "A::b")}
-    assert check._defines("src/okl/store.py", "Store") and check._defines("src/okl/store.py", "Store::get")
-    assert not check._defines("src/okl/store.py", "Store::gone") and not check._defines("src/okl/store.py", "get::Store")
+    module = tmp_path / "test_a.py"
+    module.write_text("class A:\n    class A:\n        def b(self): ...\n")
+    assert [n for n in ("A", "A::A", "A::A::b", "A::gone", "b::A", "A::A::A") if check._defines(str(module), n)] == [
+        "A", "A::A", "A::A::b"]
 
     # A file okl writes for the reader, while the source named for it writes it, and the reader's own.
     page = "`.github/okl-version`, `docs/adr/0001-money.md`"

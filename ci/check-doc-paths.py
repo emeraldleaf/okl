@@ -88,7 +88,7 @@ def names(text: str, folders: set[str]) -> set[tuple[str, str]]:
                 continue                                  # a placeholder, a URL, an option
             first, slash, _ = word.partition("/")
             if (slash and first in folders) or (not slash and re.fullmatch(r"\w[\w-]*\.(?:py|sh)", word)):
-                found.add((word, re.match(r"(?:\w+(?:::(?=\w))?)*", member)[0]))
+                found.add((word, re.match(r"\w*(?:::\w+)*", member)[0]))
     return found
 
 
@@ -107,7 +107,7 @@ def _defines(file: str, name: str) -> bool:
     """Whether a Python file defines `name`, each part of `Class::method` inside the one before."""
     inside: list[ast.AST] = [ast.parse((REPO / file).read_text())]
     for part in name.split("::"):
-        inside = [n for scope in inside for n in ast.walk(scope) if n is not scope and n not in inside
+        inside = [n for scope in inside for n in ast.walk(scope) if n is not scope
                   and isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) and n.name == part]
     return bool(inside)
 
