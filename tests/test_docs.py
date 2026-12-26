@@ -796,7 +796,7 @@ def test_the_doc_path_check_run_by_hand_reads_the_commit(tmp_path):
     assert after.returncode == 1 and "AGENTS.md: `src/okl/gone.py` is not in this repository" in after.stderr
 
 
-_PINS = {"OKL_VERSION": re.compile(r"""OKL_VERSION["']?\s*[:=]+\s*["']?([^\s"'`<&#]*)"""),
+_PINS = {"OKL_VERSION": re.compile(r"""OKL_VERSION["']?\s*[:=]+\s*["']?([^\s"'`<&;,)#]*)"""),
          "observed-knowledge-ledger": re.compile(r"""observed-knowledge-ledger(?:\[[^\]]*\])?\s*[=~]=+\s*([^\s"'`<&;,)]*)""")}
 
 
@@ -830,7 +830,7 @@ def test_every_okl_version_a_page_installs_is_this_one():
                   f"OKL_VERSION={version}rc1", "OKL_VERSION: latest"):
         assert len(_pin_problems({"README.md": stale}, version)) == 1, stale
     for fine in ('"observed-knowledge-ledger==$OKL_VERSION"', "observed-knowledge-ledger==X.Y.Z",
-                 f"observed-knowledge-ledger[mcp]=={version}", f"OKL_VERSION: {version}",
+                 f"observed-knowledge-ledger[mcp]=={version}", f"OKL_VERSION: {version}", f"export OKL_VERSION={version}; okl check",
                  "pip install observed-knowledge-ledger", "OKL_VERSION is the version you run"):
         assert _pin_problems({"README.md": fine}, version) == [], fine
 
