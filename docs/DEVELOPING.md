@@ -297,10 +297,11 @@ honest:
   its COMMANDS.md entry, or a reason in `DEFAULT_NOT_STATED`; and the minimum Python the README and the
   guide state, and the CI Pythons named here, are the ones `pyproject.toml` and `ci.yml` hold.
 - **A file a living doc names is there** (#314). `ci/check-doc-paths.py`, run by `tests/test_docs.py`, holds
-  each file name and path, and each name after `::`, in the README, CLAUDE.md, CONTRIBUTING, `evals/README.md`
-  and `docs/`. One that is not here fails until it is on a list: a file okl writes in the reader's
-  repository in `WRITTEN`, with the source that names it, and a reader's own file in an example in
-  `EXAMPLES`. It reads names, not sentences: what a page says a file does is not checked.
+  each file name and path, and each name after `::`, in every page but those its `LEFT_OUT` names with a
+  reason (dated records, and pages whose paths are the reader's). One that is not here fails until it is
+  on a list: a file okl writes in the reader's repository in `WRITTEN`, with the source that names it, and
+  a reader's own file in an example in `EXAMPLES`. It reads names, not sentences: what a page says a file
+  does is not checked.
 - **A result that answers an open question says so.** The docs' "not yet measured", "unmeasured"
   and "still open" sentences are listed in `tests/test_docs.py` (`OPEN_QUESTIONS`), each with
   the question it waits on. When a result answers one, write ``Settles open question `<id>` ``

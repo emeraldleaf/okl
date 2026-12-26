@@ -13,6 +13,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -723,10 +724,13 @@ def test_every_file_of_this_repo_the_docs_name_is_there():
 
     assert found == []
     assert checked > 200, checked             # the docs name hundreds; few found means a broken reader
-    assert {"README.md", "CLAUDE.md", "docs/ARCHITECTURE.md", "docs/overview/okl-anatomy.html"} <= set(pages)
+    assert {"README.md", "CLAUDE.md", "AGENTS.md", "SECURITY.md", "examples/python-fastapi/README.md",
+            "docs/ARCHITECTURE.md", "docs/overview/okl-anatomy.html"} <= set(pages)
+    # A page is read unless a reason leaves it out, and every reason still leaves one out.
+    assert [start for start in check.LEFT_OUT if not any(f.startswith(start) for f in files)] == []
 
 
-def test_the_doc_path_check_names_what_is_missing_and_a_list_entry_that_no_longer_holds(tmp_path):
+def test_the_doc_path_check_names_what_is_missing_and_a_list_entry_that_no_longer_holds():
     """Red where it should be, by any extension a file here has and whatever its first folder, and quiet on a
     placeholder and a URL."""
     check = _doc_paths()
@@ -749,9 +753,8 @@ python3 ci/check-gone.py && pytest tests/test_docs.py::test_gone "tests/test_doc
     # Every part of a selector, and not what a parametrized test's brackets hold.
     where = "tests/review_transcripts.py"
     assert check.names(f"`{where}::A::b[c-d]` `{where}::A.` ", files) == {(where, "A::b"), (where, "A")}
-    module = tmp_path / "test_a.py"
-    module.write_text("class A:\n    class A:\n        def b(self): ...\n")
-    assert [n for n in ("A", "A::A", "A::A::b", "A::gone", "b::A", "A::A::A") if check._defines(str(module), n)] == [
+    source = "class A:\n    class A:\n        def b(self): ...\n"
+    assert [n for n in ("A", "A::A", "A::A::b", "A::gone", "b::A", "A::A::A") if check._defines(source, n)] == [
         "A", "A::A", "A::A::b"]
 
     # A file okl writes for the reader, while the source named for it writes it, and the reader's own.
@@ -771,6 +774,26 @@ def test_the_doc_path_check_reads_this_repository_whatever_git_dir_says(tmp_path
     control = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True).stdout
     assert control == "", "the control: git itself answers for the other one"
     assert "README.md" in _doc_paths().tracked()
+
+
+def test_the_doc_path_check_run_by_hand_reads_the_commit(tmp_path):
+    """An edit not committed is not what main would be judged on (CLAUDE.md: audits read the repo): it passes
+    until it is committed, then fails with 1."""
+    clone = tmp_path / "okl"
+    subprocess.run(["git", "clone", "-q", "--shared", str(ROOT), str(clone)], check=True)
+    for script in ("check-doc-paths.py", "check-doc-commands.py"):     # as they are here, committed or not
+        (clone / "ci" / script).write_text((ROOT / "ci" / script).read_text())
+
+    def run() -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(clone / "ci" / "check-doc-paths.py")], capture_output=True, text=True)
+    page = clone / "AGENTS.md"
+    page.write_text(page.read_text() + "\nSee `src/okl/gone.py`.\n")
+    before = run()
+    assert "gone.py" not in before.stdout + before.stderr
+    subprocess.run(["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                    "-c", "commit.gpgsign=false", "commit", "-qm", "x", "AGENTS.md"], check=True)
+    after = run()
+    assert after.returncode == 1 and "AGENTS.md: `src/okl/gone.py` is not in this repository" in after.stderr
 
 
 def _pin_problems(guide: str, version: str) -> list[str]:
