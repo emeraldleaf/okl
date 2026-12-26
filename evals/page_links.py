@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import collections
 import functools
+import itertools
 import json
 import random
 import re
@@ -183,7 +184,10 @@ def wider(change: str, commands: bool = False, removed_only: bool = False) -> se
     lines = [ln for ln in diff if ln[:1] in ("-", "" if removed_only else "+") and ln[:3] not in ("---", "+++") and ln]
     names, said = set(_NAME.findall(" ".join(ln[1:] for ln in lines))), set()
     if commands:
-        near = " ".join(ln for ln in diff if ln[:1] in "@+-")       # a hunk's heading names the function it is in
+        # A hunk's heading names the function it is in: with `removed_only`, only a hunk that removed something.
+        heads = [ln for ln, after in itertools.pairwise(diff)
+                 if ln.startswith("@@") and (after.startswith("-") or not removed_only)]
+        near = " ".join(heads + lines)
         said = {m for ln in lines for m in _COMMAND.findall(ln)} | {m.replace("_", "-") for m in re.findall(r"\bcmd_(\w+)", near)}
     out = set()
     for line in git("ls-tree", "-r", f"{change}^1").splitlines():
