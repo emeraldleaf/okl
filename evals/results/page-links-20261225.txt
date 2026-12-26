@@ -1,4 +1,4 @@
-REPORT §4cc. python3 evals/page_links.py score, at 847d3794, over history up to ea6f126e.
+REPORT §4cc. python3 evals/page_links.py score, at 36436fab, over history up to ea6f126e.
 The cases and their readings are as committed at 4899c69c. Rescored 2026-12-26: the first run gave git a date with no
 time, which it reads as that day at the hour of the run, and counted pages over 103 changes instead of 110. No case's
 result moved.
@@ -42,9 +42,7 @@ Pages named per pull request, over 110 that change code
   R3: reach 0% to 30%, pages 1.6 to 2.7
   R4: reach 31% to 83%, pages 3.9 to 5.8
 
-After the result, on the same cases, so exploratory (a one-off script, not kept):
-R4 as registered                         7/13 misses ['COSTS-AND-KNOBS.md@8ed0', 'README.md@95c3', 'GETTING-STARTED.md@95c3', 'AGENTS.md@6e8a', 'CLAUDE.md@6e8a', 'THESIS.md@b5c8'] | mean 4.8 median 4.0 max 24
-R4, edited pages too                     10/13 misses ['AGENTS.md@6e8a', 'CLAUDE.md@6e8a', 'THESIS.md@b5c8'] | mean 7.1 median 5.0 max 25
-R4 edited + okl commands                 12/13 misses ['THESIS.md@b5c8'] | mean 15.2 median 17.0 max 36
-removed lines only, edited + commands    12/13 misses ['THESIS.md@b5c8'] | mean 9.3 median 5.0 max 34
-living pages now/then [43, 33]
+After the result, on the same cases, so exploratory: python3 evals/page_links.py explore
+  R4, edited pages too: 10 of 13, pages mean 7.1, median 5, most 25
+  and okl's command names: 12 of 13, pages mean 15.2, median 17, most 36
+  and removed lines only: 12 of 13, pages mean 9.3, median 5, most 34
