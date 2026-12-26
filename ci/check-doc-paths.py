@@ -118,7 +118,7 @@ def _here(path: str, files: list[str]) -> list[str]:
     file named alone or by its last folders (`cli/__init__.py`), each one that ends so. Not for a path that
     starts at one of this repository's folders: `hooks/x.sh` gone from here is not okl's scaffold copy of it."""
     if "/" not in path:
-        return [f for f in files if f.rsplit("/", 1)[-1] == path]
+        return [f for f in files if fnmatch.fnmatchcase(f.rsplit("/", 1)[-1], path)]
     whole = path.rstrip("/")
     if "*" in whole:
         return [f for f in files if fnmatch.fnmatchcase(f, whole)]

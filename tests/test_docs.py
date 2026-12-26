@@ -733,7 +733,7 @@ def test_the_doc_path_check_names_what_is_missing_and_a_list_entry_that_no_longe
     files = check.tracked()
     page = """The gate is in `src/okl/gone.py:12`, `src/okl/drift.py:12` or `drift.py`, not `gone.sh`; `hooks/*.sh` and
 `hooks/*.zsh`; `ci/check-<name>.py`, `https://a.example/src/okl/gone.py`, `src/okl/cli/`, `cli/__init__.py`;
-`./src/okl/away.py`, `see src/okl/colon.py: it`, `see src/okl/stop.py.`, `renamed/drift.py`, `gone.json`, `hooks/okl/`.
+`./src/okl/away.py`, `see src/okl/colon.py: it`, `see src/okl/stop.py.`, `renamed/drift.py`, `gone.json`, `hooks/okl/`, `check-*.py`.
 
 ```bash
 python3 ci/check-gone.py && pytest tests/test_docs.py::test_gone "tests/test_docs.py::ROOT" tests/test_docs.py
