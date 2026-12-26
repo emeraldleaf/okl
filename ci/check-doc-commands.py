@@ -45,13 +45,17 @@ WRAPPERS = (("python", "-m"), ("python3", "-m"), ("uv", "run"), ("exec",), ("tim
 SHIPPED = (".claude/skills", ".claude/commands", "src/okl/scaffold")
 
 
+def dated(f: str) -> bool:
+    """Whether a file under docs/ is a record of its day, where an old name is history and not a claim."""
+    return f.startswith(("docs/posts/", "docs/decisions/")) or "RECEIPT" in f
+
+
 def docs() -> dict[str, str]:
     """The committed docs a reader is told things in, and the files okl ships for an agent to
     follow (CLAUDE.md: audits read the repo)."""
     out = subprocess.run(["git", "-C", str(REPO), "ls-files", "README.md", "docs", *SHIPPED],
                          capture_output=True, text=True, check=True).stdout.split()
-    keep = [f for f in out if f.endswith((".md", ".html"))
-            and not f.startswith(("docs/posts/", "docs/decisions/")) and "RECEIPT" not in f]
+    keep = [f for f in out if f.endswith((".md", ".html")) and not dated(f)]
     return {f: (REPO / f).read_text() for f in keep}
 
 

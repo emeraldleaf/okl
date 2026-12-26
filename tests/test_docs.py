@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import ast
 import json
+import os
 import re
 import subprocess
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -702,6 +704,180 @@ okl log
     found, _ = check.problems({"a.md": doc})
 
     assert found == ["a.md: `okl frobnicate` is not a command", "a.md: `okl init` has no --no-sead"]
+
+
+def _doc_paths():
+    """ci/check-doc-paths.py, loaded as a module: it is a script, not a package."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("check_doc_paths", ROOT / "ci" / "check-doc-paths.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_every_file_of_this_repo_the_docs_name_is_there():
+    """A moved module or a renamed script fails here until the pages that name it follow (#314)."""
+    check = _doc_paths()
+    files = check.tracked()
+    pages = check.docs(files)
+    found, checked = check.problems(pages, files, check.WRITTEN, check.EXAMPLES)
+
+    assert found == []
+    assert checked > 200, checked             # the docs name hundreds; few found means a broken reader
+    assert {"README.md", "CLAUDE.md", "AGENTS.md", "SECURITY.md", "examples/python-fastapi/README.md",
+            "docs/ARCHITECTURE.md", "docs/overview/okl-anatomy.html"} <= set(pages)
+    # A page is read unless a reason leaves it out, and every reason still leaves one out.
+    assert [start for start in check.LEFT_OUT if not any(f.startswith(start) for f in files)] == []
+
+
+def test_the_doc_path_check_names_what_is_missing_and_a_list_entry_that_no_longer_holds():
+    """Red where it should be, by any extension a file here has and whatever its first folder, and quiet on a
+    placeholder and a URL."""
+    check = _doc_paths()
+    files = check.tracked()
+    page = """The gate is in `src/okl/gone.py:12`, `src/okl/drift.py:12` or `drift.py`, not `gone.sh`; `hooks/*.sh` and
+`hooks/*.zsh`; `ci/check-<name>.py`, `https://a.example/src/okl/gone.py`, `src/okl/cli/`, `cli/__init__.py`;
+`./src/okl/away.py`, `see src/okl/colon.py: it`, `see src/okl/stop.py.`, `renamed/drift.py`, `gone.json`, `hooks/okl/`, `check-*.py`.
+
+```bash
+python3 ci/check-gone.py && pytest tests/test_docs.py::test_gone "tests/test_docs.py::ROOT" tests/test_docs.py
+```
+"""
+    found, _ = check.problems({"a.md": page}, files, {}, set())
+    assert sorted(found) == sorted(
+        [f"a.md: `{p}` is not in this repository" for p in (
+            "ci/check-gone.py", "gone.sh", "hooks/*.zsh", "src/okl/gone.py", "src/okl/away.py", "src/okl/colon.py",
+            "src/okl/stop.py", "renamed/drift.py", "gone.json", "hooks/okl/")]
+        + [f"a.md: `tests/test_docs.py` has no {n}" for n in ("ROOT", "test_gone")])
+
+    # Every part of a selector, and not what a parametrized test's brackets hold.
+    where = "tests/review_transcripts.py"
+    assert check.names(f"`{where}::A::b[c-d]` `{where}::A.` ", files) == {(where, "A::b"), (where, "A")}
+    source = "class A:\n    class A:\n        def b(self): ...\n"
+    assert [n for n in ("A", "A::A", "A::A::b", "A::gone", "b::A", "A::A::A") if check._defines(source, n)] == [
+        "A", "A::A", "A::A::b"]
+
+    # A file okl writes for the reader, while the source named for it writes it, and the reader's own.
+    page = "`.github/okl-version`, `docs/adr/0001-money.md`"
+    assert check.problems({"a.md": page}, files, {".github/okl-version": "src/okl/cli/install.py"}, {"docs/adr/"})[0] == []
+    assert check.problems({"a.md": page}, files, {".github/okl-version": "src/okl/decide.py"}, {"docs/adr/"})[0] == [
+        "src/okl/decide.py does not write .github/okl-version any more: correct the pages that name it"]
+    assert check.problems({"a.md": "`README.md`"}, files, {}, {"docs/adr/", "src/okl/drift.py"})[0] == [
+        "no page names docs/adr/ any more: take it off the list",
+        "src/okl/drift.py is in this repository now: take it off the list"]
+
+
+def test_the_doc_path_check_reads_this_repository_whatever_git_dir_says(tmp_path, monkeypatch):
+    """Started from another repository's git hook, it would hold these docs to that one's files (#651)."""
+    subprocess.run(["git", "init", "-q", str(tmp_path / "other")], check=True)
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "other" / ".git"))
+    control = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True).stdout
+    assert control == "", "the control: git itself answers for the other one"
+    assert "README.md" in _doc_paths().tracked()
+
+
+def test_the_doc_path_check_run_by_hand_reads_the_commit(tmp_path):
+    """An edit not committed is not what main would be judged on (CLAUDE.md: audits read the repo): it passes
+    until it is committed, then fails with 1."""
+    clone = tmp_path / "okl"
+    subprocess.run(["git", "clone", "-q", "--shared", str(ROOT), str(clone)], check=True)
+    for script in ("check-doc-paths.py", "check-doc-commands.py"):     # as they are here, committed or not
+        (clone / "ci" / script).write_text((ROOT / "ci" / script).read_text())
+
+    def run() -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(clone / "ci" / "check-doc-paths.py")], capture_output=True, text=True)
+    page = clone / "AGENTS.md"
+    page.write_text(page.read_text() + "\nSee `src/okl/gone.py`.\n")
+    before = run()
+    assert "gone.py" not in before.stdout + before.stderr
+    subprocess.run(["git", "-C", str(clone), "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                    "-c", "commit.gpgsign=false", "commit", "-qm", "x", "AGENTS.md"], check=True)
+    after = run()
+    assert after.returncode == 1 and "AGENTS.md: `src/okl/gone.py` is not in this repository" in after.stderr
+
+
+_OKL_NAMES = re.compile(r"observed-knowledge-ledger|emeraldleaf/okl(?:\.git)?(?=@)|OKL_VERSION")   # what a reader installs okl by
+_PIN = re.compile(r"(?<![\w.$-])v?(\d[\w.+-]*)")
+_OTHER_PIN = re.compile(r"[A-Za-z][\w-]*(?:\[[^\]]*\])?\s*(?:[=<>~!]=+|[<>@])\s*v?\d[\w.+-]*")   # another package's, on okl's line
+_SET_TO_A_WORD = re.compile(r"""(?:\[[^\]]*\])?["']?\s*(?:[=:<>~!]+|@)\s*["']?(?!v\d|[\w+]+://)([A-Za-z][\w.]*)""")
+
+
+def _pin_problems(pages: dict[str, str], version: str) -> list[str]:
+    """Every number after one of okl's names, on the same line, that is not `version`, and every word a name
+    is set to. How the pin is written does not matter; a shell variable and X.Y.Z are no version. A pin on
+    the line after its name is not seen."""
+    found = []
+    for page, text in pages.items():
+        for line in text.splitlines():
+            for name in _OKL_NAMES.finditer(line):
+                rest = line[name.end():]
+                word = _SET_TO_A_WORD.match(rest)
+                pins = [n.rstrip(".") for n in _PIN.findall(_OTHER_PIN.sub("", rest))] + ([word[1]] if word else [])
+                found += [f"{page}: {name[0]} is {pin}; pyproject.toml is at {version}"
+                          for pin in pins if pin not in (version, "X.Y.Z")]
+    return found
+
+
+def test_every_okl_version_a_page_installs_is_this_one():
+    """They are changed by hand at each release, and with the version before put back every test passed
+    (#648): a reader who copies one installs an okl older than the hooks it is given."""
+    import tomllib
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    check = _doc_paths()
+    files = check.tracked()
+    # Two of the pages the path check leaves out are living ones: only their paths are the reader's.
+    pages = check.docs(files) | {f: check.in_checkout(f) for f in files if f.endswith(".md")
+                                 and f.startswith(("docs/FROM-SCRATCH.md", "src/okl/scaffold/"))}
+    assert _pin_problems(pages, version) == []
+
+    guide = pages["docs/GETTING-STARTED.md"]        # its GitLab and its Azure example each pin one
+    assert _pin_problems({"g.md": guide.replace(version, "0.0.1")}, version) == [
+        f"g.md: {what} is 0.0.1; pyproject.toml is at {version}" for what in ("OKL_VERSION", "observed-knowledge-ledger")]
+
+    for stale in ("pip install observed-knowledge-ledger==0.0.1", "`observed-knowledge-ledger[mcp,warm]==0.0.1`",
+                  "observed-knowledge-ledger ~= 0.0.1", "observed-knowledge-ledger>=0.0.1", "observed-knowledge-ledger@0.0.1",
+                  "observed-knowledge-ledger==1", "git+https://github.com/emeraldleaf/okl@v0.0.1",
+                  "git+https://github.com/emeraldleaf/okl.git@main", "observed-knowledge-ledger, version 0.0.1",
+                  "pip install 'mcp>=1.2' observed-knowledge-ledger[mcp]==0.0.1 'uvicorn>=0.3'",
+                  "<code>observed-knowledge-ledger==0.0.1</code>",
+                  "OKL_VERSION: 0.0.1", "OKL_VERSION: '0.0.1'", "export OKL_VERSION=0.0.1", '"OKL_VERSION": "0.0.1"',
+                  f"OKL_VERSION={version}rc1", f"git+https://github.com/emeraldleaf/okl@v{version}-old", "OKL_VERSION: latest"):
+        assert len(_pin_problems({"README.md": stale}, version)) == 1, stale
+    for fine in ('"observed-knowledge-ledger==$OKL_VERSION"', "observed-knowledge-ledger==X.Y.Z",
+                 "uvx --with 'mcp>=1.2' observed-knowledge-ledger mcp", f"observed-knowledge-ledger=={version} 'mcp[cli]>=1.2' uv@0.9",
+                 f"observed-knowledge-ledger @ git+https://github.com/emeraldleaf/okl@v{version}", "https://github.com/emeraldleaf/okl/issues/7",
+                 f"git+https://github.com/emeraldleaf/okl@v{version}",
+                 f"observed-knowledge-ledger[mcp]=={version}", f"OKL_VERSION: {version}", f"export OKL_VERSION={version}; okl check",
+                 "pip install observed-knowledge-ledger", "OKL_VERSION is the version you run"):
+        assert _pin_problems({"README.md": fine}, version) == [], fine
+
+
+def test_local_models_are_optional_and_off_as_the_docs_say(tmp_path, monkeypatch):
+    """docs/WHERE-THIS-SITS.md: "local embedding models are optional, and off until you turn them on" (#648).
+    Optional: a plain install brings none. Off: with nothing set, a check on a store nobody ran `okl embed` or
+    `okl warm index` on reaches no model."""
+    import tomllib
+
+    from okl import client, rerank, semantic, warm
+    said = " ".join((ROOT / "docs" / "WHERE-THIS-SITS.md").read_text().split())
+    assert "local embedding models are optional, and off until you turn them on" in said
+    assert tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["dependencies"] == []
+
+    for k in [k for k in os.environ if k.startswith("OKL_") and k != "OKL_WARM_SOCKET"]:   # conftest's: not a real model
+        monkeypatch.delenv(k)
+    monkeypatch.chdir(tmp_path)
+    client.save_config({"repo": "r"}, root=tmp_path)
+    okl = client.Client()
+    # None for warm is its default: on for a store `okl warm index` has embedded. Hybrid and warm reach no model
+    # on a store without vectors, whatever they are set to, so the check below cannot show these defaults.
+    assert (okl.hybrid, okl.rerank, okl.warm) == (None, False, None)
+    okl.record(type="Rule", title="scope order lookups to the signed-in customer", scope="repo:r")
+
+    asked = []           # recorded, not raised: a check whose model fails says so and goes on
+    for module, name in ((warm, "_ask"), (warm, "start"), (semantic, "load_model"), (rerank, "load_model")):
+        monkeypatch.setattr(module, name, lambda *_a, _n=f"{module.__name__}.{name}", **_k: asked.append(_n))
+    assert okl.check("order lookups for a customer")["match_count"] == 1
+    assert asked == []
 
 
 # The other direction (#455, lesson omission-drift-uncaught): the checks above fail a doc that

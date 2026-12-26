@@ -228,7 +228,8 @@ That is expected; see CONTRIBUTING.
    it, so every change in the release has had at least one review. Fix what it finds first.
    Without the CLI, say in the release PR that no sweep ran.
 3. **On a `release-X.Y.Z` branch,** set the version in `pyproject.toml`, in `server.json`
-   (twice), in `.claude-plugin/plugin.json` and in `docs/GETTING-STARTED.md` (twice).
+   (twice), in `.claude-plugin/plugin.json` and in `docs/GETTING-STARTED.md` (twice). Tests hold
+   each to `pyproject.toml`.
    Rename the CHANGELOG's `## Unreleased` to `## X.Y.Z`. Run `uv lock`, so the lockfile's own
    version follows (CI's `uv sync --locked` fails otherwise). Reinstall the editable package so
    the version test passes: `pip install --no-deps -e .`.
@@ -295,6 +296,12 @@ honest:
   figures of 1 or more. In `tests/test_docs.py`, every option with a literal default has it stated in
   its COMMANDS.md entry, or a reason in `DEFAULT_NOT_STATED`; and the minimum Python the README and the
   guide state, and the CI Pythons named here, are the ones `pyproject.toml` and `ci.yml` hold.
+- **A file a living doc names is there** (#314). `ci/check-doc-paths.py`, run by `tests/test_docs.py`, holds
+  each file name and path, and each name after `::`, in every page but those its `LEFT_OUT` names with a
+  reason (dated records, and pages whose paths are the reader's). One that is not here fails until it is
+  on a list: a file okl writes in the reader's repository in `WRITTEN`, with the source that names it, and
+  a reader's own file in an example in `EXAMPLES`. It reads names, not sentences: what a page says a file
+  does is not checked.
 - **A result that answers an open question says so.** The docs' "not yet measured", "unmeasured"
   and "still open" sentences are listed in `tests/test_docs.py` (`OPEN_QUESTIONS`), each with
   the question it waits on. When a result answers one, write ``Settles open question `<id>` ``
