@@ -1,0 +1,48 @@
+REPORT §4cc. python3 evals/page_links.py score, at 2e845080, over history up to ea6f126e.
+The cases and their readings are as committed at 4899c69c. Rescored 2026-12-26: the first run gave git a date with no
+time, which it reads as that day at the hour of the run, and counted pages over 103 changes instead of 110. No case's
+result moved.
+
+A sentence the change made false
+  665c1d6f 7616be0a SECURITY.md R4 
+  665c1d6f 6e8ae80e CONTRIBUTING.md R4 
+  665c1d6f dbd25124 CONTRIBUTING.md R4 
+  f1f54ded 6e8ae80e AGENTS.md - 
+  f1f54ded 6e8ae80e CLAUDE.md - 
+  92d5fe8f 2a16a549 docs/GETTING-STARTED.md R1 R2 R3 R4 
+  dfe0d128 95c3d7c9 README.md - (the change edited this page)
+  dfe0d128 95c3d7c9 docs/GETTING-STARTED.md - (the change edited this page)
+  dfe0d128 95c3d7c9 docs/okl-how-it-works.excalidraw R4 
+  dfe0d128 c65c2400 README.md R4 
+  dfe0d128 c65c2400 docs/GETTING-STARTED.md R4 
+  b0e1a2f4 b5c874a1 docs/THESIS.md - 
+  dadb456f 8ed0b1d2 docs/COSTS-AND-KNOBS.md - (the change edited this page)
+13 cases, 3 on a page the change itself edited: R1 1 (8%), R2 1 (8%), R3 1 (8%), R4 7 (54%)
+
+Nothing false, something left out
+  9627a4a7 6e8ae80e docs/okl-sixth-surface.excalidraw R4 
+  665c1d6f 16ce9824 CONTRIBUTING.md - 
+  dfe0d128 95c3d7c9 SECURITY.md - 
+  b0e1a2f4 49d8d126 docs/THESIS.md - 
+  4dd82cc9 639f5aca README.md R1 R2 R4 
+  4dd82cc9 639f5aca docs/architecture/okl-lesson-paths.excalidraw R1 R2 R3 R4 
+  4dd82cc9 639f5aca docs/overview/okl-anatomy.html - 
+  4dd82cc9 639f5aca docs/overview/okl-overview.html - 
+8 cases, 0 on a page the change itself edited: R1 2 (25%), R2 2 (25%), R3 1 (12%), R4 3 (38%)
+
+Pages named per pull request, over 110 that change code
+  R1: mean 4.0, median 3, most 16, none in 28
+  R2: mean 0.8, median 0, most 10, none in 76
+  R3: mean 2.1, median 1, most 14, none in 46
+  R4: mean 4.8, median 4, most 24, none in 33
+
+95% intervals, 10,000 draws: reach over 8 changes, pages over 110 pull requests
+  R1: reach 0% to 30%, pages 3.3 to 4.8
+  R2: reach 0% to 30%, pages 0.5 to 1.1
+  R3: reach 0% to 30%, pages 1.6 to 2.7
+  R4: reach 31% to 83%, pages 3.9 to 5.8
+
+After the result, on the same cases, so exploratory: python3 evals/page_links.py explore
+  R4, edited pages too: 10 of 13, pages mean 7.1, median 5, most 25
+  and okl's command names: 12 of 13, pages mean 15.2, median 17, most 36
+  and removed lines only: 12 of 13, pages mean 7.9, median 4, most 34

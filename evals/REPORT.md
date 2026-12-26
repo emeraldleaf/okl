@@ -9914,6 +9914,113 @@ descriptions the run read is the one its pull request was opened with (`first_ve
 receipt, `public-repeats-review-dryrun-20261222-0341.json`), so the stand-in the design allows for an edited one was
 never needed.
 
+## 4cc. PRE-REGISTERED: which pages does a code change make due? (#317, 2026-12-25)
+
+#317 asks okl to notice when code a page describes changes, and to have the agent bring the page back in line. Before
+any of it is built, this asks how many past cases a mechanical rule would have caught, and how many pages it would
+have named to do it. No model call: git, and an agent (Claude) reading past corrections.
+
+**What was known before this was written.** The number of pages three of the rules (R1 to R3) name per pull request,
+from a replay over the merges since 2026-11-01: 3.6, 0.7 and 1.9 on average. Their reach was not known, and no case
+had been read. The list of candidate commits below had been printed, subjects only.
+
+**A case** is a page and the change that left it behind:
+- a sentence, figure or label on a living page, true of the code when it was last written;
+- a later change to main (a merge, or a commit made straight on it) whose code made it false and which left it as it was;
+- a later commit that corrected it.
+
+The candidates are the 97 commits up to `ea6f126e` that touch a living page and whose message says that a page had fallen
+behind, by a fixed pattern (`evals/page_links.py`, `SAYS_BEHIND`). Every one is read. Several sentences of one
+page left behind by one change are one case. Not cases, and counted by reason: the page was wrong from the day
+it was written; what moved was not code (a measurement, a release, another page, a wording choice); the message meant
+something else; no change could be named. The cases are committed with the change and the sentence each names, before
+any rule is scored on them.
+
+**The rules**, each read on the change's diff and the page as it stood before it:
+- **R1:** the page names a file the change touches.
+- **R2:** R1, and a name the page shows as code (a function, a flag, a setting) is on a line the change removed or rewrote.
+- **R3:** the file is among the three the page names most.
+- **R4:** a name the page shows as code is on a line the change removed, rewrote or added, whatever files the page names.
+
+A page the change itself edits is not named by any rule, so a case like that is missed by all four; those are counted.
+
+**What each costs:** pages named per pull request, over the merges since 2026-11-01 that change code.
+
+**The pass mark.** A missed page is the worse error, so reach comes first. A rule is built if it catches at least 70% of
+the cases and names no more than 4 pages per pull request on average. If more than one passes, the one that catches
+most is built, and the one naming fewer pages if they are within two cases. If none passes, nothing is built from these
+four: the misses are read, any new rule is written from the older half of the cases (by the date of the correction) and
+must pass on the newer half, and the user decides from both numbers.
+
+**What it cannot say.** The cases are pages somebody noticed and corrected, in one repository; a page nobody has corrected is
+not among them. They are one agent's reading, so candidates until someone else checks them. And a page named is not a
+page fixed: whether the agent then corrects it is a later test.
+
+**Read, before any rule was scored (2026-12-25).** All 97 were read: 13 cases, from 6 corrections and 8 changes. The other
+commits: the same change made the sentence false and corrected it (44), what moved was not code (15), a wording or
+framing choice (15), wrong or unsaid from the day it was written (4), something else (11). Two things the plan did not
+foresee. Eight times a page said nothing false and left out something new; these are no cases by the definition above, and
+are scored beside them, not with them. And 13 is few: one case is 8 points, and `CLAUDE.md` is `AGENTS.md`'s mirror, so
+two of the 13 are one sentence. Each reading is in `evals/page_links_cases.jsonl`.
+
+### Result: none of the four passes (2026-12-25)
+
+Receipt `page-links-20261225.txt`. The cases are candidates: one agent's reading, not yet checked by anyone else.
+
+| rule | sentences made false, of 13 | left out, of 8 | pages per pull request |
+|---|---|---|---|
+| R1, a file the page names | 1 (8%) | 2 | 4.0 |
+| R2, and a name on a removed line | 1 (8%) | 2 | 0.8 |
+| R3, its three most-named files | 1 (8%) | 1 | 2.1 |
+| R4, any name the page shows as code | 7 (54%) | 3 | 4.8 |
+
+The mark was 70% of the cases at no more than 4 pages, so nothing is built from these.
+
+**How sure this is: a pilot, not a confirmed result.** The plan above leaves out what [EVALUATION.md](../docs/EVALUATION.md)
+asks of a pre-registration: the unit, the power, a reading on intervals, and an answer key somebody else checked. The
+13 cases come from only 8 changes, so for the sentences caught the unit is the change: whole changes are drawn again. For
+the pages it is the pull request, of 110. 95% of 10,000 draws give:
+
+| rule | sentences caught | pages per pull request |
+|---|---|---|
+| R1 | 0% to 30% | 3.3 to 4.8 |
+| R2 | 0% to 30% | 0.5 to 1.1 |
+| R3 | 0% to 30% | 1.6 to 2.7 |
+| R4 | 31% to 83% | 3.9 to 5.8 |
+
+R1, R2 and R3 fall well short of 70%. **R4 is inconclusive:** both its figures are on the wrong side of
+the mark, and both intervals reach the right side. It did not earn being built, and it is not shown to fail. The mark also
+allowed a pass by a single case, which is no margin.
+
+**The plan's fallback is withdrawn.** It would have written a new rule on the older half of these cases and tested it on
+the newer half. Every case has now been scored and its misses read, and one correction's cases can fall in both halves, so
+the newer half is no test. A new rule needs cases not read yet.
+
+**R2 and R4 were scored narrower than the plan words them** (found in review, after the result). The scorer counts a
+name only if it has an underscore, or is a flag of four letters or more: `--run`, `--yes` and a plain word such as
+`verify` are never matched, even where a page shows them as code. The numbers above are the narrower rules'. Neither
+verdict can turn on it: R2 names only pages R1 names, so it cannot catch more than R1's 1 of 13, and counting more names
+can only add to R4's 4.8 pages, already over the mark. The scorer's names are left as they were run.
+
+**The page counts were corrected on 2026-12-26.** The first run gave git a date with no time, which git reads as that day
+at the hour of the run, so the count covered 103 changes and moved with the clock. From midnight UTC it is 110: R1 went
+from 4.3 to 4.0 pages, R3 from 2.2 to 2.1, R4 from 5.1 to 4.8. What each rule catches did not move, nor did the verdict.
+
+**Tying a page to the files it names does not work here.** This was #317's first idea. okl's pages say what okl does, not
+which file does it: 12 of the 13 pages did not name a file the change touched, or had been edited by it. A name shown
+as code reaches further.
+
+**Three of R4's six misses are pages the change itself had edited.** The author updated the page and left another sentence
+behind, so a rule that skips a page once it has been touched skips the cases most like a real oversight.
+
+**After the result, so only a pointer to what to test next** (`page_links.py explore`)**.** Naming edited pages too, R4 catches 10 of 13 at 7.1 pages
+a pull request; adding okl's own command names catches 12, at 7.9 to 15.2 pages. A name can find the page, and a page
+is too much to hand back: there are about 40. What was never tried is naming the sentence. That would be a new
+measurement with its own mark, in lines and not pages, and it needs cases these rules were not read against.
+
+**What git already shows.** 44 of the 97 corrections were made in the change that caused them, against 6 that came
+later for a sentence made false. That says nothing of the pages nobody has corrected.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
