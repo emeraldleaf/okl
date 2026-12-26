@@ -8,6 +8,7 @@ from __future__ import annotations
 import collections
 import functools
 import json
+import random
 import re
 import statistics
 import subprocess
@@ -97,6 +98,35 @@ def named(change: str) -> dict[str, set[str]] | None:
     return out
 
 
+def check_cases() -> None:
+    """Stop if a row names a commit this history lacks, or a page not there before the change: every rule would
+    count it as a miss, and the reach would read lower for a typing slip."""
+    for n, line in enumerate(CASES.read_text().splitlines(), 1):
+        row = json.loads(line)
+        for sha in (row["commit"], row.get("change", row["commit"])):
+            if not re.fullmatch("[0-9a-f]{8}", sha):      # also keeps git from reading it as an option
+                sys.exit(f"{CASES.name}:{n}: {sha!r} is not a commit id of eight characters")
+            git("cat-file", "-e", f"{sha}^{{commit}}")
+        if "page" in row and not git("ls-tree", "--name-only", f"{row['change']}^1", "--", row["page"]).strip():
+            sys.exit(f"{CASES.name}:{n}: {row['page']} is not a file before {row['change']}")
+
+
+def intervals(rows: list[dict], hits: dict[str, list[bool]], volume: list[dict]) -> None:
+    """Print a 95% interval for each rule's reach, drawing whole changes since cases of one change go together,
+    and for its pages per pull request."""
+    draw, groups = random.Random(317), collections.defaultdict(list)  # noqa: S311 - a resample, not a secret
+    for i, row in enumerate(rows):
+        groups[row["change"]].append(i)
+    keys = list(groups)
+    picks = [[i for k in draw.choices(keys, k=len(keys)) for i in groups[k]] for _ in range(10_000)]
+    print(f"95% intervals, 10,000 draws: reach over {len(keys)} changes, pages over {len(volume)} pull requests")
+    for rule in RULES:
+        got = sorted(sum(hits[rule][i] for i in p) / len(p) for p in picks)
+        n = [len(v[rule]) for v in volume]
+        pages = sorted(statistics.fmean(draw.choices(n, k=len(n))) for _ in range(10_000))
+        print(f"  {rule}: reach {got[250]:.0%} to {got[9749]:.0%}, pages {pages[250]:.1f} to {pages[9749]:.1f}")
+
+
 def cases(kind: str) -> Iterator[dict]:
     """The rows of one kind: "was", a sentence the change made false, or "omits", a page that says nothing false and
     leaves out what the change added. A candidate that is neither carries "not", its reason."""
@@ -106,8 +136,8 @@ def cases(kind: str) -> Iterator[dict]:
             yield row
 
 
-def reach(kind: str) -> None:
-    """Print which rules name each case's page, and how many each catches."""
+def reach(kind: str) -> tuple[list[dict], dict[str, list[bool]]]:
+    """Print which rules name each case's page, and how many each catches; the cases, and each rule's hits."""
     rows = sorted(cases(kind), key=lambda r: git("log", "-1", "--format=%ct", r["commit"]))
     hits, edited = {r: [] for r in RULES}, 0
     for row in rows:
@@ -120,12 +150,14 @@ def reach(kind: str) -> None:
               "(the change edited this page)" if own else "")
     print(f"{len(rows)} cases, {edited} on a page the change itself edited: "
           + ", ".join(f"{r} {sum(got)} ({sum(got) / len(got):.0%})" for r, got in hits.items()) + "\n")
+    return rows, hits
 
 
 def score() -> None:
     """Print each rule's reach on the cases and the pages it names per pull request."""
+    check_cases()
     print("A sentence the change made false")
-    reach("was")
+    rows, hits = reach("was")
     print("Nothing false, something left out")
     reach("omits")
     merges = git("log", "--first-parent", "--merges", f"--since={SINCE}", "--format=%H", UP_TO).split()
@@ -134,6 +166,8 @@ def score() -> None:
     for rule in RULES:
         n = [len(v[rule]) for v in volume]
         print(f"  {rule}: mean {statistics.mean(n):.1f}, median {statistics.median(n):g}, most {max(n)}, none in {n.count(0)}")
+    print()
+    intervals(rows, hits, volume)
 
 
 if __name__ == "__main__":
