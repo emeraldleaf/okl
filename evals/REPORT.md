@@ -9978,7 +9978,8 @@ The mark was 70% of the cases at no more than 4 pages, so nothing is built from 
 
 **How sure this is: a pilot, not a confirmed result.** The plan above leaves out what [EVALUATION.md](../docs/EVALUATION.md)
 asks of a pre-registration: the unit, the power, a reading on intervals, and an answer key somebody else checked. The
-13 cases come from only 8 changes, so the change is the unit. Drawing whole changes again, 95% of the draws give:
+13 cases come from only 8 changes, so for the sentences caught the unit is the change: whole changes are drawn again. For
+the pages it is the pull request, of 110. 95% of 10,000 draws give:
 
 | rule | sentences caught | pages per pull request |
 |---|---|---|
@@ -9987,7 +9988,7 @@ asks of a pre-registration: the unit, the power, a reading on intervals, and an 
 | R3 | 0% to 30% | 1.6 to 2.7 |
 | R4 | 31% to 83% | 3.9 to 5.8 |
 
-R1, R2 and R3 fall short of 70% whichever changes are drawn. **R4 is inconclusive:** both its figures are on the wrong side of
+R1, R2 and R3 fall well short of 70%. **R4 is inconclusive:** both its figures are on the wrong side of
 the mark, and both intervals reach the right side. It did not earn being built, and it is not shown to fail. The mark also
 allowed a pass by a single case, which is no margin.
 
