@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import time
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -230,6 +232,46 @@ def test_the_window_reads_iso_relative_the_transcript_or_a_day(tmp_path):
     assert recap.window_start(None, None, now) == now - 86_400_000
     with pytest.raises(ValueError):
         recap.window_start("yesterday-ish", None, now)
+
+
+@pytest.fixture
+def tokyo(monkeypatch):
+    """A machine nine hours ahead of UTC."""
+    monkeypatch.setenv("TZ", "Asia/Tokyo"); time.tzset()
+    yield
+    monkeypatch.undo(); time.tzset()
+
+
+def test_a_time_typed_with_no_zone_is_the_users_own(tokyo):
+    """Read as UTC, a bare date began nine hours into the day here, and that morning's work was left out."""
+    assert recap.window_start("2026-10-24", None, 0) == recap._iso_ms("2026-10-23T15:00:00Z")
+    assert recap.window_start("2026-10-24T10:00", None, 0) == recap._iso_ms("2026-10-24T01:00:00Z")
+    assert recap.window_start("2026-10-24T10:00Z", None, 0) == recap._iso_ms("2026-10-24T10:00:00Z")
+
+
+def test_recap_reads_since_itself_and_never_hands_it_to_git(repo, monkeypatch, capsys):
+    """git took "2h" as the 2nd of the month, "90m" as 1990, a bare date as that day at the hour now, and a word
+    it does not know as now, so the plain recap listed too much, or nothing with exit 0."""
+    asked = []
+    monkeypatch.setattr(recap, "changed_paths", lambda repo_dir, since: asked.append(since) or set())
+    begun = time.time()
+    for typed, ago in (("2h", 7_200), ("90m", 5_400)):
+        assert main(["recap", "--since", typed]) == 0
+        assert abs(datetime.fromisoformat(asked.pop()).timestamp() - (begun - ago)) < 120
+    assert main(["recap", "--since", "2026-10-24"]) == 0
+    assert datetime.fromisoformat(asked.pop()) == datetime(2026, 10, 24).astimezone()
+    for how in ([], ["--report"]):                 # to the second: cut to the minute, it took in earlier commits
+        assert main(["recap", *how, "--since", "2026-10-24T10:00:45Z"]) == 0
+        assert datetime.fromisoformat(asked.pop()) == datetime.fromisoformat("2026-10-24T10:00:45+00:00")
+    capsys.readouterr()
+    assert main(["recap", "--since", "garbled"]) == 2
+    got = capsys.readouterr()
+    assert got.out == "" and "cannot read --since 'garbled'" in got.err and asked == []
+    for far in ("9" * 400 + "d", "99999999d"):     # the first was a traceback and exit 1
+        for how in ([], ["--report"], ["--reviews"]):
+            assert main(["recap", *how, "--since", far]) == 2
+            got = capsys.readouterr()
+            assert got.out == "" and "cannot read --since" in got.err
 
 
 def test_the_report_counts_what_happened_in_the_window(repo):

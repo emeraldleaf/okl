@@ -363,7 +363,7 @@ def build_parser() -> argparse.ArgumentParser:  # noqa: PLR0915 - one declarativ
     prc.add_argument("--transcript", help="the session's transcript (JSONL), as the Stop hook "
                      "receives its path")
     prc.add_argument("--since", help="when the session began: ISO 8601, or relative to now (90m, 6h, "
-                     "2d); default: the transcript's first timestamp, and for --report without one, a day ago")
+                     "2d), a time with no zone being yours; default: the transcript's first timestamp, and for --report without one, a day ago")
     prc.add_argument("--limit", type=int, default=5, help="briefed lessons to list (default 5)")
     prc.add_argument("--report", action="store_true",
                      help="how the session went: briefings, lessons recorded and retired, checks run "

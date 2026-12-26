@@ -78,6 +78,85 @@ def test_touched_without_a_branch_to_compare_names_the_flag(tmp_path, monkeypatc
     assert changes.touched("trunk")[1] == []
 
 
+@pytest.fixture
+def unborn(tmp_path, monkeypatch):
+    """A project set up with okl before its first commit: one file staged, one not."""
+    if shutil.which("git") is None:
+        pytest.skip("git not available")
+    monkeypatch.setenv("OKL_DATABASE_URL", f"sqlite:///{tmp_path / 'store.db'}")
+    r = tmp_path / "new"; r.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main", str(r)], check=True)
+    (r / ".gitignore").write_text(".okl/\n"); (r / "a.py").write_text("a\n"); (r / "b.py").write_text("b\n")
+    _git(r, "add", "a.py")
+    (r / ".okl").mkdir(); (r / ".okl" / "config.json").write_text(json.dumps({"repo": "r"}))
+    monkeypatch.chdir(r)
+    return r
+
+
+def test_before_the_first_commit_every_file_is_reviewed(unborn, capsys):
+    """The review said no branch was found and to name one, `main` say, which failed too (#658)."""
+    base, files = changes.touched(None)
+    assert files == [".gitignore", "a.py", "b.py"] and base in changes.EMPTY_TREES
+    before = changes.diff_id(base)
+    assert before and main(["check", "--change"]) == 0
+    out = capsys.readouterr().out
+    assert "3 file(s) changed since the start (this branch has no commits yet)" in out and "merge base" not in out
+    assert main(["check", "--change", "--format", "hook"]) == 0
+    note = capsys.readouterr().out
+    assert core.REVIEW_NOTE in note and "could not list" not in note
+    _git(unborn, "add", "-A"); _git(unborn, "commit", "-qm", "first")
+    assert changes.diff_id(base) == before          # the same work, once committed
+
+
+def test_a_branch_named_before_the_first_commit_is_refused_with_what_works(unborn, capsys):
+    """No name can be compared with a branch that has no commits, so the refusal says to give none."""
+    assert main(["check", "--change", "main"]) == 2
+    err = capsys.readouterr()
+    assert err.out == "" and "no commits yet" in err.err and "with no branch named, reviews every file" in err.err
+    assert main(["changes"]) == 2
+    err = capsys.readouterr()
+    assert err.out == "" and "no commits yet" in err.err and "git rev-parse failed" not in err.err
+
+
+def test_a_branch_started_without_history_is_reviewed_whole(repo):
+    """`git switch --orphan` beside a main that has commits: this branch still has none."""
+    _git(repo, "add", "-A"); _git(repo, "commit", "-qm", "all")
+    _git(repo, "switch", "-q", "--orphan", "fresh")
+    (repo / "only.py").write_text("x\n")
+    base, files = changes.touched(None)
+    assert base in changes.EMPTY_TREES and "only.py" in files and "app.py" not in files
+
+
+def test_another_failure_is_not_reported_as_a_missing_branch(repo, tmp_path, monkeypatch, capsys):
+    """Every failure read "found no branch to compare with", with advice to name one: two histories with no
+    commit in common, and a folder that is no repository."""
+    _git(repo, "add", "-A"); _git(repo, "commit", "-qm", "all")
+    _git(repo, "switch", "-q", "--orphan", "apart")
+    (repo / "only.py").write_text("x\n"); _git(repo, "add", "-A"); _git(repo, "commit", "-qm", "apart")
+    for base in (None, "main"):
+        with pytest.raises(changes.ChangesError, match="HEAD and main have no commit in common"):
+            changes.touched(base)
+    with pytest.raises(changes.ChangesError, match="'nosuch' is not a commit here"):
+        changes.read(None, "nosuch")
+    outside = tmp_path / "outside"; (outside / ".okl").mkdir(parents=True)
+    (outside / ".okl" / "config.json").write_text(json.dumps({"repo": "r"}))
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path)); monkeypatch.chdir(outside)
+    assert main(["check", "--change"]) == 2
+    assert "not a git repository" in capsys.readouterr().err
+    assert main(["check", "--change", "--format", "hook"]) == 0
+    note = capsys.readouterr().out
+    assert "not a git repository" in note and "the branch this work started from" not in note
+
+
+def test_a_worktree_on_a_branch_with_no_commits_is_still_named(repo):
+    """Work in one was skipped: its last commit's time could not be read."""
+    other = repo.parent / "wt"
+    _git(repo, "worktree", "add", "-q", "--detach", str(other))
+    _git(other, "switch", "-q", "--orphan", "fresh")
+    (other / "new.py").write_text("n\n")
+    assert [(Path(p).name, files) for p, files in changes.worktrees_with_recent_work(None)] == [("wt", ["new.py"])]
+
+
 def test_a_base_that_looks_like_an_option_never_reaches_git(repo, capsys):
     """git reads `--output=<file>` as an option and writes the file; a ref never starts with '-'."""
     target = repo.parent / "written-by-git"

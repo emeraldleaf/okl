@@ -232,6 +232,8 @@ def _review_after_writing(client: Client, args: argparse.Namespace) -> int:
         governed = sorted(n.id for n in core.governing(nodes, repo, set(files)) if n.id in listed)
     result = {"repo": repo, "base": args.change or None, "merge_base": merge_base, "files": files,
               "governing": governed, "lessons": lessons, "pick": client.review_pick}
+    if merge_base in changes.EMPTY_TREES:
+        result["no_commits"] = True
     if files and args.format != "json" and _review_logged(client):
         result |= {"logged": True, "diff": changes.diff_id(merge_base)}
     found = _branch_contract() if files else None
@@ -443,8 +445,9 @@ def _review_note(client: Client, args: argparse.Namespace) -> None:
     try:
         _, files = changes.touched(args.change or None)
     except changes.ChangesError as e:
-        print(f"REVIEW AFTER WRITING is on in this repo, but okl could not list the changes ({e}). "
-              "Run `okl check --change <the branch this work started from>` and follow its steps.")
+        print(f"REVIEW AFTER WRITING is on in this repo, but okl could not list the changes ({e})."
+              + (" Run `okl check --change <the branch this work started from>` and follow its steps."
+                 if isinstance(e, changes.NoBaseError) else ""))
         return
     elsewhere = changes.worktrees_with_recent_work(args.change or None)
     if files or elsewhere:
@@ -825,6 +828,16 @@ def cmd_retire(args: argparse.Namespace) -> int:
     return 0
 
 
+def _since_ms(args: argparse.Namespace, transcript: str | None) -> int | None:
+    """Where `okl recap`'s window begins, in epoch milliseconds, or None, said on stderr, when --since cannot be read."""
+    from .. import recap
+    try:
+        return recap.window_start(args.since, transcript, int(time.time() * 1000))
+    except ValueError:
+        print(f"okl recap: cannot read --since {args.since!r}; give ISO 8601 or 90m, 6h, 2d.", file=sys.stderr)
+        return None
+
+
 def cmd_recap(args: argparse.Namespace) -> int:
     """The lessons a session touched, for the Stop question (okl review R4): those it was
     briefed on, from its transcript, and those whose governed files it changed. Prints
@@ -845,8 +858,10 @@ def cmd_recap(args: argparse.Namespace) -> int:
         return 2
     if getattr(args, "report", False):
         return _recap_report(client, repo_dir, args)
-    result = recap.recap(nodes, client.repo, repo_dir, args.transcript,
-                         since=args.since, limit=args.limit)
+    since = _since_ms(args, None) if args.since else None
+    if args.since and since is None:
+        return 2
+    result = recap.recap(nodes, client.repo, repo_dir, args.transcript, since_ms=since, limit=args.limit)
     print(recap.render(result), end="")
     return 0
 
@@ -945,13 +960,9 @@ def _recap_reviews(client: Client, repo_dir: str, args: argparse.Namespace) -> i
         return 2
     if not (writing or args.reviews):
         return 0
-    since = 0
-    if args.reviews and args.since:
-        try:
-            since = recap.window_start(args.since, None, int(time.time() * 1000))
-        except ValueError:
-            print(f"okl recap: cannot read --since {args.since!r}; give ISO 8601 or 90m, 6h, 2d.", file=sys.stderr)
-            return 2
+    since = _since_ms(args, None) if args.reviews and args.since else 0
+    if since is None:
+        return 2
     try:
         if writing:
             _log_step(client, args, repo_dir)
@@ -990,12 +1001,10 @@ def _recap_report(client: Client, repo_dir: str, args: argparse.Namespace) -> in
         print("okl recap --report reads the local store's logs; a shared service keeps its own.",
               file=sys.stderr)
         return 2
-    now = int(time.time() * 1000)
-    try:
-        since = recap.window_start(args.since, args.transcript, now)
-    except ValueError:
-        print(f"okl recap: cannot read --since {args.since!r}; give ISO 8601 or 90m, 6h, 2d.", file=sys.stderr)
+    since = _since_ms(args, args.transcript)
+    if since is None:
         return 2
+    now = int(time.time() * 1000)
     data = recap.report(client._local_store(), client.repo, repo_dir, since_ms=since, now_ms=now,
                         top=args.limit)
     if args.format == "json":

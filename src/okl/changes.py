@@ -83,6 +83,18 @@ class Proposal:
     files: str | None
 
 
+# git's id for a tree with no files, in a sha1 repository and in a sha256 one.
+EMPTY_TREES = (hashlib.sha1(b"tree 0\0", usedforsecurity=False).hexdigest(), hashlib.sha256(b"tree 0\0").hexdigest())
+
+
+class NoCommitsError(ChangesError):
+    """The branch checked out has no commits yet."""
+
+
+class NoBaseError(ChangesError):
+    """No branch to compare with was named, and none of the usual ones is here."""
+
+
 def _git(repo_dir: str, *args: str, ok: tuple[int, ...] = (0,), env: dict[str, str] | None = None,
          timeout: int = 120) -> str:
     try:
@@ -111,28 +123,46 @@ def resolve(base: str | None, head: str, repo_dir: str = ".") -> tuple[str, str]
         if ref and ref.startswith("-"):
             # git would read it as an option (`--output=<file>` writes a file), so it is refused.
             raise ChangesError(f"{ref!r} is not a branch or commit: a ref cannot start with '-'")
-    head_sha = _git(repo_dir, "rev-parse", "--verify", "--quiet", f"{head}^{{commit}}").strip()
+    # Exit 1 is git's answer that there is no such commit; any other failure keeps git's own words.
+    head_sha = _git(repo_dir, "rev-parse", "--verify", "--quiet", f"{head}^{{commit}}", ok=(0, 1)).strip()
+    if not head_sha:
+        if head == "HEAD" and not _git(repo_dir, "rev-parse", "--verify", "--quiet", "HEAD", ok=(0, 1)).strip():
+            raise NoCommitsError("this branch has no commits yet, and only commits can be compared: commit first")
+        raise ChangesError(f"{head!r} is not a commit here")
+    unrelated = None
     for candidate in [base] if base else _default_bases(repo_dir):
         try:
-            return _git(repo_dir, "merge-base", candidate, head_sha).strip(), head_sha
+            found = _git(repo_dir, "merge-base", candidate, head_sha, ok=(0, 1)).strip()
         except ChangesError:
             if base:
                 raise
-    raise ChangesError("found no branch to compare with: pass --base <ref>")
+            continue
+        if found:
+            return found, head_sha
+        unrelated = unrelated or candidate
+    if unrelated:
+        raise ChangesError(f"{head} and {unrelated} have no commit in common in this clone: compare with the branch "
+                           "this work started from, or, in a shallow clone, fetch more history")
+    raise NoBaseError("found no branch to compare with: pass --base <ref>")
 
 
 def touched(base: str | None, repo_dir: str = ".") -> tuple[str, list[str]]:
     """The merge base with `base` (the remote's default branch, then main, then master, when
     none is named) and every path changed since it, committed or not, untracked files
-    included. The review after writing (`okl check --change`) reads the work in progress on
+    included. On a branch with no commits yet that is every file, compared with git's empty tree: a project
+    set up with okl before its first commit was told to name a branch, and no name could work (#658).
+    The review after writing (`okl check --change`) reads the work in progress on
     purpose: it runs before the agent finishes, often before anything is committed. A gate
     must never read the working tree this way; this one is advice to the agent, not a verdict."""
     try:
         merge_base, _ = resolve(base, "HEAD", repo_dir)
-    except ChangesError as e:
+    except NoCommitsError as e:
         if base:
-            raise
-        raise ChangesError("found no branch to compare with (no remote default branch, main or master): "
+            raise ChangesError(f"this branch has no commits yet, so it cannot be compared with {base}: "
+                               "`okl check --change`, with no branch named, reviews every file") from e
+        merge_base = _git(repo_dir, "hash-object", "-t", "tree", os.devnull).strip()   # the empty tree's id
+    except NoBaseError as e:
+        raise NoBaseError("found no branch to compare with (no remote default branch, main or master): "
                            "name one, as in `okl check --change main`") from e
     # Paths from the repository's root, from whatever directory this runs in: `git diff` gives
     # them so, while `ls-files` lists only the current subtree, relative to it, unless told
@@ -226,7 +256,8 @@ def worktrees_with_recent_work(base: str | None, window: int = 3600, repo_dir: s
         if not _is_dir(Path(path)) or os.path.realpath(path) == here:
             continue
         try:
-            last = int(_git(path, "log", "-1", "--format=%ct").strip() or 0)
+            # 0 where its branch has no commits yet; its files' own times still count.
+            last = int(_git(path, "log", "-1", "--format=%ct", ok=(0, 128)).strip() or 0)
             _, files = touched(base, path)
         except (ChangesError, ValueError):
             continue
