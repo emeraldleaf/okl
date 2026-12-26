@@ -20,7 +20,7 @@ sys.path.insert(0, str(REPO / "src"))
 from okl.gitenv import git_env  # noqa: E402 - this checkout's okl
 
 CASES = REPO / "evals" / "page_links_cases.jsonl"
-UP_TO, SINCE = "ea6f126e", "2026-11-01"
+UP_TO, SINCE = "ea6f126e", "2026-11-01T00:00:00Z"   # with its time: git reads a bare date as that day at the hour now
 SAYS_BEHIND = re.compile(
     r"\bstale\b|out of date|out-of-date|outdated|still (?:said|says|say|called|calls|named|names|listed|lists|described"
     r"|describes|promised|promises|showed|shows|told|tells|claimed|claims|read|reads)|no longer (?:true|holds?|matche?s?)"
@@ -32,6 +32,7 @@ CODE = ("src/okl/", "hooks/", "ci/", "gates/")
 RULES = ("R1", "R2", "R3", "R4")
 
 _FILE = re.compile(r"(?:src/okl|hooks|ci|gates)/[\w./-]+\.(?:py|sh|yml)|\b[a-z_]+\.py\b|[a-z-]+\.sh\b")
+# Narrower than §4cc's words, and left as scored: `shown` keeps only names with an underscore and these flags.
 _NAME = re.compile(r"--[a-z][a-z-]{3,}|[A-Za-z_]\w{4,}")
 
 
