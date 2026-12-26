@@ -136,7 +136,7 @@ def recap(nodes: list[Node], repo: str, repo_dir: str, transcript: str | None, *
     counts = briefed_ids(transcript) if transcript else Counter()
     briefed = [(by_id[i], c) for i, c in counts.most_common()
                if i in by_id and by_id[i].status not in RETIRED_STATUSES][:limit]
-    start = _ms_iso(since_ms) if since_ms is not None else session_start(transcript) if transcript else None
+    start = _ms_iso(since_ms, "seconds") if since_ms is not None else session_start(transcript) if transcript else None
     changed = governing(nodes, repo, changed_paths(repo_dir, start)) if (start or transcript) else []
     # Capped too: a session that ran for days changes most of a repo.
     return {"briefed": briefed, "changed": changed[:limit],
@@ -212,9 +212,9 @@ def _iso_ms(value: str, local: bool = False) -> int:
     return int(dt.timestamp() * 1000)
 
 
-def _ms_iso(ms: int) -> str:
+def _ms_iso(ms: int, timespec: str = "minutes") -> str:
     from datetime import datetime
-    return datetime.fromtimestamp(ms / 1000).astimezone().isoformat(timespec="minutes")
+    return datetime.fromtimestamp(ms / 1000).astimezone().isoformat(timespec=timespec)
 
 
 def report(store: Any, repo: str, repo_dir: str, *, since_ms: int, now_ms: int,
@@ -234,7 +234,7 @@ def report(store: Any, repo: str, repo_dir: str, *, since_ms: int, now_ms: int,
                       for n in nodes for r in store.retirements(n.id) if r.at >= since_ms),
                      key=lambda r: r["at"])
     runs = sorted(((n, c) for n in nodes for c in store.checks(n.id) if c.at >= since_ms), key=lambda p: p[1].at)
-    since_iso = _ms_iso(since_ms)
+    since_iso = _ms_iso(since_ms, "seconds")      # for git: cut to the minute, it took in earlier commits
     changed = governing(nodes, repo, changed_paths(repo_dir, since_iso))
     # `checked` is how many lessons drift could judge; zero is no evidence, not "all proven"
     # (scan_drift's own rule, review on #281).

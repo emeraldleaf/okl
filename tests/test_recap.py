@@ -260,6 +260,9 @@ def test_recap_reads_since_itself_and_never_hands_it_to_git(repo, monkeypatch, c
         assert abs(datetime.fromisoformat(asked.pop()).timestamp() - (begun - ago)) < 120
     assert main(["recap", "--since", "2026-10-24"]) == 0
     assert datetime.fromisoformat(asked.pop()) == datetime(2026, 10, 24).astimezone()
+    for how in ([], ["--report"]):                 # to the second: cut to the minute, it took in earlier commits
+        assert main(["recap", *how, "--since", "2026-10-24T10:00:45Z"]) == 0
+        assert datetime.fromisoformat(asked.pop()) == datetime.fromisoformat("2026-10-24T10:00:45+00:00")
     capsys.readouterr()
     assert main(["recap", "--since", "garbled"]) == 2
     got = capsys.readouterr()
