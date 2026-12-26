@@ -29,6 +29,7 @@ SAYS_BEHIND = re.compile(
     r"|(?:docs?|page|guide|README|diagram|sheet)s? (?:said|says|say) ", re.I)
 NOT_LIVING = ("docs/posts/", "docs/decisions/", "docs/research/", "evals/", "CHANGELOG", "seed/", "src/", ".claude/")
 CODE = ("src/okl/", "hooks/", "ci/", "gates/")
+RULES = ("R1", "R2", "R3", "R4")
 
 _FILE = re.compile(r"(?:src/okl|hooks|ci|gates)/[\w./-]+\.(?:py|sh|yml)|\b[a-z_]+\.py\b|[a-z-]+\.sh\b")
 _NAME = re.compile(r"--[a-z][a-z-]{3,}|[A-Za-z_]\w{4,}")
@@ -77,7 +78,7 @@ def named(change: str) -> dict[str, set[str]] | None:
     diff = git("diff", "-U0", f"{change}^1", change, "--", *code).splitlines()
     gone = set(_NAME.findall(" ".join(ln[1:] for ln in diff if ln.startswith("-") and not ln.startswith("---"))))
     new = set(_NAME.findall(" ".join(ln[1:] for ln in diff if ln.startswith("+") and not ln.startswith("+++"))))
-    touched, out = {f.split("/")[-1] for f in code}, {r: set() for r in ("R1", "R2", "R3", "R4")}
+    touched, out = {f.split("/")[-1] for f in code}, {r: set() for r in RULES}
     for line in git("ls-tree", "-r", f"{change}^1").splitlines():
         meta, page = line.split("\t")
         if not living(page) or page in files:
@@ -95,32 +96,43 @@ def named(change: str) -> dict[str, set[str]] | None:
     return out
 
 
-def cases() -> Iterator[dict]:
-    """The rows read as a case: {"commit", "page", "change", "was", "why"}; the others carry "not" and no change."""
+def cases(kind: str) -> Iterator[dict]:
+    """The rows of one kind: "was", a sentence the change made false, or "omits", a page that says nothing false and
+    leaves out what the change added. A candidate that is neither carries "not", its reason."""
     for line in CASES.read_text().splitlines():
         row = json.loads(line)
-        if "change" in row:
+        if kind in row:
             yield row
+
+
+def reach(kind: str) -> None:
+    """Print which rules name each case's page, and how many each catches."""
+    rows = sorted(cases(kind), key=lambda r: git("log", "-1", "--format=%ct", r["commit"]))
+    hits, edited = {r: [] for r in RULES}, 0
+    for row in rows:
+        found = named(row["change"]) or {r: set() for r in RULES}
+        own = row["page"] in git("diff", "--name-only", f"{row['change']}^1", row["change"]).split("\n")
+        edited += own
+        for rule in RULES:
+            hits[rule].append(row["page"] in found[rule])
+        print(" ", row["commit"], row["change"], row["page"], " ".join(r for r in RULES if hits[r][-1]) or "-",
+              "(the change edited this page)" if own else "")
+    print(f"{len(rows)} cases, {edited} on a page the change itself edited: "
+          + ", ".join(f"{r} {sum(got)} ({sum(got) / len(got):.0%})" for r, got in hits.items()) + "\n")
 
 
 def score() -> None:
     """Print each rule's reach on the cases and the pages it names per pull request."""
-    rows = sorted(cases(), key=lambda r: git("log", "-1", "--format=%ct", r["commit"]))
-    hits = {r: [] for r in ("R1", "R2", "R3", "R4")}
-    edited = 0
-    for row in rows:
-        found = named(row["change"]) or {r: set() for r in hits}
-        edited += row["page"] in git("diff", "--name-only", f"{row['change']}^1", row["change"]).split("\n")
-        for rule in hits:
-            hits[rule].append(row["page"] in found[rule])
-        print(row["commit"], row["change"], row["page"], " ".join(r for r in hits if hits[r][-1]) or "-")
+    print("A sentence the change made false")
+    reach("was")
+    print("Nothing false, something left out")
+    reach("omits")
     merges = git("log", "--first-parent", "--merges", f"--since={SINCE}", "--format=%H", UP_TO).split()
     volume = [v for v in map(named, merges) if v is not None]
-    print(f"\n{len(rows)} cases, {edited} on a page the change itself edited; {len(volume)} pull requests that change code")
-    for rule, got in hits.items():
+    print(f"Pages named per pull request, over {len(volume)} that change code")
+    for rule in RULES:
         n = [len(v[rule]) for v in volume]
-        print(f"{rule}: catches {sum(got)} of {len(got)} ({sum(got) / len(got):.0%}); pages per pull request "
-              f"mean {statistics.mean(n):.1f}, median {statistics.median(n):g}, most {max(n)}, none in {n.count(0)}")
+        print(f"  {rule}: mean {statistics.mean(n):.1f}, median {statistics.median(n):g}, most {max(n)}, none in {n.count(0)}")
 
 
 if __name__ == "__main__":

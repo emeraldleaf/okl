@@ -9956,6 +9956,13 @@ must pass on the newer half, and the user decides from both numbers.
 not among them. They are one agent's reading, so candidates until someone else checks them. And a page named is not a
 page fixed: whether the agent then corrects it is a later test.
 
+**Read, before any rule was scored (2026-12-25).** All 97 were read: 13 cases, from 6 corrections and 8 changes. The other
+commits: the same change made the sentence false and corrected it (44), what moved was not code (15), a wording or
+framing choice (15), wrong or unsaid from the day it was written (4), something else (11). Two things the plan did not
+foresee. Eight times a page said nothing false and left out something new; these are no cases by the definition above, and
+are scored beside them, not with them. And 13 is few: one case is 8 points, and `CLAUDE.md` is `AGENTS.md`'s mirror, so
+two of the 13 are one sentence. Each reading is in `evals/page_links_cases.jsonl`.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
