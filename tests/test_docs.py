@@ -727,11 +727,13 @@ def test_every_file_of_this_repo_the_docs_name_is_there():
 
 
 def test_the_doc_path_check_names_what_is_missing_and_a_list_entry_that_no_longer_holds(tmp_path):
-    """Red where it should be, and quiet on a placeholder, a URL, and a file of another folder."""
+    """Red where it should be, by any extension a file here has and whatever its first folder, and quiet on a
+    placeholder and a URL."""
     check = _doc_paths()
     files = check.tracked()
-    page = """The gate is in `src/okl/gone.py`, `src/okl/drift.py:12` or `drift.py`, not `gone.sh`; `hooks/*.sh` and
-`hooks/*.zsh`; `ci/check-<name>.py`, `https://a.example/src/okl/gone.py`, `app/orders.py`, `src/okl/cli/`.
+    page = """The gate is in `src/okl/gone.py:12`, `src/okl/drift.py:12` or `drift.py`, not `gone.sh`; `hooks/*.sh` and
+`hooks/*.zsh`; `ci/check-<name>.py`, `https://a.example/src/okl/gone.py`, `src/okl/cli/`, `cli/__init__.py`;
+`./src/okl/away.py`, `see src/okl/colon.py: it`, `see src/okl/stop.py.`, `renamed/drift.py`, `gone.json`, `hooks/okl/`.
 
 ```bash
 python3 ci/check-gone.py && pytest tests/test_docs.py::test_gone "tests/test_docs.py::ROOT" tests/test_docs.py
@@ -739,12 +741,14 @@ python3 ci/check-gone.py && pytest tests/test_docs.py::test_gone "tests/test_doc
 """
     found, _ = check.problems({"a.md": page}, files, {}, set())
     assert sorted(found) == sorted(
-        [f"a.md: `{p}` is not in this repository" for p in ("ci/check-gone.py", "gone.sh", "hooks/*.zsh", "src/okl/gone.py")]
+        [f"a.md: `{p}` is not in this repository" for p in (
+            "ci/check-gone.py", "gone.sh", "hooks/*.zsh", "src/okl/gone.py", "src/okl/away.py", "src/okl/colon.py",
+            "src/okl/stop.py", "renamed/drift.py", "gone.json", "hooks/okl/")]
         + [f"a.md: `tests/test_docs.py` has no {n}" for n in ("ROOT", "test_gone")])
 
     # Every part of a selector, and not what a parametrized test's brackets hold.
     where = "tests/review_transcripts.py"
-    assert check.names(f"`{where}::A::b[c-d]`", {"tests"}) == {(where, "A::b")}
+    assert check.names(f"`{where}::A::b[c-d]` `{where}::A.` ", files) == {(where, "A::b"), (where, "A")}
     module = tmp_path / "test_a.py"
     module.write_text("class A:\n    class A:\n        def b(self): ...\n")
     assert [n for n in ("A", "A::A", "A::A::b", "A::gone", "b::A", "A::A::A") if check._defines(str(module), n)] == [
@@ -758,6 +762,15 @@ python3 ci/check-gone.py && pytest tests/test_docs.py::test_gone "tests/test_doc
     assert check.problems({"a.md": "`README.md`"}, files, {}, {"docs/adr/", "src/okl/drift.py"})[0] == [
         "no page names docs/adr/ any more: take it off the list",
         "src/okl/drift.py is in this repository now: take it off the list"]
+
+
+def test_the_doc_path_check_reads_this_repository_whatever_git_dir_says(tmp_path, monkeypatch):
+    """Started from another repository's git hook, it would hold these docs to that one's files (#651)."""
+    subprocess.run(["git", "init", "-q", str(tmp_path / "other")], check=True)
+    monkeypatch.setenv("GIT_DIR", str(tmp_path / "other" / ".git"))
+    control = subprocess.run(["git", "-C", str(ROOT), "ls-files"], capture_output=True, text=True).stdout
+    assert control == "", "the control: git itself answers for the other one"
+    assert "README.md" in _doc_paths().tracked()
 
 
 def _pin_problems(guide: str, version: str) -> list[str]:
@@ -794,7 +807,7 @@ def test_local_models_are_optional_and_off_as_the_docs_say(tmp_path, monkeypatch
     assert "local embedding models are optional, and off until you turn them on" in said
     assert tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["dependencies"] == []
 
-    for k in [k for k in os.environ if k.startswith("OKL_")]:
+    for k in [k for k in os.environ if k.startswith("OKL_") and k != "OKL_WARM_SOCKET"]:   # conftest's: not a real model
         monkeypatch.delenv(k)
     monkeypatch.chdir(tmp_path)
     client.save_config({"repo": "r"}, root=tmp_path)
