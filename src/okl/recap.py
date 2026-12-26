@@ -123,18 +123,20 @@ def changed_paths(repo_dir: str, since: str | None) -> set[str]:
 
 
 def recap(nodes: list[Node], repo: str, repo_dir: str, transcript: str | None, *,
-          since: str | None = None, limit: int = 5) -> dict[str, Any]:
+          since_ms: int | None = None, limit: int = 5) -> dict[str, Any]:
     """The lessons to put to the agent at the end of a session.
 
     `briefed`: (lesson, times briefed), most often first, live lessons only, at most
     `limit`. `changed`: live lessons whose governed files the session changed, at most
-    `limit`, with `changed_more` counting the rest.
+    `limit`, with `changed_more` counting the rest. `since_ms` is `window_start`'s, never
+    the user's text: git took "2h" as the 2nd of the month, "90m" as 1990, a bare date as that day at the hour now,
+    and a word it does not know as now.
     """
     by_id = {n.id: n for n in nodes}
     counts = briefed_ids(transcript) if transcript else Counter()
     briefed = [(by_id[i], c) for i, c in counts.most_common()
                if i in by_id and by_id[i].status not in RETIRED_STATUSES][:limit]
-    start = since or (session_start(transcript) if transcript else None)
+    start = _ms_iso(since_ms) if since_ms is not None else session_start(transcript) if transcript else None
     changed = governing(nodes, repo, changed_paths(repo_dir, start)) if (start or transcript) else []
     # Capped too: a session that ran for days changes most of a repo.
     return {"briefed": briefed, "changed": changed[:limit],
@@ -183,14 +185,15 @@ def window_start(since: str | None, transcript: str | None, now_ms: int) -> int:
 
     `since` may be ISO 8601 ("2026-10-24T14:00Z") or relative to now ("90m", "6h", "2d");
     without it the window starts at the transcript's first timestamp, and without that, a day
-    ago. A `since` that cannot be read raises ValueError, so the command can say so.
+    ago. A `since` with no zone is the user's own time, as they typed it: read as UTC, a bare date left out the first
+    hours of the day east of Greenwich. One that cannot be read raises ValueError, so the command can say so.
     """
     if since:
         m = _RELATIVE.match(since.strip())
         if m:
             unit = {"m": 60_000, "h": 3_600_000, "d": 86_400_000}[m.group(2)]
             return now_ms - int(float(m.group(1)) * unit)
-        return _iso_ms(since)
+        return _iso_ms(since, local=True)
     start = session_start(transcript) if transcript else None
     if start:
         try:
@@ -200,11 +203,12 @@ def window_start(since: str | None, transcript: str | None, now_ms: int) -> int:
     return now_ms - 86_400_000
 
 
-def _iso_ms(value: str) -> int:
+def _iso_ms(value: str, local: bool = False) -> int:
+    """ISO 8601 as epoch milliseconds; one with no zone is UTC, or this machine's time with `local`."""
     from datetime import UTC, datetime
     dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=UTC)
+        dt = dt.astimezone() if local else dt.replace(tzinfo=UTC)
     return int(dt.timestamp() * 1000)
 
 
