@@ -8,7 +8,8 @@ Expect an acknowledgement within a week. This is a v0 project maintained by one 
 fixes are best-effort, and the honest expectation is a patch release or a documented
 mitigation, not a same-day turnaround.
 
-Supported: the latest release (currently `0.8.x`). Older versions get nothing.
+Supported: the latest release on [PyPI](https://pypi.org/project/observed-knowledge-ledger/).
+Older versions get nothing.
 
 ## What this software does that you should know about
 
