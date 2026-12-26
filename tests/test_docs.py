@@ -797,7 +797,8 @@ def test_the_doc_path_check_run_by_hand_reads_the_commit(tmp_path):
 
 
 _OKL_NAMES = re.compile(r"observed-knowledge-ledger|emeraldleaf/okl(?:\.git)?(?=@)|OKL_VERSION")   # what a reader installs okl by
-_NUMBER = re.compile(r"(?<![\w.$-])v?(\d[\w.]*)")
+_PIN = re.compile(r"(?<![\w.$-])v?(\d[\w.]*)")
+_OTHER_PIN = re.compile(r"[A-Za-z][\w-]*(?:\[[^\]]*\])?\s*(?:[=<>~!]=+|[<>@])\s*v?\d[\w.]*")   # another package's, on okl's line
 _SET_TO_A_WORD = re.compile(r"""(?:\[[^\]]*\])?["']?\s*(?:[=:<>~!]+|@)\s*["']?(?!v\d)([A-Za-z][\w.]*)""")
 
 
@@ -811,7 +812,7 @@ def _pin_problems(pages: dict[str, str], version: str) -> list[str]:
             for name in _OKL_NAMES.finditer(line):
                 rest = line[name.end():]
                 word = _SET_TO_A_WORD.match(rest)
-                pins = [n.rstrip(".") for n in _NUMBER.findall(rest)] + ([word[1]] if word else [])
+                pins = [n.rstrip(".") for n in _PIN.findall(_OTHER_PIN.sub("", rest))] + ([word[1]] if word else [])
                 found += [f"{page}: {name[0]} is {pin}; pyproject.toml is at {version}"
                           for pin in pins if pin not in (version, "X.Y.Z")]
     return found
@@ -837,12 +838,13 @@ def test_every_okl_version_a_page_installs_is_this_one():
                   "observed-knowledge-ledger ~= 0.0.1", "observed-knowledge-ledger>=0.0.1", "observed-knowledge-ledger@0.0.1",
                   "observed-knowledge-ledger==1", "git+https://github.com/emeraldleaf/okl@v0.0.1",
                   "git+https://github.com/emeraldleaf/okl.git@main", "observed-knowledge-ledger, version 0.0.1",
+                  "pip install 'mcp>=1.2' observed-knowledge-ledger[mcp]==0.0.1 'uvicorn>=0.3'",
                   "<code>observed-knowledge-ledger==0.0.1</code>",
                   "OKL_VERSION: 0.0.1", "OKL_VERSION: '0.0.1'", "export OKL_VERSION=0.0.1", '"OKL_VERSION": "0.0.1"',
                   f"OKL_VERSION={version}rc1", "OKL_VERSION: latest"):
         assert len(_pin_problems({"README.md": stale}, version)) == 1, stale
     for fine in ('"observed-knowledge-ledger==$OKL_VERSION"', "observed-knowledge-ledger==X.Y.Z",
-                 "uvx --with 'mcp>=1.2' observed-knowledge-ledger mcp", "https://github.com/emeraldleaf/okl/issues/7",
+                 "uvx --with 'mcp>=1.2' observed-knowledge-ledger mcp", f"observed-knowledge-ledger=={version} 'mcp[cli]>=1.2' uv@0.9", "https://github.com/emeraldleaf/okl/issues/7",
                  f"git+https://github.com/emeraldleaf/okl@v{version}",
                  f"observed-knowledge-ledger[mcp]=={version}", f"OKL_VERSION: {version}", f"export OKL_VERSION={version}; okl check",
                  "pip install observed-knowledge-ledger", "OKL_VERSION is the version you run"):
