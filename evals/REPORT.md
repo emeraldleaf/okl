@@ -9914,6 +9914,48 @@ descriptions the run read is the one its pull request was opened with (`first_ve
 receipt, `public-repeats-review-dryrun-20261222-0341.json`), so the stand-in the design allows for an edited one was
 never needed.
 
+## 4cc. PRE-REGISTERED: which pages does a code change make due? (#317, 2026-12-25)
+
+#317 asks okl to notice when code a page describes changes, and to have the agent bring the page back in line. Before
+any of it is built, this asks how many past cases a mechanical rule would have caught, and how many pages it would
+have named to do it. No model call: git, and an agent (Claude) reading past corrections.
+
+**What was known before this was written.** The number of pages three of the rules (R1 to R3) name per pull request,
+from a replay over the merges since 2026-11-01: 3.6, 0.7 and 1.9 on average. Their reach was not known, and no case
+had been read. The list of candidate commits below had been printed, subjects only.
+
+**A case** is a page and the change that left it behind:
+- a sentence, figure or label on a living page, true of the code when it was last written;
+- a later change to main (a merge, or a commit made straight on it) whose code made it false and which left it as it was;
+- a later commit that corrected it.
+
+The candidates are the 97 commits up to `ea6f126e` that touch a living page and whose message says that a page had fallen
+behind, by a fixed pattern (`evals/page_links.py`, `SAYS_BEHIND`). Every one is read. Several sentences of one
+page left behind by one change are one case. Not cases, and counted by reason: the page was wrong from the day
+it was written; what moved was not code (a measurement, a release, another page, a wording choice); the message meant
+something else; no change could be named. The cases are committed with the change and the sentence each names, before
+any rule is scored on them.
+
+**The rules**, each read on the change's diff and the page as it stood before it:
+- **R1:** the page names a file the change touches.
+- **R2:** R1, and a name the page shows as code (a function, a flag, a setting) is on a line the change removed or rewrote.
+- **R3:** the file is among the three the page names most.
+- **R4:** a name the page shows as code is on a line the change removed, rewrote or added, whatever files the page names.
+
+A page the change itself edits is not named by any rule, so a case like that is missed by all four; those are counted.
+
+**What each costs:** pages named per pull request, over the merges since 2026-11-01 that change code.
+
+**The pass mark.** A missed page is the worse error, so reach comes first. A rule is built if it catches at least 70% of
+the cases and names no more than 4 pages per pull request on average. If more than one passes, the one that catches
+most is built, and the one naming fewer pages if they are within two cases. If none passes, nothing is built from these
+four: the misses are read, any new rule is written from the older half of the cases (by the date of the correction) and
+must pass on the newer half, and the user decides from both numbers.
+
+**What it cannot say.** The cases are pages somebody noticed and corrected, in one repository; a page nobody has corrected is
+not among them. They are one agent's reading, so candidates until someone else checks them. And a page named is not a
+page fixed: whether the agent then corrects it is a later test.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
