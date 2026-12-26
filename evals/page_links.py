@@ -65,7 +65,7 @@ def shown(blob: str) -> tuple[collections.Counter, frozenset[str]]:
     text = git("cat-file", "blob", blob)
     files = collections.Counter(f.split("/")[-1] for f in _FILE.findall(text))
     code = re.findall(r"`([^`\n]+)`", text) + re.findall(r"<code>(.*?)</code>", text)
-    code += re.findall(r"^```.*?^```", text, re.S | re.M) + ([text] if "excalidraw" in text[:400] else [])
+    code += re.findall(r"^```.*?^```", text, re.S | re.M) + ([text] if '"type": "excalidraw"' in text else [])
     return files, frozenset(n for n in _NAME.findall(" ".join(code)) if "_" in n or n.startswith("--"))
 
 

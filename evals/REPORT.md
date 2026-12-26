@@ -9963,6 +9963,34 @@ foresee. Eight times a page said nothing false and left out something new; these
 are scored beside them, not with them. And 13 is few: one case is 8 points, and `CLAUDE.md` is `AGENTS.md`'s mirror, so
 two of the 13 are one sentence. Each reading is in `evals/page_links_cases.jsonl`.
 
+### Result: none of the four passes (2026-12-25)
+
+Receipt `page-links-20261225.txt`. The cases are candidates: one agent's reading, not yet checked by anyone else.
+
+| rule | sentences made false, of 13 | left out, of 8 | pages per pull request |
+|---|---|---|---|
+| R1, a file the page names | 1 (8%) | 2 | 4.3 |
+| R2, and a name on a removed line | 1 (8%) | 2 | 0.8 |
+| R3, its three most-named files | 1 (8%) | 1 | 2.2 |
+| R4, any name the page shows as code | 7 (54%) | 3 | 5.1 |
+
+The mark was 70% of the cases at no more than 4 pages, so nothing is built from these.
+
+**Tying a page to the files it names does not work here.** This was #317's first idea. okl's pages say what okl does, not
+which file does it: 12 of the 13 pages did not name a file the change touched, or had been edited by it. A name shown
+as code reaches further.
+
+**Three of R4's six misses are pages the change itself had edited.** The author updated the page and left another sentence
+behind, so a rule that skips a page once it has been touched skips the cases most like a real oversight.
+
+**After the result, so only a pointer to what to test next.** Naming edited pages too, R4 catches 10 of 13 at 7.4 pages
+a pull request; adding okl's own command names catches 12, at 9.5 to 15.7 pages. A name can find the page, and a page
+is too much to hand back: there are about 40. What was never tried is naming the sentence. That would be a new
+measurement with its own mark, in lines and not pages, and it needs cases these rules were not read against.
+
+**What git already shows.** 44 of the 97 corrections were made in the change that caused them, against 6 that came
+later for a sentence made false. That says nothing of the pages nobody has corrected.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
