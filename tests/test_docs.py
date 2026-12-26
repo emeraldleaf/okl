@@ -796,27 +796,43 @@ def test_the_doc_path_check_run_by_hand_reads_the_commit(tmp_path):
     assert after.returncode == 1 and "AGENTS.md: `src/okl/gone.py` is not in this repository" in after.stderr
 
 
-def _pin_problems(guide: str, version: str) -> list[str]:
-    """What the guide's CI examples install that is not `version`, and an example that pins none."""
-    pins = re.findall(r'OKL_VERSION: "([^"]*)"', guide), re.findall(r"observed-knowledge-ledger==(\d[^\"'\s]*)", guide)
-    named = ("the GitLab example's OKL_VERSION", "the Azure example's pip install")
-    return [f"{where} is not there" for where, found in zip(named, pins, strict=True) if not found] + [
-        f"{where} is {v}; pyproject.toml is at {version}"
-        for where, found in zip(named, pins, strict=True) for v in found if v != version]
+_PINS = {"OKL_VERSION": re.compile(r"""OKL_VERSION["']?\s*[:=]+\s*["']?([^\s"'`<&#]*)"""),
+         "observed-knowledge-ledger": re.compile(r"""observed-knowledge-ledger(?:\[[^\]]*\])?\s*[=~]=+\s*([^\s"'`<&;,)]*)""")}
 
 
-def test_the_guides_ci_examples_pin_this_version():
+def _pin_problems(pages: dict[str, str], version: str) -> list[str]:
+    """Every okl a page installs that is not `version`. A shell variable and X.Y.Z are no version; anything
+    else is one, so a pin written in a way not thought of here fails."""
+    return [f"{page}: {what} is {pin or 'empty'}; pyproject.toml is at {version}"
+            for page, text in pages.items() for what, pin_of in _PINS.items() for pin in pin_of.findall(text)
+            if pin not in (version, "X.Y.Z") and not pin.startswith("$")]
+
+
+def test_every_okl_version_a_page_installs_is_this_one():
     """They are changed by hand at each release, and with the version before put back every test passed
     (#648): a reader who copies one installs an okl older than the hooks it is given."""
     import tomllib
     version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
-    guide = (ROOT / "docs" / "GETTING-STARTED.md").read_text()
+    check = _doc_paths()
+    files = check.tracked()
+    # Two of the pages the path check leaves out are living ones: only their paths are the reader's.
+    pages = check.docs(files) | {f: check.in_checkout(f) for f in files if f.endswith(".md")
+                                 and f.startswith(("docs/FROM-SCRATCH.md", "src/okl/scaffold/"))}
+    assert _pin_problems(pages, version) == []
 
-    assert _pin_problems(guide, version) == []
-    assert _pin_problems(guide.replace(version, "0.0.1"), version) == [
-        f"the GitLab example's OKL_VERSION is 0.0.1; pyproject.toml is at {version}",
-        f"the Azure example's pip install is 0.0.1; pyproject.toml is at {version}"]
-    assert len(_pin_problems("", version)) == 2
+    guide = pages["docs/GETTING-STARTED.md"]        # its GitLab and its Azure example each pin one
+    assert _pin_problems({"g.md": guide.replace(version, "0.0.1")}, version) == [
+        f"g.md: {what} is 0.0.1; pyproject.toml is at {version}" for what in _PINS]
+
+    for stale in ("pip install observed-knowledge-ledger==0.0.1", "`observed-knowledge-ledger[mcp,warm]==0.0.1`",
+                  "observed-knowledge-ledger ~= 0.0.1", "<code>observed-knowledge-ledger==0.0.1</code>",
+                  "OKL_VERSION: 0.0.1", "OKL_VERSION: '0.0.1'", "export OKL_VERSION=0.0.1", '"OKL_VERSION": "0.0.1"',
+                  f"OKL_VERSION={version}rc1", "OKL_VERSION: latest"):
+        assert len(_pin_problems({"README.md": stale}, version)) == 1, stale
+    for fine in ('"observed-knowledge-ledger==$OKL_VERSION"', "observed-knowledge-ledger==X.Y.Z",
+                 f"observed-knowledge-ledger[mcp]=={version}", f"OKL_VERSION: {version}",
+                 "pip install observed-knowledge-ledger", "OKL_VERSION is the version you run"):
+        assert _pin_problems({"README.md": fine}, version) == [], fine
 
 
 def test_local_models_are_optional_and_off_as_the_docs_say(tmp_path, monkeypatch):
