@@ -2,6 +2,7 @@
 
     python3 evals/page_links.py candidates     # the commits to read, by a fixed pattern
     python3 evals/page_links.py score          # each rule's reach on the cases, and the pages it names
+    python3 evals/page_links.py explore        # wider rules, tried on the same cases after the result
 """
 from __future__ import annotations
 
@@ -33,6 +34,7 @@ CODE = ("src/okl/", "hooks/", "ci/", "gates/")
 RULES = ("R1", "R2", "R3", "R4")
 
 _FILE = re.compile(r"(?:src/okl|hooks|ci|gates)/[\w./-]+\.(?:py|sh|yml)|\b[a-z_]+\.py\b|[a-z-]+\.sh\b")
+_COMMAND = re.compile(r"\bokl ([a-z][a-z-]{2,})\b")
 # Narrower than §4cc's words, and left as scored: `shown` keeps only names with an underscore and these flags.
 _NAME = re.compile(r"--[a-z][a-z-]{3,}|[A-Za-z_]\w{4,}")
 
@@ -170,6 +172,46 @@ def score() -> None:
     intervals(rows, hits, volume)
 
 
+def wider(change: str, commands: bool = False, removed_only: bool = False) -> set[str] | None:
+    """The pages R4 names when a page the change edited counts too; with `commands`, also a page that names an okl
+    command the changed lines name; with `removed_only`, reading only the lines the change removed or rewrote."""
+    code = [f for f in git("diff", "--name-only", f"{change}^1", change).split("\n")
+            if f.startswith(CODE) and "/scaffold/" not in f]
+    if not code:
+        return None
+    diff = git("diff", "-U0", f"{change}^1", change, "--", *code).splitlines()
+    lines = [ln for ln in diff if ln[:1] in ("-", "" if removed_only else "+") and ln[:3] not in ("---", "+++") and ln]
+    names, said = set(_NAME.findall(" ".join(ln[1:] for ln in lines))), set()
+    if commands:
+        near = " ".join(ln for ln in diff if ln[:1] in "@+-")       # a hunk's heading names the function it is in
+        said = {m for ln in lines for m in _COMMAND.findall(ln)} | {m.replace("_", "-") for m in re.findall(r"\bcmd_(\w+)", near)}
+    out = set()
+    for line in git("ls-tree", "-r", f"{change}^1").splitlines():
+        meta, page = line.split("\t")
+        if living(page) and (shown(meta.split()[2])[1] & names or said & named_commands(meta.split()[2])):
+            out.add(page)
+    return out
+
+
+@functools.lru_cache(None)
+def named_commands(blob: str) -> frozenset[str]:
+    """The okl commands a page names."""
+    return frozenset(_COMMAND.findall(git("cat-file", "blob", blob)))
+
+
+def explore() -> None:
+    """Print the wider rules' reach and pages. They were tried after the result, so they only say what to test next."""
+    check_cases()
+    rows = list(cases("was"))
+    merges = git("log", "--first-parent", "--merges", f"--since={SINCE}", "--format=%H", UP_TO).split()
+    for name, how in (("R4, edited pages too", {}), ("and okl's command names", {"commands": True}),
+                      ("and removed lines only", {"commands": True, "removed_only": True})):
+        hits = sum(row["page"] in (wider(row["change"], **how) or ()) for row in rows)
+        n = [len(v) for v in (wider(m, **how) for m in merges) if v is not None]
+        print(f"  {name}: {hits} of {len(rows)}, pages mean {statistics.mean(n):.1f}, median {statistics.median(n):g}, "
+              f"most {max(n)}")
+
+
 if __name__ == "__main__":
     if sys.argv[1:] == ["candidates"]:
         found = candidates()
@@ -178,5 +220,7 @@ if __name__ == "__main__":
         print(len(found))
     elif sys.argv[1:] == ["score"]:
         score()
+    elif sys.argv[1:] == ["explore"]:
+        explore()
     else:
         sys.exit(__doc__)
