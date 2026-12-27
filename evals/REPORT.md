@@ -10088,8 +10088,12 @@ Receipt `sentence-links-20261226.txt`: 86 unseen changes (six of the 92 correcte
 | `names` | 19.6% | 12.7% to 27.2% | 27.0% |
 | `floor`, sentences at random | 8.9% | 4.6% to 13.8% | 9.3% |
 
-All of the interval is below 70%, so the reading is *contradicted*. The list holds about 66 sentences, and leaves out every
-corrected sentence on two pages in five.
+All of the interval is below 70%, so the reading is *contradicted*. It does not rest on the draw (receipt
+`sentence-links-checks-20261226.txt`, made after the result): over 1,000 seeds the upper end stays between 67.3% and 69.0%, and with any
+one change left out the reach stays between 59.0% and 60.2%. It is not a wide miss either: were the two worst changes reached in full, it
+would read *inconclusive*. The plan named no margin, and should have. The ceiling is 100%: the corrected sentences alone fit in the room
+on every change, so the room is not what holds the rule back. The list holds about 66 sentences, and leaves out every corrected sentence
+on two pages in five.
 
 **A sentence on two pages is counted for both, though the list names it once.** That is generous: counted only for the page
 it is named under, `pairs` reaches 58.4%.
@@ -10114,7 +10118,14 @@ separated, so this is no evidence yet for a rule that stays quiet when nothing i
 
 **The readings were first made from cut sentences.** The listing printed 300 characters of a sentence and 12 sentences a page, so on 17 of
 the 60 sampled pages the part that changed could be out of sight. `tests/test_whole_input.py` caught it after the score. The listing now prints
-everything, and those pages and the later corrections were read again whole: no mark changed. The rules never read the listing.
+every sentence, and those pages and the later corrections were read again whole: no mark changed. It also stopped at a change's first eight
+commit subjects, which the lesson review of this section found: 30 of the 60 pages and six of the 50 later corrections were in changes
+with more. The rest were read against each mark, and again none changed. The rules never read the listing.
+
+**How much of the repository it covers.** At `caf49324` it reads 43 of the 128 Markdown, HTML and diagram files: the rest are dated
+records, receipts, posts or files okl ships, which are not meant to change with the code. Of the code it reads the package, the hooks,
+`ci/` and `gates/`, less the copies okl ships: 77 of 342 Python, shell and configuration files, most of the others being tests and evals.
+A page that a change to those makes due is not measured here.
 
 **What it cannot say.** These are sentences the author of the change did correct. The sentences nobody corrected are the harm #317
 is about, and no unread one was found to test on: §4cc's 13 cases remain the only ones. It is one repository, whose pages and code were largely written

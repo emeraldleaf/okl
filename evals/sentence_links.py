@@ -5,6 +5,7 @@
     python3 evals/sentence_links.py sample   # 60 corrected pages of the unseen changes, to read before scoring
     python3 evals/sentence_links.py later    # every unread correction made in a change of its own, to read before scoring
     python3 evals/sentence_links.py score    # the result, once both readings are written down
+    python3 evals/sentence_links.py checks   # added after the result: how far it rests on the draw, the ceiling and the coverage
 """
 from __future__ import annotations
 
@@ -25,7 +26,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from page_links import CASES, CODE, git, living
 
 UP_TO = "caf49324"
-ROOM, START = 9_500, 160         # what a hook's text can hold and still be shown whole; how much of a long sentence is given
+# What a hook's text can hold and still be shown whole, okl's own limit (core.INLINE_LIMIT) as it was when this was
+# registered: written here so that a later change of it cannot move a result already read. And how much of a long sentence is given.
+ROOM, START = 9_500, 160
 MARK, NEVER = 0.70, 10**6
 READ = Path(__file__).with_name("sentence_links_cases.jsonl")
 RULES = ("floor", "names", "words", "pairs")
@@ -33,6 +36,11 @@ RULE = "pairs"                  # the one the unseen changes test, chosen on the
 _WORD = re.compile(r"[A-Za-z_][\w-]*[A-Za-z0-9]")
 _SENTENCE = re.compile(r"(?<=[.!?:;])\s+(?=[A-Z`*\[(\"'])")
 _STOP = frozenset(["the", "and", "for", "that", "this", "with", "from", "are", "was", "were", "has", "have", "had", "not", "but", "its", "it's", "you", "your", "can", "will", "one", "two", "each", "any", "all", "into", "than", "then", "when", "which", "what", "who", "how", "where", "only", "also", "they", "them", "their", "there", "here", "be", "is", "it", "in", "on", "of", "to", "as", "at", "by", "or", "if", "so", "an", "no", "do", "does", "did", "self", "none", "true", "false", "return", "def", "import", "str", "int", "list", "dict", "assert"])
+
+
+def _code(file: str) -> bool:
+    """Code a change to can make a page due: §4cc's folders, less the copies okl ships."""
+    return file.startswith(CODE) and "/scaffold/" not in file
 
 
 def _flat(parts: list[str]) -> list[str]:
@@ -108,7 +116,7 @@ def changes() -> list[tuple[str, str, bool]]:
         if not parents:
             continue
         stat = [x.split("\t") for x in git("diff", "--numstat", "--no-renames", parents[0], change).splitlines()]
-        if (any(f.startswith(CODE) and "/scaffold/" not in f for _, _, f in stat)
+        if (any(_code(f) for _, _, f in stat)
                 and any(living(f) and gone not in "-0" for _, gone, f in stat)):
             inside = {c[:8] for c in git("rev-list", f"{parents[0]}..{change}").split()}
             out.append((change, parents[0], bool(inside & seen)))
@@ -126,7 +134,7 @@ def corrected(change: str, before: str) -> dict[str, set[str]]:
 def changed_lines(change: str, before: str) -> list[str]:
     """The lines of code the change took out or put in."""
     files = [f for f in git("diff", "--name-only", before, change).split("\n")
-             if f.startswith(CODE) and "/scaffold/" not in f]
+             if _code(f)]
     diff = git("diff", "-U0", before, change, "--", *files).splitlines()
     return [ln[1:] for ln in diff if ln[:1] in ("-", "+") and ln[:3] not in ("---", "+++")]
 
@@ -258,7 +266,7 @@ def unread_later() -> list[tuple[str, str]]:
         files = [f for f in git("diff", "--name-only", parents[0], change).split("\n") if f]
         inside = {c[:8] for c in git("rev-list", f"{parents[0]}..{change}").split()}
         if (any(map(living, files)) and not inside & seen
-                and not any(f.startswith(CODE) and "/scaffold/" not in f for f in files) and corrected(change, parents[0])):
+                and not any(_code(f) for f in files) and corrected(change, parents[0])):
             out.append((change, parents[0]))
     return out
 
@@ -266,7 +274,7 @@ def unread_later() -> list[tuple[str, str]]:
 def show(change: str, before: str, only: set[str] | None = None) -> None:
     """Print a change's message and each page's sentences before and after it. No rule is run."""
     print(f"\n=== {change} {git('log', '-1', '--format=%cs', change).strip()}")
-    print("\n".join(git("log", "--no-merges", "--format=  * %s", f"{before}..{change}").splitlines()[:8]))
+    print("\n".join(git("log", "--no-merges", "--format=  * %s", f"{before}..{change}").splitlines()))
     old, new = pages(before), pages(change)
     for page, gone in corrected(change, before).items():
         if only is None or page in only:
@@ -325,12 +333,45 @@ def score() -> None:
     for line in git("log", "--first-parent", "--format=%h %p", "--abbrev=8", UP_TO).splitlines():
         c, *parents = line.split()
         files = git("diff", "--name-only", parents[0], c).split("\n") if parents else []
-        if any(f.startswith(CODE) and "/scaffold/" not in f for f in files) and not any(living(f) for f in files if f):
+        if any(_code(f) for f in files) and not any(living(f) for f in files if f):
             quiet.append(ranked(c, parents[0], RULE)[1])
     tops = [r["top"][RULE] for r in rows]
     auc = statistics.fmean((a > b) + (a == b) / 2 for a in tops for b in quiet)
     print(f"Changes that touched no page: {len(quiet)}. The best sentence's score is higher in a change that corrected a "
           f"page {auc:.0%} of the time (50% is chance)")
+
+
+def checks() -> None:
+    """Print what the review of the result asked for: whether it rests on the seed or on a few changes, how much a rule
+    that knew the answer would reach in the same room, how many listings were cut, and how much of the repo is read."""
+    each = sorted(reached(r, RULE) for r in run(read_before=False))
+
+    def upper(some: list[float], seed: int, draws: int) -> float:
+        draw = random.Random(seed)                                               # noqa: S311 - a resample
+        return sorted(statistics.fmean(draw.choices(some, k=len(some))) for _ in range(draws))[draws * 39 // 40 - 1]
+    ends = [upper(each, seed, 2000) for seed in range(1000)]
+    print(f"{RULE}, the 95% interval's upper end over 1,000 seeds: {min(ends):.1%} to {max(ends):.1%}")
+    without = [(sum(each) - e) / (len(each) - 1) for e in each]
+    print(f"with one change left out, any one: {min(without):.1%} to {max(without):.1%}")
+    turned = 0
+    while upper(each, 317, 10_000) < MARK:
+        each, turned = sorted([*each[1:], 1.0]), turned + 1
+    print(f"changes to reach in full, the worst first, before it no longer reads contradicted: {turned}")
+    best = []
+    for change, before, seen in changes():
+        if not seen and (due := corrected(change, before)):
+            order = [(page, sentence) for page, gone in due.items() for sentence in gone]
+            best.append(len({page for page, _ in order[:fits(order)]}) / len(due))
+    print(f"the ceiling, a list of the corrected sentences alone: {statistics.fmean(best):.1%} of the pages")
+    cut = {c for c, b in {(c, f"{c}^1") for c, _ in sampled()} | set(unread_later())
+           if len(git("log", "--no-merges", "--format=%h", f"{b}..{c}").split()) > 8}
+    print(f"in changes of more than eight commits: {sum(c in cut for c, _ in sampled())} of the 60 sampled pages, "
+          f"{sum(c in cut for c, _ in unread_later())} of the later corrections")
+    files = git("ls-tree", "-r", "--name-only", UP_TO).splitlines()
+    kinds = {"pages": (".md", ".html", ".excalidraw"), "code files": (".py", ".sh", ".yml", ".toml")}
+    for kind, ends_in in kinds.items():
+        some = [f for f in files if f.endswith(ends_in)]
+        print(f"{kind} read: {sum(map(living if kind == 'pages' else _code, some))} of {len(some)}")
 
 
 if __name__ == "__main__":
@@ -350,5 +391,7 @@ if __name__ == "__main__":
             show(c, b)
     elif sys.argv[1:] == ["score"]:
         score()
+    elif sys.argv[1:] == ["checks"]:
+        checks()
     else:
         sys.exit(__doc__)
