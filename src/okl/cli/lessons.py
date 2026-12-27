@@ -841,7 +841,7 @@ def _since_ms(args: argparse.Namespace, transcript: str | None) -> int | None:
 def cmd_recap(args: argparse.Namespace) -> int:
     """The lessons a session touched, for the Stop question (okl review R4): those it was
     briefed on, from its transcript, and those whose governed files it changed. Prints
-    nothing when it touched none. Exit 2 when the store cannot be read."""
+    nothing when it touched none. Exit 2 when the store or --since cannot be read."""
     from .. import recap
     from .verification import _snapshot_path
     client = Client()

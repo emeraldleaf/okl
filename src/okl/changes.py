@@ -118,7 +118,8 @@ def _default_bases(repo_dir: str) -> list[str]:
 
 def resolve(base: str | None, head: str, repo_dir: str = ".") -> tuple[str, str]:
     """The two commits compared: the merge base of `base` and `head`, as a pull request's diff
-    is, and `head`."""
+    is, and `head`. Raises NoCommitsError where HEAD has no commits yet, NoBaseError where no `base` was given and
+    no usual one is here, and ChangesError for the rest."""
     for ref in (base, head):
         if ref and ref.startswith("-"):
             # git would read it as an option (`--output=<file>` writes a file), so it is refused.
@@ -153,7 +154,8 @@ def touched(base: str | None, repo_dir: str = ".") -> tuple[str, list[str]]:
     set up with okl before its first commit was told to name a branch, and no name could work (#658).
     The review after writing (`okl check --change`) reads the work in progress on
     purpose: it runs before the agent finishes, often before anything is committed. A gate
-    must never read the working tree this way; this one is advice to the agent, not a verdict."""
+    must never read the working tree this way; this one is advice to the agent, not a verdict.
+    Raises NoBaseError where there is no branch to compare with, and ChangesError where git cannot compare."""
     try:
         merge_base, _ = resolve(base, "HEAD", repo_dir)
     except NoCommitsError as e:

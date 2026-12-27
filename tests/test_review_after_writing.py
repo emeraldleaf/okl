@@ -97,6 +97,8 @@ def test_before_the_first_commit_every_file_is_reviewed(unborn, capsys):
     """The review said no branch was found and to name one, `main` say, which failed too (#658)."""
     base, files = changes.touched(None)
     assert files == [".gitignore", "a.py", "b.py"] and base in changes.EMPTY_TREES
+    page = (Path(__file__).resolve().parents[1] / "docs" / "COMMANDS.md").read_text(encoding="utf-8")
+    assert "on a branch with no commits yet, every file" in page      # what the guide says of the line above
     before = changes.diff_id(base)
     assert before and main(["check", "--change"]) == 0
     out = capsys.readouterr().out

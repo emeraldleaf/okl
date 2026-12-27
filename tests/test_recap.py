@@ -244,9 +244,9 @@ def tokyo(monkeypatch):
 
 def test_a_time_typed_with_no_zone_is_the_users_own(tokyo):
     """Read as UTC, a bare date began nine hours into the day here, and that morning's work was left out."""
-    assert recap.window_start("2026-10-24", None, 0) == recap._iso_ms("2026-10-23T15:00:00Z")
-    assert recap.window_start("2026-10-24T10:00", None, 0) == recap._iso_ms("2026-10-24T01:00:00Z")
-    assert recap.window_start("2026-10-24T10:00Z", None, 0) == recap._iso_ms("2026-10-24T10:00:00Z")
+    assert recap.window_start("2026-10-24", None, 0) == 1_792_767_600_000           # 15:00 UTC the day before
+    assert recap.window_start("2026-10-24T10:00", None, 0) == 1_792_803_600_000     # 01:00 UTC
+    assert recap.window_start("2026-10-24T10:00Z", None, 0) == 1_792_836_000_000    # 10:00 UTC, as written
 
 
 def test_recap_reads_since_itself_and_never_hands_it_to_git(repo, monkeypatch, capsys):
