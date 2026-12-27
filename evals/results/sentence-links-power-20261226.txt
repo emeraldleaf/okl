@@ -1,0 +1,7 @@
+92 unseen changes; build set 69.1%; 400 simulated runs a line
+  true 60% (simulated 60.2%): supported 0%, inconclusive 23%, contradicted 77%
+  true 70% (simulated 70.0%): supported 4%, inconclusive 93%, contradicted 4%
+  true 75% (simulated 75.2%): supported 38%, inconclusive 62%, contradicted 0%
+  true 80% (simulated 80.3%): supported 93%, inconclusive 7%, contradicted 0%
+  true 85% (simulated 84.8%): supported 100%, inconclusive 0%, contradicted 0%
+  true 90% (simulated 90.0%): supported 100%, inconclusive 0%, contradicted 0%
