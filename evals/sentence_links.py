@@ -271,8 +271,8 @@ def show(change: str, before: str, only: set[str] | None = None) -> None:
             come = set(sentences(new[page], page)) - set(sentences(old[page], page)) if page in new else set()
             print(f"  {page}")
             for mark, some in (("-", gone), ("+", come)):
-                for s in sorted(some)[:12]:
-                    print(f"    {mark} {s[:300]}")
+                for s in sorted(some):
+                    print(f"    {mark} {s}")
 
 
 def sampled() -> list[tuple[str, str]]:

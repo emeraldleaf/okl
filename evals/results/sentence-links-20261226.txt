@@ -1,0 +1,14 @@
+REPORT §4cd. python3 evals/sentence_links.py score, at 91b9213d, over history up to caf49324.
+
+The unseen changes
+86 changes, 208 pages, 559 corrected sentences
+  floor  8.9% in the room, 95% 4.6% to 13.8%; @10 1.6% @20 3.0% @40 5.3%; shown, median 99
+  names  19.6% in the room, 95% 12.7% to 27.2%; @10 14.1% @20 16.3% @40 16.7%; shown, median 8.5
+  words  56.6% in the room, 95% 47.8% to 65.1%; @10 33.7% @20 42.9% @40 49.0%; shown, median 64
+  pairs  59.5% in the room, 95% 50.7% to 67.8%; @10 35.3% @20 43.7% @40 53.2%; shown, median 66
+  pairs: contradicted
+  of 51 sampled pages the code made due, pairs reaches 34
+  of 9 sampled pages the code did not make due, pairs reaches 5
+Left behind, and corrected by a later change
+none was found
+Changes that touched no page: 54. The best sentence's score is higher in a change that corrected a page 79% of the time (50% is chance)

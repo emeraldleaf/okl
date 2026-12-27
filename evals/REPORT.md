@@ -10077,6 +10077,42 @@ left something out, and 14 were wording, or wrong from the day they were written
 run on this history. Each reading is in `evals/sentence_links_cases.jsonl`. The scorer was changed in one way after the plan was committed: it
 prints that there are none.
 
+### Result: contradicted, so this rule is not built (2026-12-26)
+
+Receipt `sentence-links-20261226.txt`: 86 unseen changes (six of the 92 corrected no sentence), 208 pages, 559 sentences.
+
+| rule | pages reached, unseen | 95% interval | on the build set |
+|---|---|---|---|
+| `pairs`, the rule tested | **59.5%** | 50.7% to 67.8% | 69.1% |
+| `words` | 56.6% | 47.8% to 65.1% | 66.9% |
+| `names` | 19.6% | 12.7% to 27.2% | 27.0% |
+| `floor`, sentences at random | 8.9% | 4.6% to 13.8% | 9.3% |
+
+All of the interval is below 70%, so the reading is *contradicted*. The list holds about 66 sentences, and leaves out every
+corrected sentence on two pages in five.
+
+**Rewording is not what held it down.** The plan expected sentences rewritten for other reasons to make the rule look worse. Of the 51 sampled pages the
+code did make due, it reaches 34 (two in three), and of the nine others 5. That is one agent's reading, checked by nobody, and
+it is still under the mark.
+
+**The build set flattered the rule** by about ten points, though nothing in it was fitted beyond a choice among a few weights. The
+unseen changes are what the rule is worth.
+
+**What does carry over.** Shared words find far more than shared names: 56.6% against 19.6%, on the same changes and in the same room. So
+looking for a page's names in the diff, which is all of §4cc's rules, was the weaker idea.
+
+**A score says a little about whether there is anything to find.** The best sentence scores higher in a change that corrected a page than in one
+of the 54 that touched none 79% of the time, where chance is 50%. A larger change also has more words to share, and that was not
+separated, so this is no evidence yet for a rule that stays quiet when nothing is due.
+
+**The readings were first made from cut sentences.** The listing printed 300 characters of a sentence and 12 sentences a page, so on 17 of
+the 60 sampled pages the part that changed could be out of sight. `tests/test_whole_input.py` caught it after the score. The listing now prints
+everything, and those pages and the later corrections were read again whole: no mark changed. The rules never read the listing.
+
+**What it cannot say.** These are sentences the author of the change did correct. The sentences nobody corrected are the harm #317
+is about, and no unread one was found to test on: §4cc's 13 cases remain the only ones. It is one repository, whose pages and code were largely written
+by the same agent, so the two may share more words than another team's do.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
