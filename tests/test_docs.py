@@ -497,7 +497,7 @@ def test_the_from_scratch_guide_states_verifys_default_timeout():
 # current by hand. Every figure on it is recomputed here from the receipt it names, so changing a
 # figure, naming an uncommitted receipt, or adding a figure with no receipt fails, and a newer
 # receipt of a measurement the page cites fails until the page cites it.
-_WORDS = {4: "four", 7: "seven", 8: "eight", 9: "nine"}
+_WORDS = {1: "one", 4: "four", 7: "seven", 8: "eight", 9: "nine"}
 _RECEIPT = re.compile(r"`([\w.-]+\.(?:json|txt))`")
 # Numbers on the page that are not measurements: dates, issues, REPORT sections, versions,
 # receipt names, and the MCP Registry's description limit.
@@ -556,9 +556,22 @@ def _thesis_figures() -> dict[str, str]:
              for c in line.split(None, 1)[1].split("|")]
     ran = sum(1 for c in cells if c != "?")
 
+    # The pilot of page-linking rules: 70% of the cases at no more than 4 pages was its registered mark.
+    # A rule short of it whose two intervals both reach it is inconclusive, not failed.
+    pilot = (results / "page-links-20261225.txt").read_text()
+    caught = dict(re.findall(r"(R\d) \d+ \((\d+)%\)", re.search(r"^13 cases, .*$", pilot, re.M)[0]))
+    pages = dict(re.findall(r"^  (R\d): mean ([\d.]+)", pilot, re.M))
+    spread = {r: (int(top), float(low)) for r, top, low in
+              re.findall(r"^  (R\d): reach \d+% to (\d+)%, pages ([\d.]+) to", pilot, re.M)}
+    assert caught.keys() == pages.keys() == spread.keys(), "the pilot's receipt lists different rules in its parts"
+    passed = [r for r in caught if int(caught[r]) >= 70 and float(pages[r]) <= 4]
+    unsettled = [r for r, (top, low) in spread.items() if r not in passed and top >= 70 and low <= 4]
+
     def nth(k: int) -> str:
         return f"{k}{'th' if 10 <= k % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(k % 10, 'th')}"
     return {
+        f"a pilot of {_WORDS[len(caught)]} page-linking rules found {len(passed) or 'none'} good enough to build, "
+        f"{_WORDS[len(unsettled)]} of them inconclusive (§4cc)": "page-links-20261225.txt (§4cc)",
         f"{reached} of {len(blocks)} lessons that applied by what the code did "
         f"reached the agent through any arm that ran ({ran} of {len(cells)} text and arm pairs ran), "
         f"ranked {nth(lo_rank)} to {nth(hi_rank)} of {live}":
@@ -657,6 +670,8 @@ def test_the_thesis_check_fails_on_a_changed_figure_a_new_one_and_a_stale_receip
 
     changed = _thesis_problems(page.replace("4 of 1,865 events", "3 of 1,865 events"))
     assert any("not on the page" in p and "1,865" in p for p in changed), changed
+    in_words = _thesis_problems(page.replace("one of them inconclusive (§4cc)", "each of them a failure (§4cc)"))
+    assert any("not on the page" in p and "§4cc" in p for p in in_words), in_words
     unaccounted = _thesis_problems(page.replace("## History", "Drift caught 97% of breaks.\n\n## History"))
     assert any("no receipt accounts for" in p and "97%" in p for p in unaccounted), unaccounted
     uncommitted = _thesis_problems(page.replace("`stale-lessons-20261031-1527.json`", "`stale-lessons-20991231-0000.json`"))
