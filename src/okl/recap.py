@@ -354,6 +354,14 @@ def _another_repo(folder: str, repo_dir: str) -> bool:
     return bool(ours and theirs) and ours != theirs
 
 
+def own_reviews(readings: list[reviewlog.ReviewReading] | None, repo_dir: str | None
+                ) -> list[reviewlog.ReviewReading] | None:
+    """`readings` without the reviews an agent ran in another repository of its own accord."""
+    if not readings or not repo_dir:
+        return readings
+    return [r for r in readings if r.folder is None or not _another_repo(r.folder, repo_dir)]
+
+
 def log_review(store: Store, repo: str, transcript: str | Path, repo_dir: str | None = None
                ) -> tuple[list[reviewlog.ReviewReading] | None, bool]:
     """Read `transcript` and write a row for each review in it; (the readings, None when the transcript
@@ -366,9 +374,7 @@ def log_review(store: Store, repo: str, transcript: str | Path, repo_dir: str | 
     so no review is counted twice.
     """
     known = {n.id for n in store.all_nodes()}
-    readings = reviewlog.read_reviews(transcript, repo_dir=repo_dir, known_ids=known)
-    if readings and repo_dir:
-        readings = [r for r in readings if r.folder is None or not _another_repo(r.folder, repo_dir)]
+    readings = own_reviews(reviewlog.read_reviews(transcript, repo_dir=repo_dir, known_ids=known), repo_dir)
     logged = [r for r in readings or [] if r.loggable]
     if not logged:
         return readings, False

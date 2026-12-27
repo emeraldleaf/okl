@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:8e6a9af8d7f5053c3bcca9fbc66fb7d5716db77e1ec2f39cde5a6c30313b4121
+# okl-fingerprint: sha256:ccc8a0beee39a88a2ce051202bad6e93815c05f844a0795917499ded15d884a9
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
@@ -188,7 +188,7 @@ transcript=$(printf '%s\n' "$parsed" | sed -n 3p)
 # `timeout`: TERM after four seconds, KILL a second later. It holds its own sleeps as jobs it
 # waits on, so killing it on a fast finish also ends the sleep it was in, and leaves none running.
 # What it says of the last review goes in `review`: "running" while a sub-agent it started has not
-# reported, "interrupted" where the person typed before they had, "finished", or nothing (no review ran, or
+# reported, "interrupted" where the person typed before the agent had stopped on it, "finished", or nothing (no review ran, or
 # an okl too old to say).
 review=""
 log_review() {

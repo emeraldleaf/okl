@@ -19,6 +19,7 @@ from review_transcripts import (
     feedback,
     notification,
     result,
+    say,
     shown,
     stop_summary,
     turn,
@@ -147,6 +148,37 @@ def test_the_answer_lasts_as_long_as_the_checks_it_started(project, tmp_path, lo
     _commit(repo, "fix2.py")
     assert let_through(stop(**kw)), "the review ends here, with its last fix"
     assert let_through(stop(**kw))
+    _commit(repo, "next.py")
+    assert blocked(stop(**kw))
+
+
+def test_work_a_person_asks_for_once_the_checks_are_back_is_new(project, tmp_path):
+    """Every check had reported when the person typed, so the review read as finished, and what they asked for next
+    was taken as part of the answer: committed, and never asked about."""
+    repo, stop = project
+    _commit(repo, "app.py")
+    said = tmp_path / "t.jsonl"
+    running = _transcript(said)
+    assert blocked(stop(transcript=running)) and let_through(stop(active=True, transcript=running))
+    _transcript(said, stop_summary(40), notification(50, "aaa"), typed(60, "now build the next thing"))
+    _commit(repo, "next.py")
+    assert blocked(stop(transcript=running))
+
+
+@pytest.mark.parametrize("log", ["1", "0"], ids=["log on", "log off"])
+def test_a_review_in_another_repository_does_not_answer_for_this_one(project, tmp_path, log):
+    """The person moves on before the checks here report, and the agent reviews a change in another project, whole:
+    read as this one's review, finished, it took what was committed here since as part of the answer."""
+    repo, stop = project
+    other = tmp_path / "other"
+    subprocess.run(["git", "init", "-q", str(other)], check=True)
+    _commit(repo, "app.py")
+    said = tmp_path / "t.jsonl"
+    kw = {"transcript": _transcript(said), "OKL_REVIEW_LOG": log}
+    assert blocked(stop(**kw)) and let_through(stop(active=True, **kw))
+    _transcript(said, stop_summary(40), typed(50, "the other project first"),
+                turn(60, "o1", call("there", "Bash", command=f"cd {other} && okl check --change main")),
+                result(61, "there", REVIEW_OUT), turn(62, "o2", say("OKL VERDICTS: held=les-a")))
     _commit(repo, "next.py")
     assert blocked(stop(**kw))
 

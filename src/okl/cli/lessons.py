@@ -968,7 +968,7 @@ def _recap_reviews(client: Client, repo_dir: str, args: argparse.Namespace) -> i
     if args.log_review and not writing and _find_config() is not None and client.review_after_writing:
         # The log is off, and the Stop hook still has to know whether the review is over.
         with contextlib.suppress(_LogDeadline), _deadline(LOG_DEADLINE):
-            _say_state(reviewlog.read_reviews(args.transcript))
+            _say_state(recap.own_reviews(reviewlog.read_reviews(args.transcript), repo_dir))
     if not (writing or args.reviews):
         return 0
     since = _since_ms(args, None) if args.reviews and args.since else 0

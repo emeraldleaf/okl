@@ -132,8 +132,9 @@ class ReviewReading:
     diff: str | None = None            # which change the review read (changes.diff_id), likewise
     verdicts: dict[str, str] | None = None   # lesson id -> one of VERDICTS; None: the agent reported none
     # How the review stands at the transcript's end: "running" while a sub-agent it started has not reported,
-    # "interrupted" where a person typed before they all had, "finished" otherwise, "" where none ran. The
-    # Stop hook asks: an agent stops while its checks run in the background, and that is no answer yet.
+    # "interrupted" where a person typed before the agent had stopped on it (what came after may be new work,
+    # even with every check back), "finished" otherwise, "" where none ran. The Stop hook asks: an agent stops
+    # while its checks run in the background, and that is no answer yet.
     state: str = ""
     folder: str | None = None          # where the review was run, for one nobody asked for
 
@@ -641,7 +642,7 @@ class _Main:
                 files=self.files, listed=self.listed, pages_total=self.pages_total, pages_read=self.pages_read,
                 failed=self.failed, agents=self.agents, tally=self.tally, change=self.change,
                 verdicts=self.verdicts, on_its_own=self.on_its_own and self.request is None, folder=self.folder,
-                state="finished" if not self.pending else "interrupted" if self.typed else "running"))
+                state="interrupted" if self.typed else "running" if self.pending else "finished"))
         elif self.request is not None:
             self.windows.append(_Window(key=self.request[0], asked=True, ran=False, start=self.request[1]))
         self.request = None
@@ -831,7 +832,7 @@ def _reading(session: str, w: _Window, sub_dir: Path, metas: dict[str, tuple[str
                             started_at=None if w.start is None else int(w.start * 1000))
     if not w.ran or w.tally is None:
         return reading
-    reading.state, reading.folder = w.state, w.folder if w.on_its_own else None
+    reading.state, reading.folder = w.state, None if w.asked else w.folder
     reading.files_changed, reading.lessons_listed = w.files, w.listed
     if w.pages_total is not None:
         reading.pages_total = w.pages_total

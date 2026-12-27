@@ -432,8 +432,8 @@ def test_what_okl_prints_when_it_can_list_nothing_is_read_as_that(tmp_path):
 
 
 def test_a_review_run_in_another_repository_is_not_this_ones(tmp_path):
-    """A session asked here goes on to review a change in another project, by itself: that is no row here. A
-    worktree of this repository is this repository."""
+    """A session asked here goes on to review a change in another project, by itself: that is no row here, nor is
+    one it ran there before any review of this one. A worktree of this repository is this repository."""
     from okl import recap
     from okl.store import Store
     here, other, side = tmp_path / "here", tmp_path / "other", tmp_path / "side"
@@ -446,7 +446,8 @@ def test_a_review_run_in_another_repository_is_not_this_ones(tmp_path):
     def own(at, tid, folder):
         return [line.replace("okl check --change main", f"cd {folder} && okl check --change main")
                 for line in _own_review(at, tid)]
-    t = write(tmp_path, [user(0, "x"), *_own_review(10, "tu-a"), typed(60, "the site"), *own(70, "tu-site", other),
+    t = write(tmp_path, [user(0, "x"), *own(2, "tu-first", other), typed(9, "now here"), *_own_review(10, "tu-a"),
+                         typed(60, "the site"), *own(70, "tu-site", other),
                          typed(90, "the worktree"), *own(100, "tu-side", side)])
     store = Store(f"sqlite:///{tmp_path}/s.db")
     store.add_node(Node(id="les-a", type="Rule", title="a", scope="org"))
