@@ -281,7 +281,7 @@ ten. Whether that catches more than the review alone is not measured yet (#546).
 In Claude Code, okl also keeps a log of what that review did, so the default can be judged on real
 sessions. At a later stop of the session, the Stop hook reads the session's transcript and its
 sub-agents' (under `~/.claude/projects`), silently and for no more than about five seconds, and writes
-a row for each review to your store, one per time the hook asked for it and one for a review run before it asked:
+a row for each review to your store, one per time the hook asked for it and one for each review the agent ran without being asked:
 whether it was asked for and ran, how many of its pages came
 back when it came in pages, which lessons each sub-agent
 checked, whether it edited anything in the repository and which files, the tests it ran, which change the

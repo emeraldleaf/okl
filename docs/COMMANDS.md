@@ -284,7 +284,9 @@ okl recap --transcript <path> --log-review
                      #   store (the local file, or the database OKL_DATABASE_URL names), the session's
                      #   rows replaced together when it is logged again. A row is one review: one for each
                      #   time the Stop hook asked, run or skipped (a note repeated before anything ran is
-                     #   the same request), and one for the first run before any note. Each says whether
+                     #   the same request), and one for each the agent ran without being asked. A run that
+                     #   listed nothing, since okl could not tell what changed, is no review: asked, not
+                     #   run. Nor is one of its own that only looked at the list. Each says whether
                      #   Claude Code's Stop hook asked for
                      #   the review and the agent ran `okl check --change`, the files and lessons it
                      #   listed, and for each sub-agent the review started its model, the lessons it

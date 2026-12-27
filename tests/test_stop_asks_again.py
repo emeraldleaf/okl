@@ -8,6 +8,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -58,6 +59,7 @@ def _age(markers: Path, seconds: int) -> None:
         first, *rest = record.read_text().splitlines()
         when, *state = first.split()
         record.write_text("\n".join([" ".join([str(int(when) - seconds), *state]), *rest]) + "\n")
+        os.utime(record, (int(when) - seconds,) * 2)
 
 
 def test_a_commit_after_the_question_was_answered_is_asked_about(project):
@@ -119,21 +121,23 @@ def test_another_hooks_block_does_not_answer_for_okl(project):
 
 
 def test_a_review_that_could_not_run_is_owed_until_it_can(project):
-    """A repo whose branch has nothing to compare with: okl's note said so, and the session counted as asked, so
-    no review was ever asked for. It is asked for at the first stop where okl can list the change, with no
-    commit since, and not at the ones before."""
+    """The table in #391's newest comment: a commit on `work`, an edited file and no `main`, so okl's note said it
+    could list nothing, and the session counted as asked, so no review was ever asked for. It is asked for at
+    the first stop where okl can list the change, with no commit since, and not at the ones before; and a
+    commit after that is asked about as well."""
     repo, stop = project
     _git(repo, "checkout", "-q", "--orphan", "work")
     _commit(repo, "app.py")
+    (repo / "app.py").write_text("x = 2\n")
     assert "could not list the changes" in blocked(stop())
     assert let_through(stop(active=True))
     assert let_through(stop()), "still nothing to compare with: not asked at every stop"
-    _git(repo, "branch", "main", _git(repo, "commit-tree", _git(repo, "hash-object", "-t", "tree", os.devnull).strip(),
-                                      "-m", "root").strip())
-    _git(repo, "replace", "--graft", "HEAD", "main")      # now the branch started from main
+    _git(repo, "branch", "main")
     owed = blocked(stop())
     assert "REVIEW AFTER WRITING (on" in owed and "could not list" not in owed
     assert let_through(stop(active=True)) and let_through(stop()), "asked for once it ran"
+    _commit(repo, "later.py")
+    assert "REVIEW AFTER WRITING (on" in blocked(stop())
 
 
 def test_the_first_commits_of_a_new_repo_are_asked_about(project):
@@ -203,6 +207,50 @@ def test_a_commit_is_seen_whatever_its_message_or_the_repos_reflog(project, refl
     _git(repo, "commit", "-qF", str(message))
     assert blocked(stop(LC_ALL="en_US.UTF-8")) and let_through(stop(active=True, LC_ALL="en_US.UTF-8"))
     assert let_through(stop(LC_ALL="en_US.UTF-8"))
+
+
+def test_a_repeat_names_the_worktree_whose_work_it_is_about(project, tmp_path):
+    """The note named worktrees with work in the last hour, and a repeat can be about older work."""
+    repo, stop = project
+    _commit(repo, "app.py", at=LONG_AGO)
+    (repo / "app.py").write_text("x = 2\n")
+    _git(repo, "worktree", "add", "-q", "-b", "side", str(tmp_path / "side"))
+    assert blocked(stop()) and let_through(stop(active=True))
+    _age(stop.markers, 6000)
+    _commit(tmp_path / "side", "side.py", at=str(int(time.time()) - 5400))
+    os.utime(tmp_path / "side" / "side.py", (1, 1)); os.utime(repo / "app.py", (1, 1))
+    again = blocked(stop())
+    assert str(tmp_path / "side") in again and "since okl last asked" in again
+
+
+def test_an_edit_in_the_second_the_answer_came_is_still_new(project):
+    """The record's first line counts whole seconds; the file's own time tells the two apart."""
+    repo, stop = project
+    _commit(repo, "app.py", at=LONG_AGO)
+    (repo / "app.py").write_text("x = 2\n")
+    assert blocked(stop()) and let_through(stop(active=True))
+    _age(stop.markers, 4000)
+    [record] = stop.markers.glob("okl-asked-*")
+    answered = record.stat().st_mtime
+    os.utime(repo / "app.py", (answered - 0.4,) * 2)
+    assert let_through(stop())
+    os.utime(repo / "app.py", (answered + 0.4,) * 2)
+    assert blocked(stop())
+
+
+def test_a_review_stays_owed_while_okl_itself_fails(project, tmp_path):
+    """okl that crashes says nothing at all. Read as nothing to review, it cleared the debt."""
+    repo, stop = project
+    okl = tmp_path / "okl"
+    okl.write_text(f'#!/bin/sh\n[ "$2" = --change ] && [ -e {tmp_path}/broken ] && exit 1\nexec {sys.executable} -m okl "$@"\n')
+    okl.chmod(0o755)
+    (tmp_path / "broken").touch()
+    _commit(repo, "app.py")
+    _git(repo, "checkout", "-qb", "one"); _commit(repo, "one.py")
+    assert "REVIEW AFTER WRITING" not in blocked(stop(OKL_BIN=str(okl)))
+    assert let_through(stop(active=True, OKL_BIN=str(okl))) and let_through(stop(OKL_BIN=str(okl)))
+    (tmp_path / "broken").unlink()
+    assert "REVIEW AFTER WRITING (on" in blocked(stop(OKL_BIN=str(okl)))
 
 
 def test_the_record_is_this_checkouts_and_a_damaged_one_asks(project, tmp_path):

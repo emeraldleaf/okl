@@ -343,6 +343,65 @@ def test_an_unasked_run_before_the_note_is_not_the_asked_review(tmp_path):
     assert (r.tokens, r.duration_s) == (111, 190)
 
 
+def _own_review(at: int, tid: str = "tu-own") -> list[str]:
+    """A review the agent runs at `at` that checks one lesson and reports it."""
+    return [turn(at, f"o{at}", call(tid, "Bash", command="okl check --change main"), usage=(1, 1, 1, 1)),
+            result(at + 1, tid, REVIEW_OUT),
+            turn(at + 2, f"p{at}", call(f"{tid}-a", "Agent", prompt=shown("les-a")), usage=(1, 1, 1, 1)),
+            result(at + 3, f"{tid}-a", "it holds"),
+            turn(at + 4, f"q{at}", say("OKL VERDICTS: held=les-a"), usage=(1, 1, 1, 1))]
+
+
+UNLISTED = "okl check --change: the repository has no commit yet, so there is nothing to compare with"
+
+
+def test_a_failed_review_after_a_note_and_a_later_one_nobody_asked_for_are_two_rows(tmp_path):
+    """The session in #391: asked once, before the first commit, where okl could list nothing. Its later
+    review, whole and with its verdicts, had no row, and the failed attempt read as a review that ran."""
+    t = write(tmp_path, [
+        user(0, "x"), feedback(10),
+        turn(20, "m1", call("tu-1", "Bash", command="okl check --change; true"), usage=(1, 1, 1, 1)),
+        result(21, "tu-1", UNLISTED),
+        turn(30, "m2", say("no review could run"), usage=(1, 1, 1, 1)), stop_summary(31),
+        typed(100, "why did no review run?"), *_own_review(110)])
+
+    asked, own = reviewlog.read_reviews(t, known_ids={"les-a"}) or []
+
+    assert (asked.asked, asked.ran, asked.checks, asked.verdicts) == (True, False, [], None)
+    assert (own.asked, own.ran, own.lessons_listed, own.verdicts) == (False, True, 12, {"les-a": "held"})
+    assert [c["lessons"] for c in own.checks] == [["les-a"]] and asked.review != own.review
+
+
+def test_a_failed_attempt_run_again_in_the_same_answer_is_the_notes_review(tmp_path):
+    """Refused, then given the branch to compare with: one request, and it was answered."""
+    t = write(tmp_path, [
+        user(0, "x"), feedback(10),
+        turn(20, "m1", call("tu-1", "Bash", command="okl check --change; true"), usage=(1, 1, 1, 1)),
+        result(21, "tu-1", UNLISTED), *_own_review(30)])
+
+    [r] = reviewlog.read_reviews(t, known_ids={"les-a"}) or []
+
+    assert (r.asked, r.ran, r.lessons_listed, r.verdicts) == (True, True, 12, {"les-a": "held"})
+
+
+def test_each_review_an_agent_starts_itself_is_a_row_and_a_look_at_the_list_is_not(tmp_path):
+    """After a review that was asked for and ended, two of the agent's own, a listing it only looked at
+    between them, and one more note: each review once, in order, each with its own checks."""
+    look = [turn(300, "l1", call("tu-look", "Bash", command="okl check --change"), usage=(1, 1, 1, 1)),
+            result(301, "tu-look", REVIEW_OUT), turn(302, "l2", say("a long list"), usage=(1, 1, 1, 1))]
+    t = write(tmp_path, [
+        user(0, "x"), feedback(10), *_own_review(20, "tu-a"), stop_summary(30),
+        typed(100, "open the next PR"), *_own_review(110, "tu-b"), stop_summary(120),
+        typed(290, "what does the list look like?"), *look, stop_summary(310),
+        typed(400, "and the next"), *_own_review(410, "tu-c"), stop_summary(420), feedback(500)])
+
+    got = reviewlog.read_reviews(t, known_ids={"les-a"}) or []
+
+    assert [(r.asked, r.ran, len(r.checks)) for r in got] == [
+        (True, True, 1), (False, True, 1), (False, True, 1), (True, False, 0)]
+    assert [r.review for r in got[:3]] == ["tu-a", "tu-b", "tu-c"]
+
+
 def test_a_note_with_no_review_after_it_is_asked_and_not_run(tmp_path):
     """The agent ran the review before the note and not after it: the session was asked, and the review
     it was asked for did not run. The earlier run is a reading of its own, not this note's review."""

@@ -191,7 +191,8 @@ The cost is the list: every lesson in scope, one line each, about 270 bytes (rou
 for 300 lessons, plus the lessons the agent then opens with `okl show` and a sub-agent for each one it checks. It is
 read at the first stop after a change, and again at a later stop with work done since: a commit made here, or, once
 an hour has passed, an uncommitted edit. So a long session pays for more than one. A repeat names the commit okl last
-asked at, where that review was answered, and `okl check --change <commit>` lists only what changed since. Until 0.27.0 a session was asked
+asked at, where that review was answered, and `okl check --change <commit>` lists only what changed since. The hook tells okl when that was in `OKL_ASKED_AT`, so that
+every worktree with work since then is named. Until 0.27.0 a session was asked
 once, whatever it did afterwards (#391). Nothing is cut, because in id order a cut would drop lessons at
 random. A list longer than about 24,000 characters comes in pages, each short enough to
 arrive whole, and page 1 names the command for each further one (`okl check --change --page N

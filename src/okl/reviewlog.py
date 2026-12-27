@@ -18,10 +18,15 @@ from one, "I found nothing that breaks it, but" could pass for held. So a verdic
 of what a check found. A lesson it does not name, or names under two words in one line, is unknown.
 
 A row describes one review (#129): each note the Stop hook printed asks for one, and gets a row of its
-own, and so does the first run before any note. A note's review is the first command that ran `okl
+own, and so does a run nobody asked for. A note's review is the first command that ran `okl
 check --change` after it and before the next prompt a person typed. A prompt first means the request
-was skipped (asked, not ran), and a run after that prompt is nobody's review. A run before any note
-keeps the rule it had: the first one, unasked. A long session asks for many reviews, and until #129 its
+was skipped (asked, not ran). A run after that prompt, or after a review that is over, is one the agent
+started without being asked, and is a row of its own where it checked a lesson or reported a verdict;
+without either it is a look at the list, which is no review. Until #391 such a run had no row, so a
+session asked once and reviewing at each pull request read as one that never reviewed again. The first
+run before any note keeps the rule it had, a row whatever it did. A run whose output lists nothing (okl
+could not tell what changed, and said so) is no review either: a note it was the only answer to reads
+asked, not ran. A long session asks for many reviews, and until #129 its
 row kept only the last: a session worked in for weeks logged one review of the dozens it ran.
 
 Each review is a window of the transcript. It opens at that run and ends at the next prompt a person
@@ -134,8 +139,9 @@ class ReviewReading:
 
 @dataclass
 class _Window:
-    """One review of the session as the pass left it: what one note asked for, or the first run before
-    any note. `ran` is whether a command ran it; one that did not has only its key and its time."""
+    """One review of the session as the pass left it: what one note asked for, or a run nobody asked for.
+    `ran` is whether a command ran it; one that did not has only its key and its time. `on_its_own` is a
+    run after the session's first review or note that no note asked for: a review only if it checked something."""
 
     key: str
     asked: bool
@@ -151,6 +157,7 @@ class _Window:
     tally: _Tally | None = None
     change: tuple[str, str] | None = None          # the diff's id and the commit it was compared with
     verdicts: dict[str, str] = field(default_factory=dict)
+    on_its_own: bool = False
 
 
 # --- small readers ---------------------------------------------------------------------------------
@@ -504,12 +511,12 @@ class _Main:
     Before the review starts only a few cheap tests run on each line, since a long session's transcript
     is hundreds of megabytes: does it hold the note, does it hold `--change`, and, once a note is
     waiting for its review, could it be a prompt a person typed. From the review's first call to its
-    end every line is read; after its end only a note matters.
+    end every line is read; after its end only a note or another run matters.
 
     A note's review is the first command that ran `okl check --change` after that note and before the
     next prompt a person typed. A prompt first means the request was skipped, and a run after it is
-    nobody's review. Each note's review, run or skipped, is kept as a window of its own when the next
-    note comes, with its own tallies, and so is the first run before any note (`windows`). A note's two
+    one the agent started on its own, as is a run after a review that ended. Each note's review, run or skipped, is kept as a window of its own when the next
+    note or run comes, with its own tallies (`windows`). A note's two
     lines (the hook's summary and its feedback) are one request, and so is the hook asking again before
     anything ran or anyone typed.
 
@@ -523,7 +530,6 @@ class _Main:
 
     def __init__(self) -> None:
         self.asked = False           # a note is in the transcript
-        self.noted = False           # ... so a run counts only as a note's review
         self.waiting = False         # the last note's review has not run, and no prompt has skipped it
         self.origin_era = False      # a user line has carried `origin`: no origin is no typed prompt
         self.windows: list[_Window] = []                # the reviews already closed, oldest first
@@ -536,6 +542,8 @@ class _Main:
         self.ended = False
         self.start: float | None = None
         self.end_ts: float | None = None
+        self.on_its_own = False      # a run no note asked for, after the session's first review or note
+        self.unlisted = False        # the run's output came back and listed nothing
         self.review_id: str | None = None
         self.files: int | None = None
         self.listed: int | None = None
@@ -561,8 +569,8 @@ class _Main:
     def _worth_parsing(self, line: bytes, has_note: bool) -> bool:
         if has_note:
             return True
-        if self.started:
-            return not self.ended
+        if self.started and not self.ended:
+            return True
         return b"--change" in line or (self.waiting and self._maybe_prompt(line))
 
     def feed(self, line: bytes) -> None:
@@ -573,9 +581,8 @@ class _Main:
             return
         if has_note and _carries_note(d):
             self._note(d)
-        if self.started:
-            if not self.ended:
-                self._step(d)
+        if self.started and not self.ended:
+            self._step(d)
         elif self._try_start(d):
             self._event(d)
         elif self.waiting and _is_human_prompt(d, self.origin_era):
@@ -599,19 +606,20 @@ class _Main:
         request = (f"note:{uid}" if isinstance(uid, str) and uid else f"note@{when}", when)
         if self.started and not self.ended and self.pending:
             self.request = self.request or request
-            self.noted = True
             return
         self._close(when)
         self.request = request
         self._clear()
-        self.noted = self.waiting = True
+        self.waiting = True
 
     def _close(self, at: float | None) -> None:
         """Keep the review in hand as a window: the run open or ended, or a note's request that never ran.
         A run not ended when the next note comes, with none of its sub-agents pending (`_note` keeps one
         that has some open), ends at that note (`at`); at the transcript's end it
-        stays open, as it always did, and its sub-agents are read whole."""
-        if self.started:
+        stays open, as it always did, and its sub-agents are read whole. A run that listed nothing, checked
+        nothing and reported nothing is no review: a request it answered was not run."""
+        read = self.files is not None or self.listed is not None or self.pages_read or self.agents or self.verdicts
+        if self.started and (read or not self.unlisted):
             if not self.ended and at is not None:
                 self.ended, self.end_ts = True, at
             key = self.review_id if isinstance(self.review_id, str) and self.review_id else (
@@ -620,7 +628,7 @@ class _Main:
                 key=key, asked=self.request is not None, ran=True, start=self.start, end_ts=self.end_ts,
                 files=self.files, listed=self.listed, pages_total=self.pages_total, pages_read=self.pages_read,
                 failed=self.failed, agents=self.agents, tally=self.tally, change=self.change,
-                verdicts=self.verdicts))
+                verdicts=self.verdicts, on_its_own=self.on_its_own and self.request is None))
         elif self.request is not None:
             self.windows.append(_Window(key=self.request[0], asked=True, ran=False, start=self.request[1]))
         self.request = None
@@ -647,14 +655,17 @@ class _Main:
             self._event(d)
 
     def _try_start(self, d: dict[str, Any]) -> bool:
-        """Start the review at this line if it runs the review, and it is the one to read; whether it did."""
-        if self.noted and not self.waiting:
-            return False
+        """Start a review at this line if it runs one; whether it did. With no note waiting for it, a run
+        after the first review or note is the agent's own, and what was in hand is kept before it."""
         for b in _blocks(d):
             inp = b.get("input")
             cmd = inp.get("command") if isinstance(inp, dict) else None
             if (b.get("type") == "tool_use" and b.get("name") == "Bash" and isinstance(cmd, str)
                     and reviewcmd.is_review_command(cmd)):
+                if not self.waiting and (self.asked or self.started):
+                    self._close(_ts(d))
+                    self._clear()
+                    self.on_its_own = True
                 self.started, self.start, self.review_id = True, _ts(d), b.get("id")
                 self.waiting = False
                 self._ask_pages(b.get("id"), cmd)
@@ -718,13 +729,13 @@ class _Main:
             if b.get("is_error"):
                 # The command was refused, or okl could not run it: no review ran. This window closes,
                 # and a note's request stays open for a run that does (CodeRabbit, the 0.18.0 sweep).
-                noted = self.noted
                 self._clear()
-                self.waiting = noted
+                self.waiting = self.request is not None
             else:
                 self._page_result(b)
                 if self.files is None and self.listed is None:
                     self._counts(_text(b.get("content")))
+                self.unlisted = bool(_text(b.get("content")).strip())      # `_close` asks whether it listed anything
         elif tid in self.agents:
             if b.get("is_error"):
                 del self.agents[tid]            # the call started no sub-agent
@@ -759,7 +770,7 @@ class _Main:
 def read_reviews(transcript: str | Path, *, repo_dir: str | None = None,
                  known_ids: set[str] | None = None) -> list[ReviewReading] | None:
     """Every review the session's transcript shows, oldest first: one per note the Stop hook printed,
-    run or not, and the first run before any note. None when the transcript cannot be read, and an
+    run or not, and one per review the agent ran without being asked. None when the transcript cannot be read, and an
     empty list for one that holds no review and no request for one. Never raises.
 
     `repo_dir` makes the edited paths and test targets relative to the repository, and is what a
@@ -794,7 +805,8 @@ def _read_all(path: Path, repo_dir: str | None, known_ids: set[str] | None) -> l
     main.finish()
     sub_dir = path.parent / path.stem / "subagents"
     metas = _metas(sub_dir) if any(w.agents for w in main.windows) else {}
-    return [_reading(path.stem, w, sub_dir, metas, repo_dir=repo_dir, known_ids=known_ids) for w in main.windows]
+    read = [(w, _reading(path.stem, w, sub_dir, metas, repo_dir=repo_dir, known_ids=known_ids)) for w in main.windows]
+    return [r for w, r in read if not w.on_its_own or r.verdicts or any(c["lessons"] for c in r.checks)]
 
 
 def _reading(session: str, w: _Window, sub_dir: Path, metas: dict[str, tuple[str, dict[str, Any]]], *,

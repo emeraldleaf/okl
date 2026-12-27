@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shlex
 import signal
 import sys
@@ -449,11 +450,15 @@ def _review_note(client: Client, args: argparse.Namespace) -> None:
               + (" Run `okl check --change <the branch this work started from>` and follow its steps."
                  if isinstance(e, changes.NoBaseError) else ""))
         return
-    elsewhere = changes.worktrees_with_recent_work(args.change or None)
+    # The Stop hook, asking again, says when it last asked: that work may be more than an hour old.
+    asked = os.environ.get("OKL_ASKED_AT", "")
+    ago = int(time.time()) - int(asked) + 1 if re.fullmatch(r"[0-9]{1,12}", asked) else 0
+    elsewhere = changes.worktrees_with_recent_work(args.change or None, ago if ago > 0 else 3600)
     if files or elsewhere:
         print(core.REVIEW_NOTE)
     if elsewhere:
-        print(core.review_note_worktrees(elsewhere, args.change or None))
+        print(core.review_note_worktrees(elsewhere, args.change or None,
+                                         "since okl last asked" if ago > 0 else "in the last hour"))
 
 
 _BRIEFED_BUCKETS = ("armed_gates", "relevant_defects", "live_retractions", "in_scope_tombstones",

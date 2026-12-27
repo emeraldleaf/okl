@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:0a687b0afb5fd4d0aee4e2397f7b7b964868deea91384102aa8c62eed0db5cda
+# okl-fingerprint: sha256:4734c8c1c4e1872b1fc84f493c0e65af0484dc138f3b9a90818810fb63887a71
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
@@ -211,14 +211,16 @@ recent() {
   local age=$((now - 10#$1))
   [[ "$age" -ge 0 && "$age" -lt 3600 ]]
 }
-# An uncommitted file in the worktree $1 that was modified at or after the time $2, untracked ones
+# An uncommitted file in the worktree $1 that was modified after $2, a time or a file whose own time is
+# meant (finer than a second, so an edit just after the answer is told from one just before), untracked ones
 # included: the rule okl's note uses for another worktree (changes.worktrees_with_recent_work). A file
 # deleted there has no time to read and does not count. Python reads git's NUL-separated list, where a
 # path with a space or a newline in it stays one path.
 edited_since() {
   git -C "$1" status --porcelain -z --untracked-files=all 2>/dev/null | python3 -c '
 import os, sys, time
-root, since, now = os.fsencode(sys.argv[1]), int(sys.argv[2]), time.time()
+root, since, now = os.fsencode(sys.argv[1]), sys.argv[2], time.time()
+since = int(since) if since.isdecimal() else os.stat(since).st_mtime
 entries, i = sys.stdin.buffer.read().split(b"\0"), 0
 while i < len(entries):
     entry = entries[i]; i += 1
@@ -230,7 +232,7 @@ while i < len(entries):
         edited = os.stat(os.path.join(root, entry[3:])).st_mtime
     except OSError:
         continue
-    if since <= edited <= now:
+    if since < edited <= now:
         sys.exit(0)
 sys.exit(1)' "$1" "$2" 2>/dev/null
 }
@@ -238,7 +240,8 @@ worktrees() { git worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //
 # The commits made here at or after the time $1, in every worktree, one id a line. Read from each
 # worktree's reflog, which says how a commit came to be there: one pulled, merged or checked out is not
 # work done here, and one made on a branch since switched away from is. Where git keeps no reflog, the
-# commits HEAD holds that are dated since then. In the C locale, since macOS's sed stops at a subject that
+# commits HEAD holds that are dated since then, a pulled one among them: nothing there tells it apart, and
+# asking once too often is the smaller fault. In the C locale, since macOS's sed stops at a subject that
 # is not valid UTF-8.
 made_since() {
   local wt
@@ -299,12 +302,16 @@ fi
 
 # okl's note on the review after writing, which `ask` prints first. That okl could not list the change is
 # read from its words, so an okl older than this hook is understood too.
-note="" noted=0
+# A run that fails says nothing, and is no review either. OKL_ASKED_AT has the note name every worktree
+# with work since the question before, not in the last hour alone: the work that is asked about again may be
+# older than that. Where that question's review never ran, never less than the hour.
+note="" noted=0 failed=0
 read_note() {
   noted=1
-  note=$("${OKL[@]}" check --change --format hook 2>/dev/null) || true
+  if [[ -n "$asked" ]] && [[ "$waiting$owed" = "00" || $((now - asked)) -ge 3600 ]]; then export OKL_ASKED_AT="$asked"; fi
+  note=$("${OKL[@]}" check --change --format hook 2>/dev/null) || failed=1
 }
-unlisted() { [[ "$note" == *"could not list the changes"* ]]; }
+unlisted() { [[ "$failed" = "1" || "$note" == *"could not list the changes"* ]]; }
 
 # Asked before: again only for work done since. A commit is work at once. An edit not committed counts once
 # an hour has passed, or an agent whose user commits by hand would be asked in every turn. A review that is
@@ -317,7 +324,7 @@ if [[ -n "$asked" ]]; then
   elif [[ $((now - asked)) -ge 3600 ]]; then
     while IFS= read -r wt; do
       [[ -n "$wt" && -d "$wt" ]] || continue
-      if edited_since "$wt" $((asked + 1)); then again=1; break; fi
+      if edited_since "$wt" "$record"; then again=1; break; fi
     done < <(worktrees)
   fi
   if [[ "$again" = "0" && "$owed" = "1" ]]; then
@@ -345,7 +352,7 @@ fi
 if [[ "$changed" = "0" ]]; then
   while IFS= read -r wt; do
     [[ -n "$wt" && -d "$wt" ]] || continue
-    if { last=$(git -C "$wt" log -1 --format=%ct 2>/dev/null) && recent "$last"; } || edited_since "$wt" $((now - 3599)); then
+    if { last=$(git -C "$wt" log -1 --format=%ct 2>/dev/null) && recent "$last"; } || edited_since "$wt" $((now - 3600)); then
       changed=1; break
     fi
   done < <(worktrees)

@@ -710,7 +710,7 @@ def render_reviews(r: dict[str, Any]) -> str:
            f"{_n(r['sessions'], 'session')}", "",
            "The review after writing, read from the transcripts of Claude Code sessions. Other agents "
            "leave no transcript okl can read, so this covers Claude Code sessions only. Each review the "
-           "Stop hook asked for is a row, run or not, and so is a review run before any was asked for; a "
+           "Stop hook asked for is a row, run or not, and so is one the agent ran without being asked; a "
            "session that neither asked for the review nor ran one is not logged."]
     if not r["reviews"]:
         out += ["", "Nothing is logged for this repo yet. The Stop hook logs a session at a later stop "
