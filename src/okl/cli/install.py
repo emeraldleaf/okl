@@ -1237,6 +1237,7 @@ def cmd_init(args: argparse.Namespace) -> int:
     _wire_agents(args)
     _say_agent_review(cfg, args)
     _say_stop_hook_sees_worktrees()
+    _say_stop_hook_asks_again()
     _say_hooks_answer_copilot()
     _say_prompt_hook_tells_its_time()
     _wire_drift_gates(cfg, force=getattr(args, "force", False))
@@ -1558,6 +1559,19 @@ def _say_stop_hook_sees_worktrees() -> None:
         print(f"! {STOP_HOOK} is an edited copy from before the Stop hook looked at other worktrees: work "
               "committed only in another worktree of this repo will not make it ask. `okl init --force` "
               "replaces it with okl's.")
+
+
+def _say_stop_hook_asks_again() -> None:
+    """Say when this project's Stop hook is an edited copy from before it asked again (#391): init keeps it,
+    and it asks once a session, whatever the session does afterwards. Read as
+    _say_stop_hook_sees_worktrees reads it."""
+    try:
+        text = STOP_HOOK.read_text(errors="replace")
+    except OSError:
+        return
+    if not any("okl-asked-" in line for line in text.splitlines() if not line.lstrip().startswith("#")):
+        print(f"! {STOP_HOOK} is an edited copy from before the Stop hook asked again: it asks once a session, "
+              "so later work gets no review and no question. `okl init --force` replaces it with okl's.")
 
 
 def _say_hooks_answer_copilot() -> None:

@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:f7af7a0f885fe7af7892316a5c58c310dbc801251f05624162e79dd7cc7a3d3b
+# okl-fingerprint: sha256:ccc8a0beee39a88a2ce051202bad6e93815c05f844a0795917499ded15d884a9
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
 # side, so a session could end without recording what it learned ("a merged fix without the
-# rule is a half-finished job"). This hook asks the question at the ship moment, once:
-# if the session changed the working tree, block the first stop with a prompt to either
-# `okl record` the lesson or state that there is none. It never fires twice in one session
-# (marker file) and never loops (stop_hook_active guard). At every later stop it also logs
-# what the session's review after writing did (`okl recap --log-review`, #464), silently.
+# rule is a half-finished job"). This hook asks the question at the ship moment: if the session
+# changed the working tree, block the first stop with a prompt to either `okl record` the lesson or
+# state that there is none. It asks again, in short, at a stop with work done since it last asked, or where
+# the review it asked for could not run and now can (#391), and never loops (stop_hook_active guard). At every later stop it also logs what the
+# session's review after writing did (`okl recap --log-review`, #464), silently.
 #
 # It blocks with `{"decision": "block", "reason": ...}` on exit 0, which Claude Code and GitHub
 # Copilot CLI both obey. Copilot CLI runs this hook from .claude/settings.json too, and took the
@@ -187,10 +187,15 @@ transcript=$(printf '%s\n' "$parsed" | sed -n 3p)
 # in .okl/config.json) turns the log off. The watchdog is shell only, since macOS has no
 # `timeout`: TERM after four seconds, KILL a second later. It holds its own sleeps as jobs it
 # waits on, so killing it on a fast finish also ends the sleep it was in, and leaves none running.
+# What it says of the last review goes in `review`: "running" while a sub-agent it started has not
+# reported, "interrupted" where the person typed before the agent had stopped on it, "finished", or nothing (no review ran, or
+# an okl too old to say).
+review=""
 log_review() {
   [[ -n "$transcript" ]] && [[ -r "$transcript" ]] || return 0
-  local logger watchdog
-  "${OKL[@]}" recap --transcript "$transcript" --log-review >/dev/null 2>&1 </dev/null &
+  local logger watchdog said
+  said=$(mktemp "${TMPDIR:-/tmp}/okl-review.XXXXXX" 2>/dev/null) || said=/dev/null
+  "${OKL[@]}" recap --transcript "$transcript" --log-review >/dev/null 2>"$said" </dev/null &
   logger=$!
   ( trap 'kill "$s" 2>/dev/null; exit 0' TERM
     sleep 4 & s=$!; wait "$s"; kill "$logger"; sleep 1 & s=$!; wait "$s"; kill -9 "$logger" ) >/dev/null 2>&1 &
@@ -198,16 +203,10 @@ log_review() {
   wait "$logger" >/dev/null 2>&1
   kill "$watchdog" >/dev/null 2>&1
   wait "$watchdog" >/dev/null 2>&1
+  review=$(sed -n 's/^the last review: //p' "$said" 2>/dev/null | tail -1)
+  [[ "$said" = /dev/null ]] || rm -f "$said"
   return 0
 }
-
-# Never loop: if we already blocked once and Claude is stopping again, let it stop.
-if [[ "${stop_hook_active}" = "true" ]]; then log_review 2>/dev/null; exit 0; fi
-
-# Once per session (fall back to a repo-scoped marker when no session id is provided). Read
-# before the work check, so that every later stop logs the review, whatever the tree holds.
-marker="${TMPDIR:-/tmp}/okl-encode-reminder-${session_id:-$(pwd | cksum | cut -d' ' -f1)}"
-if [[ -e "$marker" ]]; then log_review 2>/dev/null; exit 0; fi
 
 # A commit time that counts as work in the last hour. A whole number first, base 10: git prints a
 # commit's date as written, and `08` is a bash arithmetic error (lesson bash-double-brackets). And
@@ -219,14 +218,16 @@ recent() {
   local age=$((now - 10#$1))
   [[ "$age" -ge 0 && "$age" -lt 3600 ]]
 }
-# An uncommitted file in the worktree $1 that was modified in the last hour, untracked ones included:
-# the rule okl's note uses for another worktree (changes.worktrees_with_recent_work). A file deleted
-# there has no time to read and does not count. Python reads git's NUL-separated list, where a path
-# with a space or a newline in it stays one path.
-edited_lately() {
+# An uncommitted file in the worktree $1 that was modified after $2, a time or a file whose own time is
+# meant (finer than a second, so an edit just after the answer is told from one just before), untracked ones
+# included: the rule okl's note uses for another worktree (changes.worktrees_with_recent_work). A file
+# deleted there has no time to read and does not count. Python reads git's NUL-separated list, where a
+# path with a space or a newline in it stays one path.
+edited_since() {
   git -C "$1" status --porcelain -z --untracked-files=all 2>/dev/null | python3 -c '
 import os, sys, time
-root, now = os.fsencode(sys.argv[1]), time.time()
+root, since, now = os.fsencode(sys.argv[1]), sys.argv[2], time.time()
+since = int(since) if since.isdecimal() else os.stat(since).st_mtime
 entries, i = sys.stdin.buffer.read().split(b"\0"), 0
 while i < len(entries):
     entry = entries[i]; i += 1
@@ -235,12 +236,31 @@ while i < len(entries):
     if entry[0:1] in (b"R", b"C") or entry[1:2] in (b"R", b"C"):
         i += 1                       # a rename or a copy is followed by the path it came from
     try:
-        age = now - os.stat(os.path.join(root, entry[3:])).st_mtime
+        edited = os.stat(os.path.join(root, entry[3:])).st_mtime
     except OSError:
         continue
-    if 0 <= age < 3600:
+    if since < edited <= now:
         sys.exit(0)
-sys.exit(1)' "$1" 2>/dev/null
+sys.exit(1)' "$1" "$2" 2>/dev/null
+}
+worktrees() { git worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p'; }
+# The commits made here at or after the time $1, in every worktree, one id a line. Read from each
+# worktree's reflog, which says how a commit came to be there: one pulled, merged or checked out is not
+# work done here, and one made on a branch since switched away from is. Where git keeps no reflog, the
+# commits HEAD holds that are dated since then, a pulled one among them: nothing there tells it apart, and
+# asking once too often is the smaller fault. In the C locale, since macOS's sed stops at a subject that
+# is not valid UTF-8.
+made_since() {
+  local wt
+  while IFS= read -r wt; do
+    [[ -n "$wt" && -d "$wt" ]] || continue
+    if git -C "$wt" reflog exists HEAD 2>/dev/null; then
+      git -C "$wt" log -g --since="@$1" --format='%H %gs' HEAD 2>/dev/null |
+        LC_ALL=C sed -nE 's/^([0-9a-f]+) (commit|cherry-pick|revert|am)(:| \().*/\1/p'
+    else
+      git -C "$wt" log --no-merges --since="@$1" --format=%H HEAD 2>/dev/null
+    fi
+  done < <(worktrees)
 }
 
 # Below, git is asked about this folder's repository. Started from another repository's git hook, GIT_DIR
@@ -252,10 +272,94 @@ if [[ -e "$d/.git" ]]; then
   while IFS= read -r v; do unset "$v"; done < <(git rev-parse --local-env-vars 2>/dev/null | grep -v '^GIT_CONFIG')
 fi
 
+# What this session was last asked in this folder, in a file of its own: when; whether the question
+# still waits for its answer (1), or its review goes on in sub-agents (2); whether its review is owed, since
+# okl could not list the change; the commit it was asked at; and the commits made in that same second, which the time alone cannot tell from later ones.
+# It was an empty marker, so a session was asked once, ever: one that ran for days was asked about its
+# first pull request and no other (#391), and where that stop came before okl could list a change, no
+# review was asked for at all. TMPDIR can be shared, so only a plain file of this user's is read, a link at its name
+# is replaced and never followed, and a session id that is no plain name goes in as its checksum.
+sum() { printf '%s' "$1" | cksum | cut -d' ' -f1; }
+who="$session_id"
+[[ "$who" =~ ^[A-Za-z0-9_-]{1,128}$ ]] || who=$(sum "$session_id")
+record="${TMPDIR:-/tmp}/okl-asked-$who-$(sum "$(pwd)")"
+remember() {   # $1: 0 answered, 1 waiting, 2 its review still going on; $2: 1 while the review is owed; $3: the commit
+  local new
+  new=$(mktemp "${TMPDIR:-/tmp}/okl-asking.XXXXXX" 2>/dev/null) || return 0
+  { printf '%s %s %s %s\n' "$now" "$1" "$2" "${3:-$(git rev-parse -q --verify HEAD 2>/dev/null || echo -)}"
+    made_since "$now"; } > "$new" 2>/dev/null
+  rm -f "$record" 2>/dev/null
+  mv -f "$new" "$record" 2>/dev/null || rm -f "$new" 2>/dev/null
+}
+asked="" waiting=0 owed=0 upto=""
+if [[ -f "$record" && ! -L "$record" && -O "$record" ]]; then
+  first=$(sed -n 1p "$record" 2>/dev/null)
+  if [[ "$first" =~ ^([1-9][0-9]{0,11})\ ([012])\ ([01])\ (-|[0-9a-f]{40,64})$ ]] && [[ "${BASH_REMATCH[1]}" -le "$now" ]]; then
+    asked="${BASH_REMATCH[1]}" waiting="${BASH_REMATCH[2]}" owed="${BASH_REMATCH[3]}" upto="${BASH_REMATCH[4]}"
+  fi
+fi
+
+# Never loop: a stop that follows a block is let through. Where the block was okl's, what the agent did
+# meanwhile was its answer (the review's own fixes, committed), and is not asked about in turn. Another
+# hook's block answers nothing of okl's, so what was done under it is still asked about, at a later stop.
+# An agent stops while the checks it started run in the background, and what they find is fixed after that:
+# the answer is over only when the review is. Taken as over at the first such stop, every review's own fixes
+# were asked about, and reviewed, in turn. Waited for an hour at most, since a sub-agent can be lost, and not
+# past a prompt the person types. The commit kept is the one asked at, so a repeat's review reads the
+# fixes too: nothing has checked those.
+[[ -z "$asked" ]] || log_review 2>/dev/null
+if [[ "${stop_hook_active}" = "true" ]]; then
+  [[ -n "$asked" ]] || log_review 2>/dev/null
+  if [[ "$waiting" != "0" ]]; then
+    if [[ "$review" = "running" ]]; then remember 2 "$owed" "$upto"; else remember 0 "$owed" "$upto"; fi
+  fi
+  exit 0
+fi
+if [[ "$waiting" = "2" && $((now - asked)) -lt 3600 ]]; then
+  case "$review" in
+    running) exit 0 ;;
+    finished) remember 0 "$owed" "$upto"; exit 0 ;;
+  esac
+fi
+
+# okl's note on the review after writing, which `ask` prints first. That okl could not list the change is
+# read from its words, so an okl older than this hook is understood too.
+# A run that fails says nothing, and is no review either. OKL_ASKED_AT has the note name every worktree
+# with work since the question before, not in the last hour alone: the work that is asked about again may be
+# older than that. Where that question's review never ran, never less than the hour.
+note="" noted=0 failed=0
+read_note() {
+  noted=1
+  if [[ -n "$asked" ]] && [[ "$waiting$owed" = "00" || $((now - asked)) -ge 3600 ]]; then export OKL_ASKED_AT="$asked"; fi
+  note=$("${OKL[@]}" check --change --format hook 2>/dev/null) || failed=1
+}
+unlisted() { [[ "$failed" = "1" || "$note" == *"could not list the changes"* ]]; }
+
+# Asked before: again only for work done since. A commit is work at once. An edit not committed counts once
+# an hour has passed, or an agent whose user commits by hand would be asked in every turn. A review that is
+# owed is asked for as soon as okl can list the change, and tried again in silence until then.
+again=0
+if [[ -n "$asked" ]]; then
+  if [[ -n "$(made_since "$asked" | grep -vxFf <(sed 1d "$record"; echo -))" ]]; then
+    again=1
+  elif [[ $((now - asked)) -ge 3600 ]]; then
+    while IFS= read -r wt; do
+      [[ -n "$wt" && -d "$wt" ]] || continue
+      if edited_since "$wt" "$record"; then again=1; break; fi
+    done < <(worktrees)
+  fi
+  if [[ "$again" = "0" && "$owed" = "1" ]]; then
+    read_note
+    if [[ -n "$note" ]] && ! unlisted; then again=1; fi
+  fi
+  [[ "$again" = "1" ]] || exit 0
+fi
+
 # Only fire when the session plausibly did work: uncommitted changes, or a commit in the
 # last hour (covers commit-then-stop sessions).
-changed=0
-if [[ -n "$(git status --porcelain 2>/dev/null)" ]]; then
+changed=$again
+if [[ "$changed" = "1" ]]; then :
+elif [[ -n "$(git status --porcelain 2>/dev/null)" ]]; then
   changed=1
 elif last=$(git log -1 --format=%ct 2>/dev/null) && recent "$last"; then
   changed=1
@@ -269,14 +373,15 @@ fi
 if [[ "$changed" = "0" ]]; then
   while IFS= read -r wt; do
     [[ -n "$wt" && -d "$wt" ]] || continue
-    if { last=$(git -C "$wt" log -1 --format=%ct 2>/dev/null) && recent "$last"; } || edited_lately "$wt"; then
+    if { last=$(git -C "$wt" log -1 --format=%ct 2>/dev/null) && recent "$last"; } || edited_since "$wt" $((now - 3600)); then
       changed=1; break
     fi
-  done < <(git worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+  done < <(worktrees)
 fi
 [[ "$changed" = "1" ]] || exit 0
 
-touch "$marker" 2>/dev/null || true
+[[ "$noted" = "1" ]] || read_note
+if unlisted; then remember 1 1; else remember 1 0; fi
 
 # The question, whole, as one text: the reason the block gives. A function, called once below, so
 # that its heredocs are not read inside a command substitution, where bash 3.2 can misparse a quote.
@@ -286,7 +391,15 @@ ask() {
 # `okl check --change` and the okl-review skill, with any worktree that had work in the last hour
 # named, or nothing. Advisory, as the recap below: an okl too old to know
 # --change, or one that cannot read git, adds nothing and the question stands as it was.
-"${OKL[@]}" check --change --format hook 2>/dev/null || true
+[[ -z "$note" ]] || printf '%s\n' "$note"
+# Asked again, the review need not start over: it checks each lesson in a sub-agent of its own, so a whole
+# branch read again after every commit costs the most and finds the least. Said only where the question
+# before was answered, its review could run, and the commit it was asked at is still under this one.
+if [[ "$again" = "1" && -n "$note" && "$waiting$owed" = "00" ]] && ! unlisted &&
+   git merge-base --is-ancestor "$upto" HEAD 2>/dev/null &&
+   { [[ "$(git rev-parse HEAD 2>/dev/null)" != "$upto" ]] || [[ -n "$(git status --porcelain 2>/dev/null)" ]]; }; then
+  printf '%s\n' "okl asked for this review before, at commit ${upto:0:12}. If it was run then, run \`okl check --change ${upto:0:12}\` here instead: it lists only what changed since. If that is reviewed too, say so and do not review it again."
+fi
 
 # Where `okl` is not a command in this shell, name the one this hook resolved. Every command the
 # note, the question below and the okl-review skill give starts with a bare `okl`, and a repo whose
@@ -297,10 +410,24 @@ if ! command -v okl >/dev/null 2>&1; then
   printf '%s\n' "\`okl\` is not a command in this shell. Wherever okl's output, this message or the okl-review skill says \`okl\`, run this in its place: ${resolved% }"
 fi
 
+if [[ "$again" = "1" ]]; then
+cat <<'MSG'
+ENCODING LOOP — again, for the work done since okl last asked: did it surface a lesson worth
+keeping, a fact you had to look up among them (name the source in --body)? If yes, record it now, as this session was shown before (`okl record --help` has the fields):
+
+  okl record --type Defect|Rule|Decision --scope org|repo --tags "<subjects>" \
+    --id "<stable-key>" --title "..." --symptom "..." --body "cause: ..." --fix "..." \
+    --trigger "<the request or error that led here, as said>" --trigger "<another moment>"
+
+To refine a lesson that exists: `okl update <id>`. If this work taught nothing durable, state that
+explicitly and finish.
+MSG
+else
 cat <<'MSG'
 ENCODING LOOP — before this session ends: did it surface a lesson worth keeping?
-A non-obvious failure mode, a rule discovered the hard way, a decision that shouldn't be
-silently reversed? If yes, record it now. Three independent axes, each chosen deliberately:
+A non-obvious failure mode, a rule discovered the hard way, a fact you had to look up (how a
+service, a library or an API really behaves: name the source in --body), a decision that
+shouldn't be silently reversed? If yes, record it now. Three independent axes, each chosen deliberately:
 
   --scope       WHO it is for: 'org' if true in any repo, 'repo' if true only here. By
                 default each repo has its own store, which gets org lessons from packs
@@ -343,19 +470,28 @@ silently reversed? If yes, record it now. Three independent axes, each chosen de
 
 If the session genuinely learned nothing durable, state that explicitly and finish.
 MSG
+fi
 
 # Candidates: what failed during this session, read from its own transcript -- no extra
 # hook on every tool call, no log file, no model call. Failed commands are where lessons
 # usually hide; the agent decides which, if any, is worth a record. Harness validation
-# errors and permission denials are about the tooling, not the code, and are left out.
+# errors and permission denials are about the tooling, not the code, and are left out. Asked again,
+# only what failed since: the rest was answered for.
 if [[ -n "$transcript" ]] && [[ -r "$transcript" ]]; then
-  python3 - "$transcript" <<'PY' 2>/dev/null || true
+  python3 - "$transcript" "${asked:-0}" <<'PY' 2>/dev/null || true
 import json, sys
-calls, failed = {}, []
+from datetime import datetime
+calls, failed, since = {}, [], int(sys.argv[2])
+def before(stamp):   # a line with no time to read is kept
+    try:
+        return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp() < since
+    except (AttributeError, TypeError, ValueError):
+        return False
 with open(sys.argv[1], encoding="utf-8", errors="replace") as f:
     for line in f:
         try:
-            content = (json.loads(line).get("message") or {}).get("content")
+            entry = json.loads(line)
+            content = (entry.get("message") or {}).get("content")
         except (ValueError, AttributeError):
             continue
         for b in content if isinstance(content, list) else []:
@@ -374,7 +510,7 @@ with open(sys.argv[1], encoding="utf-8", errors="replace") as f:
                     # line boundaries, so "Exit code 1" and the error stay separate lines.
                     out = "\n".join(x.get("text", "") for x in out if isinstance(x, dict))
                 out = str(out or "")
-                if "<tool_use_error>" in out or "Permission for this action was denied" in out:
+                if before(entry.get("timestamp")) or "<tool_use_error>" in out or "Permission for this action was denied" in out:
                     continue
                 first = next((ln.strip() for ln in out.splitlines()
                               if ln.strip() and not ln.startswith("Exit code")), "")

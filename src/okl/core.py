@@ -2554,13 +2554,15 @@ REVIEW_NOTE = ("REVIEW AFTER WRITING (on in this repo): before you answer the qu
 WORKTREES_SHOWN = 5
 
 
-def review_note_worktrees(found: list[tuple[str, list[str]]], base: str | None = None) -> str:
+def review_note_worktrees(found: list[tuple[str, list[str]]], base: str | None = None,
+                          when: str = "in the last hour") -> str:
     """The Stop hook's lines for work in other worktrees of the repo (`changes.worktrees_with_recent_work`),
     each with the command that reviews it there, the path and any `base` quoted for a shell: they are
     the user's text, and the agent pastes the command (lesson n_adea7f2c7373). `base` is the one the
-    files were counted against, so the review it names covers the same change."""
+    files were counted against, so the review it names covers the same change; `when` says how far back was
+    looked."""
     review = shlex.join(["okl", "check", "--change", *([base] if base else [])])
-    lines = ["Other worktrees of this repo had work in the last hour. If this session's code is in one, "
+    lines = [f"Other worktrees of this repo had work {when}. If this session's code is in one, "
              "review it there:"]
     for path, files in found[:WORKTREES_SHOWN]:
         lines.append(f"- {path} ({len(files)} file(s) changed): "

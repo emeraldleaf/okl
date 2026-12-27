@@ -7,7 +7,7 @@ of docs/), each paragraph, list item, or table row with its header, that names a
 Code-only surface (the Stop, prompt, pre-task and UserPromptSubmit hooks, the hook scripts,
 `--format hook`, the /record, /triggers, /seed-from-codebase and /seed-from-docs commands) also
 names Claude Code, a `.claude/` path or the `claude` command, or sits under a heading or a
-lead-in that does. A mention that names no surface ("okl asks once what was learned") is beyond
+lead-in that does. A mention that names no surface ("okl asks what was learned") is beyond
 a pattern; review reads those. The first version checked the section and the link only, so four
 breaks that dropped "in Claude Code" from a sentence passed it (REPORT §4af, #318).
 """

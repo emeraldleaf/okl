@@ -6,7 +6,7 @@ it is the most load-bearing document in the repo (method, results, threats to va
 ## The loop is LIVE in this repo
 
 The hooks fire on your own session: `UserPromptSubmit` injects the store's briefing into
-your context before you start; `Stop` blocks your first stop to ask what was learned.
+your context before you start; `Stop` blocks your first stop, and a later one with work done since, to ask what was learned.
 Answer it honestly — record with a deliberate scope (`org` for a lesson true in any repo,
 `repo` for one true only here; by default each repo has its own store, so an `org`
 lesson reaches another repo through a pack it loads) and tags from the closed vocabulary in

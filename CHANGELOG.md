@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+- **The Stop hook asks again when there is new work (#391).** It asked for the review after writing, and what was
+  learned, once per session, ever: a session that ran for days was asked about its first pull request and no other. A
+  later stop now asks again, in a few lines, when a commit was made here since it last asked, in any worktree of the
+  repo, or, once an hour has passed, when a file was edited and not committed. Commits you pull or merge in do not
+  count (in a repo that keeps no reflog, they do), nor do the fixes the agent commits while it answers or while its checks still run. A repeat names the commit to review from, so the review
+  reads only the new work, and lists only the commands that failed since. **This costs more in a long session:** each
+  repeat is a review with a sub-agent for each lesson it checks. `okl init --no-review-after-writing` turns the review off.
+- **A review okl could not run is still asked for.** Where the first stop came before okl could list a change, as in a
+  repo with no main branch to compare with, okl said so and counted the session as asked, so no review ever ran. It is
+  now asked for at the first stop where okl can list the change.
+- **The question names facts the agent had to look up,** such as how a service, a library or an API really behaves, and
+  asks for the source. It named failures, rules and decisions only, and a session that went on researching for
+  12 hours added no new lesson from it.
+- **The review log keeps the reviews an agent starts itself.** After the first time the Stop hook asked, a review was
+  logged only if it answered another ask, so a session asked once and reviewing at each pull request looked as if it had
+  stopped reviewing. Each now has a row of its own, marked as not asked for, where it checked a lesson or reported a
+  verdict. And an attempt that listed nothing, since okl could not tell what changed, reads as asked and not run; it
+  read as a review that ran. A review the agent ran by itself in another repository is not logged as this one's. `okl recap --reviews` counts both.
+- Run `okl init` in each repo after upgrading: the first two fixes are in the hook it installs. A copy you edited is kept, and
+  `okl init --force` replaces it.
+
 ## 0.26.0
 
 - **A lesson past its `--ttl-days` is stale at the gate too, not only in the briefing (#231).** `okl drift` reports it, the

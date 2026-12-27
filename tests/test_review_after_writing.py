@@ -415,6 +415,22 @@ def test_init_says_when_the_stop_hook_on_disk_cannot_see_other_worktrees(tmp_pat
     assert capsys.readouterr().out == ""
 
 
+def test_init_says_when_the_stop_hook_on_disk_asks_only_once(tmp_path, monkeypatch, capsys):
+    """An edited copy from before the hook asked again is kept, and nothing else says what it lacks."""
+    from okl.cli import install
+    monkeypatch.chdir(tmp_path)
+    install._say_stop_hook_asks_again()
+    assert capsys.readouterr().out == ""
+    hooks = tmp_path / ".claude" / "hooks"; hooks.mkdir(parents=True)
+    (hooks / "stop-okl-encode.sh").write_text("# okl-asked-, in a comment only\ngit worktree list\nokl check --change --format hook\n")
+    install._say_stop_hook_asks_again()
+    out = capsys.readouterr().out
+    assert "asks once a session" in out and "okl init --force" in out
+    shutil.copy(Path(install.__file__).resolve().parents[1] / "scaffold" / "hooks" / "stop-okl-encode.sh", hooks)
+    install._say_stop_hook_asks_again()
+    assert capsys.readouterr().out == ""
+
+
 def test_the_hook_note_is_silent_when_nothing_changed(repo, capsys, monkeypatch):
     """Turned on, but with nothing changed since the default branch, the Stop hook gets no note."""
     monkeypatch.setenv("OKL_REVIEW_AFTER_WRITING", "1")

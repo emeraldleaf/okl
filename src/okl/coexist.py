@@ -1,7 +1,7 @@
 """Detect other agent-memory tools installed beside okl, and say how they collide (#40).
 
 Each of these tools is reasonable on its own. Installed next to okl they collide at the
-hooks, and nobody is told: okl's Stop hook blocks the first stop to ask what was learned,
+hooks, and nobody is told: okl's Stop hook blocks a stop with new work to ask what was learned,
 so every other Stop hook runs twice; tools that capture every tool call also capture
 `okl record`, so one lesson lands in two stores that can disagree; and each injects its own
 context beside okl's briefing with nothing reconciling them. Found by reading each tool's
@@ -34,7 +34,7 @@ class Tool:
     advice: str
 
 
-_AGAIN = ("okl's Stop hook blocks the first stop to ask what was learned, so the session "
+_AGAIN = ("okl's Stop hook blocks a stop with new work to ask what was learned, so the session "
           "stops twice; a Stop hook that does not check stop_hook_active runs again")
 _BOTH_STORES = ("it records every tool call, including `okl record` and `okl verify`, so the "
                 "same lesson lands in its store too, where it can drift from okl's")

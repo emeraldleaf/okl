@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shlex
 import signal
 import sys
@@ -19,7 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .. import changes, core, plan
+from .. import changes, core, plan, reviewlog
 from ..client import (
     REVIEW_NOTE,
     Client,
@@ -449,11 +450,15 @@ def _review_note(client: Client, args: argparse.Namespace) -> None:
               + (" Run `okl check --change <the branch this work started from>` and follow its steps."
                  if isinstance(e, changes.NoBaseError) else ""))
         return
-    elsewhere = changes.worktrees_with_recent_work(args.change or None)
+    # The Stop hook, asking again, says when it last asked: that work may be more than an hour old.
+    asked = os.environ.get("OKL_ASKED_AT", "")
+    ago = int(time.time()) - int(asked) + 1 if re.fullmatch(r"[0-9]{1,12}", asked) else 0
+    elsewhere = changes.worktrees_with_recent_work(args.change or None, ago if ago > 0 else 3600)
     if files or elsewhere:
         print(core.REVIEW_NOTE)
     if elsewhere:
-        print(core.review_note_worktrees(elsewhere, args.change or None))
+        print(core.review_note_worktrees(elsewhere, args.change or None,
+                                         "since okl last asked" if ago > 0 else "in the last hour"))
 
 
 _BRIEFED_BUCKETS = ("armed_gates", "relevant_defects", "live_retractions", "in_scope_tombstones",
@@ -943,7 +948,9 @@ def _log_step(client: Client, args: argparse.Namespace, repo_dir: str) -> None:
     try:
         with _deadline(LOG_DEADLINE):
             store = client._local_store()
-            _say_logged(*recap.log_review(store, client.repo, args.transcript, repo_dir), args.transcript)
+            readings, written = recap.log_review(store, client.repo, args.transcript, repo_dir)
+            _say_logged(readings, written, args.transcript)
+            _say_state(readings)
     except _LogDeadline:
         pass
 
@@ -958,6 +965,10 @@ def _recap_reviews(client: Client, repo_dir: str, args: argparse.Namespace) -> i
     if refusal:
         print(refusal, file=sys.stderr)
         return 2
+    if args.log_review and not writing and _find_config() is not None and client.review_after_writing:
+        # The log is off, and the Stop hook still has to know whether the review is over.
+        with contextlib.suppress(_LogDeadline), _deadline(LOG_DEADLINE):
+            _say_state(recap.own_reviews(reviewlog.read_reviews(args.transcript), repo_dir))
     if not (writing or args.reviews):
         return 0
     since = _since_ms(args, None) if args.reviews and args.since else 0
@@ -978,6 +989,12 @@ def _recap_reviews(client: Client, repo_dir: str, args: argparse.Namespace) -> i
         print(f"okl recap: the review log cannot be used: {e}", file=sys.stderr)
         return 2
     return 0
+
+
+def _say_state(readings: list[Any] | None) -> None:
+    """How the session's last review stands, on stderr: the Stop hook reads this line."""
+    if readings and readings[-1].state:
+        print(f"the last review: {readings[-1].state}", file=sys.stderr)
 
 
 def _say_logged(readings: list[Any] | None, written: bool, transcript: str) -> None:

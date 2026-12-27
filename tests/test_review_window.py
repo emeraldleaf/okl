@@ -51,16 +51,16 @@ def _run(sec: int, tid: str = "tu-run", usage: int = 1) -> list[str]:
     (lambda s: typed(s, "fix it"), image_prompt),
 ], ids=["typed", "older shape", "an image"])
 def test_a_prompt_before_the_run_means_the_request_was_skipped(tmp_path, first, later):
-    """The person typed before the review ran: the note's request was skipped, and a run after that, which
-    reviews work nobody asked it to, is no reading at all."""
+    """The person typed before the review ran: the note's request was skipped. A run after that is not its
+    answer but a review of the agent's own, a reading beside it (#391)."""
     t = write(tmp_path, [first(0), feedback(100), later(200), *_run(300),
                          turn(310, "m2", call("tu-a", "Agent", prompt=shown("les-a")), usage=(1, 1, 1, 1))])
 
-    r = reviewlog.read_review(t)
+    r, own = reviewlog.read_reviews(t) or []
 
     assert (r.asked, r.ran, r.loggable) == (True, False, True)
     assert (r.tokens, r.duration_s, r.checks) == (None, None, [])
-    assert len(reviewlog.read_reviews(t) or []) == 1
+    assert (own.asked, own.ran, [c["lessons"] for c in own.checks]) == (False, True, [["les-a"]])
 
 
 def test_with_three_notes_the_last_ones_review_is_the_last_reading(tmp_path):
@@ -142,16 +142,17 @@ def test_a_transcript_with_no_review_is_no_reading_and_one_that_cannot_be_read_i
 
 
 def test_three_notes_the_last_skipped_and_an_earlier_one_run_is_asked_and_not_run(tmp_path):
-    """The run belongs to the first note, and the last note's request was skipped: asked, not ran. A run
-    after the prompt that skipped it is nobody's review."""
+    """The run belongs to the first note, and the last note's request was skipped: asked, not ran. The run
+    after the prompt that skipped it is the agent's own review, and never that note's."""
     t = write(tmp_path, [
         typed(0, "fix it"), feedback(10), *_run(15, "tu-first", usage=500), typed(20, "now this"),
         feedback(30), typed(40, "and this"), feedback(50), typed(60, "and that"),
         *_run(70, "tu-late", usage=500), turn(80, "m9", call("tu-a", "Agent", prompt=shown("les-a")))])
 
-    r = reviewlog.read_review(t)
+    got = reviewlog.read_reviews(t) or []
 
-    assert (r.asked, r.ran, r.tokens, r.checks) == (True, False, None, [])
+    assert [(r.review == "tu-first", r.asked, r.ran, len(r.checks)) for r in got] == [
+        (True, True, True, 0), (False, True, False, 0), (False, True, False, 0), (False, False, True, 1)]
 
 
 def test_a_notes_two_lines_are_one_request(tmp_path):

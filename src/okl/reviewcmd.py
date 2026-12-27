@@ -121,6 +121,7 @@ class _Splitter:
         self.command = command
         self.out: list[list[str]] = []
         self.nested: list[str] = []
+        self.nested_in: list[int] = []                  # which command of `out` each of them is part of
         self.cur: list[str] = []
         self.quote = ""
         self.i = 0
@@ -202,6 +203,7 @@ class _Splitter:
     def take(self, inner: str, end: int) -> bool:
         """Keep `inner` to be read as a command line, and the text through `end` in the current word."""
         self.nested.append(inner)
+        self.nested_in.append(len(self.out))
         self.cur.append(self.command[self.i:end + 1])
         self.i = end
         return True
@@ -332,17 +334,67 @@ def _hook_format(args: list[str]) -> bool:
     return "--format=hook" in args or any(a == "--format" and b == "hook" for a, b in zip(args, args[1:], strict=False))
 
 
+def _reviews(words: list[str]) -> bool:
+    """Whether one command, from its command word on, is the review itself."""
+    args = _okl_args(words)
+    return (args is not None and "check" in args and not _hook_format(args)
+            and any(a == "--change" or a.startswith("--change=") for a in args))
+
+
 def is_review_command(command: str) -> bool:
     """Whether a Bash command line runs the review: a command that is `okl` with `check` and
     `--change` (or `--change=BASE`), and not the Stop hook's own `--format hook` note. A line that
     only mentions it (a grep, an echo, a commit message, a heredoc, a `python -c` string) does not;
     one that runs it through a wrapper, a keyword, a `bash -c` script or `$(...)` does."""
-    for words in executed(command):
-        args = _okl_args(words)
-        if (args is not None and "check" in args and not _hook_format(args)
-                and any(a == "--change" or a.startswith("--change=") for a in args)):
-            return True
-    return False
+    return any(_reviews(words) for words in executed(command))
+
+
+def _moved(at: str | None, args: list[str]) -> str | None:
+    """The folder `cd` with these arguments goes to from `at`; None where the words do not say, as for a
+    variable or `-`."""
+    n = next((i for i, w in enumerate(args) if not re.fullmatch(r"-[LPe@]+", w)), len(args))
+    to = next(iter(args[n + (args[n:n + 1] == ["--"]):]), "~")
+    if to == "-" or "$" in to or "`" in to:
+        return None
+    try:
+        moved = Path(to).expanduser()
+    except RuntimeError:                 # `~someone`, and this machine has no such person
+        return None
+    return str(moved) if moved.is_absolute() else None if at is None else str(Path(at, moved))
+
+
+def _find_review(command: str, at: str | None, depth: int = 0) -> tuple[bool, str | None]:
+    """(whether the command line runs a review, the folder the first one runs in), from the folder `at`. A `cd` in a
+    `bash -c` script, a `( ... )` or a `$(...)` moves what runs in there, and nothing after it.
+    A quoted `)` that ends no group is taken for one: the words come with their quotes removed."""
+    splitter, held = _Splitter(command), []
+    for n, words in enumerate(splitter.run()):
+        text = "".join(words)
+        opened = len(text) - len(text.lstrip("("))
+        held += [at] * opened
+        for inner, part_of in zip(splitter.nested, splitter.nested_in, strict=True):
+            if part_of == n and depth < _DEPTH:          # it runs before the command it is part of
+                found, there = _find_review(inner, at, depth + 1)
+                if found:
+                    return True, there
+        if cmd := _command(words):
+            if _reviews(cmd):
+                return True, at
+            if depth < _DEPTH and (script := _shell_script(cmd)) is not None:
+                found, there = _find_review(script, at, depth + 1)
+                if found:
+                    return True, there
+            if cmd[0] == "cd":
+                at = _moved(at, cmd[1:])
+        for _ in range(min(len(held), text.count(")") - text.count("(") + opened)):
+            at = held.pop()
+    return False, None
+
+
+def run_folder(command: str, cwd: str | None) -> str | None:
+    """The folder a command line runs its review in: `cwd`, moved by each `cd` before the review. None
+    where that is not known, or no review runs."""
+    return _find_review(command, cwd)[1]
 
 
 def _first_id(args: list[str]) -> str | None:

@@ -90,14 +90,15 @@ sub-agent under `~/.claude/projects`. okl's Stop hook already reads the main tra
 at every later one it runs `okl recap --transcript <path> --log-review`, silently, cut off after about
 five seconds, so a slow or failing read never delays or blocks a stop. The row is replaced each time,
 since the transcript has grown. *Changed by #129 (2026-12-07):* the session's rows, one per review, are
-replaced together.
+replaced together. *Changed by #391 (2026-12-26):* the hook blocks a later stop too, when there is work done since it last asked.
 
 **What counts as the review.** A note asks for one review: the first command that ran `okl check
 --change` after it and before the next prompt a person typed (a grep, an echo or a commit message that
 names it is not a run). A prompt first means the request was skipped, and with several notes in a
 session the row describes the last. A run before the note reviewed another state and is dropped.
 *Changed by #129 (2026-12-07):* each note is a review of its own, with a row of its own, and a run
-before the first note is logged as a review nobody asked for. The review ends at the next typed prompt, or at a Stop-hook summary at which none of the review's
+before the first note is logged as a review nobody asked for. *Changed by #391 (2026-12-26):* so is every later run the agent
+starts itself, where it checked a lesson or reported a verdict, and a run that listed nothing is no review. The review ends at the next typed prompt, or at a Stop-hook summary at which none of the review's
 sub-agents is still running. Claude Code returns every Agent call at once and the agent stops to wait
 for its notification, which arrives as a user line, a queued command, a task status or a queue
 operation, so a review of three lessons stops three times and is not over. Tokens, time and sub-agents
