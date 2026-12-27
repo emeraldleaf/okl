@@ -178,7 +178,7 @@ folder it starts in, so started in a subfolder it has no okl tools
 ([receipt](../evals/results/e2e-20261212-copilot-cli/)). Where `okl init` also wired Claude Code,
 Copilot CLI runs the same hooks from `.claude/settings.json`, and its agent reads what they say: the
 prompt hook briefs each prompt and blocks it when okl cannot brief, the read hook briefs each file
-a lesson governs as the agent views it, and the Stop hook asks once what was learned
+a lesson governs as the agent views it, and the Stop hook asks what was learned
 ([receipt](../evals/results/e2e-20261213-copilot-cli-583/)). Copilot sends that question back as the
 next prompt, and the prompt hook, which runs on every prompt, leaves it unbriefed. A `copilot -p`
 run in a folder it does not trust skips the repository's hooks and MCP servers: pass
@@ -236,13 +236,15 @@ The agent turns each into a lesson with okl's `okl_record` MCP tool, or with `ok
 if it has no MCP. In Claude Code, `/record` does the same with a checklist: it drafts from
 the conversation, shows you the draft, and records it only when you confirm.
 
-**When the session ends** in Claude Code, if it changed files, the Stop hook asks once:
+**When the agent stops** in Claude Code, if the session changed files, the Stop hook asks:
 *did this session learn anything worth recording?* It lists commands that failed during the
 session as candidates, and the lessons the session touched: the ones it was briefed on most
 often, and the ones whose governed files it changed. For each, the agent can say it still
 holds, or propose a correction (`okl update`) or retirement (`okl retire`) for you to
 approve. That question is the safety net for the lessons nobody stopped to say out loud;
-answer it, or say explicitly that nothing was worth keeping.
+answer it, or say explicitly that nothing was worth keeping. It is asked again, in short, only when
+the agent stops with work done since: a commit made here (one pulled or merged in does not count), or,
+once an hour has passed, an uncommitted edit.
 
 **The review after writing** (on by default): in Claude Code, once a session has changed files,
 the Stop hook first asks the agent to run `okl check --change` and check the code it wrote
@@ -262,7 +264,9 @@ of 0.244, just under the 0.25 set in advance, with an interval that includes it,
 whose lesson was written before the change, at about 8.7 times a session's cost (REPORT §4bj). okl calls no model for it. It is on by
 default because I judge a missed lesson to cost more than the review does. It has been measured on
 one repository only ([REPORT §4at](../evals/REPORT.md)), the list costs about 60 tokens a lesson,
-and each lesson checked is a sub-agent session. Turn it
+and each lesson checked is a sub-agent session. After new work it is asked for again, with the commit to
+review from, so that only the new work is read. Where okl cannot list the change yet, as in a repo with
+no branch to compare with, it says so, and asks for the review at the first stop where it can. Turn it
 off with `okl init --no-review-after-writing`, or for one session with `OKL_REVIEW_AFTER_WRITING=0`.
 
 **The planning contract** (opt-in, a prototype): before a feature, ask your agent to plan it

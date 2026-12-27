@@ -188,8 +188,11 @@ untouched. `okl init` installs the steps as the `okl-review` skill too; `okl ini
 `"review_after_writing"` in `.okl/config.json`), and `OKL_REVIEW_AFTER_WRITING=0` (or `1`)
 decides for one session.
 The cost is the list: every lesson in scope, one line each, about 270 bytes (roughly 60 tokens) a lesson, so about 80 KB
-for 300 lessons, read once per session that changed something, plus the lessons the agent
-then opens with `okl show`. Nothing is cut, because in id order a cut would drop lessons at
+for 300 lessons, plus the lessons the agent then opens with `okl show` and a sub-agent for each one it checks. It is
+read at the first stop after a change, and again at a later stop with work done since: a commit made here, or, once
+an hour has passed, an uncommitted edit. So a long session pays for more than one. A repeat names the commit okl last
+asked at, where that review was answered, and `okl check --change <commit>` lists only what changed since. Until 0.27.0 a session was asked
+once, whatever it did afterwards (#391). Nothing is cut, because in id order a cut would drop lessons at
 random. A list longer than about 24,000 characters comes in pages, each short enough to
 arrive whole, and page 1 names the command for each further one (`okl check --change --page N
 --of <fingerprint>`; a page of a review whose lessons, which of them govern a changed file, or the

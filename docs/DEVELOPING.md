@@ -121,7 +121,8 @@ okl is developed with its own hooks switched on:
 - **At the end of a session,** the Claude Code Stop hook first asks for the review after writing
   (`okl check --change`, or the `okl-review` skill; on by default), naming any other worktree
   that had a commit or an uncommitted edit in the last hour (run it there: `cd -- <worktree> && okl check --change`), then asks what was learned and lists the lessons the
-  session touched (`okl recap`). Answer both.
+  session touched (`okl recap`). Answer both. It asks again at a later stop with new work: a commit, or, after an
+  hour, an uncommitted edit.
 - **Recording:** `okl record` with a stable `--id`, a deliberate `--scope` (`org` if true
   in any repo, `repo` if true only here), and tags from the closed vocabulary.
 - **Correcting:** `okl update <id>` changes a lesson and keeps its proof, unless its

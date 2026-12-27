@@ -753,7 +753,7 @@ you send the prompt.
 - Give each new lesson its trigger: the request or error that led to it is the best one.
 
 **At the end of a session.**
-- In Claude Code, the Stop hook asks once what was learned. Answer it, or say nothing new. It also
+- In Claude Code, the Stop hook asks what was learned, and again after new work. Answer it, or say nothing new. It also
   runs `okl recap` on the session's transcript, listing the lessons the session was briefed on and
   those whose files it changed.
 - With another agent, `okl recap --since 2h` lists the lessons whose files changed in that time,

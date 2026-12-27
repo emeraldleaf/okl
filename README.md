@@ -62,7 +62,7 @@ sample, one-shot code on bait tasks; [what it does and does not show](#measured-
 | A lesson that others were built on is retired | `okl retire` names the lessons that `ENCODE` it, and the briefing marks each of them until you settle it |
 | A lesson is replaced | `okl retire --by <new-id>`; the briefing points to the replacement |
 | The store cannot be reached | the Claude Code hook blocks the prompt and says why; the MCP tool says it was not briefed. Never a clean "no rules apply" |
-| A session changed files and recorded nothing | the Claude Code Stop hook asks once what was learned, and names the lessons the session touched |
+| A session changed files and recorded nothing | the Claude Code Stop hook asks what was learned, asks again when there is new work, and names the lessons the session touched |
 
 One lesson all the way round, in okl's own output:
 
@@ -145,7 +145,7 @@ okl doctor                  # flags other memory tools, double wiring, a warm mo
 | A lesson's check after an edit (opt-in) | a hook after each edit in the repo runs every check you approved with `okl on-edit add`, those of the lessons governing the edited file first, and hands a failure back; a check its time budget cannot fit runs in the background, and the next edit hands over its result | not yet: an agent's own hook can call `okl on-edit run <file>` | `okl on-edit run <file>` |
 | Review after writing (on by default) | the Stop hook asks for it once the work changed files here, or another worktree of the repo had a commit or an uncommitted edit in the last hour, and points at the `okl-review` skill; `okl init --no-review-after-writing` turns it off | not yet: the list is about 20k tokens in a 300-lesson store, and the review starts a fresh sub-agent for each lesson it checks | `okl check --change` |
 | Planning contract (opt-in, a prototype) | the `okl-plan` skill, which you or the agent start before a feature; the review after writing checks its lessons first | not yet as a tool: the agent runs `okl check --plan` | `okl check --plan` |
-| Recording what was learned | the Stop hook asks once per session that changed files | the `okl_record` tool | `okl record` |
+| Recording what was learned | the Stop hook asks when a session changed files, and again at a later stop with new work | the `okl_record` tool | `okl record` |
 | Proof and drift | `okl verify`, `okl reverify`, `okl drift` | the same commands | the same commands |
 | The gate | the pre-push hook | the pre-push hook | the pre-push hook, or the CI workflow (`okl init --ci`) |
 
@@ -166,8 +166,8 @@ Setting up another agent: [Getting started](docs/GETTING-STARTED.md#using-anothe
   the contract before any code. The review after writing then checks those lessons first.
 - **When you learn something worth keeping** — a decision, a convention the agent broke,
   a bug you fixed — say so and the agent records it (`okl_record`, or `okl record`), with
-  the files it governs. In Claude Code the Stop hook also asks once, at the end of a
-  session that changed files, what was learned, and names the lessons the session was
+  the files it governs. In Claude Code the Stop hook also asks, when a session that changed files
+  stops, what was learned, and names the lessons the session was
   briefed on and those whose files it changed, so the agent can propose correcting or
   retiring one (you approve).
 - **Using GitHub Copilot in VS Code?** `okl init --copilot` adds an owned block to
@@ -177,7 +177,7 @@ Setting up another agent: [Getting started](docs/GETTING-STARTED.md#using-anothe
   Copilot cloud agent MCP is configured separately in the repository's GitHub settings.
 - **Using GitHub Copilot CLI?** Start it at the repository's root, where it reads `.mcp.json`. In a
   repo okl also wired for Claude Code, it runs the same hooks from `.claude/settings.json`: each prompt
-  and each file read is briefed, a prompt is blocked when okl cannot brief, and the first stop asks what
+  and each file read is briefed, a prompt is blocked when okl cannot brief, and a stop with new work asks what
   was learned. A `copilot -p` run needs `--trust-folder`, and, like any headless run, `OKL_DISABLED_HOOKS=encode`
   ([how](docs/GETTING-STARTED.md#using-another-agent)). After an upgrade, `okl init` updates the hooks you
   have not edited, and names an edited prompt, Stop or read hook that does not answer Copilot (`okl init --force`
@@ -624,8 +624,10 @@ the report reaches you at the next push and your agent at its next prompt.
 `"review_status": true` in `.okl/config.json` it also sets the pushed commit's `okl/lessons` status on
 GitHub, so the pull request shows the review of every lesson you have: the counts, never a lesson's text.
 
-**Per session:** in Claude Code, the Stop hook interrupts once at the end to ask what was learned. It
-blocks the first stop only, and answering it is the whole write side of the loop. With
+**Per session:** in Claude Code, the Stop hook interrupts the first stop after a change to ask what was learned,
+and answering it is the whole write side of the loop. It asks again, in short, only at a stop with work done since:
+a commit made here, or, once an hour has passed, an uncommitted edit. The review after writing is asked for
+each time too, and a repeat names the commit to review from, so that only the new work is read. With
 the question it lists up to five commands that failed during the session, read from the
 session's own transcript — candidates, not records: no hook runs on every tool call, and
 no model is called to summarise anything. Then `okl recap` names the lessons the session
@@ -691,7 +693,7 @@ hooks, which GitHub Copilot CLI runs too where okl installed them; other agents 
 ([how](docs/GETTING-STARTED.md#using-another-agent)).
 
 **Does it capture my sessions automatically?** No lesson is: it is written on purpose, by you or
-by the agent when you say so, and in Claude Code the Stop hook asks once. No model is called in the
+by the agent when you say so, and in Claude Code the Stop hook asks for one. No model is called in the
 loop. One thing is kept without being asked: in Claude Code, at a later stop, the Stop hook reads the
 session's transcript and its sub-agents' (under `~/.claude/projects`) and logs what the review after
 writing did, as ids, paths, counts, hashes, model names and a verdict word for each lesson, with no code,

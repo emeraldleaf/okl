@@ -107,7 +107,7 @@ def scenario_init(root: Path) -> None:
 
 
 def scenario_hooks(root: Path) -> None:
-    """The prompt hook briefs; the Stop hook asks once, then lets the session end."""
+    """The prompt hook briefs; the Stop hook asks, then lets the session end until there is new work."""
     env = {"CLAUDE_PROJECT_DIR": str(root)}
     hook = root / ".claude" / "hooks"
     prompt = json.dumps({"session_id": SESSION, "prompt": "add a react form that posts user input to the api",
@@ -125,6 +125,9 @@ def scenario_hooks(root: Path) -> None:
     again = json.dumps({"session_id": SESSION, "stop_hook_active": True, "cwd": str(root)})
     r = run(["bash", str(hook / "stop-okl-encode.sh")], root, again, env)
     check("the Stop hook lets the second stop through", r.returncode == 0 and not block_reason(r.stdout),
+          r.stdout[-200:])
+    r = run(["bash", str(hook / "stop-okl-encode.sh")], root, stop, env)
+    check("the Stop hook does not ask again with no new work", r.returncode == 0 and not block_reason(r.stdout),
           r.stdout[-200:])
 
 

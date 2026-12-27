@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:685579a8ed68d40582f03ca26543a66c153ae198bd8a68e6689dfa6e07925ceb
+# okl-fingerprint: sha256:c18ba36a6aa48e904716c4cf177763ef444f3974bbafdcc98f30267f48e7570c
 # git pre-push hook, installed by `okl init --git-hook` (#90): run the drift gate before a push,
 # and then, where the repo asks for it, the review after writing.
 #
@@ -119,7 +119,7 @@ fi
 
 # The review after writing, at the push: the change checked against every lesson in this
 # clone's store, each lesson in a fresh model call (ci/lesson-review.sh --before-push). A
-# session's Stop hook asks for that review once per session, and on okl's own repo a session
+# session's Stop hook asked for that review once per session until 0.27.0, and on okl's own repo a session
 # that opened five pull requests ran it for none of them; a push is once per change. Off unless
 # the repo turns it on ("review_before_push" in .okl/config.json), since it calls a model
 # about twenty times (REPORT §4bt's median). true runs it in the background, and the push goes at once: held for the review,
