@@ -10091,8 +10091,8 @@ Receipt `sentence-links-20261226.txt`: 86 unseen changes (six of the 92 correcte
 All of the interval is below 70%, so the reading is *contradicted*. It does not rest on the draw (receipt
 `sentence-links-checks-20261226.txt`, made after the result): over 1,000 seeds the upper end stays between 67.3% and 69.0%, and with any
 one change left out the reach stays between 59.0% and 60.2%. It is not a wide miss either: were the two worst changes reached in full, it
-would read *inconclusive*. The plan named no margin, and should have. The ceiling is 100%: the corrected sentences alone fit in the room
-on every change, so the room is not what holds the rule back. The list holds about 66 sentences, and leaves out every corrected sentence
+would read *inconclusive*. The plan named no margin, and should have. The ceiling is 100% of the pages: a list of the
+corrected sentences alone reaches every page in that room, so the room is not what holds the rule back. The list holds about 66 sentences, and leaves out every corrected sentence
 on two pages in five.
 
 **A sentence on two pages is counted for both, though the list names it once.** That is generous: counted only for the page
