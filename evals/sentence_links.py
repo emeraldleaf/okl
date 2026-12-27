@@ -165,11 +165,13 @@ def fits(order: list[tuple[str, str]]) -> int:
 
 def place(change: str, before: str, due: dict[str, set[str]], rules: tuple[str, ...] = RULES) -> dict:
     """Where each rule puts the first of each page's due sentences, and how many it has room to show."""
-    row = {"change": change, "due": {p: len(s) for p, s in due.items()}, "at": {}, "room": {}, "top": {}}
+    row = {"change": change, "due": {p: len(s) for p, s in due.items()}, "at": {}, "own": {}, "room": {}, "top": {}}
     for rule in rules:
         order, row["top"][rule] = ranked(change, before, rule)
         at = {s: i for i, (_, s) in enumerate(order, 1)}
         row["at"][rule] = {page: min((at.get(s, NEVER) for s in gone), default=NEVER) for page, gone in due.items()}
+        under = {(page, s): i for i, (page, s) in enumerate(order, 1)}
+        row["own"][rule] = {page: min((under.get((page, s), NEVER) for s in gone), default=NEVER) for page, gone in due.items()}
         row["room"][rule] = fits(order)
     return row
 
@@ -291,6 +293,8 @@ def score() -> None:
     rows = run(read_before=False)
     table(rows)
     print(f"  {RULE}: {reading([reached(r, RULE) for r in rows], random.Random(317))}")  # noqa: S311 - a resample
+    strict = statistics.fmean(statistics.fmean(i <= r["room"][RULE] for i in r["own"][RULE].values()) for r in rows)
+    print(f"  {RULE}, a sentence on two pages counted only for the page it is named under: {strict:.1%}")
     kinds = collections.defaultdict(list)
     for r in rows:
         for page, at in r["at"][RULE].items():

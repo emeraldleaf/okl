@@ -10091,7 +10091,14 @@ Receipt `sentence-links-20261226.txt`: 86 unseen changes (six of the 92 correcte
 All of the interval is below 70%, so the reading is *contradicted*. The list holds about 66 sentences, and leaves out every
 corrected sentence on two pages in five.
 
-**Rewording is not what held it down.** The plan expected sentences rewritten for other reasons to make the rule look worse. Of the 51 sampled pages the
+**A sentence on two pages is counted for both, though the list names it once.** That is generous: counted only for the page
+it is named under, `pairs` reaches 58.4%.
+
+**Correction (2026-12-26, found in review).** The plan says that sentences rewritten for other reasons "can only make a rule look worse
+than it is, and equally for every rule". Neither half is certain: a reworded sentence can share a word with the code by chance and count as a
+hit, and more easily for one rule than for another. The plan's text is left as it was registered.
+
+**Rewording does not explain the result.** Of the 51 sampled pages the
 code did make due, it reaches 34 (two in three), and of the nine others 5. That is one agent's reading, checked by nobody, and
 it is still under the mark.
 
