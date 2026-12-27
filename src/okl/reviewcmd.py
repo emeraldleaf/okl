@@ -121,6 +121,7 @@ class _Splitter:
         self.command = command
         self.out: list[list[str]] = []
         self.nested: list[str] = []
+        self.nested_in: list[int] = []                  # which command of `out` each of them is part of
         self.cur: list[str] = []
         self.quote = ""
         self.i = 0
@@ -202,6 +203,7 @@ class _Splitter:
     def take(self, inner: str, end: int) -> bool:
         """Keep `inner` to be read as a command line, and the text through `end` in the current word."""
         self.nested.append(inner)
+        self.nested_in.append(len(self.out))
         self.cur.append(self.command[self.i:end + 1])
         self.i = end
         return True
@@ -350,7 +352,8 @@ def is_review_command(command: str) -> bool:
 def _moved(at: str | None, args: list[str]) -> str | None:
     """The folder `cd` with these arguments goes to from `at`; None where the words do not say, as for a
     variable or `-`."""
-    to = next((w for w in args if w != "--"), "~")
+    n = next((i for i, w in enumerate(args) if not re.fullmatch(r"-[LPe@]+", w)), len(args))
+    to = next(iter(args[n + (args[n:n + 1] == ["--"]):]), "~")
     if to == "-" or "$" in to or "`" in to:
         return None
     try:
@@ -362,12 +365,18 @@ def _moved(at: str | None, args: list[str]) -> str | None:
 
 def _find_review(command: str, at: str | None, depth: int = 0) -> tuple[bool, str | None]:
     """(whether the command line runs a review, the folder the first one runs in), from the folder `at`. A `cd` in a
-    `bash -c` script, a `( ... )` or a `$(...)` moves what runs in there, and nothing after it."""
+    `bash -c` script, a `( ... )` or a `$(...)` moves what runs in there, and nothing after it.
+    A quoted `)` that ends no group is taken for one: the words come with their quotes removed."""
     splitter, held = _Splitter(command), []
-    for words in splitter.run():
+    for n, words in enumerate(splitter.run()):
         text = "".join(words)
         opened = len(text) - len(text.lstrip("("))
         held += [at] * opened
+        for inner, part_of in zip(splitter.nested, splitter.nested_in, strict=True):
+            if part_of == n and depth < _DEPTH:          # it runs before the command it is part of
+                found, there = _find_review(inner, at, depth + 1)
+                if found:
+                    return True, there
         if cmd := _command(words):
             if _reviews(cmd):
                 return True, at
@@ -379,10 +388,6 @@ def _find_review(command: str, at: str | None, depth: int = 0) -> tuple[bool, st
                 at = _moved(at, cmd[1:])
         for _ in range(min(len(held), text.count(")") - text.count("(") + opened)):
             at = held.pop()
-    for inner in splitter.nested if depth < _DEPTH else ():
-        found, there = _find_review(inner, at, depth + 1)
-        if found:
-            return True, there
     return False, None
 
 

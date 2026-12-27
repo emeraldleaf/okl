@@ -474,6 +474,10 @@ def test_a_review_run_in_another_repository_is_not_this_ones(tmp_path):
     ("cd \"$DIR\" && okl check --change", None),
     ("cd - && cd /b && okl check --change", "/b"),
     ("okl check --change && cd /b", "/a"),
+    ("cd -P /b && okl check --change", "/b"),
+    ("cd -- /b && okl check --change", "/b"),
+    ("x=$(okl check --change); cd /b", "/a"),
+    ("cd /b; x=$(okl check --change); cd /c && okl check --change", "/b"),
 ])
 def test_the_folder_a_review_runs_in_is_read_scope_by_scope(command, folder):
     """A `cd` in a script, a subshell or a substitution moves what runs in there, and nothing after it."""
