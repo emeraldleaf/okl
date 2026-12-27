@@ -309,7 +309,10 @@ def score() -> None:
                 sys.exit(f"{r['change']}: {r['page']} did not say {r['was']!r} before it")
             cases[r["change"]][r["page"]] |= hit
     behind = [place(c, f"{c}^1", due) for c, due in cases.items()]
-    table(behind)
+    if behind:
+        table(behind)
+    else:
+        print("none was found")
     for r in behind:
         for page, at in r["at"][RULE].items():
             print(f"    {r['change']} {page}: {'none' if at == NEVER else at} of the {r['room'][RULE]} shown")

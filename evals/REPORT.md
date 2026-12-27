@@ -10070,6 +10070,13 @@ the history, only to the rules' output.
 **Also reported:** the reach at 10, 20 and 40 sentences; and whether the best sentence's score is any higher for a change that
 corrected a page than for one that touched none. If not, the list says where to look and never that there is something to find.
 
+**Read, before any rule was scored (2026-12-26).** Of the 60 sampled pages, the code in the change made 51 false or incomplete; the other
+nine were a version number, a figure measured again, a rename or a wording choice. **The 50 later corrections hold no case.** Fifteen
+follow a release's version number, seven a measurement, eight were made false and corrected by the same change, six said nothing false and
+left something out, and 14 were wording, or wrong from the day they were written. So the pilot on pages left behind cannot be
+run on this history. Each reading is in `evals/sentence_links_cases.jsonl`. The scorer was changed in one way after the plan was committed: it
+prints that there are none.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every
