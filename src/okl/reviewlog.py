@@ -662,7 +662,7 @@ class _Main:
             cmd = inp.get("command") if isinstance(inp, dict) else None
             if (b.get("type") == "tool_use" and b.get("name") == "Bash" and isinstance(cmd, str)
                     and reviewcmd.is_review_command(cmd)):
-                if not self.waiting and (self.asked or self.started):
+                if not self.waiting and (self.asked or self.started or self.windows):
                     self._close(_ts(d))
                     self._clear()
                     self.on_its_own = True

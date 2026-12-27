@@ -402,6 +402,18 @@ def test_each_review_an_agent_starts_itself_is_a_row_and_a_look_at_the_list_is_n
     assert [r.review for r in got[:3]] == ["tu-a", "tu-b", "tu-c"]
 
 
+def test_a_look_at_the_list_after_a_refused_run_is_no_review_either(tmp_path):
+    """Found on a real transcript with no note in it: the refused run cleared what said a review had gone before."""
+    look = [turn(90, "l1", call("tu-look", "Bash", command="okl check --change"), usage=(1, 1, 1, 1)),
+            result(91, "tu-look", REVIEW_OUT)]
+    t = write(tmp_path, [
+        user(0, "x"), *_own_review(20, "tu-a"), typed(60, "again"),
+        turn(70, "r1", call("tu-bad", "Bash", command="okl check --change nope"), usage=(1, 1, 1, 1)),
+        result(71, "tu-bad", "no such branch", error=True), typed(80, "and now?"), *look])
+
+    assert [r.review for r in reviewlog.read_reviews(t, known_ids={"les-a"}) or []] == ["tu-a"]
+
+
 def test_a_note_with_no_review_after_it_is_asked_and_not_run(tmp_path):
     """The agent ran the review before the note and not after it: the session was asked, and the review
     it was asked for did not run. The earlier run is a reading of its own, not this note's review."""
