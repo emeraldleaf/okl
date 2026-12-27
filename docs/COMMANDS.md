@@ -215,7 +215,7 @@ okl check --forget --session ID
 okl check --change [BASE]
                      # the review after writing: the files changed since BASE (default: the
                      #   remote's default branch, then main, then master), committed or not,
-                     #   untracked included; on a branch with no commits yet, every file), and
+                     #   untracked included; on a branch with no commits yet, every file, and
                      #   every lesson in scope one line each (those governing a changed file
                      #   first; about 60 tokens a lesson, never cut;
                      #   a list past about 24,000 characters comes in pages, each short enough
