@@ -10021,6 +10021,116 @@ measurement with its own mark, in lines and not pages, and it needs cases these 
 **What git already shows.** 44 of the 97 corrections were made in the change that caused them, against 6 that came
 later for a sentence made false. That says nothing of the pages nobody has corrected.
 
+## 4cd. PRE-REGISTERED: which sentences does a code change make due? (#317, 2026-12-26)
+
+§4cc asked which page a change makes due, and found that a page is too much to hand back. This asks for the sentence:
+okl would show the agent a short list, before a push, of the sentences on living pages closest to the code it changed, and
+the agent would say which are now false. Only the list is tested here. No model call: git, and an agent (Claude) reading.
+
+**The truth comes from git.** Many changes to main edit code and, in the same change, rewrite a sentence on a living page.
+Whoever wrote the change held that sentence to be due, so the rewritten sentences are the answer. A sentence that moved to
+another page is not one. Some are rewritten for reasons that have nothing to do with the code, which can only make a rule look
+worse than it is, and equally for every rule.
+
+**The rule (`pairs`).** Every sentence of every living page, as it stood before the change, scores the words and the pairs of
+neighbouring words it shares with the lines of code the change took out or put in: rare ones count more, and a long sentence
+counts less. The best are shown, as many as fit in 9,500 characters, which is what a hook's text can hold and still reach the
+agent whole. Commit messages and the changelog are not read, since they may name the page. Beside it: `words` (no pairs),
+`names` (flags and names with an underscore only, §4cc's kind) and `floor` (sentences at random).
+
+**What has been seen.** The rule was built on the 51 changes §4cc had read (receipt `sentence-links-build-20261226.txt`): it
+reaches 69.1% there, against 66.9%, 27.0% and 9.3%. Other weights, a limit per page and the code that changed with a sentence when it was
+last written were tried on the same changes and did no better. On §4cc's 13 cases, seen too, it reaches 11. Of the unseen changes only
+counts are known: 92 change code and take a line off a living page; 50 correct a page and change no code.
+
+**1. Power and reading.**
+- **The unit** is the change. Its score is the share of its corrected pages with a corrected sentence on the list.
+- **The mark** is §4cc's: 70% of the pages. The smallest reach worth building on is 80%.
+- **Power,** from the build set drawn again (`sentence-links-power-20261226.txt`): a true 80% reads *supported* 93% of the time, a true
+  75% 38%, a true 70% 4%; a true 60% reads *contradicted* 77%. The build set sits at the mark, so *inconclusive* is the likely
+  outcome. The few changes that turn out to correct no sentence make these a little high.
+- **The reading,** on the 95% interval from changes drawn again: *supported* if all of it is at 70% or more, *contradicted* if all of it is
+  below, otherwise *inconclusive*.
+- **What follows.** Supported: a trial in the review after writing, off by default, and whether agents then correct the right
+  sentences is measured before anything more. Contradicted: this rule is not built. Inconclusive: nothing is built on this result, and the maintainer
+  decides from the numbers.
+
+**2. Ground truth.** Git's, above. Two readings go beside it, both written down before any rule is scored on these changes, both by one agent
+and checked by nobody, so candidates:
+- **60 of the corrected pages,** drawn at random: did the code in that change make the sentence false or incomplete, or was it
+  rewritten for another reason? The reach is given for each kind.
+- **The 50 later corrections, every one.** A case is a sentence that was true, an earlier change that made it false and left it,
+  and this later correction. This is the harm #317 is about, and the changes above are only a stand-in for it. Fewer than 40 changes cannot
+  settle it, so it is a pilot: it is reported, with its interval, and cannot make the call.
+
+**3. Design and exposure.** The rules differ only in what they read as a word: same changes, same sentences, same room. The build set and
+the unseen set share no change. The agent that built the rule also wrote many of these changes, so its readings are not blind to
+the history, only to the rules' output.
+
+**Also reported:** the reach at 10, 20 and 40 sentences; and whether the best sentence's score is any higher for a change that
+corrected a page than for one that touched none. If not, the list says where to look and never that there is something to find.
+
+**Read, before any rule was scored (2026-12-26).** Of the 60 sampled pages, the code in the change made 51 false or incomplete; the other
+nine were a version number, a figure measured again, a rename or a wording choice. **The 50 later corrections hold no case.** Fifteen
+follow a release's version number, seven a measurement, eight were made false and corrected by the same change, six said nothing false and
+left something out, and 14 were wording, or wrong from the day they were written. So the pilot on pages left behind cannot be
+run on this history. Each reading is in `evals/sentence_links_cases.jsonl`. The scorer was changed in one way after the plan was committed: it
+prints that there are none.
+
+### Result: contradicted, so this rule is not built (2026-12-26)
+
+Receipt `sentence-links-20261226.txt`: 86 unseen changes (six of the 92 corrected no sentence), 208 pages, 559 sentences.
+
+| rule | pages reached, unseen | 95% interval | on the build set |
+|---|---|---|---|
+| `pairs`, the rule tested | **59.5%** | 50.7% to 67.8% | 69.1% |
+| `words` | 56.6% | 47.8% to 65.1% | 66.9% |
+| `names` | 19.6% | 12.7% to 27.2% | 27.0% |
+| `floor`, sentences at random | 8.9% | 4.6% to 13.8% | 9.3% |
+
+All of the interval is below 70%, so the reading is *contradicted*. It does not rest on the draw (receipt
+`sentence-links-checks-20261226.txt`, made after the result): over 1,000 seeds the upper end stays between 67.3% and 69.0%, and with any
+one change left out the reach stays between 59.0% and 60.2%. It is not a wide miss either: were the two worst changes reached in full, it
+would read *inconclusive*. The plan named no margin, and should have. The ceiling is 100% of the pages: a list of the
+corrected sentences alone reaches every page in that room, so the room is not what holds the rule back. The list holds about 66 sentences, and leaves out every corrected sentence
+on two pages in five.
+
+**A sentence on two pages is counted for both, though the list names it once.** That is generous: counted only for the page
+it is named under, `pairs` reaches 58.4%.
+
+**Correction (2026-12-26, found in review).** The plan says that sentences rewritten for other reasons "can only make a rule look worse
+than it is, and equally for every rule". Neither half is certain: a reworded sentence can share a word with the code by chance and count as a
+hit, and more easily for one rule than for another. The plan's text is left as it was registered.
+
+**Rewording is not shown to explain the result, nor ruled out.** Of the 51 sampled pages the code did make due, it reaches 34 (two in
+three), and of the nine others 5. Fifty-one pages are too few to place that share above or below the mark, and it is one agent's
+reading, checked by nobody. The registered reading, on every page, does not use it.
+
+**The build set flattered the rule** by about ten points, though nothing in it was fitted beyond a choice among a few weights. The
+unseen changes are what the rule is worth.
+
+**What does carry over.** Shared words find far more than shared names: 56.6% against 19.6%, on the same changes and in the same room. So
+looking for a page's names in the diff, which is all of §4cc's rules, was the weaker idea.
+
+**A score says a little about whether there is anything to find.** The best sentence scores higher in a change that corrected a page than in one
+of the 54 that touched none 79% of the time, where chance is 50%. A larger change also has more words to share, and that was not
+separated, so this is no evidence yet for a rule that stays quiet when nothing is due.
+
+**The readings were first made from cut sentences.** The listing printed 300 characters of a sentence and 12 sentences a page, so on 17 of
+the 60 sampled pages the part that changed could be out of sight. `tests/test_whole_input.py` caught it after the score. The listing now prints
+every sentence, and those pages and the later corrections were read again whole: no mark changed. It also stopped at a change's first eight
+commit subjects, which the lesson review of this section found: 30 of the 60 pages and six of the 50 later corrections were in changes
+with more. The rest were read against each mark, and again none changed. The rules never read the listing.
+
+**How much of the repository it covers.** At `caf49324` it reads 43 of the 128 Markdown, HTML and diagram files: the rest are dated
+records, receipts, posts or files okl ships, which are not meant to change with the code. Of the code it reads the package, the hooks,
+`ci/` and `gates/`, less the copies okl ships: 77 of 342 Python, shell and configuration files, most of the others being tests and evals.
+A page that a change to those makes due is not measured here.
+
+**What it cannot say.** These are sentences the author of the change did correct. The sentences nobody corrected are the harm #317
+is about, and no unread one was found to test on: §4cc's 13 cases remain the only ones. It is one repository, whose pages and code were largely written
+by the same agent, so the two may share more words than another team's do.
+
 ## 5. Findings
 
 1. **The briefing works, in both tiers.** Sonnet: 33% → 4%. Haiku: 38% → 12%. Every

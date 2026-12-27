@@ -1,0 +1,10 @@
+REPORT §4cd. python3 evals/sentence_links.py checks, over history up to caf49324, 2026-12-26: added after the result, for the lesson
+review's points on it. It does not change the registered reading.
+
+pairs, the 95% interval's upper end over 1,000 seeds: 67.3% to 69.0%
+with one change left out, any one: 59.0% to 60.2%
+changes to reach in full, the worst first, before it no longer reads contradicted: 2
+the ceiling, a list of the corrected sentences alone: 100.0% of the pages
+in changes of more than eight commits: 30 of the 60 sampled pages, 6 of the later corrections
+pages read: 43 of 128
+code files read: 77 of 342
