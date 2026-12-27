@@ -1,0 +1,110 @@
+{"change": "04d643e0", "page": "docs/LOAD-YOUR-RULES.md", "code": true}
+{"change": "09fa9529", "page": "docs/GETTING-STARTED.md", "code": true}
+{"change": "1c72f1d7", "page": "docs/COSTS-AND-KNOBS.md", "code": true}
+{"change": "1def82c6", "page": "docs/COMMANDS.md", "code": false, "not": "a model's size, measured again"}
+{"change": "1def82c6", "page": "docs/DEVELOPING.md", "code": true}
+{"change": "1def82c6", "page": "docs/RETRIEVAL.md", "code": false, "not": "a file's size, measured again"}
+{"change": "1e7ae1fe", "page": "docs/GETTING-STARTED.md", "code": false, "not": "a release's version number"}
+{"change": "1fba45c6", "page": "README.md", "code": true}
+{"change": "323eafaa", "page": "docs/architecture/okl-lesson-paths.excalidraw", "code": false, "not": "a measurement run again"}
+{"change": "3256f58c", "page": "CONTRIBUTING.md", "code": true}
+{"change": "3962de8d", "page": "docs/DEVELOPING.md", "code": true}
+{"change": "3d60cd6c", "page": "docs/COMMANDS.md", "code": true}
+{"change": "3e1097f9", "page": "docs/GETTING-STARTED.md", "code": true}
+{"change": "411a08a7", "page": "docs/GETTING-STARTED.md", "code": true}
+{"change": "47861af0", "page": "README.md", "code": true}
+{"change": "51127e20", "page": "docs/DEVELOPING.md", "code": true}
+{"change": "5558557e", "page": "README.md", "code": true}
+{"change": "5558557e", "page": "docs/COMMANDS.md", "code": true}
+{"change": "6101a986", "page": "docs/overview/okl-anatomy.html", "code": true}
+{"change": "6101a986", "page": "docs/overview/okl-overview.html", "code": true}
+{"change": "6c13fb39", "page": "README.md", "code": false, "not": "a wording choice"}
+{"change": "6c8468bd", "page": "README.md", "code": true}
+{"change": "71d10363", "page": "README.md", "code": true}
+{"change": "7ed814f8", "page": "docs/GETTING-STARTED.md", "code": true}
+{"change": "95e78e63", "page": "CLAUDE.md", "code": true}
+{"change": "95e78e63", "page": "docs/ARCHITECTURE.md", "code": false, "not": "the page's diagrams were replaced"}
+{"change": "95e78e63", "page": "docs/DEVELOPING.md", "code": true}
+{"change": "9618d6b2", "page": "CLAUDE.md", "code": true}
+{"change": "9618d6b2", "page": "docs/DEVELOPING.md", "code": true}
+{"change": "9a37692c", "page": "SECURITY.md", "code": true}
+{"change": "9a803e8e", "page": "docs/WHAT-INIT-WRITES.md", "code": true}
+{"change": "9e2fc87a", "page": "docs/GETTING-STARTED.md", "code": true}
+{"change": "9e7bf2f4", "page": "docs/ARCHITECTURE.md", "code": true}
+{"change": "9e7bf2f4", "page": "docs/architecture/okl-code-map.excalidraw", "code": true}
+{"change": "a02bbc19", "page": "docs/overview/okl-anatomy.html", "code": true}
+{"change": "a5b4bd0b", "page": "CLAUDE.md", "code": true}
+{"change": "a5b4bd0b", "page": "docs/SCAFFOLD.md", "code": true}
+{"change": "a81561fb", "page": "docs/COSTS-AND-KNOBS.md", "code": true}
+{"change": "a81561fb", "page": "docs/overview/okl-anatomy.html", "code": true}
+{"change": "ab545532", "page": "README.md", "code": true}
+{"change": "ab545532", "page": "docs/ARCHITECTURE.md", "code": true}
+{"change": "ab6e7cc9", "page": "CLAUDE.md", "code": true}
+{"change": "b3a537a6", "page": "docs/COMMANDS.md", "code": true}
+{"change": "b597fb5a", "page": "docs/architecture/okl-runtime.excalidraw", "code": false, "not": "a wording choice"}
+{"change": "b5d33a87", "page": "docs/ARCHITECTURE.md", "code": true}
+{"change": "b5d33a87", "page": "docs/architecture/okl-dev-workflow.excalidraw", "code": true}
+{"change": "b91e782c", "page": "docs/DEVELOPING.md", "code": true}
+{"change": "b91e782c", "page": "docs/GETTING-STARTED.md", "code": true}
+{"change": "bd1c8fa4", "page": "docs/okl-sixth-surface.excalidraw", "code": false, "not": "the product was renamed"}
+{"change": "cdb03a28", "page": "docs/SEEDING.md", "code": true}
+{"change": "d2aa41c8", "page": "README.md", "code": true}
+{"change": "d81e6ee0", "page": "docs/COSTS-AND-KNOBS.md", "code": true}
+{"change": "e5b4fefc", "page": "README.md", "code": true}
+{"change": "e5b4fefc", "page": "docs/DEVELOPING.md", "code": true}
+{"change": "e5b4fefc", "page": "docs/FROM-SCRATCH.md", "code": true}
+{"change": "e9fb9122", "page": "docs/GETTING-STARTED.md", "code": true}
+{"change": "e9fb9122", "page": "docs/architecture/okl-code-map.excalidraw", "code": true}
+{"change": "ea6f126e", "page": "docs/GETTING-STARTED.md", "code": false, "not": "a version number, and a sentence an earlier change had made wrong"}
+{"change": "f1e8602a", "page": "docs/COMMANDS.md", "code": true}
+{"change": "ff298b4f", "page": "README.md", "code": true}
+{"correction": "ee8e0f15", "not": "a release's version number"}
+{"correction": "50aa29ca", "not": "a release's version number"}
+{"correction": "17b22984", "not": "a release's version number"}
+{"correction": "e9b1a44a", "not": "a measurement"}
+{"correction": "6ad64f86", "not": "the same change made it false and corrected it"}
+{"correction": "cbfb2eec", "not": "a release's version number"}
+{"correction": "5ed1b8d4", "not": "the same change made it false and corrected it"}
+{"correction": "b4f3c745", "not": "it said nothing false", "omits": "the hook at each file read and the review before a push, on the README and both sheets"}
+{"correction": "5f4b4e42", "not": "a release's version number"}
+{"correction": "cf4c5b54", "not": "the same change made it false and corrected it"}
+{"correction": "9fea0e6c", "not": "the same change made it false and corrected it"}
+{"correction": "e110c9fd", "not": "a measurement"}
+{"correction": "29c4dd73", "not": "a release's version number"}
+{"correction": "86b8f94e", "not": "a release's version number"}
+{"correction": "95efed91", "not": "a measurement"}
+{"correction": "37c1c8de", "not": "it said nothing false", "omits": "standing lessons and okl changes, on the README"}
+{"correction": "6aef06b4", "not": "a wording or framing choice, or wrong from the day it was written"}
+{"correction": "ef7d5a19", "not": "a wording or framing choice, or wrong from the day it was written"}
+{"correction": "0609d691", "not": "a wording or framing choice, or wrong from the day it was written"}
+{"correction": "248ed2d0", "not": "the same change made it false and corrected it"}
+{"correction": "0c179a15", "not": "it said nothing false", "omits": "the reranker and the warm model, on the README"}
+{"correction": "588c9370", "not": "a measurement"}
+{"correction": "0809add2", "not": "a release's version number"}
+{"correction": "a7d6d34c", "not": "a release's version number"}
+{"correction": "f4f0e2c9", "not": "a wording or framing choice, or wrong from the day it was written"}
+{"correction": "20c4d216", "not": "a wording or framing choice, or wrong from the day it was written"}
+{"correction": "a3668f02", "not": "a wording or framing choice, or wrong from the day it was written"}
+{"correction": "690d6d00", "not": "a release's version number"}
+{"correction": "9d954a96", "not": "a wording or framing choice, or wrong from the day it was written"}
+{"correction": "f7c6d260", "not": "it said nothing false", "omits": "retired lessons left out, on a diagram's description"}
+{"correction": "980a45d5", "not": "a wording or framing choice, or wrong from the day it was written"}
+{"correction": "239f9bda", "not": "it said nothing false", "omits": "okl_update, okl_retire and okl_get, on a diagram's list of tools"}
+{"correction": "70e93a83", "not": "a release's version number"}
+{"correction": "f624ab11", "not": "a release's version number"}
+{"correction": "890b269d", "not": "a release's version number"}
+{"correction": "52af15b8", "not": "a measurement"}
+{"correction": "f2c1a6c3", "not": "a release's version number"}
+{"correction": "606a6b05", "not": "a release's version number"}
+{"correction": "2332764b", "not": "the same change made it false and corrected it"}
+{"correction": "15b12847", "not": "a wording or framing choice, or wrong from the day it was written"}
+{"correction": "b13db276", "not": "a wording or framing choice, or wrong from the day it was written"}
+{"correction": "deeb3cf3", "not": "a wording or framing choice, or wrong from the day it was written"}
+{"correction": "52743ad8", "not": "a measurement"}
+{"correction": "2ee369d2", "not": "a wording or framing choice, or wrong from the day it was written"}
+{"correction": "72b9024b", "not": "a wording or framing choice, or wrong from the day it was written"}
+{"correction": "871627d2", "not": "it said nothing false", "omits": "gates/ among the mirrored files, on AGENTS.md"}
+{"correction": "5ea37b40", "not": "a measurement"}
+{"correction": "b5cbc176", "not": "the same change made it false and corrected it"}
+{"correction": "f4c21b3b", "not": "a wording or framing choice, or wrong from the day it was written"}
+{"correction": "a2256845", "not": "the same change made it false and corrected it"}
