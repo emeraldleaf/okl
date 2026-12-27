@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:94d6e4a1fd1d9fa951427fac4d950107d83ecf7cb3e4a98461c5a4fd08168075
+# okl-fingerprint: sha256:8e6a9af8d7f5053c3bcca9fbc66fb7d5716db77e1ec2f39cde5a6c30313b4121
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
 # side, so a session could end without recording what it learned ("a merged fix without the
 # rule is a half-finished job"). This hook asks the question at the ship moment: if the session
 # changed the working tree, block the first stop with a prompt to either `okl record` the lesson or
-# state that there is none. It asks again, in short, only at a stop with work done since it last asked
-# (#391), and never loops (stop_hook_active guard). At every later stop it also logs what the
+# state that there is none. It asks again, in short, at a stop with work done since it last asked, or where
+# the review it asked for could not run and now can (#391), and never loops (stop_hook_active guard). At every later stop it also logs what the
 # session's review after writing did (`okl recap --log-review`, #464), silently.
 #
 # It blocks with `{"decision": "block", "reason": ...}` on exit 0, which Claude Code and GitHub
@@ -187,10 +187,15 @@ transcript=$(printf '%s\n' "$parsed" | sed -n 3p)
 # in .okl/config.json) turns the log off. The watchdog is shell only, since macOS has no
 # `timeout`: TERM after four seconds, KILL a second later. It holds its own sleeps as jobs it
 # waits on, so killing it on a fast finish also ends the sleep it was in, and leaves none running.
+# What it says of the last review goes in `review`: "running" while a sub-agent it started has not
+# reported, "interrupted" where the person typed before they had, "finished", or nothing (no review ran, or
+# an okl too old to say).
+review=""
 log_review() {
   [[ -n "$transcript" ]] && [[ -r "$transcript" ]] || return 0
-  local logger watchdog
-  "${OKL[@]}" recap --transcript "$transcript" --log-review >/dev/null 2>&1 </dev/null &
+  local logger watchdog said
+  said=$(mktemp "${TMPDIR:-/tmp}/okl-review.XXXXXX" 2>/dev/null) || said=/dev/null
+  "${OKL[@]}" recap --transcript "$transcript" --log-review >/dev/null 2>"$said" </dev/null &
   logger=$!
   ( trap 'kill "$s" 2>/dev/null; exit 0' TERM
     sleep 4 & s=$!; wait "$s"; kill "$logger"; sleep 1 & s=$!; wait "$s"; kill -9 "$logger" ) >/dev/null 2>&1 &
@@ -198,6 +203,8 @@ log_review() {
   wait "$logger" >/dev/null 2>&1
   kill "$watchdog" >/dev/null 2>&1
   wait "$watchdog" >/dev/null 2>&1
+  review=$(sed -n 's/^the last review: //p' "$said" 2>/dev/null | tail -1)
+  [[ "$said" = /dev/null ]] || rm -f "$said"
   return 0
 }
 
@@ -266,8 +273,8 @@ if [[ -e "$d/.git" ]]; then
 fi
 
 # What this session was last asked in this folder, in a file of its own: when; whether the question
-# still waits for its answer; whether its review is owed, since okl could not list the change; the commit
-# checked out; and the commits made in that same second, which the time alone cannot tell from later ones.
+# still waits for its answer (1), or its review goes on in sub-agents (2); whether its review is owed, since
+# okl could not list the change; the commit it was asked at; and the commits made in that same second, which the time alone cannot tell from later ones.
 # It was an empty marker, so a session was asked once, ever: one that ran for days was asked about its
 # first pull request and no other (#391), and where that stop came before okl could list a change, no
 # review was asked for at all. TMPDIR can be shared, so only a plain file of this user's is read, a link at its name
@@ -276,10 +283,10 @@ sum() { printf '%s' "$1" | cksum | cut -d' ' -f1; }
 who="$session_id"
 [[ "$who" =~ ^[A-Za-z0-9_-]{1,128}$ ]] || who=$(sum "$session_id")
 record="${TMPDIR:-/tmp}/okl-asked-$who-$(sum "$(pwd)")"
-remember() {   # $1: 1 while the question waits for its answer; $2: 1 while the review is owed
+remember() {   # $1: 0 answered, 1 waiting, 2 its review still going on; $2: 1 while the review is owed; $3: the commit
   local new
   new=$(mktemp "${TMPDIR:-/tmp}/okl-asking.XXXXXX" 2>/dev/null) || return 0
-  { printf '%s %s %s %s\n' "$now" "$1" "$2" "$(git rev-parse -q --verify HEAD 2>/dev/null || echo -)"
+  { printf '%s %s %s %s\n' "$now" "$1" "$2" "${3:-$(git rev-parse -q --verify HEAD 2>/dev/null || echo -)}"
     made_since "$now"; } > "$new" 2>/dev/null
   rm -f "$record" 2>/dev/null
   mv -f "$new" "$record" 2>/dev/null || rm -f "$new" 2>/dev/null
@@ -287,7 +294,7 @@ remember() {   # $1: 1 while the question waits for its answer; $2: 1 while the 
 asked="" waiting=0 owed=0 upto=""
 if [[ -f "$record" && ! -L "$record" && -O "$record" ]]; then
   first=$(sed -n 1p "$record" 2>/dev/null)
-  if [[ "$first" =~ ^([1-9][0-9]{0,11})\ ([01])\ ([01])\ (-|[0-9a-f]{40,64})$ ]] && [[ "${BASH_REMATCH[1]}" -le "$now" ]]; then
+  if [[ "$first" =~ ^([1-9][0-9]{0,11})\ ([012])\ ([01])\ (-|[0-9a-f]{40,64})$ ]] && [[ "${BASH_REMATCH[1]}" -le "$now" ]]; then
     asked="${BASH_REMATCH[1]}" waiting="${BASH_REMATCH[2]}" owed="${BASH_REMATCH[3]}" upto="${BASH_REMATCH[4]}"
   fi
 fi
@@ -295,9 +302,24 @@ fi
 # Never loop: a stop that follows a block is let through. Where the block was okl's, what the agent did
 # meanwhile was its answer (the review's own fixes, committed), and is not asked about in turn. Another
 # hook's block answers nothing of okl's, so what was done under it is still asked about, at a later stop.
+# An agent stops while the checks it started run in the background, and what they find is fixed after that:
+# the answer is over only when the review is. Taken as over at the first such stop, every review's own fixes
+# were asked about, and reviewed, in turn. Waited for an hour at most, since a sub-agent can be lost, and not
+# past a prompt the person types. The commit kept is the one asked at, so a repeat's review reads the
+# fixes too: nothing has checked those.
+[[ -z "$asked" ]] || log_review 2>/dev/null
 if [[ "${stop_hook_active}" = "true" ]]; then
-  [[ "$waiting" = "1" ]] && remember 0 "$owed"
-  log_review 2>/dev/null; exit 0
+  [[ -n "$asked" ]] || log_review 2>/dev/null
+  if [[ "$waiting" != "0" ]]; then
+    if [[ "$review" = "running" ]]; then remember 2 "$owed" "$upto"; else remember 0 "$owed" "$upto"; fi
+  fi
+  exit 0
+fi
+if [[ "$waiting" = "2" && $((now - asked)) -lt 3600 ]]; then
+  case "$review" in
+    running) exit 0 ;;
+    finished) remember 0 "$owed" "$upto"; exit 0 ;;
+  esac
 fi
 
 # okl's note on the review after writing, which `ask` prints first. That okl could not list the change is
@@ -318,7 +340,6 @@ unlisted() { [[ "$failed" = "1" || "$note" == *"could not list the changes"* ]];
 # owed is asked for as soon as okl can list the change, and tried again in silence until then.
 again=0
 if [[ -n "$asked" ]]; then
-  log_review 2>/dev/null
   if [[ -n "$(made_since "$asked" | grep -vxFf <(sed 1d "$record"; echo -))" ]]; then
     again=1
   elif [[ $((now - asked)) -ge 3600 ]]; then

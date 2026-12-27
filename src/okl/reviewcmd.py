@@ -345,6 +345,25 @@ def is_review_command(command: str) -> bool:
     return False
 
 
+def run_folder(command: str, cwd: str | None) -> str | None:
+    """The folder a command line runs its review in: `cwd`, moved by each `cd` before the review. None
+    where that is not known, since a `cd` to a variable or to `-` says nothing this can read."""
+    at = cwd
+    for words in executed(command):
+        if is_review_command(shlex.join(words)):
+            return at
+        if words[0] == "cd":
+            to = next((w for w in words[1:] if w != "--"), "~")
+            if to == "-" or "$" in to or "`" in to:
+                return None
+            try:
+                moved = Path(to).expanduser()
+            except RuntimeError:         # `~someone`, and this machine has no such person
+                return None
+            at = str(moved) if moved.is_absolute() else None if at is None else str(Path(at, moved))
+    return at
+
+
 def _first_id(args: list[str]) -> str | None:
     """The lesson id in `show`'s arguments: the first word that is not a flag or a flag's value."""
     i = 0

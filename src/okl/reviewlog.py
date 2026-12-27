@@ -75,6 +75,8 @@ _SHOWN = re.compile(r"^\[([^\]\s]+)\] \w+ · ", re.M)
 # The two counts come from the review's own output (core.render_review); a test renders it and
 # reads them back, so a change to that wording fails there rather than here, quietly.
 _FILES = re.compile(r"(\d+) file\(s\) changed since")
+# What okl prints where it lists nothing: cli.lessons' refusals, each a line of its own.
+_REFUSED = re.compile(r"(?m)^(?:okl check --change: |OKL (?:NOT CONFIGURED|UNREACHABLE))")
 _LISTED = re.compile(r"This review lists (\d+) lesson\(s\)")
 # A page of the review counts as read only when its last line came back: a page cut to Claude Code's
 # preview keeps its first lines and loses its end, and a command that runs the page beside another can
@@ -129,6 +131,11 @@ class ReviewReading:
     base: str | None = None            # the commit the change was compared with, from the review's own output
     diff: str | None = None            # which change the review read (changes.diff_id), likewise
     verdicts: dict[str, str] | None = None   # lesson id -> one of VERDICTS; None: the agent reported none
+    # How the review stands at the transcript's end: "running" while a sub-agent it started has not reported,
+    # "interrupted" where a person typed before they all had, "finished" otherwise, "" where none ran. The
+    # Stop hook asks: an agent stops while its checks run in the background, and that is no answer yet.
+    state: str = ""
+    folder: str | None = None          # where the review was run, for one nobody asked for
 
     @property
     def loggable(self) -> bool:
@@ -158,6 +165,8 @@ class _Window:
     change: tuple[str, str] | None = None          # the diff's id and the commit it was compared with
     verdicts: dict[str, str] = field(default_factory=dict)
     on_its_own: bool = False
+    state: str = ""
+    folder: str | None = None
 
 
 # --- small readers ---------------------------------------------------------------------------------
@@ -543,7 +552,9 @@ class _Main:
         self.start: float | None = None
         self.end_ts: float | None = None
         self.on_its_own = False      # a run no note asked for, after the session's first review or note
-        self.unlisted = False        # the run's output came back and listed nothing
+        self.unlisted = False        # okl refused the run, or could not list the change, and said so
+        self.typed = False           # a person's prompt ended the window
+        self.folder: str | None = None
         self.review_id: str | None = None
         self.files: int | None = None
         self.listed: int | None = None
@@ -616,8 +627,9 @@ class _Main:
         """Keep the review in hand as a window: the run open or ended, or a note's request that never ran.
         A run not ended when the next note comes, with none of its sub-agents pending (`_note` keeps one
         that has some open), ends at that note (`at`); at the transcript's end it
-        stays open, as it always did, and its sub-agents are read whole. A run that listed nothing, checked
-        nothing and reported nothing is no review: a request it answered was not run."""
+        stays open, as it always did, and its sub-agents are read whole. A run okl refused, whose exit a pipe
+        or a `; true` hid, that checked and reported nothing is no review: a request it answered was not run.
+        Told by okl's own words: any other output that is not understood stays a run, its counts unknown."""
         read = self.files is not None or self.listed is not None or self.pages_read or self.agents or self.verdicts
         if self.started and (read or not self.unlisted):
             if not self.ended and at is not None:
@@ -628,7 +640,8 @@ class _Main:
                 key=key, asked=self.request is not None, ran=True, start=self.start, end_ts=self.end_ts,
                 files=self.files, listed=self.listed, pages_total=self.pages_total, pages_read=self.pages_read,
                 failed=self.failed, agents=self.agents, tally=self.tally, change=self.change,
-                verdicts=self.verdicts, on_its_own=self.on_its_own and self.request is None))
+                verdicts=self.verdicts, on_its_own=self.on_its_own and self.request is None, folder=self.folder,
+                state="finished" if not self.pending else "interrupted" if self.typed else "running"))
         elif self.request is not None:
             self.windows.append(_Window(key=self.request[0], asked=True, ran=False, start=self.request[1]))
         self.request = None
@@ -650,7 +663,7 @@ class _Main:
         """Read one line of an open window, or end it."""
         stopped = d.get("type") == "system" and d.get("subtype") == "stop_hook_summary"
         if _is_human_prompt(d, self.origin_era) or (stopped and not self.pending):
-            self.ended, self.end_ts = True, _ts(d)
+            self.ended, self.end_ts, self.typed = True, _ts(d), not stopped
         else:
             self._event(d)
 
@@ -668,6 +681,8 @@ class _Main:
                     self.on_its_own = True
                 self.started, self.start, self.review_id = True, _ts(d), b.get("id")
                 self.waiting = False
+                cwd = d.get("cwd")
+                self.folder = reviewcmd.run_folder(cmd, cwd if isinstance(cwd, str) else None)
                 self._ask_pages(b.get("id"), cmd)
                 return True
         return False
@@ -735,7 +750,7 @@ class _Main:
                 self._page_result(b)
                 if self.files is None and self.listed is None:
                     self._counts(_text(b.get("content")))
-                self.unlisted = bool(_text(b.get("content")).strip())      # `_close` asks whether it listed anything
+                self.unlisted = bool(_REFUSED.search(_text(b.get("content"))))
         elif tid in self.agents:
             if b.get("is_error"):
                 del self.agents[tid]            # the call started no sub-agent
@@ -816,6 +831,7 @@ def _reading(session: str, w: _Window, sub_dir: Path, metas: dict[str, tuple[str
                             started_at=None if w.start is None else int(w.start * 1000))
     if not w.ran or w.tally is None:
         return reading
+    reading.state, reading.folder = w.state, w.folder if w.on_its_own else None
     reading.files_changed, reading.lessons_listed = w.files, w.listed
     if w.pages_total is not None:
         reading.pages_total = w.pages_total

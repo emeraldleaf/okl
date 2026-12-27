@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# okl-fingerprint: sha256:8472d985c0a129670d4777bda77cc4afdc0ab7efb3b92043e90b2b7341f92143
 # lesson-review.sh — the review after writing, run on a pull request: the change checked against the
 # store's lessons, those picked each checked in a fresh call.
 #
@@ -33,8 +34,8 @@
 # it, it reads your whole store.
 #
 # `--before-push` is the review where the work is: from git's pre-push hook, on the machine that holds
-# the whole store. A session's Stop hook asks for the review once, and a session that opens five pull
-# requests was asked once; a push is once per change. In this mode:
+# the whole store. Until 0.27.0 a session's Stop hook asked for the review once, so a session that
+# opened five pull requests was asked once; a push is once per change, whatever wrote it. In this mode:
 #   - it runs in the background and the push goes at once. Held for the review, every push of a new
 #     change waited about five minutes, and a fix pushed three times waited three times; the report is
 #     kept for the next push to show and for okl to hand the agent at its next prompt;

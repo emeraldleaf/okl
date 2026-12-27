@@ -12,6 +12,7 @@ read here fails soft: a transcript it cannot parse yields no lessons, never an e
 from __future__ import annotations
 
 import json
+import os
 import re
 import statistics
 import subprocess
@@ -343,6 +344,16 @@ def render_report(r: dict[str, Any]) -> str:
 # asks for dozens, and a row per session kept the last of them.
 
 
+def _another_repo(folder: str, repo_dir: str) -> bool:
+    """Whether `folder` is known to be in another repository than `repo_dir`: a worktree of the same one is
+    not. A review an agent ran there of its own accord is that repository's, and read here it was a row
+    with another project's change and only the verdicts this store has lessons for."""
+    # Asked for plainly and made absolute here: --path-format is git 2.31's.
+    ours, theirs = ([os.path.realpath(Path(d, at)) for at in _git_lines(d, "rev-parse", "--git-common-dir")]
+                    for d in (repo_dir, folder))
+    return bool(ours and theirs) and ours != theirs
+
+
 def log_review(store: Store, repo: str, transcript: str | Path, repo_dir: str | None = None
                ) -> tuple[list[reviewlog.ReviewReading] | None, bool]:
     """Read `transcript` and write a row for each review in it; (the readings, None when the transcript
@@ -356,6 +367,8 @@ def log_review(store: Store, repo: str, transcript: str | Path, repo_dir: str | 
     """
     known = {n.id for n in store.all_nodes()}
     readings = reviewlog.read_reviews(transcript, repo_dir=repo_dir, known_ids=known)
+    if readings and repo_dir:
+        readings = [r for r in readings if r.folder is None or not _another_repo(r.folder, repo_dir)]
     logged = [r for r in readings or [] if r.loggable]
     if not logged:
         return readings, False

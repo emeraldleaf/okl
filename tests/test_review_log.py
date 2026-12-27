@@ -9,6 +9,10 @@ The command, the store and the report are in test_review_command.py, the Stop ho
 test_review_log_hook.py.
 """
 import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 from review_transcripts import (
@@ -400,6 +404,57 @@ def test_each_review_an_agent_starts_itself_is_a_row_and_a_look_at_the_list_is_n
     assert [(r.asked, r.ran, len(r.checks)) for r in got] == [
         (True, True, 1), (False, True, 1), (False, True, 1), (True, False, 0)]
     assert [r.review for r in got[:3]] == ["tu-a", "tu-b", "tu-c"]
+
+
+def test_output_the_parser_does_not_know_is_still_a_run(tmp_path):
+    """Only okl's own refusal says nothing was listed: JSON, or a wording this parser has not met, is a review
+    that ran and whose counts are unknown."""
+    t = write(tmp_path, [
+        user(0, "x"), feedback(10),
+        turn(20, "m1", call("tu-1", "Bash", command="okl check --change --format json"), usage=(1, 1, 1, 1)),
+        result(21, "tu-1", '{"files": ["a.py"], "lessons": []}')])
+
+    r = reviewlog.read_review(t)
+
+    assert (r.asked, r.ran, r.lessons_listed) == (True, True, None)
+
+
+def test_what_okl_prints_when_it_can_list_nothing_is_read_as_that(tmp_path):
+    """The words come from okl itself, run where there is no branch to compare with."""
+    subprocess.run(["git", "init", "-q", "-b", "work", str(tmp_path)], check=True)
+    subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                    "--allow-empty", "-m", "a"], check=True)
+    (tmp_path / ".okl").mkdir(); (tmp_path / ".okl" / "config.json").write_text('{"repo": "r"}')
+    env = {**os.environ, "PYTHONPATH": str(Path(reviewlog.__file__).resolve().parents[1])}
+    got = subprocess.run([sys.executable, "-m", "okl", "check", "--change"], cwd=tmp_path, env=env,
+                         capture_output=True, text=True)
+    assert got.returncode == 2 and reviewlog._REFUSED.search(got.stderr)
+
+
+def test_a_review_run_in_another_repository_is_not_this_ones(tmp_path):
+    """A session asked here goes on to review a change in another project, by itself: that is no row here. A
+    worktree of this repository is this repository."""
+    from okl import recap
+    from okl.store import Store
+    here, other, side = tmp_path / "here", tmp_path / "other", tmp_path / "side"
+    for repo in (here, other):
+        subprocess.run(["git", "init", "-q", str(repo)], check=True)
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+                        "--allow-empty", "-m", "a"], check=True)
+    subprocess.run(["git", "-C", str(here), "worktree", "add", "-q", str(side)], check=True)
+
+    def own(at, tid, folder):
+        return [line.replace("okl check --change main", f"cd {folder} && okl check --change main")
+                for line in _own_review(at, tid)]
+    t = write(tmp_path, [user(0, "x"), *_own_review(10, "tu-a"), typed(60, "the site"), *own(70, "tu-site", other),
+                         typed(90, "the worktree"), *own(100, "tu-side", side)])
+    store = Store(f"sqlite:///{tmp_path}/s.db")
+    store.add_node(Node(id="les-a", type="Rule", title="a", scope="org"))
+
+    readings, written = recap.log_review(store, "r", t, str(here))
+
+    assert written and [r.review for r in readings or []] == ["tu-a", "tu-side"]
+    store.close()
 
 
 def test_a_look_at_the_list_after_a_refused_run_is_no_review_either(tmp_path):

@@ -13,6 +13,18 @@ from pathlib import Path
 
 import pytest
 from hook_output import blocked, let_through
+from review_transcripts import (
+    REVIEW_OUT,
+    call,
+    feedback,
+    notification,
+    result,
+    shown,
+    stop_summary,
+    turn,
+    typed,
+    user,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 HOOK = ROOT / "src" / "okl" / "scaffold" / "hooks" / "stop-okl-encode.sh"
@@ -89,8 +101,9 @@ def test_a_repeat_asks_for_a_review_of_the_new_work_only(project):
     _commit(repo, "app.py")
     _git(repo, "checkout", "-qb", "one"); _commit(repo, "one.py")
     assert "okl check --change " not in blocked(stop()).replace("`okl check --change`", "")
-    assert let_through(stop(active=True))
     upto = _git(repo, "rev-parse", "HEAD").strip()[:12]
+    _commit(repo, "fix.py")                                    # while answering: nothing has reviewed it
+    assert let_through(stop(active=True)) and let_through(stop())
     _commit(repo, "two.py")
     assert f"`okl check --change {upto}`" in blocked(stop())
     _commit(repo, "three.py")                                  # the person interrupted: no stop after the block
@@ -109,6 +122,50 @@ def test_what_the_agent_commits_while_answering_is_not_new_work(project):
     _commit(repo, "fix.py")
     assert let_through(stop(active=True))
     assert let_through(stop())
+
+
+def _transcript(path: Path, *lines: str) -> str:
+    path.write_text("\n".join([user(0, "x"), feedback(10), turn(20, "m1", call("rev", "Bash", command="okl check --change")),
+                               result(21, "rev", REVIEW_OUT), turn(30, "m2", call("a1", "Agent", prompt=shown("les-a"))),
+                               result(31, "a1", "launched", agentId="aaa", status="async_launched"), *lines]) + "\n")
+    return str(path)
+
+
+@pytest.mark.parametrize("log", ["1", "0"], ids=["log on", "log off"])
+def test_the_answer_lasts_as_long_as_the_checks_it_started(project, tmp_path, log):
+    """An agent stops while its sub-agents check in the background, and commits what they find after they
+    report. Taken as answered at that first stop, each review's own fixes started another review."""
+    repo, stop = project
+    _commit(repo, "app.py")
+    said = tmp_path / "t.jsonl"
+    running = _transcript(said)
+    kw = {"transcript": running, "OKL_REVIEW_LOG": log}
+    assert blocked(stop(**kw)) and let_through(stop(active=True, **kw))
+    _commit(repo, "fix.py")
+    assert let_through(stop(**kw)), "a check is still running"
+    _transcript(said, stop_summary(40), notification(50, "aaa"))
+    _commit(repo, "fix2.py")
+    assert let_through(stop(**kw)), "the review ends here, with its last fix"
+    assert let_through(stop(**kw))
+    _commit(repo, "next.py")
+    assert blocked(stop(**kw))
+
+
+@pytest.mark.parametrize("lost", ["the person typed", "an hour went by"])
+def test_a_check_that_never_reports_does_not_silence_okl(project, tmp_path, lost):
+    """A lost sub-agent would hold the answer open for ever, and okl would never ask again."""
+    repo, stop = project
+    _commit(repo, "app.py", at=LONG_AGO)
+    (repo / "app.py").write_text("x = 2\n")
+    said = tmp_path / "t.jsonl"
+    running = _transcript(said)
+    assert blocked(stop(transcript=running)) and let_through(stop(active=True, transcript=running))
+    if lost == "the person typed":
+        _transcript(said, stop_summary(40), typed(50, "never mind, build the next thing"))
+    else:
+        _age(stop.markers, 3601)
+    _commit(repo, "next.py")
+    assert blocked(stop(transcript=running))
 
 
 def test_another_hooks_block_does_not_answer_for_okl(project):

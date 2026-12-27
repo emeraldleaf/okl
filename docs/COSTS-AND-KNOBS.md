@@ -190,7 +190,8 @@ decides for one session.
 The cost is the list: every lesson in scope, one line each, about 270 bytes (roughly 60 tokens) a lesson, so about 80 KB
 for 300 lessons, plus the lessons the agent then opens with `okl show` and a sub-agent for each one it checks. It is
 read at the first stop after a change, and again at a later stop with work done since: a commit made here, or, once
-an hour has passed, an uncommitted edit. So a long session pays for more than one. A repeat names the commit okl last
+an hour has passed, an uncommitted edit. So a long session pays for more than one. What the agent commits while it answers, or while the checks it started still run, starts no
+repeat. A repeat names the commit okl last
 asked at, where that review was answered, and `okl check --change <commit>` lists only what changed since. The hook tells okl when that was in `OKL_ASKED_AT`, so that
 every worktree with work since then is named. Until 0.27.0 a session was asked
 once, whatever it did afterwards (#391). Nothing is cut, because in id order a cut would drop lessons at
@@ -336,8 +337,8 @@ REVIEW_CMD="claude -p --model sonnet" bash ci/lesson-review.sh
 ## Lesson review before a push (off by default)
 
 The same review, where the work is: from git's pre-push hook, on the machine that holds your
-whole store. In Claude Code, a session's Stop hook asks for the review once, however many changes
-the session makes; a push is once per change, whatever wrote it. Turn it on with the command that
+whole store. In Claude Code, the Stop hook asks a session for the review after new work, and the agent
+can still skip it; a push is once per change, whatever wrote it. Turn it on with the command that
 reviews, which reads a prompt on stdin:
 
 ```bash

@@ -20,7 +20,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .. import changes, core, plan
+from .. import changes, core, plan, reviewlog
 from ..client import (
     REVIEW_NOTE,
     Client,
@@ -948,7 +948,9 @@ def _log_step(client: Client, args: argparse.Namespace, repo_dir: str) -> None:
     try:
         with _deadline(LOG_DEADLINE):
             store = client._local_store()
-            _say_logged(*recap.log_review(store, client.repo, args.transcript, repo_dir), args.transcript)
+            readings, written = recap.log_review(store, client.repo, args.transcript, repo_dir)
+            _say_logged(readings, written, args.transcript)
+            _say_state(readings)
     except _LogDeadline:
         pass
 
@@ -963,6 +965,10 @@ def _recap_reviews(client: Client, repo_dir: str, args: argparse.Namespace) -> i
     if refusal:
         print(refusal, file=sys.stderr)
         return 2
+    if args.log_review and not writing and _find_config() is not None and client.review_after_writing:
+        # The log is off, and the Stop hook still has to know whether the review is over.
+        with contextlib.suppress(_LogDeadline), _deadline(LOG_DEADLINE):
+            _say_state(reviewlog.read_reviews(args.transcript))
     if not (writing or args.reviews):
         return 0
     since = _since_ms(args, None) if args.reviews and args.since else 0
@@ -983,6 +989,12 @@ def _recap_reviews(client: Client, repo_dir: str, args: argparse.Namespace) -> i
         print(f"okl recap: the review log cannot be used: {e}", file=sys.stderr)
         return 2
     return 0
+
+
+def _say_state(readings: list[Any] | None) -> None:
+    """How the session's last review stands, on stderr: the Stop hook reads this line."""
+    if readings and readings[-1].state:
+        print(f"the last review: {readings[-1].state}", file=sys.stderr)
 
 
 def _say_logged(readings: list[Any] | None, written: bool, transcript: str) -> None:

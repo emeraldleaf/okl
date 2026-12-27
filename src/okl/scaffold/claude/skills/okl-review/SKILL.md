@@ -1,5 +1,5 @@
 ---
-# okl-fingerprint: sha256:b1ce47fcfb4512b4c988fabd0eabd085379fbb447585ee8cdb56699f0fc01299
+# okl-fingerprint: sha256:942316097dc3b3d175349327e938e00d93fbabcfc5e2068b0dc2a90ddff24e81
 name: okl-review
 description: Check the code you just wrote against this repo's okl lessons, each lesson on its own in a fresh context, and fix what a check finds. Use when the Stop hook asks for the review after writing, before you open or update a pull request, or when asked to review a change against the lessons.
 allowed-tools: Bash(okl check:*), Bash(okl show:*), Bash(python3 -m okl check:*), Bash(python3 -m okl show:*)
@@ -22,7 +22,7 @@ okl check --change
 It compares with the remote's default branch, then `main`, then `master`. If the work started
 from another branch, name it: `okl check --change <branch>`. If the work is in another
 worktree, run it there (`cd <worktree> && okl check --change`): from any other checkout it does
-not see the work. The Stop hook names the worktrees that had work in the last hour.
+not see the work. The Stop hook names the worktrees that had work in the last hour, or since it last asked.
 
 If `okl` is not a command in this shell, the repo runs okl another way, and every `okl` in these
 steps and in okl's output means that command. Use the first of these that starts:
