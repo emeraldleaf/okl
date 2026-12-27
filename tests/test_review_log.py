@@ -422,7 +422,8 @@ def test_output_the_parser_does_not_know_is_still_a_run(tmp_path):
 def test_what_okl_prints_when_it_can_list_nothing_is_read_as_that(tmp_path):
     """The words come from okl itself, run where there is no branch to compare with."""
     subprocess.run(["git", "init", "-q", "-b", "work", str(tmp_path)], check=True)
-    subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+    subprocess.run(["git", "-C", str(tmp_path), "-c", "user.name=t", "-c", "user.email=t@t",
+                    "-c", "commit.gpgsign=false", "commit", "-q",
                     "--allow-empty", "-m", "a"], check=True)
     (tmp_path / ".okl").mkdir(); (tmp_path / ".okl" / "config.json").write_text('{"repo": "r"}')
     env = {**os.environ, "PYTHONPATH": str(Path(reviewlog.__file__).resolve().parents[1])}
@@ -439,7 +440,8 @@ def test_a_review_run_in_another_repository_is_not_this_ones(tmp_path):
     here, other, side = tmp_path / "here", tmp_path / "other", tmp_path / "side"
     for repo in (here, other):
         subprocess.run(["git", "init", "-q", str(repo)], check=True)
-        subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q",
+        subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t",
+                    "-c", "commit.gpgsign=false", "commit", "-q",
                         "--allow-empty", "-m", "a"], check=True)
     subprocess.run(["git", "-C", str(here), "worktree", "add", "-q", str(side)], check=True)
 
@@ -456,6 +458,26 @@ def test_a_review_run_in_another_repository_is_not_this_ones(tmp_path):
 
     assert written and [r.review for r in readings or []] == ["tu-a", "tu-side"]
     store.close()
+
+
+@pytest.mark.parametrize(("command", "folder"), [
+    ("okl check --change", "/a"),
+    ("cd /b && okl check --change", "/b"),
+    ("cd b && cd c; okl check --change", "/a/b/c"),
+    ("bash -c 'cd /b && okl check --change'", "/b"),
+    ("bash -c 'cd /b' && okl check --change", "/a"),
+    ("(cd /b && ls) && okl check --change", "/a"),
+    ("( cd /b; x=$(ls); ls ); okl check --change", "/a"),
+    ("(cd /b && okl check --change main)", "/b"),
+    ("x=$(cd /b && okl check --change main)", "/b"),
+    ("x=$(cd /b && pwd); okl check --change", "/a"),
+    ("cd \"$DIR\" && okl check --change", None),
+    ("cd - && cd /b && okl check --change", "/b"),
+    ("okl check --change && cd /b", "/a"),
+])
+def test_the_folder_a_review_runs_in_is_read_scope_by_scope(command, folder):
+    """A `cd` in a script, a subshell or a substitution moves what runs in there, and nothing after it."""
+    assert reviewcmd.run_folder(command, "/a") == folder
 
 
 def test_a_look_at_the_list_after_a_refused_run_is_no_review_either(tmp_path):

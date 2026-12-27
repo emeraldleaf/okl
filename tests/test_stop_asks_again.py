@@ -34,7 +34,8 @@ HOOK = ROOT / "src" / "okl" / "scaffold" / "hooks" / "stop-okl-encode.sh"
 def _git(where: Path, *args: str, at: str = "") -> str:
     dated = {f"GIT_{who}_DATE": f"{at} +0000" for who in ("AUTHOR", "COMMITTER") if at}
     env = {**os.environ, **dated, **{f"GIT_{who}_{what}": "t@t" for who in ("AUTHOR", "COMMITTER") for what in ("NAME", "EMAIL")}}
-    return subprocess.run(["git", "-C", str(where), *args], check=True, capture_output=True, text=True, env=env).stdout
+    return subprocess.run(["git", "-C", str(where), "-c", "commit.gpgsign=false", *args], check=True, capture_output=True,
+                          text=True, env=env).stdout
 
 
 LONG_AGO = "1700000000"

@@ -332,36 +332,64 @@ def _hook_format(args: list[str]) -> bool:
     return "--format=hook" in args or any(a == "--format" and b == "hook" for a, b in zip(args, args[1:], strict=False))
 
 
+def _reviews(words: list[str]) -> bool:
+    """Whether one command, from its command word on, is the review itself."""
+    args = _okl_args(words)
+    return (args is not None and "check" in args and not _hook_format(args)
+            and any(a == "--change" or a.startswith("--change=") for a in args))
+
+
 def is_review_command(command: str) -> bool:
     """Whether a Bash command line runs the review: a command that is `okl` with `check` and
     `--change` (or `--change=BASE`), and not the Stop hook's own `--format hook` note. A line that
     only mentions it (a grep, an echo, a commit message, a heredoc, a `python -c` string) does not;
     one that runs it through a wrapper, a keyword, a `bash -c` script or `$(...)` does."""
-    for words in executed(command):
-        args = _okl_args(words)
-        if (args is not None and "check" in args and not _hook_format(args)
-                and any(a == "--change" or a.startswith("--change=") for a in args)):
-            return True
-    return False
+    return any(_reviews(words) for words in executed(command))
+
+
+def _moved(at: str | None, args: list[str]) -> str | None:
+    """The folder `cd` with these arguments goes to from `at`; None where the words do not say, as for a
+    variable or `-`."""
+    to = next((w for w in args if w != "--"), "~")
+    if to == "-" or "$" in to or "`" in to:
+        return None
+    try:
+        moved = Path(to).expanduser()
+    except RuntimeError:                 # `~someone`, and this machine has no such person
+        return None
+    return str(moved) if moved.is_absolute() else None if at is None else str(Path(at, moved))
+
+
+def _find_review(command: str, at: str | None, depth: int = 0) -> tuple[bool, str | None]:
+    """(whether the command line runs a review, the folder the first one runs in), from the folder `at`. A `cd` in a
+    `bash -c` script, a `( ... )` or a `$(...)` moves what runs in there, and nothing after it."""
+    splitter, held = _Splitter(command), []
+    for words in splitter.run():
+        text = "".join(words)
+        opened = len(text) - len(text.lstrip("("))
+        held += [at] * opened
+        if cmd := _command(words):
+            if _reviews(cmd):
+                return True, at
+            if depth < _DEPTH and (script := _shell_script(cmd)) is not None:
+                found, there = _find_review(script, at, depth + 1)
+                if found:
+                    return True, there
+            if cmd[0] == "cd":
+                at = _moved(at, cmd[1:])
+        for _ in range(min(len(held), text.count(")") - text.count("(") + opened)):
+            at = held.pop()
+    for inner in splitter.nested if depth < _DEPTH else ():
+        found, there = _find_review(inner, at, depth + 1)
+        if found:
+            return True, there
+    return False, None
 
 
 def run_folder(command: str, cwd: str | None) -> str | None:
     """The folder a command line runs its review in: `cwd`, moved by each `cd` before the review. None
-    where that is not known, since a `cd` to a variable or to `-` says nothing this can read."""
-    at = cwd
-    for words in executed(command):
-        if is_review_command(shlex.join(words)):
-            return at
-        if words[0] == "cd":
-            to = next((w for w in words[1:] if w != "--"), "~")
-            if to == "-" or "$" in to or "`" in to:
-                return None
-            try:
-                moved = Path(to).expanduser()
-            except RuntimeError:         # `~someone`, and this machine has no such person
-                return None
-            at = str(moved) if moved.is_absolute() else None if at is None else str(Path(at, moved))
-    return at
+    where that is not known, or no review runs."""
+    return _find_review(command, cwd)[1]
 
 
 def _first_id(args: list[str]) -> str | None:
