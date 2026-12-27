@@ -10102,9 +10102,9 @@ it is named under, `pairs` reaches 58.4%.
 than it is, and equally for every rule". Neither half is certain: a reworded sentence can share a word with the code by chance and count as a
 hit, and more easily for one rule than for another. The plan's text is left as it was registered.
 
-**Rewording does not explain the result.** Of the 51 sampled pages the
-code did make due, it reaches 34 (two in three), and of the nine others 5. That is one agent's reading, checked by nobody, and
-it is still under the mark.
+**Rewording is not shown to explain the result, nor ruled out.** Of the 51 sampled pages the code did make due, it reaches 34 (two in
+three), and of the nine others 5. Fifty-one pages are too few to place that share above or below the mark, and it is one agent's
+reading, checked by nobody. The registered reading, on every page, does not use it.
 
 **The build set flattered the rule** by about ten points, though nothing in it was fitted beyond a choice among a few weights. The
 unseen changes are what the rule is worth.
