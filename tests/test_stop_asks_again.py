@@ -70,11 +70,13 @@ def test_a_commit_after_the_question_was_answered_is_asked_about(project):
     _git(repo, "checkout", "-qb", "one"); _commit(repo, "one.py")
     first = blocked(stop())
     assert "REVIEW AFTER WRITING" in first and "Three independent axes" in first
+    assert "a fact you had to look up" in first
     assert let_through(stop(active=True))
     assert let_through(stop()), "nothing new since the answer"
     _commit(repo, "two.py")
     again = blocked(stop())
     assert "REVIEW AFTER WRITING" in again and "okl record" in again
+    assert "a fact you had to look up" in again, "12 hours of research added no lesson: the question named no such thing"
     assert "ENCODING LOOP" in again and "Three independent axes" not in again and len(again) < len(first) / 2
     assert let_through(stop(active=True)) and let_through(stop())
 

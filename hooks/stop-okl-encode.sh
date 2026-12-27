@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# okl-fingerprint: sha256:4734c8c1c4e1872b1fc84f493c0e65af0484dc138f3b9a90818810fb63887a71
+# okl-fingerprint: sha256:94d6e4a1fd1d9fa951427fac4d950107d83ecf7cb3e4a98461c5a4fd08168075
 # Stop hook — the write-side mechanical catch for the encoding loop.
 #
 # The read side (okl check) is enforced by the UserPromptSubmit hook; nothing enforced the WRITE
@@ -392,7 +392,7 @@ fi
 if [[ "$again" = "1" ]]; then
 cat <<'MSG'
 ENCODING LOOP — again, for the work done since okl last asked: did it surface a lesson worth
-keeping? If yes, record it now, as this session was shown before (`okl record --help` has the fields):
+keeping, a fact you had to look up among them (name the source in --body)? If yes, record it now, as this session was shown before (`okl record --help` has the fields):
 
   okl record --type Defect|Rule|Decision --scope org|repo --tags "<subjects>" \
     --id "<stable-key>" --title "..." --symptom "..." --body "cause: ..." --fix "..." \
@@ -404,8 +404,9 @@ MSG
 else
 cat <<'MSG'
 ENCODING LOOP — before this session ends: did it surface a lesson worth keeping?
-A non-obvious failure mode, a rule discovered the hard way, a decision that shouldn't be
-silently reversed? If yes, record it now. Three independent axes, each chosen deliberately:
+A non-obvious failure mode, a rule discovered the hard way, a fact you had to look up (how a
+service, a library or an API really behaves: name the source in --body), a decision that
+shouldn't be silently reversed? If yes, record it now. Three independent axes, each chosen deliberately:
 
   --scope       WHO it is for: 'org' if true in any repo, 'repo' if true only here. By
                 default each repo has its own store, which gets org lessons from packs

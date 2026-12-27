@@ -237,7 +237,8 @@ if it has no MCP. In Claude Code, `/record` does the same with a checklist: it d
 the conversation, shows you the draft, and records it only when you confirm.
 
 **When the agent stops** in Claude Code, if the session changed files, the Stop hook asks:
-*did this session learn anything worth recording?* It lists commands that failed during the
+*did this session learn anything worth recording?* A failure, a rule, a decision, or a fact the agent had to look
+up, such as how a service really behaves. It lists commands that failed during the
 session as candidates, and the lessons the session touched: the ones it was briefed on most
 often, and the ones whose governed files it changed. For each, the agent can say it still
 holds, or propose a correction (`okl update`) or retirement (`okl retire`) for you to

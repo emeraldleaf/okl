@@ -12,6 +12,9 @@
 - **A review okl could not run is still asked for.** Where the first stop came before okl could list a change, as in a
   repo with no main branch to compare with, okl said so and counted the session as asked, so no review ever ran. It is
   now asked for at the first stop where okl can list the change.
+- **The question names facts the agent had to look up,** such as how a service, a library or an API really behaves, and
+  asks for the source. It named failures, rules and decisions only, and a session that went on researching for
+  12 hours added no new lesson from it.
 - **The review log keeps the reviews an agent starts itself.** After the first time the Stop hook asked, a review was
   logged only if it answered another ask, so a session asked once and reviewing at each pull request looked as if it had
   stopped reviewing. Each now has a row of its own, marked as not asked for, where it checked a lesson or reported a
