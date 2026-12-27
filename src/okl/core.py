@@ -2584,7 +2584,8 @@ def render_review(result: dict[str, Any]) -> str:
     pick reads. A long list can reach the agent as a preview with the rest in a saved file, as
     Claude Code shows long command output, which REPORT §4at's pick never met (it had every line
     in its prompt): the header says how long the list is and to read all of it."""
-    since = f"{result.get('base') or 'the default branch'} (merge base {str(result.get('merge_base') or '')[:7]})"
+    since = ("the start (this branch has no commits yet)" if result.get("no_commits") else
+             f"{result.get('base') or 'the default branch'} (merge base {str(result.get('merge_base') or '')[:7]})")
     files = result.get("files") or []
     head = f"## OKL review after writing — {result.get('repo')}"
     if not files:
