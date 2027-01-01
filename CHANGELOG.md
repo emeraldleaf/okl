@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Five lessons from a hunt for lost messages in the .NET platform.** Three are about Wolverine (`dotnet-defects`,
+  `dotnet-canon`): a handler class whose name doesn't end exactly in `Handler` or `Consumer` is skipped and its messages
+  are dropped; a message a handler leaves for its own service waits in memory unless local queues are durable; and
+  nothing is retried until you write a rule. Two hold in any stack (`dotnet-canon`): to prove that waiting work survives
+  a crash, look for its record while it waits, because afterwards it is there either way; and try the upgrade of a
+  library that changes its own tables on a database the old version made. In a store that already holds these packs,
+  `okl seed dotnet-defects` and `okl seed dotnet-canon` add them.
+
 ## 0.26.0
 
 - **A lesson past its `--ttl-days` is stale at the gate too, not only in the briefing (#231).** `okl drift` reports it, the
