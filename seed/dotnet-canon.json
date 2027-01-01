@@ -562,7 +562,7 @@
    "found_by": ".claude/tombstones.txt [send-notification-queue] (removed in #170)",
    "tags": "dotnet,messaging",
    "title": "Retired: SendNotificationCommand / send-notification queue — dead-end wiring, never resurrect",
-   "body": "Nothing published the command and it had no handler; the working path is the in-process cascade of the internal SendNotificationRequest. Documenting the queue as publishable was actively harmful: a conforming publisher's message would arrive unhandleable and be silently discarded."
+   "body": "Nothing published the command and it had no handler. Notifications are sent by the handler that takes the event, in that same step: handing them on inside the service lost them, because that step waited only in memory. Documenting the queue as publishable was actively harmful: a conforming publisher's message would arrive unhandleable and be silently discarded."
   },
   {
    "key": "ts_dead_observability",
@@ -592,18 +592,18 @@
   {
    "key": "r_wolverine_retry_rule",
    "triggers": ["Calling an email provider from a Wolverine message handler", "Documenting what happens when a message handler throws", "Setting up error handling for a new consumer service", "Reviewing a comment that says the message bus will retry a failed send", "One short database outage and the message was never processed again", "Messages sit in the dead letter queue after a single failure", "The handler threw once and nothing tried it again", "retry policy, cooldown, exponential backoff", "error queue, dead lettering after the first attempt", "transient fault handling in message consumers"],
-   "aliases": ["RetryWithCooldown", "no retry policy", "dead letter after one attempt", "transient failure in a handler"],
+   "aliases": ["RetryWithCooldown", "ScheduleRetry", "no retry policy", "dead letter after one attempt", "transient failure in a handler"],
    "type": "Rule",
    "scope": "repo",
    "repo": "dotnet-microservices",
    "verified": false,
-   "found_by": "#300 in the .NET platform: the docs promised retries, and a failed send was tried once",
+   "found_by": "#300 and #305 in the .NET platform: the docs promised retries, and a failed send and a failed payment were tried once",
    "tags": "dotnet,messaging",
    "applies_to": "dotnet",
    "title": "Wolverine retries nothing until you give it a rule: one failure and the message is a dead letter",
-   "body": "Without an error policy a failing message is tried once and then moved to the dead letters (here RabbitMQ's wolverine-dead-letter-queue; where they are kept depends on the listener), and stays there until someone replays it. In a service without a message store, a message that fails in a local queue isn't even kept there. So 'Wolverine retries' in a comment describes a rule someone still has to write, and a rule for one exception type, such as a concurrency conflict, covers only that type. Retry what can pass by itself with a cooldown, and send what can't, such as an invalid argument, to the error queue at once. On an inline listener the pauses hold up the queue, so keep their sum short.",
+   "body": "Without an error policy a failing message is tried once and then moved to the dead letters (here RabbitMQ's wolverine-dead-letter-queue; where they are kept depends on the listener), and stays there until someone replays it. In a service without a message store, a message that fails in a local queue isn't even kept there. So 'Wolverine retries' in a comment describes a rule someone still has to write, and a rule for one exception type, such as a concurrency conflict, covers only that type. Retry what can pass by itself, and send what can't, such as an invalid argument, to the error queue at once. The kind of retry matters: RetryWithCooldown also repeats a handler that an endpoint runs through InvokeAsync, inside the HTTP request. With it, one order whose save failed reserved the stock four times. ScheduleRetry leaves those alone, and on a durable queue the waiting message is kept in the database. Where no endpoint runs handlers RetryWithCooldown is fine, but on an inline listener its pauses hold up the queue. Don't list only database exceptions: EF Core reports a short SQL Server error as an InvalidOperationException.",
    "symptom": "a message handler calls a database, a mail provider or another service, and the host has no failure rule for that exception",
-   "fix": "opts.OnAnyException().RetryWithCooldown(...) for failures that can pass, MoveToErrorQueue() for those that can't, and a test that fails the first attempt"
+   "fix": "opts.OnAnyException().ScheduleRetry(...) where endpoints call InvokeAsync, RetryWithCooldown(...) where none do, MoveToErrorQueue() for failures that can't pass, and a test that fails the first attempt"
   },
   {
    "key": "r_look_while_it_waits",

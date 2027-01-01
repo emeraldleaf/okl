@@ -74,15 +74,15 @@
   },
   {
    "key": "rs_handler_idempotency_guard",
-   "aliases": ["dead letter queue filling up", "duplicate message throws", "late message", "already processed", "status check at the top of the handler"],
+   "aliases": ["dead letter queue filling up", "duplicate message throws", "late message", "already processed", "status check at the top of the handler", "event arrived out of order"],
    "triggers": ["Writing a consumer for PaymentCompleted that marks the order as paid.", "Handling at-least-once delivery from RabbitMQ in our order status message handlers.", "Writing tests for a message handler that receives the same event twice.", "Reviewing a consumer that relies on the entity throwing when a status change is invalid.", "The dead-letter queue is full of messages that were just harmless redeliveries.", "Duplicate events throw InvalidOperationException in the aggregate, get retried, then dead-lettered.", "A late-arriving shipment event lands in the DLQ because the order is already completed.", "idempotent consumer, dedupe, at-least-once semantics for message handlers", "poison messages that are not really poison, false alarms on the dead letter queue", "redelivery, duplicate delivery and out-of-order messages in an event-driven system"],
    "type": "Rule", "scope": "org", "repo": "dotnet-microservices", "verified": true,
    "found_by": "architecture-reviewer.md; audits/2026-05-31-idempotent-consumer",
    "tags": "messaging",
    "title": "Idempotency lives at the handler (pre-check and no-op); the aggregate's throw is the backstop, not the guard",
-   "body": "Consume handlers pre-check state before invoking the transition (if status isn't the expected precursor, return) so benign redeliveries no-op. The aggregate's throw-on-invalid-transition remains as the invariant backstop — but if the throw IS the guard, every duplicate or late delivery lands on the DLQ as a false poison message. Tests for these guards must state that a no-op, not a throw, is the intended behavior.",
-   "symptom": "duplicate/late-delivered messages filling the DLQ via aggregate invariant throws",
-   "fix": "status short-circuit at the top of the consume handler; aggregate throw as defense in depth"
+   "body": "Consume handlers pre-check state before invoking the transition and return when the status is already past this step, so benign redeliveries no-op. Don't return for every unexpected status: that also drops an event that comes too early. A shipment that overtook the payment left an order Paid for good (#305). Let that one throw, and let a retry rule bring it back. The aggregate's throw-on-invalid-transition remains as the invariant backstop — but if the throw IS the guard, every duplicate or late delivery lands on the DLQ as a false poison message. Tests for these guards must state which one is intended, a no-op or a throw.",
+   "symptom": "duplicate/late-delivered messages filling the DLQ via aggregate invariant throws, or an event that overtook another one silently lost",
+   "fix": "return at the top of the consume handler when the status is past this step; let an event that comes too early throw and be retried; aggregate throw as defense in depth"
   },
   {
    "key": "rs_keyed_services_over_factories",
