@@ -9,6 +9,11 @@
   a crash, look for its record while it waits, because afterwards it is there either way; and try the upgrade of a
   library that changes its own tables on a database the old version made. In a store that already holds these packs,
   `okl seed dotnet-defects` and `okl seed dotnet-canon` add them.
+- **Three .NET lessons said the wrong thing.** The one on status guards (`dotnet-review-surfaces`) told a handler to return
+  for every unexpected status, which loses an event that comes too early. The one on Wolverine's retries recommended
+  `RetryWithCooldown` everywhere, but that also repeats handlers that run inside an HTTP request. And the retired
+  `send-notification` queue's lesson pointed to a hand-over that loses messages. `okl seed dotnet-canon` and
+  `okl seed dotnet-review-surfaces` bring the corrected text into a store that already holds the packs.
 
 ## 0.26.0
 
@@ -900,7 +905,7 @@ Ten fixes from the sweep before 0.23.0 (#585 to #595); #592 was already fixed in
   `agentic-actions-auditor` skills. Each lesson restates its source in its own words and cites it;
   `seed/THIRD_PARTY_NOTICES.md` lists the sources and licenses. Both packs are tagged `method` or
   `security`, which every repo's interests include, so `okl init` imports them into a new store;
-  in a store that already holds lessons, `okl seed test-quality ci-security` adds them.
+  in a store that already holds lessons, `okl seed test-quality` and `okl seed ci-security` add them.
 
 - **The architecture review reads the change's CI results and reviews the whole diff** (#490). It
   reported nothing to fix on four PRs where the same reviewer, run locally, found must-fixes. It now
