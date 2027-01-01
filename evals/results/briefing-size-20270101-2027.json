@@ -1,7 +1,7 @@
 {
-  "measured_at": "2027-01-01T20:18Z",
-  "okl_commit": "99333649",
-  "uncommitted_changes_in_src": true,
+  "measured_at": "2027-01-01T20:27Z",
+  "okl_commit": "ae0401bc",
+  "uncommitted_changes_in_src": false,
   "store": "fresh, every bundled seed pack: 204 records, no interest filter",
   "task": "add an endpoint that returns an order for the logged-in user",
   "method": "tokens = characters / 4, to the nearest 10; the text that reaches the model",

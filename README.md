@@ -588,7 +588,7 @@ before you wire it into every prompt. Every number below was measured rather tha
 estimated, with one representative task ("add an endpoint that returns an order for the
 logged-in user"; tokens ≈ characters ÷ 4). The sizes come from a fresh store holding every
 bundled seed pack, 204 records (`python3 evals/briefing_size.py`, receipt
-[`evals/results/briefing-size-20270101-2018.json`](evals/results/briefing-size-20270101-2018.json)); the latency from the 161 seed records bundled before that.
+[`evals/results/briefing-size-20270101-2027.json`](evals/results/briefing-size-20270101-2027.json)); the latency from the 161 seed records bundled before that.
 Your store and your tasks will differ.
 
 **Per prompt, once the hook is installed:**
@@ -649,7 +649,7 @@ subtask has the least context and the most need for "here is the mistake this co
 already made."
 
 **Measured on every bundled seed pack (204 records), one representative task**
-([receipt](evals/results/briefing-size-20270101-2018.json)): the action list alone is ~420
+([receipt](evals/results/briefing-size-20270101-2027.json)): the action list alone is ~420
 tokens at `--limit 3`, ~730 at `--limit 5` and ~1,180 at `--limit 12` (its one-line entries
 follow the limit), against ~1,580 for the full briefing. Cheap enough to call per subtask;
 `--decision calibrated` drops the one-line entries for the smallest list.
