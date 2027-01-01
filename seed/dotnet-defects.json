@@ -155,8 +155,8 @@
    "applies_to": "dotnet",
    "title": "Wolverine skips a handler class whose name doesn't end exactly in Handler or Consumer, and drops its messages",
    "body": "Discovery by convention matches the suffix exactly, so a plural such as NotificationEventHandlers is not found. The build passes and the host starts. Every message for it is logged as 'No known handler' at information level, acknowledged and gone; 6.68 also warns at startup, 6.21 did not. A notification service ran like that without ever sending one, and its unit tests passed because they called the methods directly. Names ending in EventHandler are refused by the analyzer CA1711, so the class became NotifyBuyerHandler. A class that has to keep another name can carry [WolverineHandler] or implement IWolverineHandler.",
-   "symptom": "a message handler class whose name ends in something other than Handler or Consumer, such as the plural Handlers; the log says 'No known handler' and the service does nothing",
-   "fix": "end the class name in Handler, and test delivery by sending the message through the started host instead of calling the method"
+   "symptom": "a message handler class with no [WolverineHandler] or IWolverineHandler whose name ends in something other than Handler or Consumer, such as the plural Handlers; the log says 'No known handler' and the service does nothing",
+   "fix": "end the class name in Handler or mark the class [WolverineHandler], and test delivery by sending the message through the started host instead of calling the method"
   }
  ],
  "edges": [

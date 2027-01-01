@@ -585,9 +585,9 @@
    "tags": "dotnet,messaging",
    "applies_to": "dotnet",
    "title": "A message a Wolverine handler leaves for its own service waits in memory unless local queues are durable",
-   "body": "A command returned from a handler, or published for a handler in the same service, goes to a local queue. The durable outbox covers sending endpoints and the durable inbox covers listeners; neither covers local queues, which are kept in memory by default. By then the incoming event is marked handled, so a crash in between loses the step and nothing sends it again. With UseDurableLocalQueues() the step is stored and a restarted service runs it: after a SIGKILL that took about 80 seconds, most of it waiting until the old node counted as gone. The step can then run twice, so its handler must be idempotent. A service without a message store has nowhere to keep the step: there, the handler that takes the event does the work itself.",
-   "symptom": "a handler in a service with a message store returns or publishes a message for that same service, and Program.cs has no UseDurableLocalQueues()",
-   "fix": "opts.Policies.UseDurableLocalQueues() where handlers hand steps to their own service; without a message store, do the work in the first handler"
+   "body": "A command returned from a handler, or published for a handler in the same service, goes to a local queue. The durable outbox covers sending endpoints and the durable inbox covers listeners; neither covers local queues, which are kept in memory by default. By then the incoming event is marked handled, so a crash in between loses the step and nothing sends it again. With UseDurableLocalQueues() the step is stored and a restarted service runs it (UseDurableInbox() does the same for one local queue): after a SIGKILL that took about 80 seconds, most of it waiting until the old node counted as gone. The step can then run twice, so its handler must be idempotent. A service without a message store has nowhere to keep the step: there, the handler that takes the event does the work itself.",
+   "symptom": "a handler in a service with a message store returns or publishes a message for that same service, and the local queue it goes to is not durable: neither UseDurableLocalQueues() nor UseDurableInbox() on that queue",
+   "fix": "opts.Policies.UseDurableLocalQueues() where handlers hand steps to their own service, or UseDurableInbox() on the one queue; without a message store, do the work in the first handler"
   },
   {
    "key": "r_wolverine_retry_rule",

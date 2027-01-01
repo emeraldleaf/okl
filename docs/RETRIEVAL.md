@@ -254,8 +254,8 @@ Such a prompt is now briefed nothing, under either decision.
 
 - **Corpus**: the committed seed packs, rebuilt on every run so anyone can reproduce a receipt
   at its commit. The figures here were measured on the twelve packs then committed, 183 records;
-  what was added since (the packs `test-quality` and `ci-security` with 16 lessons, and five in the
-  .NET packs) carries triggers but no queries yet, so a run counts it only as distractors.
+  what was added since (the packs `test-quality` and `ci-security`, and later lessons in the .NET
+  packs) carries triggers but no queries yet, so a run counts it only as distractors.
 - **Queries**: 519 (a ticket, a paraphrase and a bug report per advice lesson), written by one
   model from the lesson alone, under a protocol written before any query existed. Its
   structural rules are checked mechanically; the paraphrase may not use any content word from
