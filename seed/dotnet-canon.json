@@ -1,5 +1,5 @@
 {
- "_comment": "The .NET-platform CANON import (curated from the origin repo: CLAUDE.md 2026-07 snapshot, .claude/tombstones.txt, docs/decisions/). Complements dotnet-defects.json (war stories) with the RULES/DECISIONS/TOMBSTONES layer. Deliberately NOT named *-defects.json so a directory-wide `okl seed seed/` skips it — review scope+tags first, then `okl seed seed/dotnet-canon.json`. Org-scoped rules are portable engineering canon (tag-filtered by repo interests); Wolverine/Aspire operational quirks and all tombstoned identifiers stay repo:dotnet-microservices. NOT yet imported: .claude/audits/ (26 dated article-review verdicts -> future Claim/PriorArt batch), frontend/CLAUDE.md beyond the 3 react-defects nodes, docs/project-decisions.md long tail.",
+ "_comment": "The .NET-platform CANON import (curated from the origin repo: CLAUDE.md 2026-07 snapshot, .claude/tombstones.txt, docs/decisions/). Complements dotnet-defects.json (war stories) with the RULES/DECISIONS/TOMBSTONES layer. Deliberately NOT named *-defects.json so a directory-wide `okl seed seed/` skips it — review scope+tags first, then `okl seed seed/dotnet-canon.json`. Org-scoped rules are portable engineering canon (tag-filtered by repo interests); Wolverine/Aspire operational quirks and all tombstoned identifiers stay repo:dotnet-microservices. NOT yet imported: .claude/audits/ (26 dated article-review verdicts -> future Claim/PriorArt batch), frontend/CLAUDE.md beyond the 3 react-defects nodes, docs/project-decisions.md long tail. Added 2027-01-01 from a hunt for lost messages in the .NET platform (#293, #300, #304): r_wolverine_local_queues, r_wolverine_retry_rule, r_look_while_it_waits and r_upgrade_on_old_database, plus nc_wolverine_handler_suffix in dotnet-defects.json. They were observed there, and verified is false because a citation is not a check: verify each against your own repo with `okl verify`.",
  "nodes": [
   {
    "key": "r_dbcontext_direct",
@@ -572,6 +572,68 @@
    "applies_to": "dotnet",
    "title": "Retired: messages.abandoned / MessagesAbandoned / AppMetrics / App.Messaging — dead instruments, replaced by Wolverine's own meter",
    "body": "Declared/registered but never incremented after the processors feeding them died in the transport migration — a working-looking alarm that never fires. Wolverine's own meter (registered via AddMeter) provides the real instruments. Do not reintroduce the names in code OR prose."
+  },
+  {
+   "key": "r_wolverine_local_queues",
+   "triggers": ["Returning a command from a Wolverine event handler so the next handler does the work", "Splitting a slow payment handler into two steps inside the same service", "Setting up the durable inbox and outbox for a new Wolverine service", "Reviewing a handler that only translates an event into a command", "After a crash the order stays placed and no payment was ever created", "The event is marked handled but the follow-up step never ran", "A paid order never ships after the service restarted", "cascading messages, in-process queue, buffered in memory", "UseDurableLocalQueues, local queue durability", "work lost between two handlers, step hand-over on crash"],
+   "aliases": ["UseDurableLocalQueues", "cascading message lost", "local queue in memory", "step lost between two handlers"],
+   "type": "Rule",
+   "scope": "repo",
+   "repo": "dotnet-microservices",
+   "verified": false,
+   "found_by": "#304 in the .NET platform: a SIGKILL between two handlers lost the payment and the shipment",
+   "tags": "dotnet,messaging",
+   "applies_to": "dotnet",
+   "title": "A message a Wolverine handler leaves for its own service waits in memory unless local queues are durable",
+   "body": "A command returned from a handler, or published for a handler in the same service, goes to a local queue. The durable outbox covers sending endpoints and the durable inbox covers listeners; neither covers local queues, which are kept in memory by default. By then the incoming event is marked handled, so a crash in between loses the step and nothing sends it again. With UseDurableLocalQueues() the step is stored and a restarted service runs it: after a SIGKILL that took about 80 seconds, most of it waiting until the old node counted as gone. The step can then run twice, so its handler must be idempotent. A service without a message store has nowhere to keep the step: there, the handler that takes the event does the work itself.",
+   "symptom": "a handler in a service with a message store returns or publishes a message for that same service, and Program.cs has no UseDurableLocalQueues()",
+   "fix": "opts.Policies.UseDurableLocalQueues() where handlers hand steps to their own service; without a message store, do the work in the first handler"
+  },
+  {
+   "key": "r_wolverine_retry_rule",
+   "triggers": ["Calling an email provider from a Wolverine message handler", "Documenting what happens when a message handler throws", "Setting up error handling for a new consumer service", "Reviewing a comment that says the message bus will retry a failed send", "One short database outage and the message was never processed again", "Messages sit in the dead letter queue after a single failure", "The handler threw once and nothing tried it again", "retry policy, cooldown, exponential backoff", "error queue, dead lettering after the first attempt", "transient fault handling in message consumers"],
+   "aliases": ["RetryWithCooldown", "no retry policy", "dead letter after one attempt", "transient failure in a handler"],
+   "type": "Rule",
+   "scope": "repo",
+   "repo": "dotnet-microservices",
+   "verified": false,
+   "found_by": "#300 in the .NET platform: the docs promised retries, and a failed send was tried once",
+   "tags": "dotnet,messaging",
+   "applies_to": "dotnet",
+   "title": "Wolverine retries nothing until you give it a rule: one failure and the message is a dead letter",
+   "body": "Without an error policy a failing message is tried once and then moved to the dead letters (here RabbitMQ's wolverine-dead-letter-queue; where they are kept depends on the listener), and stays there until someone replays it. In a service without a message store, a message that fails in a local queue isn't even kept there. So 'Wolverine retries' in a comment describes a rule someone still has to write, and a rule for one exception type, such as a concurrency conflict, covers only that type. Retry what can pass by itself with a cooldown, and send what can't, such as an invalid argument, to the error queue at once. On an inline listener the pauses hold up the queue, so keep their sum short.",
+   "symptom": "a message handler calls a database, a mail provider or another service, and the host has no failure rule for that exception",
+   "fix": "opts.OnAnyException().RetryWithCooldown(...) for failures that can pass, MoveToErrorQueue() for those that can't, and a test that fails the first attempt"
+  },
+  {
+   "key": "r_look_while_it_waits",
+   "triggers": ["Writing a test that a queued job survives a process crash", "Testing that the next step is stored before it runs", "Adding a regression test for work lost on restart", "Reviewing a durability test that reads the message table after the handler finished", "The new test passes even without the fix", "Test says the message is stored but it still gets lost in a crash", "Green durability tests and jobs still disappear on restart", "crash safety test, kill -9, failure injection", "assert on intermediate state, hold a lock to pause the handler", "false positive test, test that never failed"],
+   "aliases": ["crash test", "test passes without the fix", "durability test", "kill the process in a test"],
+   "type": "Rule",
+   "scope": "org",
+   "repo": "dotnet-microservices",
+   "verified": false,
+   "found_by": "#304 in the .NET platform: the first two durability tests passed on the code with the bug",
+   "tags": "method",
+   "title": "To prove that waiting work survives a crash, look for its record while it waits: afterwards it is there either way",
+   "body": "Two tests checked, once the work was finished, that its message was in the message table. They passed on the code with the bug, because the library also writes a row for an in-memory message when it is done. The claim is about the time in between, so that is when to look: make the step wait (a lock on a table it needs, a stub that looks from inside the call), require a stored record that isn't finished yet, then let it go on. Only running the new tests on the unfixed code showed that the first version proved nothing. The other half, that a restarted process picks the record up, takes a real kill and a restart.",
+   "symptom": "a test for crash safety reads the stored record after the work is done, or has never been run on the code without the fix",
+   "fix": "pause the step, assert the stored unfinished record, release it; run the test on the unfixed code first, and kill the real process once"
+  },
+  {
+   "key": "r_upgrade_on_old_database",
+   "triggers": ["Merging a Dependabot PR for a library that keeps its own tables in our database", "Upgrading the messaging or job library across many releases", "Planning a rollback for a dependency upgrade", "Reviewing a dependency bump where all integration tests are green", "The service won't start after the upgrade but CI was green", "Migration fails in production and works on every test database", "After rolling back the package the old version doesn't know the new columns", "library-managed schema, automatic migration on startup", "upgrade test, old database with new version, in-flight messages", "rollback compatibility, backward compatible schema change"],
+   "aliases": ["library schema migration", "upgrade on existing data", "empty test database", "rollback after a package upgrade"],
+   "type": "Rule",
+   "scope": "org",
+   "repo": "dotnet-microservices",
+   "verified": false,
+   "found_by": "#293 in the .NET platform: Wolverine 6.21 to 6.68",
+   "tags": "method",
+   "title": "A library that changes its own tables needs its upgrade tried on a database the old version made",
+   "body": "Integration tests start on an empty database, so they only see the new version create its tables. Green CI says nothing about the change that runs on the first start in production. Before merging: let the old version create the database and leave work unfinished (a message in the queue, one in the outbox), start the new version on it, and check that the unfinished work is completed. Then go back to the old version once, to learn whether a rollback works and what it drops. For a messaging library ninety releases apart this took one local run: it added seven columns, both waiting orders were completed, and the way back removed the columns again.",
+   "symptom": "a version bump of a library that creates or alters its own tables (messaging, job scheduling, identity), tested only on empty databases",
+   "fix": "start the new version on a database made and left busy by the old one, check the unfinished work, then roll back once"
   }
  ],
  "edges": [

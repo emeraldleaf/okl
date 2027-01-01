@@ -141,6 +141,22 @@
    "body": "The compiler catches stale identifiers in code; nothing catches them in docs/comments/config. A memory-based sweep left 15+ docs teaching Azure Service Bus as current after the RabbitMQ swap. Gate: git grep every tombstoned identifier; exemptions are scoped to ONE group (a file allowlisted for a past removal is still audited against future tombstones); an invalid regex must FAIL the audit, not silently disable itself.",
    "tags": "method",
    "repo": "dotnet-microservices"
+  },
+  {
+   "key": "nc_wolverine_handler_suffix",
+   "triggers": ["Adding a class that handles order events in our Wolverine notification service", "Putting the handlers for several events together in one class", "Renaming message handler classes during a cleanup", "Writing unit tests for a message handler by calling its method", "The service receives the events but never does anything with them", "Log says No known handler for a message I do have a handler for", "No email was ever sent and there is no error anywhere", "naming convention for message handlers, class name suffix", "convention-based handler discovery, type scanning", "messages silently discarded, acknowledged without a handler"],
+   "aliases": ["No known handler", "handler not found", "plural handler class name", "handler discovery by name"],
+   "type": "Defect",
+   "scope": "repo",
+   "repo": "dotnet-microservices",
+   "verified": false,
+   "found_by": "#296 in the .NET platform: NotificationEventHandlers had never sent a notification",
+   "tags": "dotnet,messaging",
+   "applies_to": "dotnet",
+   "title": "Wolverine skips a handler class whose name doesn't end exactly in Handler or Consumer, and drops its messages",
+   "body": "Discovery by convention matches the suffix exactly, so a plural such as NotificationEventHandlers is not found. The build passes and the host starts. Every message for it is logged as 'No known handler' at information level, acknowledged and gone; 6.68 also warns at startup, 6.21 did not. A notification service ran like that without ever sending one, and its unit tests passed because they called the methods directly. Names ending in EventHandler are refused by the analyzer CA1711, so the class became NotifyBuyerHandler. A class that has to keep another name can carry [WolverineHandler] or implement IWolverineHandler.",
+   "symptom": "a message handler class whose name ends in something other than Handler or Consumer, such as the plural Handlers; the log says 'No known handler' and the service does nothing",
+   "fix": "end the class name in Handler, and test delivery by sending the message through the started host instead of calling the method"
   }
  ],
  "edges": [

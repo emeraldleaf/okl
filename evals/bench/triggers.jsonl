@@ -1828,3 +1828,53 @@
 {"lesson": "seed:ci-security:ai_step_tool_limits", "kind": "task", "text": "Codex action sandbox setting", "generator": "claude-opus-5-5"}
 {"lesson": "seed:ci-security:ai_step_tool_limits", "kind": "task", "text": "Running a command the AI agent produced in a later workflow step", "generator": "claude-opus-5-5"}
 {"lesson": "seed:ci-security:ai_step_tool_limits", "kind": "task", "text": "Letting any user trigger the AI action", "generator": "claude-opus-5-5"}
+{"lesson": "seed:dotnet-defects:nc_wolverine_handler_suffix", "kind": "task", "text": "Adding a class that handles order events in our Wolverine notification service", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_wolverine_handler_suffix", "kind": "task", "text": "Putting the handlers for several events together in one class", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_wolverine_handler_suffix", "kind": "task", "text": "Renaming message handler classes during a cleanup", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_wolverine_handler_suffix", "kind": "task", "text": "Writing unit tests for a message handler by calling its method", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_wolverine_handler_suffix", "kind": "symptom", "text": "The service receives the events but never does anything with them", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_wolverine_handler_suffix", "kind": "symptom", "text": "Log says No known handler for a message I do have a handler for", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_wolverine_handler_suffix", "kind": "symptom", "text": "No email was ever sent and there is no error anywhere", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_wolverine_handler_suffix", "kind": "vocabulary", "text": "naming convention for message handlers, class name suffix", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_wolverine_handler_suffix", "kind": "vocabulary", "text": "convention-based handler discovery, type scanning", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_wolverine_handler_suffix", "kind": "vocabulary", "text": "messages silently discarded, acknowledged without a handler", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_local_queues", "kind": "task", "text": "Returning a command from a Wolverine event handler so the next handler does the work", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_local_queues", "kind": "task", "text": "Splitting a slow payment handler into two steps inside the same service", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_local_queues", "kind": "task", "text": "Setting up the durable inbox and outbox for a new Wolverine service", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_local_queues", "kind": "task", "text": "Reviewing a handler that only translates an event into a command", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_local_queues", "kind": "symptom", "text": "After a crash the order stays placed and no payment was ever created", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_local_queues", "kind": "symptom", "text": "The event is marked handled but the follow-up step never ran", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_local_queues", "kind": "symptom", "text": "A paid order never ships after the service restarted", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_local_queues", "kind": "vocabulary", "text": "cascading messages, in-process queue, buffered in memory", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_local_queues", "kind": "vocabulary", "text": "UseDurableLocalQueues, local queue durability", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_local_queues", "kind": "vocabulary", "text": "work lost between two handlers, step hand-over on crash", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_retry_rule", "kind": "task", "text": "Calling an email provider from a Wolverine message handler", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_retry_rule", "kind": "task", "text": "Documenting what happens when a message handler throws", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_retry_rule", "kind": "task", "text": "Setting up error handling for a new consumer service", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_retry_rule", "kind": "task", "text": "Reviewing a comment that says the message bus will retry a failed send", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_retry_rule", "kind": "symptom", "text": "One short database outage and the message was never processed again", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_retry_rule", "kind": "symptom", "text": "Messages sit in the dead letter queue after a single failure", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_retry_rule", "kind": "symptom", "text": "The handler threw once and nothing tried it again", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_retry_rule", "kind": "vocabulary", "text": "retry policy, cooldown, exponential backoff", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_retry_rule", "kind": "vocabulary", "text": "error queue, dead lettering after the first attempt", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_retry_rule", "kind": "vocabulary", "text": "transient fault handling in message consumers", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_look_while_it_waits", "kind": "task", "text": "Writing a test that a queued job survives a process crash", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_look_while_it_waits", "kind": "task", "text": "Testing that the next step is stored before it runs", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_look_while_it_waits", "kind": "task", "text": "Adding a regression test for work lost on restart", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_look_while_it_waits", "kind": "task", "text": "Reviewing a durability test that reads the message table after the handler finished", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_look_while_it_waits", "kind": "symptom", "text": "The new test passes even without the fix", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_look_while_it_waits", "kind": "symptom", "text": "Test says the message is stored but it still gets lost in a crash", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_look_while_it_waits", "kind": "symptom", "text": "Green durability tests and jobs still disappear on restart", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_look_while_it_waits", "kind": "vocabulary", "text": "crash safety test, kill -9, failure injection", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_look_while_it_waits", "kind": "vocabulary", "text": "assert on intermediate state, hold a lock to pause the handler", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_look_while_it_waits", "kind": "vocabulary", "text": "false positive test, test that never failed", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_upgrade_on_old_database", "kind": "task", "text": "Merging a Dependabot PR for a library that keeps its own tables in our database", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_upgrade_on_old_database", "kind": "task", "text": "Upgrading the messaging or job library across many releases", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_upgrade_on_old_database", "kind": "task", "text": "Planning a rollback for a dependency upgrade", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_upgrade_on_old_database", "kind": "task", "text": "Reviewing a dependency bump where all integration tests are green", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_upgrade_on_old_database", "kind": "symptom", "text": "The service won't start after the upgrade but CI was green", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_upgrade_on_old_database", "kind": "symptom", "text": "Migration fails in production and works on every test database", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_upgrade_on_old_database", "kind": "symptom", "text": "After rolling back the package the old version doesn't know the new columns", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_upgrade_on_old_database", "kind": "vocabulary", "text": "library-managed schema, automatic migration on startup", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_upgrade_on_old_database", "kind": "vocabulary", "text": "upgrade test, old database with new version, in-flight messages", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_upgrade_on_old_database", "kind": "vocabulary", "text": "rollback compatibility, backward compatible schema change", "generator": "claude-opus-5-6"}
