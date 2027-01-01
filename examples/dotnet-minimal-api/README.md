@@ -5,8 +5,8 @@ coding agent twice: once in a copy with no okl, once in a copy where `okl init` 
 the .NET seed packs were imported. The diffs, the agent's final messages and the exact
 briefing each briefed arm received are kept under `receipts/` for a person to read.
 
-This is the stack most of the bundled lessons came from (a .NET platform: 109 records
-across four packs), so it is where the briefing has the most to say — and the Python
+This is the stack most of the bundled lessons came from (a .NET platform, four of the
+seed packs), so it is where the briefing has the most to say — and the Python
 example next door shows the same lessons crossing into a stack they were not found on.
 
 ```bash
