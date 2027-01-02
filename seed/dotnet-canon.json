@@ -662,7 +662,7 @@
    "tags": "dotnet,method",
    "applies_to": "dotnet",
    "title": "Wolverine doesn't run its middleware in the order of the lines that register it: read the order from the code it generates",
-   "body": "A repo registered transactions, validation and its own context middleware, and every document said validation, context, transaction. The generated handler (Wolverine 6.68.5) opens the transaction first, then runs the context middleware, then validation, then the handler. One text had even drawn a conclusion from the wrong order: that an invalid command opens no logger scope. Before you write down or rely on an order, print the generated code: boot the app in a test, take the handler graph from the runtime, compile the chain for one message and read its source. The same goes for any framework that builds its pipeline from policies.",
+   "body": "A repo registered transactions, validation and its own context middleware, and every document said validation, context, transaction. The generated handler (Wolverine 6.68.5) opens the transaction first, then runs the context middleware, then validation, then the handler. One text had even drawn a conclusion from the wrong order: that an invalid command opens no logger scope. Before you write down or rely on an order, print the generated code: boot the app in a test, take the handler graph from the runtime, compile the chain for one message and read its source.",
    "symptom": "a document, diagram or comment that states the order of Wolverine middleware from the order in Program.cs",
    "fix": "print the generated handler code for one message and take the order from there"
   }
