@@ -107,14 +107,14 @@
   {
    "key": "pd_wolverine_middleware_order",
    "triggers": ["Adding a new middleware to the Wolverine handler pipeline", "Registering FluentValidation middleware in the Wolverine options", "Reordering the Wolverine policy setup in Program.cs during a cleanup", "Adding a correlation ID logging scope around message handling", "Rejected 400 commands are cluttering our logger scopes and traces", "Handler logs are missing the correlation ID even though the incoming request had one", "Logs written inside the handler's transaction have no correlation or user IDs attached", "Middleware ordering in the message pipeline, like MediatR pipeline behaviors order", "Does the order of Wolverine policies and middleware registrations actually matter", "Interceptor chain sequence in the handler bus: validation, logging scope, transactions"],
-   "type": "Rule", "scope": "repo", "repo": "dotnet-microservices", "verified": true,
-   "found_by": "project-decisions.md §9",
+   "type": "Rule", "scope": "repo", "repo": "dotnet-microservices", "verified": false,
+   "found_by": "project-decisions.md §9; corrected after #308 printed the generated handler",
    "tags": "dotnet,messaging",
    "applies_to": "dotnet",
-   "title": "Wolverine pipeline order is load-bearing: validation → context propagation → transactions",
-   "body": "Validation runs before ContextPropagationMiddleware opens the logger scope so 400 rejections don't pollute scopes or traces, and AutoApplyTransactions comes last so handlers run inside a transaction with correlation already restored. The handler only ever sees valid messages; reordering silently changes observability and rejection behavior.",
-   "symptom": "rejected-command noise in logger scopes, or handlers running before correlation restore",
-   "fix": "keep the canonical middleware order in Program.cs"
+   "title": "Wolverine pipeline order matters, and Program.cs does not show it: transaction → context propagation → validation → handler",
+   "body": "The code Wolverine 6.68.5 generates for a handler that uses a DbContext opens the transaction first (AutoApplyTransactions), then ContextPropagationMiddleware opens the logger scope, then FluentValidation runs, then the handler, then the save and the commit. Two things follow. The log lines of a rejected command carry the correlation and user ID, so the rejection can be found. And a command that fails validation has already opened a transaction, which rolls back. This lesson used to say that validation runs first and the transaction comes last. That was read from the order of the lines that register them, which doesn't decide it.",
+   "symptom": "a change, comment or document that relies on validation running before the logger scope or before the transaction",
+   "fix": "take the order from the generated handler code, and print it again after a Wolverine upgrade or a new middleware"
   },
   {
    "key": "pd_rfc7807_global_handler_traceid",
@@ -215,11 +215,11 @@
   {
    "key": "pd_context_propagation_sync_and_async",
    "triggers": ["Adding correlation IDs to the logs across all our services", "Instrumenting OpenTelemetry tracing for the order saga as it crosses RabbitMQ", "Writing middleware that reads user and session IDs from incoming request headers", "Adding a new message consumer to a service and making its logs searchable", "The trace stops at the queue and the consumer's spans show up as a separate trace", "Logs from message handlers have no correlation ID while the HTTP request logs do", "Can't follow a single request through the system once it hits the event bus", "Distributed tracing context, W3C traceparent and baggage carried over messages", "Request ID, correlation ID and causation ID propagation between services", "MDC or log context lost across async boundaries and queue hops"],
-   "type": "Decision", "scope": "org", "repo": "dotnet-microservices", "verified": true,
-   "found_by": "project-decisions.md §14",
+   "type": "Decision", "scope": "org", "repo": "dotnet-microservices", "verified": false,
+   "found_by": "project-decisions.md §14; corrected after #313, where no message carried the IDs",
    "tags": "dotnet,messaging",
    "title": "Correlation/user/session context propagates across BOTH HTTP and message hops — async hops need the same restoration",
-   "body": "Three middlewares make the IDs flow through every hop: HTTP entry reads headers (correlation, JWT sub, session), sets Activity baggage, opens a logger scope, echoes the correlation ID back; the message-consuming side restores the same IDs from envelope headers; the outgoing side stamps baggage onto outgoing envelopes. The key insight is symmetry — without message-side restoration, traces and log scopes go dark the moment work crosses a queue."
+   "body": "At the HTTP entry a middleware reads the correlation header, the user from the validated token and the session header, opens a logger scope, keeps the IDs in HttpContext.Items and echoes the correlation ID back. Before every message handler a second one opens the same scope from the message's headers; a command sent in process has none, so it gets them from the HTTP request first. On the way out Wolverine's PropagateIncomingHeadersToOutgoing copies the headers to every message a handler publishes. The first version kept the IDs in Activity baggage and had a middleware of its own for outgoing messages. No message ever carried an ID, because AddMiddleware only sees incoming messages, and the baggage went to outside hosts as well. Without the message side, the log scopes go dark the moment work crosses a queue."
   },
   {
    "key": "pd_otel_vendor_neutral",

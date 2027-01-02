@@ -1938,3 +1938,43 @@
 {"lesson": "seed:dotnet-defects:nc_error_log_outside_scope", "kind": "vocabulary", "text": "IExceptionHandler, logger scope, disposed scope", "generator": "claude-opus-5-6"}
 {"lesson": "seed:dotnet-defects:nc_error_log_outside_scope", "kind": "vocabulary", "text": "Response.OnStarting, headers cleared on error", "generator": "claude-opus-5-6"}
 {"lesson": "seed:dotnet-defects:nc_error_log_outside_scope", "kind": "vocabulary", "text": "structured logging, error correlation", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_outgoing_headers", "kind": "task", "text": "Passing a correlation ID on to the events a handler publishes", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_outgoing_headers", "kind": "task", "text": "Writing Wolverine middleware for outgoing messages", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_outgoing_headers", "kind": "task", "text": "Adding a tenant ID header to every message", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_outgoing_headers", "kind": "task", "text": "Stamping user and session IDs onto outgoing envelopes", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_outgoing_headers", "kind": "symptom", "text": "The next service does not get the header my middleware sets", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_outgoing_headers", "kind": "symptom", "text": "Before(Envelope) middleware runs but the published message has no headers", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_outgoing_headers", "kind": "symptom", "text": "Message handler logs show the trace ID instead of the caller's correlation ID", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_outgoing_headers", "kind": "symptom", "text": "InvokeAsync command arrives without headers", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_outgoing_headers", "kind": "vocabulary", "text": "PropagateIncomingHeadersToOutgoing, envelope headers, AddMiddleware", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_outgoing_headers", "kind": "vocabulary", "text": "carrying context across RabbitMQ with Wolverine", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_no_ids_in_baggage", "kind": "task", "text": "Storing the user ID in Activity baggage", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_no_ids_in_baggage", "kind": "task", "text": "Passing a correlation ID to downstream HTTP calls", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_no_ids_in_baggage", "kind": "task", "text": "Choosing where to keep request context in ASP.NET Core", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_no_ids_in_baggage", "kind": "task", "text": "Calling a third-party API from a service that handles signed-in users", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_no_ids_in_baggage", "kind": "symptom", "text": "An outside provider receives a baggage header from us", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_no_ids_in_baggage", "kind": "symptom", "text": "User ID leaks to an external service", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_no_ids_in_baggage", "kind": "symptom", "text": "A caller can set the user ID that appears in our logs", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_no_ids_in_baggage", "kind": "task", "text": "Review of what our HttpClient sends to other companies", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_no_ids_in_baggage", "kind": "vocabulary", "text": "Activity.Current.SetBaggage, AddBaggage, GetBaggageItem", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_no_ids_in_baggage", "kind": "vocabulary", "text": "W3C baggage header, OpenTelemetry baggage propagation", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_test_handover_at_receiver", "kind": "task", "text": "Writing tests for context propagation between services", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_test_handover_at_receiver", "kind": "task", "text": "Testing middleware that adds a header to a message", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_test_handover_at_receiver", "kind": "task", "text": "Unit testing both ends of a hand-over separately", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_test_handover_at_receiver", "kind": "symptom", "text": "All tests are green but the value never arrives in the next service", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_test_handover_at_receiver", "kind": "symptom", "text": "The documentation says the ID travels through every service, is that true", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_test_handover_at_receiver", "kind": "task", "text": "Checking that a header survives a queue", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_test_handover_at_receiver", "kind": "task", "text": "Testing that a tenant ID reaches the consumer", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_test_handover_at_receiver", "kind": "vocabulary", "text": "contract between producer and consumer, integration test at the receiving end", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_test_handover_at_receiver", "kind": "vocabulary", "text": "mocked input hides a broken link", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_test_handover_at_receiver", "kind": "vocabulary", "text": "end-to-end test of a pipeline", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_first_host_wins", "kind": "task", "text": "Adding a test that starts a small Wolverine app of its own", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_first_host_wins", "kind": "task", "text": "Two test classes that each build a host with UseWolverine", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_first_host_wins", "kind": "task", "text": "Testing a Wolverine policy in isolation with a throwaway host", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_first_host_wins", "kind": "symptom", "text": "Integration tests fail only when the whole suite runs", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_first_host_wins", "kind": "symptom", "text": "No routes can be determined in tests, but it works alone", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_first_host_wins", "kind": "symptom", "text": "Handler is not found when another test ran before", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_first_host_wins", "kind": "symptom", "text": "WebApplicationFactory tests break after adding an unrelated test", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_first_host_wins", "kind": "vocabulary", "text": "RememberedApplicationAssembly, ApplicationAssembly", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_first_host_wins", "kind": "vocabulary", "text": "test order dependency, static state in a framework", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_wolverine_first_host_wins", "kind": "task", "text": "Mixing hosts of different assemblies in one test process", "generator": "claude-opus-5-6"}

@@ -21,6 +21,16 @@
   method (`dotnet-canon`): run a runbook's query once against a real database, and read a generated pipeline's order from
   the generated code. In a store that already holds these packs, `okl seed dotnet-defects` and `okl seed dotnet-canon`
   add them.
+- **Four lessons from IDs that never reached the .NET platform's message handlers** (`dotnet-canon`). Wolverine's `AddMiddleware`
+  sees only incoming messages, so headers for outgoing ones need `PropagateIncomingHeadersToOutgoing`; IDs of people stay out of
+  Activity baggage, because .NET sends it to every host you call and any caller can fill it; and the first Wolverine app in a
+  process decides where later ones look for handlers, so a small test app can break the tests of the real one. The fourth holds in
+  any stack: test a value that is passed along where it arrives. In a store that already holds the pack,
+  `okl seed dotnet-canon` adds them.
+- **Two more .NET lessons said the wrong thing** (`dotnet-decisions`). The one on Wolverine's pipeline had validation first and the
+  transaction last; the generated code opens the transaction, then the logging scope, then validates. The one on passing IDs along
+  recommended Activity baggage and a middleware for outgoing messages, the design in which no message carried an ID.
+  `okl seed dotnet-decisions` brings the corrected text into a store that already holds the pack.
 
 ## 0.26.0
 
