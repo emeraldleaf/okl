@@ -107,7 +107,7 @@
   {
    "key": "pd_wolverine_middleware_order",
    "triggers": ["Adding a new middleware to the Wolverine handler pipeline", "Registering FluentValidation middleware in the Wolverine options", "Reordering the Wolverine policy setup in Program.cs during a cleanup", "Adding a correlation ID logging scope around message handling", "Rejected 400 commands are cluttering our logger scopes and traces", "Handler logs are missing the correlation ID even though the incoming request had one", "Logs written inside the handler's transaction have no correlation or user IDs attached", "Middleware ordering in the message pipeline, like MediatR pipeline behaviors order", "Does the order of Wolverine policies and middleware registrations actually matter", "Interceptor chain sequence in the handler bus: validation, logging scope, transactions"],
-   "type": "Rule", "scope": "repo", "repo": "dotnet-microservices", "verified": true,
+   "type": "Rule", "scope": "repo", "repo": "dotnet-microservices", "verified": false,
    "found_by": "project-decisions.md §9; corrected after #308 printed the generated handler",
    "tags": "dotnet,messaging",
    "applies_to": "dotnet",
@@ -215,7 +215,7 @@
   {
    "key": "pd_context_propagation_sync_and_async",
    "triggers": ["Adding correlation IDs to the logs across all our services", "Instrumenting OpenTelemetry tracing for the order saga as it crosses RabbitMQ", "Writing middleware that reads user and session IDs from incoming request headers", "Adding a new message consumer to a service and making its logs searchable", "The trace stops at the queue and the consumer's spans show up as a separate trace", "Logs from message handlers have no correlation ID while the HTTP request logs do", "Can't follow a single request through the system once it hits the event bus", "Distributed tracing context, W3C traceparent and baggage carried over messages", "Request ID, correlation ID and causation ID propagation between services", "MDC or log context lost across async boundaries and queue hops"],
-   "type": "Decision", "scope": "org", "repo": "dotnet-microservices", "verified": true,
+   "type": "Decision", "scope": "org", "repo": "dotnet-microservices", "verified": false,
    "found_by": "project-decisions.md §14; corrected after #313, where no message carried the IDs",
    "tags": "dotnet,messaging",
    "title": "Correlation/user/session context propagates across BOTH HTTP and message hops — async hops need the same restoration",
