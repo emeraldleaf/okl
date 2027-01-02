@@ -596,7 +596,7 @@ Your store and your tasks will differ.
 | | |
 |---|---|
 | Latency | **~0.1s** for the whole `okl check` process (0.07s median warm) — one local SQLite query, no network in local mode |
-| Context | **~1,610 tokens** by default on one representative task (five lessons in full, twelve named in a line; ~810 under `--decision calibrated`, ~1,840 under `--decision floor`); on real prompts the median is **~720** ([REPORT §4y](evals/REPORT.md)), before the briefing's marks, which added about 5% on okl's own store (`briefing-marks-size-20261101-1110.txt`; the selection re-measured on current code, `real-20261102-heldout-size.txt`). Down to **~420** for only the action list at `--limit 3` |
+| Context | **~1,610 tokens** by default on one representative task (five lessons in full, twelve named in a line; ~810 under `--decision calibrated`, ~1,840 under `--decision floor`); on real prompts the median is **~720** ([REPORT §4y](evals/REPORT.md)), before the briefing's marks, which added about 5% on okl's own store (`briefing-marks-size-20261101-1110.txt`; the selection re-measured on current code, `real-20261102-heldout-size.txt`). Down to **~460** for only the action list at `--limit 3` |
 
 
 **Per session, the review after writing** (on by default since 0.17.0): in Claude Code, before the
