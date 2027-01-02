@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="980" height="1388" viewBox="0 0 980 1388" font-family="ui-sans-serif,-apple-system,Segoe UI,Helvetica,Arial,sans-serif">
 <rect width="980" height="1388" fill="#F5F3F0"/>
 <text x="28" y="46" font-size="27" font-weight="700" fill="#1E1B18">How an okl briefing gets built</text>
-<text x="28" y="72" font-size="14" fill="#4E4740">204 records and one task sentence become 5 or fewer lessons in full and up to 12 named in a line. Only applies_to may exclude on</text>
+<text x="28" y="72" font-size="14" fill="#4E4740">210 records and one task sentence become 5 or fewer lessons in full and up to 12 named in a line. Only applies_to may exclude on</text>
 <text x="28" y="90" font-size="14" fill="#4E4740">validity.</text>
 <text x="28" y="114" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A">GENERATED from the live pipeline - docs/render_pipeline_diagram.py</text>
 <text x="28" y="130" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A">traced task: "Add an endpoint that returns a single order by id for the signed-in user."</text>
@@ -13,7 +13,7 @@
 <text x="65" y="232" font-size="9" fill="#7C736A" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" text-anchor="middle" letter-spacing="1">STORE</text>
 <text x="120" y="197" font-size="15" font-weight="600" fill="#1E1B18">The corpus</text>
 <text x="120" y="216" font-size="12" fill="#4E4740">Every record carries scope (permission), tags (subject), applies_to (validity) and files (what it governs). Nothing is ranked yet.</text>
-<text x="120" y="250" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">204 records</text>
+<text x="120" y="250" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">210 records</text>
 <rect x="120" y="256" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="256" width="818" height="9" rx="2" fill="#B4531F"/>
 <rect x="28" y="276" width="924" height="98" fill="#FFFFFF" stroke="#DCD6CE"/>
 <rect x="28" y="276" width="74" height="98" fill="#EBE7E1" stroke="#DCD6CE"/>
@@ -41,19 +41,19 @@
 <text x="120" y="509" font-size="15" font-weight="600" fill="#1E1B18">Permission - who may see this</text>
 <text x="120" y="528" font-size="12" fill="#4E4740">A repo's own records pass first and unconditionally. org records continue. Another repo's records stop here: the curation boundary.</text>
 <text x="938" y="509" font-size="9.5" fill="#9B3B3B" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-weight="700" text-anchor="end" letter-spacing="0.8">DROPS</text>
-<text x="120" y="562" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">31 survive</text>
-<text x="938" y="562" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">5 dropped: other repos</text>
-<rect x="120" y="568" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="568" width="704" height="9" rx="2" fill="#B4531F"/><rect x="824" y="568" width="114" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
+<text x="120" y="562" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">30 survive</text>
+<text x="938" y="562" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">6 dropped: other repos</text>
+<rect x="120" y="568" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="568" width="682" height="9" rx="2" fill="#B4531F"/><rect x="802" y="568" width="136" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
 <rect x="28" y="588" width="924" height="98" fill="#FFFFFF" stroke="#DCD6CE"/>
 <rect x="28" y="588" width="74" height="98" fill="#EBE7E1" stroke="#DCD6CE"/>
 <text x="65" y="630" font-size="26" font-weight="700" fill="#B4531F" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" text-anchor="middle">4</text>
 <text x="65" y="648" font-size="9" fill="#7C736A" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" text-anchor="middle" letter-spacing="1">VALID</text>
 <text x="120" y="613" font-size="15" font-weight="600" fill="#1E1B18">applies_to - the only filter allowed to exclude</text>
-<text x="120" y="632" font-size="12" fill="#4E4740">EXCLUSIVE. Set by hand on 53 of 204 records, only where a lesson is false off-stack. Unset means anywhere, which is why it is safe.</text>
+<text x="120" y="632" font-size="12" fill="#4E4740">EXCLUSIVE. Set by hand on 57 of 210 records, only where a lesson is false off-stack. Unset means anywhere, which is why it is safe.</text>
 <text x="938" y="613" font-size="9.5" fill="#9B3B3B" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-weight="700" text-anchor="end" letter-spacing="0.8">DROPS</text>
-<text x="120" y="666" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">30 survive</text>
-<text x="938" y="666" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">1 dropped: off-stack</text>
-<rect x="120" y="672" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="672" width="682" height="9" rx="2" fill="#B4531F"/><rect x="802" y="672" width="23" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
+<text x="120" y="666" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">28 survive</text>
+<text x="938" y="666" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">2 dropped: off-stack</text>
+<rect x="120" y="672" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="672" width="636" height="9" rx="2" fill="#B4531F"/><rect x="756" y="672" width="45" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
 <rect x="28" y="692" width="924" height="98" fill="#FFFFFF" stroke="#DCD6CE"/>
 <rect x="28" y="692" width="74" height="98" fill="#EBE7E1" stroke="#DCD6CE"/>
 <text x="65" y="734" font-size="26" font-weight="700" fill="#B4531F" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" text-anchor="middle">5</text>
@@ -62,9 +62,9 @@
 <text x="120" y="736" font-size="12" fill="#4E4740">INCLUSIVE. Untagged always passes. The exclusive version was reverted (REPORT 4d): it hid 35 of 172 records and the briefed arm then</text>
 <text x="120" y="751" font-size="12" fill="#4E4740">reproduced a defect it dropped.</text>
 <text x="938" y="717" font-size="9.5" fill="#4A6B3D" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-weight="700" text-anchor="end" letter-spacing="0.8">ANY-MATCH</text>
-<text x="120" y="770" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">22 survive</text>
+<text x="120" y="770" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">20 survive</text>
 <text x="938" y="770" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">8 dropped: no shared subject</text>
-<rect x="120" y="776" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="776" width="500" height="9" rx="2" fill="#B4531F"/><rect x="620" y="776" width="182" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
+<rect x="120" y="776" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="776" width="454" height="9" rx="2" fill="#B4531F"/><rect x="574" y="776" width="182" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
 <rect x="28" y="796" width="924" height="98" fill="#FFFFFF" stroke="#DCD6CE"/>
 <rect x="28" y="796" width="74" height="98" fill="#EBE7E1" stroke="#DCD6CE"/>
 <text x="65" y="838" font-size="26" font-weight="700" fill="#B4531F" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" text-anchor="middle">6</text>
@@ -73,9 +73,9 @@
 <text x="120" y="840" font-size="12" fill="#4E4740">Counted in the title, symptom, aliases and triggers. Set on 282 real prompts with no subject, so about 1 in 20 such prompts gets</text>
 <text x="120" y="855" font-size="12" fill="#4E4740">anything (REPORT 4w).</text>
 <text x="938" y="821" font-size="9.5" fill="#9B3B3B" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-weight="700" text-anchor="end" letter-spacing="0.8">DROPS</text>
-<text x="120" y="874" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">9 clear the line</text>
-<text x="938" y="874" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">13 below it, 0 retired</text>
-<rect x="120" y="880" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="880" width="204" height="9" rx="2" fill="#B4531F"/><rect x="324" y="880" width="295" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
+<text x="120" y="874" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">10 clear the line</text>
+<text x="938" y="874" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">10 below it, 0 retired</text>
+<rect x="120" y="880" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="880" width="227" height="9" rx="2" fill="#B4531F"/><rect x="347" y="880" width="227" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
 <rect x="28" y="900" width="924" height="98" fill="#FFFFFF" stroke="#DCD6CE"/>
 <rect x="28" y="900" width="74" height="98" fill="#EBE7E1" stroke="#DCD6CE"/>
 <text x="65" y="942" font-size="26" font-weight="700" fill="#B4531F" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" text-anchor="middle">7</text>
@@ -95,8 +95,8 @@
 <text x="120" y="1063" font-size="12" fill="#4E4740">still named (REPORT 4y).</text>
 <text x="938" y="1029" font-size="9.5" fill="#4A6B3D" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-weight="700" text-anchor="end" letter-spacing="0.8">NAMES</text>
 <text x="120" y="1082" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">12 listed</text>
-<text x="938" y="1082" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">7 left out</text>
-<rect x="120" y="1088" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="1088" width="273" height="9" rx="2" fill="#B4531F"/><rect x="393" y="1088" width="159" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
+<text x="938" y="1082" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">5 left out</text>
+<rect x="120" y="1088" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="1088" width="273" height="9" rx="2" fill="#B4531F"/><rect x="393" y="1088" width="114" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
 <rect x="28" y="1108" width="924" height="98" fill="#FFFFFF" stroke="#DCD6CE"/>
 <rect x="28" y="1108" width="74" height="98" fill="#EBE7E1" stroke="#DCD6CE"/>
 <text x="65" y="1150" font-size="26" font-weight="700" fill="#B4531F" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" text-anchor="middle">8</text>
