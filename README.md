@@ -258,8 +258,8 @@ are briefed into an agent's context before a task and flagged for a re-check whe
 they govern change. Everything measured in [evals/REPORT.md](evals/REPORT.md) measures this.
 
 It is worth being precise about what that store fills up with, because "lessons a
-codebase has learned" invites the picture of a bug database. In the 210-record corpus
-in [seed/](seed/) it is mostly not that: **132 Rules, 20 Decisions and 7 Gates against
+codebase has learned" invites the picture of a bug database. In the 214-record corpus
+in [seed/](seed/) it is mostly not that: **136 Rules, 20 Decisions and 7 Gates against
 41 Defects** — conventions the code follows and trade-offs already settled, not a
 ledger of things that broke. Count it yourself:
 
@@ -587,7 +587,7 @@ Installing okl is not free. It is worth knowing exactly what you are signing up 
 before you wire it into every prompt. Every number below was measured rather than
 estimated, with one representative task ("add an endpoint that returns an order for the
 logged-in user"; tokens ≈ characters ÷ 4). The sizes come from a fresh store holding every
-bundled seed pack, 210 records (`python3 evals/briefing_size.py`, receipt
+bundled seed pack, 214 records (`python3 evals/briefing_size.py`, receipt
 [`evals/results/briefing-size-20270102-0447.json`](evals/results/briefing-size-20270102-0447.json)); the latency from the 161 seed records bundled before that.
 Your store and your tasks will differ.
 
@@ -648,7 +648,7 @@ because subagents are exactly where org rules get lost: a focused worker handlin
 subtask has the least context and the most need for "here is the mistake this codebase
 already made."
 
-**Measured on every bundled seed pack (210 records), one representative task**
+**Measured on every bundled seed pack (214 records), one representative task**
 ([receipt](evals/results/briefing-size-20270102-0447.json)): the action list alone is ~460
 tokens at `--limit 3`, ~760 at `--limit 5` and ~1,210 at `--limit 12` (its one-line entries
 follow the limit), against ~1,610 for the full briefing. Cheap enough to call per subtask;
