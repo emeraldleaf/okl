@@ -33,7 +33,7 @@
 <text x="120" y="439" font-size="12" fill="#4E4740">after every content match.</text>
 <text x="120" y="458" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">108 fetched</text>
 <text x="938" y="458" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">limit x 3, widened x3 by the floor</text>
-<rect x="120" y="464" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="464" width="609" height="9" rx="2" fill="#B4531F"/>
+<rect x="120" y="464" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="464" width="614" height="9" rx="2" fill="#B4531F"/>
 <rect x="28" y="484" width="924" height="98" fill="#FFFFFF" stroke="#DCD6CE"/>
 <rect x="28" y="484" width="74" height="98" fill="#EBE7E1" stroke="#DCD6CE"/>
 <text x="65" y="526" font-size="26" font-weight="700" fill="#B4531F" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" text-anchor="middle">2b</text>
@@ -42,8 +42,8 @@
 <text x="120" y="528" font-size="12" fill="#4E4740">A local static model (potion-retrieval-32M) read from the cache, never the network; the vectors come from `okl embed`, and a briefing on</text>
 <text x="120" y="543" font-size="12" fill="#4E4740">a local store first embeds records added since. One matrix product over every record.</text>
 <text x="120" y="562" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">108 nearest</text>
-<text x="938" y="562" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">37 not in the full-text list</text>
-<rect x="120" y="568" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="568" width="609" height="9" rx="2" fill="#B4531F"/>
+<text x="938" y="562" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">36 not in the full-text list</text>
+<rect x="120" y="568" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="568" width="614" height="9" rx="2" fill="#B4531F"/>
 <rect x="28" y="588" width="924" height="98" fill="#FFFFFF" stroke="#DCD6CE"/>
 <rect x="28" y="588" width="74" height="98" fill="#EBE7E1" stroke="#DCD6CE"/>
 <text x="65" y="630" font-size="26" font-weight="700" fill="#B4531F" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" text-anchor="middle">2c</text>
@@ -51,7 +51,7 @@
 <text x="120" y="613" font-size="15" font-weight="600" fill="#1E1B18">Two orders become one: linear fusion</text>
 <text x="120" y="632" font-size="12" fill="#4E4740">linear: a convex combination of a rank-normalised full-text score and the min-max cosine (alpha 0.5). rrf: reciprocal ranks summed (k =</text>
 <text x="120" y="647" font-size="12" fill="#4E4740">60). Measured in REPORT 4q.</text>
-<text x="120" y="666" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">145 candidates</text>
+<text x="120" y="666" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">144 candidates</text>
 <rect x="120" y="672" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="672" width="818" height="9" rx="2" fill="#B4531F"/>
 <rect x="28" y="692" width="924" height="98" fill="#FFFFFF" stroke="#DCD6CE"/>
 <rect x="28" y="692" width="74" height="98" fill="#EBE7E1" stroke="#DCD6CE"/>
@@ -61,8 +61,8 @@
 <text x="120" y="736" font-size="12" fill="#4E4740">A repo's own records pass first and unconditionally. org records continue. Another repo's records stop here: the curation boundary.</text>
 <text x="938" y="717" font-size="9.5" fill="#9B3B3B" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-weight="700" text-anchor="end" letter-spacing="0.8">DROPS</text>
 <text x="120" y="770" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">127 survive</text>
-<text x="938" y="770" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">18 dropped: other repos</text>
-<rect x="120" y="776" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="776" width="716" height="9" rx="2" fill="#B4531F"/><rect x="836" y="776" width="102" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
+<text x="938" y="770" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">17 dropped: other repos</text>
+<rect x="120" y="776" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="776" width="721" height="9" rx="2" fill="#B4531F"/><rect x="841" y="776" width="97" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
 <rect x="28" y="796" width="924" height="98" fill="#FFFFFF" stroke="#DCD6CE"/>
 <rect x="28" y="796" width="74" height="98" fill="#EBE7E1" stroke="#DCD6CE"/>
 <text x="65" y="838" font-size="26" font-weight="700" fill="#B4531F" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" text-anchor="middle">4</text>
@@ -72,7 +72,7 @@
 <text x="938" y="821" font-size="9.5" fill="#9B3B3B" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-weight="700" text-anchor="end" letter-spacing="0.8">DROPS</text>
 <text x="120" y="874" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">108 survive</text>
 <text x="938" y="874" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">19 dropped: off-stack</text>
-<rect x="120" y="880" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="880" width="609" height="9" rx="2" fill="#B4531F"/><rect x="729" y="880" width="107" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
+<rect x="120" y="880" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="880" width="614" height="9" rx="2" fill="#B4531F"/><rect x="734" y="880" width="108" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
 <rect x="28" y="900" width="924" height="98" fill="#FFFFFF" stroke="#DCD6CE"/>
 <rect x="28" y="900" width="74" height="98" fill="#EBE7E1" stroke="#DCD6CE"/>
 <text x="65" y="942" font-size="26" font-weight="700" fill="#B4531F" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" text-anchor="middle">5</text>
@@ -83,7 +83,7 @@
 <text x="938" y="925" font-size="9.5" fill="#4A6B3D" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-weight="700" text-anchor="end" letter-spacing="0.8">ANY-MATCH</text>
 <text x="120" y="978" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">80 survive</text>
 <text x="938" y="978" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">28 dropped: no shared subject</text>
-<rect x="120" y="984" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="984" width="451" height="9" rx="2" fill="#B4531F"/><rect x="571" y="984" width="158" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
+<rect x="120" y="984" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="984" width="454" height="9" rx="2" fill="#B4531F"/><rect x="574" y="984" width="159" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
 <rect x="28" y="1004" width="924" height="98" fill="#FFFFFF" stroke="#DCD6CE"/>
 <rect x="28" y="1004" width="74" height="98" fill="#EBE7E1" stroke="#DCD6CE"/>
 <text x="65" y="1046" font-size="26" font-weight="700" fill="#B4531F" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" text-anchor="middle">6</text>
@@ -94,7 +94,7 @@
 <text x="938" y="1029" font-size="9.5" fill="#9B3B3B" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-weight="700" text-anchor="end" letter-spacing="0.8">DROPS</text>
 <text x="120" y="1082" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#1E1B18" font-weight="500">16 survive</text>
 <text x="938" y="1082" font-size="11.5" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" fill="#7C736A" text-anchor="end">64 dropped: one shared word, 0 retired</text>
-<rect x="120" y="1088" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="1088" width="90" height="9" rx="2" fill="#B4531F"/><rect x="210" y="1088" width="361" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
+<rect x="120" y="1088" width="818" height="9" rx="2" fill="#EBE7E1"/><rect x="120" y="1088" width="91" height="9" rx="2" fill="#B4531F"/><rect x="211" y="1088" width="364" height="9" rx="2" fill="#9B3B3B" opacity="0.4"/>
 <rect x="28" y="1108" width="924" height="98" fill="#FFFFFF" stroke="#DCD6CE"/>
 <rect x="28" y="1108" width="74" height="98" fill="#EBE7E1" stroke="#DCD6CE"/>
 <text x="65" y="1150" font-size="26" font-weight="700" fill="#B4531F" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" text-anchor="middle">7</text>
