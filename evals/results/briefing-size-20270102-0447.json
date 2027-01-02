@@ -1,0 +1,62 @@
+{
+  "measured_at": "2027-01-02T04:47Z",
+  "okl_commit": "6ba28290",
+  "uncommitted_changes_in_src": false,
+  "store": "fresh, every bundled seed pack: 210 records, no interest filter",
+  "task": "add an endpoint that returns an order for the logged-in user",
+  "method": "tokens = characters / 4, to the nearest 10; the text that reaches the model",
+  "briefings": {
+    "full (agent format, default decision: tiered, at most 5 in full)": {
+      "characters": 6441,
+      "tokens": 1610
+    },
+    "hook format, default decision": {
+      "characters": 6440,
+      "tokens": 1610
+    },
+    "full (agent format, --decision calibrated, at most 5)": {
+      "characters": 3246,
+      "tokens": 810
+    },
+    "full (agent format, --decision floor, --limit 12)": {
+      "characters": 7351,
+      "tokens": 1840
+    },
+    "hook format, --decision floor, --limit 12": {
+      "characters": 7350,
+      "tokens": 1840
+    },
+    "compact, --limit 3": {
+      "characters": 1821,
+      "tokens": 460
+    },
+    "compact, --limit 5": {
+      "characters": 3036,
+      "tokens": 760
+    },
+    "compact, --limit 8": {
+      "characters": 3788,
+      "tokens": 950
+    },
+    "compact, --limit 12": {
+      "characters": 4832,
+      "tokens": 1210
+    },
+    "--format actions --limit 3": {
+      "characters": 1822,
+      "tokens": 460
+    },
+    "--format actions --limit 5": {
+      "characters": 3037,
+      "tokens": 760
+    },
+    "--format actions --limit 8": {
+      "characters": 3789,
+      "tokens": 950
+    },
+    "--format actions --limit 12": {
+      "characters": 4833,
+      "tokens": 1210
+    }
+  }
+}

@@ -3233,7 +3233,7 @@ def test_seed_resolves_a_bundled_pack_by_name(tmp_path, monkeypatch):
 
     okl("init", "--repo", "r")
     r = okl("seed", "dotnet-defects")
-    assert r.returncode == 0 and "seeded 11 record(s)" in r.stdout, r.stdout + r.stderr
+    assert r.returncode == 0 and "seeded 15 record(s)" in r.stdout, r.stdout + r.stderr
     assert okl("seed", "react-defects.json").returncode == 0, "with or without the extension"
     r = okl("seed", "no-such-pack")
     assert r.returncode == 2 and "dotnet-defects" in r.stderr and r.stdout == "", r.stderr

@@ -1878,3 +1878,63 @@
 {"lesson": "seed:dotnet-canon:r_upgrade_on_old_database", "kind": "vocabulary", "text": "library-managed schema, automatic migration on startup", "generator": "claude-opus-5-6"}
 {"lesson": "seed:dotnet-canon:r_upgrade_on_old_database", "kind": "vocabulary", "text": "upgrade test, old database with new version, in-flight messages", "generator": "claude-opus-5-6"}
 {"lesson": "seed:dotnet-canon:r_upgrade_on_old_database", "kind": "vocabulary", "text": "rollback compatibility, backward compatible schema change", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_nested_role_claim", "kind": "task", "text": "Restricting an ASP.NET Core endpoint to admins with RequireRole", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_nested_role_claim", "kind": "task", "text": "Setting up roles from Keycloak in our API", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_nested_role_claim", "kind": "task", "text": "Mapping realm roles from the access token to .NET claims", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_nested_role_claim", "kind": "task", "text": "Reviewing AddJwtBearer before we add the first role check", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_nested_role_claim", "kind": "symptom", "text": "User has the role in Keycloak but the API always answers 403", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_nested_role_claim", "kind": "symptom", "text": "User.IsInRole returns false for everyone", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_nested_role_claim", "kind": "symptom", "text": "The role is in the decoded token but the policy still fails", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_nested_role_claim", "kind": "vocabulary", "text": "RoleClaimType, TokenValidationParameters, role claim mapping", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_nested_role_claim", "kind": "vocabulary", "text": "realm_access, resource_access, nested JSON claim", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_nested_role_claim", "kind": "vocabulary", "text": "role-based access control with an external identity provider", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_ownership_not_permission", "kind": "task", "text": "Adding an endpoint where sellers create products", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_ownership_not_permission", "kind": "task", "text": "Writing the create endpoint for something only staff may add", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_ownership_not_permission", "kind": "task", "text": "Checking that the user id in the body matches the token", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_ownership_not_permission", "kind": "task", "text": "Reviewing who can call the POST routes of the catalog", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_ownership_not_permission", "kind": "symptom", "text": "A normal customer account could add a product to the shop", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_ownership_not_permission", "kind": "symptom", "text": "Any logged-in user can call the admin route", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_ownership_not_permission", "kind": "symptom", "text": "The endpoint checks the user id but everyone gets through", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_ownership_not_permission", "kind": "vocabulary", "text": "broken function level authorization, vertical privilege escalation", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_ownership_not_permission", "kind": "vocabulary", "text": "role check versus ownership check", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_ownership_not_permission", "kind": "vocabulary", "text": "authenticated is not authorized", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_run_documented_query", "kind": "task", "text": "Writing a runbook with SQL for the on-call engineer", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_run_documented_query", "kind": "task", "text": "Documenting how to inspect the outbox by hand", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_run_documented_query", "kind": "task", "text": "Adding a troubleshooting section with queries to the docs", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_run_documented_query", "kind": "task", "text": "Updating the docs after renaming a database table", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_run_documented_query", "kind": "symptom", "text": "Invalid object name when running the query from the runbook", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_run_documented_query", "kind": "symptom", "text": "The command in our documentation does not work", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_run_documented_query", "kind": "symptom", "text": "relation does not exist, but the docs say it does", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_run_documented_query", "kind": "vocabulary", "text": "operational documentation, incident runbook", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_run_documented_query", "kind": "vocabulary", "text": "copy-paste commands in docs, tested documentation", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_run_documented_query", "kind": "vocabulary", "text": "table names of a messaging library", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_migration_lock_postgres", "kind": "task", "text": "Running EF Core migrations when the app starts", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_migration_lock_postgres", "kind": "task", "text": "Deploying three replicas of a .NET service with PostgreSQL", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_migration_lock_postgres", "kind": "task", "text": "Deciding whether MigrateAsync in Program.cs is safe in production", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_migration_lock_postgres", "kind": "task", "text": "Adding a second EF Core migration to a service that migrates at startup", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_migration_lock_postgres", "kind": "symptom", "text": "One pod crashes during a rollout with duplicate key value violates unique constraint", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_migration_lock_postgres", "kind": "symptom", "text": "column already exists when the service starts, but the schema is fine", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_migration_lock_postgres", "kind": "symptom", "text": "Migration is applied twice although EF Core has a lock", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_migration_lock_postgres", "kind": "vocabulary", "text": "database-wide migration lock, __EFMigrationsLock, LOCK TABLE", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_migration_lock_postgres", "kind": "vocabulary", "text": "Npgsql, LockReleaseBehavior, advisory lock", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_migration_lock_postgres", "kind": "vocabulary", "text": "concurrent schema migration across instances", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_generated_pipeline_order", "kind": "task", "text": "Documenting which middleware runs first around a Wolverine handler", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_generated_pipeline_order", "kind": "task", "text": "Drawing the request pipeline of a service", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_generated_pipeline_order", "kind": "task", "text": "Adding validation, logging scope and transaction policies to Wolverine", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_generated_pipeline_order", "kind": "task", "text": "Deciding whether validation runs before the database transaction opens", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_generated_pipeline_order", "kind": "symptom", "text": "A failed validation still opened a database transaction", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_generated_pipeline_order", "kind": "symptom", "text": "Middleware does not run in the order I registered it", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_generated_pipeline_order", "kind": "symptom", "text": "The diagram says validation runs first, but the log shows something else", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_generated_pipeline_order", "kind": "vocabulary", "text": "generated handler code, SourceCode of a handler chain", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_generated_pipeline_order", "kind": "vocabulary", "text": "AutoApplyTransactions, UseFluentValidation, AddMiddleware order", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-canon:r_generated_pipeline_order", "kind": "vocabulary", "text": "codegen preview, pipeline order", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_error_log_outside_scope", "kind": "task", "text": "Adding a global exception handler to an ASP.NET Core API", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_error_log_outside_scope", "kind": "task", "text": "Putting a correlation id on every log line with BeginScope", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_error_log_outside_scope", "kind": "task", "text": "Returning the correlation id in a response header", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_error_log_outside_scope", "kind": "task", "text": "Ordering UseExceptionHandler and the correlation middleware", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_error_log_outside_scope", "kind": "symptom", "text": "The error log line has no correlation id, all the others do", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_error_log_outside_scope", "kind": "symptom", "text": "X-Correlation-Id header is missing when the API returns an error", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_error_log_outside_scope", "kind": "symptom", "text": "Support cannot find the failed request by its correlation id", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_error_log_outside_scope", "kind": "vocabulary", "text": "IExceptionHandler, logger scope, disposed scope", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_error_log_outside_scope", "kind": "vocabulary", "text": "Response.OnStarting, headers cleared on error", "generator": "claude-opus-5-6"}
+{"lesson": "seed:dotnet-defects:nc_error_log_outside_scope", "kind": "vocabulary", "text": "structured logging, error correlation", "generator": "claude-opus-5-6"}

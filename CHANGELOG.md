@@ -14,6 +14,13 @@
   `RetryWithCooldown` everywhere, but that also repeats handlers that run inside an HTTP request. And the retired
   `send-notification` queue's lesson pointed to a hand-over that loses messages. `okl seed dotnet-canon` and
   `okl seed dotnet-review-surfaces` bring the corrected text into a store that already holds the packs.
+- **Six lessons from a check of the .NET platform's diagrams and access rules.** Four are defects
+  (`dotnet-defects`): Keycloak nests its roles, so a dotted `RoleClaimType` matches nothing; comparing the caller's id with
+  the id in the request is not a permission check; on PostgreSQL, EF Core's migration lock ends after each migration, so
+  replicas that migrate at startup can crash; and the exception handler logs outside the correlation scope. Two are about
+  method (`dotnet-canon`): run a runbook's query once against a real database, and read a generated pipeline's order from
+  the generated code. In a store that already holds these packs, `okl seed dotnet-defects` and `okl seed dotnet-canon`
+  add them.
 
 ## 0.26.0
 

@@ -634,6 +634,37 @@
    "body": "Integration tests start on an empty database, so they only see the new version create its tables. Green CI says nothing about the change that runs on the first start in production. Before merging: let the old version create the database and leave work unfinished (a message in the queue, one in the outbox), start the new version on it, and check that the unfinished work is completed. Then go back to the old version once, to learn whether a rollback works and what it drops. For a messaging library ninety releases apart this took one local run: it added seven columns, both waiting orders were completed, and the way back removed the columns again.",
    "symptom": "a version bump of a library that creates or alters its own tables (messaging, job scheduling, identity), tested only on empty databases",
    "fix": "start the new version on a database made and left busy by the old one, check the unfinished work, then roll back once"
+  },
+  {
+   "key": "r_run_documented_query",
+   "triggers": ["Writing a runbook with SQL for the on-call engineer", "Documenting how to inspect the outbox by hand", "Adding a troubleshooting section with queries to the docs", "Updating the docs after renaming a database table", "Invalid object name when running the query from the runbook", "The command in our documentation does not work", "relation does not exist, but the docs say it does", "operational documentation, incident runbook", "copy-paste commands in docs, tested documentation", "table names of a messaging library"],
+   "aliases": ["runbook query fails", "untested documentation", "wrong table name in docs", "Invalid object name"],
+   "type": "Rule",
+   "scope": "org",
+   "repo": "dotnet-microservices",
+   "verified": false,
+   "found_by": "#308 in the .NET platform: the event-replay runbook asked for tables that don't exist",
+   "tags": "method",
+   "title": "A query in a runbook is code: run it once against the real database, or it fails when someone needs it",
+   "body": "Nobody runs a runbook until something is broken. One had queries on wolverine.outgoing_envelopes; the library's table is wolverine.wolverine_outgoing_envelopes, because its names carry a prefix inside the schema. Every query failed on both databases, and the wrong name had been copied into 13 more files, where it looked confirmed. Run each documented query or command once against a database the application itself created, for instance from a throwaway integration test, and say in the change that it ran. Names of tables that belong to a library come from the database, not from memory. When one is wrong, search for it everywhere and let CI refuse the old name.",
+   "symptom": "SQL or shell commands in docs or a runbook that no change says were run, or that name tables owned by a library",
+   "fix": "run each documented query once against a database the application created, then correct and ban the wrong name everywhere"
+  },
+  {
+   "key": "r_generated_pipeline_order",
+   "triggers": ["Documenting which middleware runs first around a Wolverine handler", "Drawing the request pipeline of a service", "Adding validation, logging scope and transaction policies to Wolverine", "Deciding whether validation runs before the database transaction opens", "A failed validation still opened a database transaction", "Middleware does not run in the order I registered it", "The diagram says validation runs first, but the log shows something else", "generated handler code, SourceCode of a handler chain", "AutoApplyTransactions, UseFluentValidation, AddMiddleware order", "codegen preview, pipeline order"],
+   "aliases": ["Wolverine middleware order", "AutoApplyTransactions runs first", "validation before transaction"],
+   "type": "Rule",
+   "scope": "org",
+   "repo": "dotnet-microservices",
+   "verified": false,
+   "found_by": "#308 in the .NET platform: six documents and a diagram had the order the wrong way round",
+   "tags": "dotnet,method",
+   "applies_to": "dotnet",
+   "title": "Wolverine doesn't run its middleware in the order of the lines that register it: read the order from the code it generates",
+   "body": "A repo registered transactions, validation and its own context middleware, and every document said validation, context, transaction. The generated handler (Wolverine 6.68.5) opens the transaction first, then runs the context middleware, then validation, then the handler. One text had even drawn a conclusion from the wrong order: that an invalid command opens no logger scope. Before you write down or rely on an order, print the generated code: boot the app in a test, take the handler graph from the runtime, compile the chain for one message and read its source.",
+   "symptom": "a document, diagram or comment that states the order of Wolverine middleware from the order in Program.cs",
+   "fix": "print the generated handler code for one message and take the order from there"
   }
  ],
  "edges": [
